@@ -107,6 +107,7 @@ export function OrderedListControl<E extends ListEntry>({
   const shown = draft?.fields ?? fields
   const list = useRef<HTMLOListElement>(null)
   const { isSliding, register } = useSlide(list, shown.map(({ id }) => id).join(' '))
+  const [hoveredId, setHoveredId] = useState<E['id'] | null>(null)
 
   const dragOver = (event: DragEvent, index: number) => {
     if (!draft) return
@@ -200,24 +201,32 @@ export function OrderedListControl<E extends ListEntry>({
               </button>
               <span class="fields__label">{label}</span>
               {reasonOf(field.id) ? (
-                <button
-                  aria-describedby={`${describedBy}-${field.id}`}
-                  aria-disabled="true"
-                  aria-label={`Show ${label}`}
-                  aria-pressed={field.shown}
-                  class="fields__eye"
-                  title={reasonOf(field.id)}
-                  type="button"
-                >
-                  {field.shown ? (
-                    <Eye aria-hidden="true" size={16} />
-                  ) : (
-                    <EyeOff aria-hidden="true" size={16} />
-                  )}
-                  <span class="visually-hidden" id={`${describedBy}-${field.id}`}>
+                <>
+                  <button
+                    aria-describedby={`${describedBy}-${field.id}`}
+                    aria-disabled="true"
+                    aria-label={`Show ${label}`}
+                    aria-pressed={field.shown}
+                    class="fields__eye"
+                    onClick={(event) => event.preventDefault()}
+                    onMouseEnter={() => setHoveredId(field.id)}
+                    onMouseLeave={() => setHoveredId(null)}
+                    type="button"
+                  >
+                    {field.shown ? (
+                      <Eye aria-hidden="true" size={16} />
+                    ) : (
+                      <EyeOff aria-hidden="true" size={16} />
+                    )}
+                  </button>
+                  <span
+                    class={`fields__tooltip${hoveredId === field.id ? ' fields__tooltip--visible' : ''}`}
+                    id={`${describedBy}-${field.id}`}
+                    role="tooltip"
+                  >
                     {reasonOf(field.id)}
                   </span>
-                </button>
+                </>
               ) : (
                 <button
                   aria-label={`Show ${label}`}

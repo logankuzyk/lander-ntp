@@ -114,12 +114,12 @@ describe('OptionsForm', () => {
 
     const extraLine = screen.getByRole('button', { name: 'Show Conditions' })
     expect(extraLine.getAttribute('aria-disabled')).toBe('true')
-    expect(extraLine.getAttribute('title')).toBe('Make the Weather larger to show more lines.')
+    expect(extraLine.hasAttribute('title')).toBe(false)
     const description = extraLine.getAttribute('aria-describedby')
     expect(description).toBeTruthy()
-    expect(document.getElementById(description!)?.textContent).toBe(
-      'Make the Weather larger to show more lines.',
-    )
+    const tooltip = document.getElementById(description!)
+    expect(tooltip?.getAttribute('role')).toBe('tooltip')
+    expect(tooltip?.textContent).toBe('Make the Weather larger to show more lines.')
     extraLine.focus()
     expect(document.activeElement).toBe(extraLine)
   })

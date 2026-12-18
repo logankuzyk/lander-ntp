@@ -1,5 +1,5 @@
 import type { Meta, StoryObj } from '@storybook/preact-vite'
-import { fn } from 'storybook/test'
+import { fn, userEvent, within } from 'storybook/test'
 
 import { deriveLayout } from '@/layout/derive'
 import type { Settings } from '@/settings/schema'
@@ -147,6 +147,12 @@ export const WeatherNoPlace: Story = {
 export const WeatherAtSmallest: Story = {
   args: { cells: { h: 1, w: 1 }, definition: weatherDefinition },
   beforeEach: stored(ONE_LINE),
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement)
+    const conditionHandle = await canvas.findByRole('button', { name: 'Reorder Conditions' })
+    await userEvent.click(conditionHandle)
+    await userEvent.tab()
+  },
 }
 
 /** The options of a Widget that may not be changed: shown as they are, with nothing to press. */
