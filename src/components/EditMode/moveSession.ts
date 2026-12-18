@@ -2,6 +2,7 @@ import { collides, COLS, drawnRects, type Rect, ROWS } from '@/layout/geometry'
 import { type Editable, moveWidget, placeWidget } from '@/layout/ops'
 import type { Layout } from '@/layout/types'
 import type { Cells } from '@/widgetSystem/definition'
+import { smallestSize } from '@/widgetSystem/definition'
 import type { AnyWidgetDefinition } from '@/widgetSystem/registry'
 
 import type { Grip } from './grips'
@@ -54,6 +55,7 @@ export type ResizeSession = Held & {
   /** The sides that follow the pointer; the opposite sides stay fixed. */
   readonly grip: Grip
   readonly kind: 'resize'
+  readonly options: Record<string, unknown>
   /** Keyboard resize keeps its existing clamp-at-limits behavior; pointer grips refuse overshoot. */
   readonly rejectLimits: boolean
   /**
@@ -148,6 +150,7 @@ export function pickUpResize(
     grip,
     id,
     kind: 'resize',
+    options: mine.widget.options,
     origin: rect,
     others: drawn.filter((other) => other !== mine).map((other) => other.rect),
     place: rect,
@@ -188,7 +191,7 @@ function moveTo(session: MoveSession, pointer: Point): MoveSession {
 }
 
 function resizeTo(session: ResizeSession, pointer: Point): ResizeSession {
-  const { definition, grab, grip, origin } = session
+  const { definition, grab, grip, options, origin } = session
   const west = grip.includes('w')
   const east = grip.includes('e')
   const north = grip.includes('n')
@@ -213,7 +216,8 @@ function resizeTo(session: ResizeSession, pointer: Point): ResizeSession {
         ? pointer.col - grab.col - fixedLeft
         : origin.w,
   }
-  const { largest, smallest } = definition.sizes
+  const { largest } = definition.sizes
+  const smallest = smallestSize(definition.sizes, options)
   const clampOnAxis = (value: number, least: number, most: number, space: number) =>
     Math.min(Math.max(value, least), most, space)
   const size = {
@@ -324,6 +328,7 @@ export type KeySession = {
   readonly kind: 'keys'
   /** Why the last step stopped short, or null when it went through (or there was none yet). */
   readonly limit: KeyLimit | null
+  readonly options: Record<string, unknown>
   /** Where the Widget was drawn when it was picked up. */
   readonly origin: Rect
   /** Where every other Widget is drawn, which the Widget may not take cells of. */
@@ -352,6 +357,7 @@ export function pickUpKeys({ layout, readOnly }: Editable, id: string): KeySessi
     id,
     kind: 'keys',
     limit: null,
+    options: mine.widget.kind === 'known' ? mine.widget.options : {},
     origin: mine.rect,
     others: drawn.filter((other) => other !== mine).map((other) => other.rect),
     place: mine.rect,
@@ -392,6 +398,7 @@ export function stretch(session: KeySession, step: Step): KeySession {
     grip: 'se',
     id: session.id,
     kind: 'resize',
+    options: session.options ?? {},
     origin: place,
     others: session.others,
     place,
@@ -403,7 +410,8 @@ export function stretch(session: KeySession, step: Step): KeySession {
     col: place.col - 1 + place.w + step.cols,
     row: place.row - 1 + place.h + step.rows,
   })
-  const { largest, smallest } = definition.sizes
+  const { largest } = definition.sizes
+  const smallest = smallestSize(definition.sizes, pulled.options)
   const wanted = { h: place.h + step.rows, w: place.w + step.cols }
   const same = resized.place.w === place.w && resized.place.h === place.h
   const limit: KeyLimit | null = !same
