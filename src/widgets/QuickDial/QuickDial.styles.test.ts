@@ -15,6 +15,7 @@ describe('Quick dial icon editor controls', () => {
     expect(rule('.quick-dial-icon-editor__button')).toContain('width: 24px')
     expect(rule('.quick-dial-icon-editor__button')).toContain('height: 24px')
     expect(rule('.quick-dial-icon-editor__button')).toContain('border-radius: 50%')
+    expect(rule('.settings__icon-preview')).toContain('width: 57px')
     expect(rule('.settings__row--icon')).toContain('margin-top: 8px')
   })
 })
