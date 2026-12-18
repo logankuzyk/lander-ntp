@@ -135,6 +135,7 @@ export function AnalogClock({
             <text
               class="analog-clock__date"
               dominant-baseline="central"
+              dy="-0.15"
               text-anchor="middle"
               x="73"
               y="50"

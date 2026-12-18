@@ -31,6 +31,7 @@ describe('Analog clock', () => {
       'central',
     )
     expect(container.querySelector('.analog-clock__date')?.getAttribute('y')).toBe('50')
+    expect(container.querySelector('.analog-clock__date')?.getAttribute('dy')).toBe('-0.15')
     expect(container.querySelector('.analog-clock__hand--second')).not.toBeNull()
   })
 

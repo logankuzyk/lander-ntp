@@ -29,4 +29,10 @@ describe('the Analog clock styles', () => {
   it('declares a central baseline for the date text', () => {
     expect(rule('.analog-clock__date')).toMatch(/dominant-baseline:\s*central(?:;|$)/)
   })
+
+  it('uses proportional lining figures for the date text', () => {
+    expect(rule('.analog-clock__date')).toMatch(
+      /font-variant-numeric:\s*proportional-nums\s+lining-nums(?:;|$)/,
+    )
+  })
 })

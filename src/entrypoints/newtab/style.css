@@ -714,7 +714,7 @@ body {
   fill: currentColor;
   font-size: 6px;
   font-weight: 500;
-  font-variant-numeric: tabular-nums;
+  font-variant-numeric: proportional-nums lining-nums;
 }
 
 @keyframes analog-tick {
