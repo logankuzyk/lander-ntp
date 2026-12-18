@@ -3,6 +3,8 @@ import { describe, expect, it } from 'vitest'
 import { checkLayout, storedLayout } from '@/layout/check'
 import { COLS, drawnRects, ROWS } from '@/layout/geometry'
 import type { Layout } from '@/layout/types'
+import { weatherDefinition } from '@/widgets/Weather/definition'
+import { defaultOptions } from '@/widgetSystem/options'
 
 import { drop, move, pickUp, pickUpResize, type ResizeSession } from './moveSession'
 
@@ -105,6 +107,45 @@ describe('resizeSession, resizing', () => {
     expect(small.place).toMatchObject({ h: 1, w: 1 })
     expect(smaller.place).toMatchObject({ h: 1, w: 1 })
   })
+
+  it.each(['nw', 'n', 'ne', 'e', 'se', 's', 'sw', 'w'] as const)(
+    'uses the two-line Weather minimum when resizing from the %s grip',
+    (grip) => {
+      const defaults = defaultOptions(weatherDefinition)
+      const options = {
+        ...defaults,
+        fields: defaults.fields.map((field) => ({
+          ...field,
+          shown: field.id === 'highLow' || field.id === 'location',
+        })),
+      }
+      const twoLine = layoutOf({ ...weather('wthr0001', 5, 4), options })
+      const rect = drawnRects(twoLine)[0]?.rect
+      if (!rect) throw new Error('the Weather has no drawn place')
+      const start = {
+        col: grip.includes('w')
+          ? rect.col - 1
+          : grip.includes('e')
+            ? rect.col - 1 + rect.w
+            : rect.col - 1 + rect.w / 2,
+        row: grip.includes('n')
+          ? rect.row - 1
+          : grip.includes('s')
+            ? rect.row - 1 + rect.h
+            : rect.row - 1 + rect.h / 2,
+      }
+      const session = pickUpResize(editable(twoLine), 'wthr0001', start, grip)
+      if (!session) throw new Error('the Weather could not be resized')
+      const inward = {
+        col: start.col + (grip.includes('w') ? 1 : grip.includes('e') ? -1 : 0),
+        row: start.row + (grip.includes('n') ? 1 : grip.includes('s') ? -1 : 0),
+      }
+      const refused = move(session, inward)
+
+      expect(refused.place).toMatchObject({ h: 2, w: 2 })
+      expect(refused.valid).toBe(false)
+    },
+  )
 
   it('does not jump when it is picked up away from the corner: the grab is kept', () => {
     // The handle is a little inside the corner: 0.15 of a cell in and 0.1 up.

@@ -7,6 +7,8 @@ import { EditModeProvider, useEditMode } from '@/components/EditMode/useEditMode
 import { checkLayout, storedLayout } from '@/layout/check'
 import type { Layout } from '@/layout/types'
 import { css, rule } from '@/test/styles'
+import { OptionsPopoverProvider } from '@/widgetSystem/useOptionsPopover'
+import { RemovalProvider } from '@/widgetSystem/useRemoval'
 
 import { Grid } from './Grid'
 
@@ -84,6 +86,33 @@ function setup(layout: Layout = LAYOUT, { canChange = true, commit, editing = tr
   const grip = (type: string, side: string) =>
     box(type).querySelector<HTMLElement>(`.widget-box__grip[data-grip="${side}"]`)!
   return { box, commit: onCommit as ReturnType<typeof vi.fn>, grid, grip, handle, view }
+}
+
+function setupWithButtons(layout: Layout) {
+  const commit = vi.fn()
+  const remove = vi.fn()
+  const view = render(
+    <EditModeProvider canChange>
+      <Editing />
+      <OptionsPopoverProvider
+        commit={commit}
+        layout={layout}
+        loaded
+        onOpen={() => {}}
+        onPageValueChange={() => {}}
+        otherOpen={false}
+        page={PAGE}
+      >
+        <RemovalProvider value={{ available: true, remove }}>
+          <Grid commit={commit} layout={layout} page={PAGE} />
+        </RemovalProvider>
+      </OptionsPopoverProvider>
+    </EditModeProvider>,
+  )
+  fireEvent.click(screen.getByText('start'))
+  const box = (type: string) =>
+    view.container.querySelector<HTMLElement>(`.widget-box[data-widget="${type}"]`)!
+  return { box, commit, remove, view }
 }
 
 const MOUSE = { button: 0, isPrimary: true, pointerId: 1, pointerType: 'mouse' }
@@ -431,15 +460,39 @@ describe('Grid, resizing a Widget by its handle', () => {
 
   it('places the grips at the page border inside the box', () => {
     const edgeLayout = layoutOf(clock('edge0001', 1, 1))
-    const { box } = setup(edgeLayout)
+    const { box } = setupWithButtons(edgeLayout)
     expect(box('clock').dataset.atTop).toBe('true')
     expect(box('clock').dataset.atLeft).toBe('true')
+    expect(box('clock').querySelector('.widget-box__options')).not.toBeNull()
     expect(css).toMatch(
       /\.widget-box\[data-at-top='true'\] \.widget-box__grip\[data-grip='nw'\],[\s\S]*?\.widget-box\[data-at-top='true'\] \.widget-box__grip\[data-grip='ne'\] \{\s*top: 0;\s*\}/,
     )
     expect(css).toMatch(
       /\.widget-box\[data-at-left='true'\] \.widget-box__grip\[data-grip='nw'\],[\s\S]*?\.widget-box\[data-at-left='true'\] \.widget-box__grip\[data-grip='sw'\] \{\s*left: 0;\s*\}/,
     )
+  })
+
+  it('keeps the top-right grip clear of the remove button', () => {
+    const edgeLayout = layoutOf(clock('clock0001', 9, 1))
+    const { box } = setupWithButtons(edgeLayout)
+    const right = box('clock')
+
+    expect(right.dataset.atTop).toBe('true')
+    expect(right.dataset.atRight).toBe('true')
+    expect(right.querySelector('.widget-box__grip[data-grip="ne"]')).not.toBeNull()
+    expect(right.querySelector('.widget-box__remove')).not.toBeNull()
+
+    expect(css).toMatch(
+      /\.widget-box\[data-at-top='true'\]\[data-at-left='true'\] \.widget-box__grip\[data-grip='nw'\] \{\s*top: 1\.75rem;\s*left: 1\.75rem;/,
+    )
+    expect(css).toMatch(
+      /\.widget-box\[data-at-top='true'\]\[data-at-right='true'\] \.widget-box__grip\[data-grip='ne'\] \{\s*top: 1\.75rem;\s*right: 1\.75rem;/,
+    )
+    expect(css).toMatch(/\.widget-box__grip\s*\{\s*position: absolute;\s*z-index: 1;/)
+    expect(css).toMatch(
+      /\.widget-box__options,\s*\.widget-box__remove \{\s*position: absolute;\s*top: 0\.375rem;[\s\S]*?width: 1\.75rem;\s*height: 1\.75rem;/,
+    )
+    expect(css).toMatch(/\.widget-box__options,\s*\.widget-box__remove\s*\{\s*z-index:\s*2;/)
   })
 
   it('saves once on release however many times the pointer moved, and none before', () => {

@@ -593,10 +593,13 @@ describe('the Grid styles', () => {
     expect(rule('.grid--editing .widget-box')).toMatch(/position:\s*relative/)
   })
 
-  it('rings a focused frame in page ink with a dark line outside it', () => {
-    const focused = rule('.grid--editing .widget-box:focus-visible')
-    expect(focused).toMatch(/outline:\s*3px solid var\(--page-fg\)/)
+  it('distinguishes a focused unselected frame from a selected frame', () => {
+    const focused = rule(".grid--editing .widget-box:focus-visible:not([data-selected='true'])")
+    expect(focused).toMatch(/outline:\s*2px solid var\(--page-fg\)/)
     expect(focused).toMatch(/box-shadow:\s*0 0 0 1px rgb\(0 0 0 \/ 60%\)/)
+    expect(rule(".grid--editing .widget-box[data-selected='true']")).toContain(
+      'outline: 3px solid var(--page-fg)',
+    )
   })
 
   it('uses the page ink for the edit mode dot grid and frame', () => {
