@@ -192,6 +192,20 @@ describe('Grid, selecting a Widget', () => {
     expect(box('weather').dataset.selected).toBe('true')
   })
 
+  it('clears a focused selection on Escape before the next Escape leaves edit mode', () => {
+    const { box } = setup()
+    const frame = box('clock')
+    fireEvent.focus(frame)
+    expect(frame.dataset.selected).toBe('true')
+
+    expect(fireEvent.keyDown(frame, { key: 'Escape' })).toBe(false)
+    expect(frame.dataset.selected).toBe('false')
+    expect(screen.getByRole('button', { name: 'Done' })).toBeTruthy()
+
+    expect(fireEvent.keyDown(frame, { key: 'Escape' })).toBe(false)
+    expect(screen.getByRole('button', { name: 'Edit' })).toBeTruthy()
+  })
+
   it('clears selection on an empty Grid press and when Done ends editing', () => {
     const { box, grid } = setup()
     fireEvent.click(box('clock'))
