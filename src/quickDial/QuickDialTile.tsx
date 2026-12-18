@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'preact/hooks'
+import { useState } from 'preact/hooks'
 
 import { readableInk } from '@/backdrop/readableInk'
 import { useEditMode } from '@/components/EditMode/useEditMode'
@@ -31,12 +31,16 @@ export function QuickDialTile({
   const { editing } = useEditMode()
   const tidy = tidyUrl(url)
   const host = tidy ? new URL(tidy).hostname : ''
-  const [failed, setFailed] = useState(false)
-  const [uploadedFailed, setUploadedFailed] = useState(false)
-  useEffect(() => {
-    setFailed(false)
-    setUploadedFailed(false)
-  }, [tidy, uploadedIcon])
+  const siteSrc = host && showIcon ? iconUrl(host) : ''
+  const [failedSiteSrc, setFailedSiteSrc] = useState<string | null>(null)
+  const [failedUploadedSrc, setFailedUploadedSrc] = useState<string | null>(null)
+  const usingUploaded = Boolean(uploadedIcon && failedUploadedSrc !== uploadedIcon)
+  const src = usingUploaded ? (uploadedIcon ?? '') : siteSrc
+  const failed = !usingUploaded && failedSiteSrc === siteSrc
+  const failImage = (imageSrc: string) => {
+    if (imageSrc === uploadedIcon) setFailedUploadedSrc(imageSrc)
+    else setFailedSiteSrc(imageSrc)
+  }
   const text = label.trim() || host
   const stopInEdit = (event: Event) => {
     if (editing) event.preventDefault()
@@ -62,11 +66,12 @@ export function QuickDialTile({
           {host && !failed ? (
             <img
               alt=""
-              onError={() =>
-                uploadedIcon && !uploadedFailed ? setUploadedFailed(true) : setFailed(true)
-              }
+              onError={() => failImage(src)}
+              ref={(image) => {
+                if (image?.complete && image.naturalWidth === 0) failImage(src)
+              }}
               referrerPolicy="no-referrer"
-              src={uploadedIcon && !uploadedFailed ? uploadedIcon : iconUrl(host)}
+              src={src}
             />
           ) : (
             <span aria-hidden="true">{host.charAt(0).toUpperCase()}</span>

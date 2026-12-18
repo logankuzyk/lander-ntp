@@ -8,3 +8,13 @@ describe('Quick dial label layout', () => {
     expect(rule('.quick-dial')).toContain('flex-direction: column')
   })
 })
+
+describe('Quick dial icon editor controls', () => {
+  it('keeps hover buttons round and separates the icon preview from the switch', () => {
+    expect(rule('.quick-dial-icon-editor__button')).toContain('flex: none')
+    expect(rule('.quick-dial-icon-editor__button')).toContain('width: 24px')
+    expect(rule('.quick-dial-icon-editor__button')).toContain('height: 24px')
+    expect(rule('.quick-dial-icon-editor__button')).toContain('border-radius: 50%')
+    expect(rule('.settings__row--icon')).toContain('margin-top: 8px')
+  })
+})

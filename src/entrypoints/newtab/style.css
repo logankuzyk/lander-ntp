@@ -1399,6 +1399,10 @@ body {
   padding-top: calc((var(--popover-control) - var(--popover-line)) / 2);
 }
 
+.settings__row--icon {
+  margin-top: 8px;
+}
+
 .settings__row--icon > div {
   display: grid;
   justify-items: start;
@@ -1435,6 +1439,7 @@ body {
 
 .quick-dial-icon-editor__button {
   display: grid;
+  flex: none;
   place-items: center;
   width: 24px;
   height: 24px;

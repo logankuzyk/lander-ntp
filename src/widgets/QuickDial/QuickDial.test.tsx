@@ -1,11 +1,19 @@
 import { fireEvent, render, screen } from '@testing-library/preact'
-import { describe, expect, it, vi } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
 import { EditModeProvider, useEditMode } from '@/components/EditMode/useEditMode'
 
 import { QuickDial } from './QuickDial'
 
 describe('Quick dial', () => {
+  beforeEach(() => {
+    vi.spyOn(HTMLImageElement.prototype, 'complete', 'get').mockReturnValue(false)
+  })
+
+  afterEach(() => {
+    vi.restoreAllMocks()
+  })
+
   it('shows its uploaded icon first and falls back to the site icon if it fails', () => {
     const { container } = render(
       <QuickDial
@@ -34,6 +42,27 @@ describe('Quick dial', () => {
     fireEvent.error(image)
     expect(screen.getByText('E')).toBeTruthy()
     expect(container.querySelector('img')).toBeNull()
+  })
+
+  it('shows the chosen colour when the site icon has already failed at mount', () => {
+    const complete = vi.spyOn(HTMLImageElement.prototype, 'complete', 'get').mockReturnValue(true)
+    const naturalWidth = vi
+      .spyOn(HTMLImageElement.prototype, 'naturalWidth', 'get')
+      .mockReturnValue(0)
+    const { container } = render(
+      <QuickDial
+        colour="#e63946"
+        iconUrl={() => '/missing.ico'}
+        label="Example"
+        newTab={false}
+        url="example.com"
+      />,
+    )
+    complete.mockRestore()
+    naturalWidth.mockRestore()
+
+    expect(container.querySelector('.quick-dial__icon')?.getAttribute('style')).toContain('#e63946')
+    expect(screen.getByText('E')).toBeTruthy()
   })
 
   it('does not put a generated colour behind a site favicon', () => {
