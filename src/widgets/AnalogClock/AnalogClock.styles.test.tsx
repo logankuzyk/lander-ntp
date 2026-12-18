@@ -20,4 +20,19 @@ describe('the Analog clock styles', () => {
       /@media \(prefers-reduced-motion: reduce\) \{\s*\.analog-clock__hand--second\s*\{\s*animation:\s*none/,
     )
   })
+
+  it('keeps the date window border thin at every Widget size', () => {
+    expect(rule('.analog-clock__date-window')).toMatch(/stroke-width:\s*1px(?:;|$)/)
+    expect(rule('.analog-clock__date-window')).toMatch(/vector-effect:\s*non-scaling-stroke(?:;|$)/)
+  })
+
+  it('declares a central baseline for the date text', () => {
+    expect(rule('.analog-clock__date')).toMatch(/dominant-baseline:\s*central(?:;|$)/)
+  })
+
+  it('uses proportional lining figures for the date text', () => {
+    expect(rule('.analog-clock__date')).toMatch(
+      /font-variant-numeric:\s*proportional-nums\s+lining-nums(?:;|$)/,
+    )
+  })
 })

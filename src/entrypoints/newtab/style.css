@@ -669,7 +669,8 @@ body {
 .analog-clock__date-window {
   fill: rgb(0 0 0 / 18%);
   stroke: currentColor;
-  stroke-width: 1;
+  stroke-width: 1px;
+  vector-effect: non-scaling-stroke;
 }
 
 .analog-clock__tick {
@@ -709,11 +710,11 @@ body {
 }
 
 .analog-clock__date {
-  dominant-baseline: middle;
+  dominant-baseline: central;
   fill: currentColor;
   font-size: 6px;
   font-weight: 500;
-  font-variant-numeric: tabular-nums;
+  font-variant-numeric: proportional-nums lining-nums;
 }
 
 @keyframes analog-tick {
