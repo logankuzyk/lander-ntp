@@ -80,8 +80,10 @@ function setup(layout: Layout = LAYOUT, { canChange = true, commit, editing = tr
   const box = (type: string) =>
     view.container.querySelector<HTMLElement>(`.widget-box[data-widget="${type}"]`)!
   const handle = (type: string) =>
-    box(type).querySelector<HTMLElement>('.widget-box__resize') as HTMLElement
-  return { box, commit: onCommit as ReturnType<typeof vi.fn>, grid, handle, view }
+    box(type).querySelector<HTMLElement>('.widget-box__grip[data-grip="se"]')!
+  const grip = (type: string, side: string) =>
+    box(type).querySelector<HTMLElement>(`.widget-box__grip[data-grip="${side}"]`)!
+  return { box, commit: onCommit as ReturnType<typeof vi.fn>, grid, grip, handle, view }
 }
 
 const MOUSE = { button: 0, isPrimary: true, pointerId: 1, pointerType: 'mouse' }
@@ -175,26 +177,49 @@ describe('Grid, selecting a Widget', () => {
   })
 })
 
-describe('Grid, the resize handle', () => {
-  it('is on every Widget it can resize in edit mode, as a round mark that is not a control', () => {
-    const { handle } = setup()
+describe('Grid resize grips', () => {
+  it('draws eight pointer-only grips on a selected Widget', () => {
+    const { box } = setup()
+    fireEvent.click(box('clock'))
+    const grips = [...box('clock').querySelectorAll<HTMLElement>('.widget-box__grip')]
+
+    expect(grips.map((grip) => grip.dataset.grip)).toEqual([
+      'nw',
+      'n',
+      'ne',
+      'e',
+      'se',
+      's',
+      'sw',
+      'w',
+    ])
+    expect(grips.every((grip) => grip.getAttribute('aria-hidden') === 'true')).toBe(true)
+    expect(grips.every((grip) => grip.hasAttribute('tabindex') === false)).toBe(true)
+    expect(grips.every((grip) => grip.dataset.selected === 'true')).toBe(true)
+  })
+})
+
+describe('Grid, resize grips', () => {
+  it('draws all eight pointer-only grips on every resizable Widget', () => {
+    const { box, grip } = setup()
     for (const type of ['clock', 'weather']) {
-      expect(handle(type)).not.toBeNull()
-      // Pointer only: the keyboard has its own way (W23), and Tab has enough stops.
-      expect(handle(type).getAttribute('aria-hidden')).toBe('true')
-      expect(handle(type).tagName).not.toBe('BUTTON')
-      expect(handle(type).getAttribute('tabindex')).toBeNull()
+      for (const side of ['nw', 'n', 'ne', 'e', 'se', 's', 'sw', 'w']) {
+        expect(grip(type, side).getAttribute('aria-hidden')).toBe('true')
+        expect(grip(type, side).tagName).not.toBe('BUTTON')
+        expect(grip(type, side).hasAttribute('tabindex')).toBe(false)
+      }
+      expect(box(type).querySelectorAll('.widget-box__grip')).toHaveLength(8)
     }
   })
 
   it('is not there outside edit mode', () => {
     const { view } = setup(LAYOUT, { editing: false })
-    expect(view.container.querySelector('.widget-box__resize')).toBeNull()
+    expect(view.container.querySelector('.widget-box__grip')).toBeNull()
   })
 
   it('is not there on a Layout that may not be changed', () => {
     const { view } = setup(LAYOUT, { canChange: false })
-    expect(view.container.querySelector('.widget-box__resize')).toBeNull()
+    expect(view.container.querySelector('.widget-box__grip')).toBeNull()
   })
 
   it('is not on a Widget of a type this version does not know, which has no sizes', () => {
@@ -203,26 +228,203 @@ describe('Grid, the resize handle', () => {
       weather('w', 11, 1),
     )
     const { box } = setup(future)
-    expect(box('future-widget').querySelector('.widget-box__resize')).toBeNull()
-    expect(box('weather').querySelector('.widget-box__resize')).not.toBeNull()
+    expect(box('future-widget').querySelector('.widget-box__grip')).toBeNull()
+    expect(box('weather').querySelectorAll('.widget-box__grip')).toHaveLength(8)
   })
 
-  it('says a Widget can be dragged and resized by the Grid’s class, and hides the handle without it', () => {
+  it('shows grips on selection and uses proximity for an unselected Widget', () => {
     const { grid } = setup()
     expect(grid().classList.contains('grid--movable')).toBe(true)
-    expect(rule('.widget-box__resize')).toMatch(/display:\s*none/)
-    expect(rule('.grid--movable .widget-box__resize')).toMatch(/display:\s*grid/)
+    expect(rule(".grid--movable .widget-box[data-selected='true'] .widget-box__grip")).toMatch(
+      /visibility:\s*visible/,
+    )
+    expect(rule(".grid--movable .widget-box__grip[data-near='true']")).toMatch(
+      /visibility:\s*visible/,
+    )
   })
 
-  it('does not hide the Options and remove buttons’ corners: it is the bottom right', () => {
-    const body = rule('.widget-box__resize')
-    expect(body).toMatch(/bottom:/)
-    expect(body).toMatch(/right:/)
-    expect(body).not.toMatch(/\btop:|\bleft:/)
+  it('puts grips on the outline, uses 44px hit areas, and moves border grips inside', () => {
+    const gripRule = rule('.widget-box__grip')
+    expect(gripRule).toMatch(/width:\s*44px/)
+    expect(gripRule).toMatch(/height:\s*44px/)
+    expect(rule(".widget-box__grip[data-grip='n']")).toMatch(/top:\s*-22px/)
+    expect(css).toMatch(
+      /\.widget-box\[data-at-top='true'\] \.widget-box__grip\[data-grip='nw'\],[\s\S]*?\.widget-box\[data-at-top='true'\] \.widget-box__grip\[data-grip='ne'\] \{\s*top: 0;\s*\}/,
+    )
+    expect(css).toMatch(
+      /\.widget-box\[data-at-left='true'\] \.widget-box__grip\[data-grip='nw'\],[\s\S]*?\.widget-box\[data-at-left='true'\] \.widget-box__grip\[data-grip='sw'\] \{\s*left: 0;\s*\}/,
+    )
   })
 })
 
 describe('Grid, resizing a Widget by its handle', () => {
+  it.each([
+    ['north-west corner', 'nw', -100, -100, { col: 4, h: 3, row: 3, w: 5 }],
+    ['north edge', 'n', 0, -100, { col: 5, h: 3, row: 3, w: 4 }],
+    ['north-east corner', 'ne', 100, -100, { col: 5, h: 3, row: 3, w: 5 }],
+    ['east edge', 'e', 100, 0, { col: 5, h: 2, row: 4, w: 5 }],
+    ['south-east corner', 'se', 100, 100, { col: 5, h: 3, row: 4, w: 5 }],
+    ['south edge', 's', 0, 100, { col: 5, h: 3, row: 4, w: 4 }],
+    ['south-west corner', 'sw', -100, 100, { col: 4, h: 3, row: 4, w: 5 }],
+    ['west edge', 'w', -100, 0, { col: 4, h: 2, row: 4, w: 5 }],
+  ] as const)('%s resizes from its sides and commits once', (_name, side, dx, dy, expected) => {
+    const { box, commit, grip } = setup()
+    fireEvent.click(box('clock'))
+    const target = grip('clock', side)
+    const start = {
+      e: { x: 800, y: 400 },
+      n: { x: 600, y: 300 },
+      ne: { x: 800, y: 300 },
+      nw: { x: 400, y: 300 },
+      s: { x: 600, y: 500 },
+      se: { x: 800, y: 500 },
+      sw: { x: 400, y: 500 },
+      w: { x: 400, y: 400 },
+    }[side]
+    press(target, start.x, start.y)
+    drag(target, start.x + dx, start.y + dy)
+    expect(box('clock').classList.contains('widget-box--resizing')).toBe(true)
+    release(target, start.x + dx, start.y + dy)
+
+    expect(commit).toHaveBeenCalledTimes(1)
+    expect(sizeOf(commit.mock.calls[0]![0] as Layout, 'clock0001')).toEqual({ ...expected })
+  })
+
+  it('marks a refused resize red and commits nothing', () => {
+    const { box, commit, grip, view } = setup(BESIDE)
+    const target = grip('clock', 'e')
+    press(target, 600, 400)
+    drag(target, 800, 400)
+    expect(view.container.querySelector('.grid__ghost')?.getAttribute('data-valid')).toBe('false')
+    expect(rule(".grid__ghost[data-valid='false']")).toMatch(/rgb\(255 99 99\)/)
+    release(target, 800, 400)
+    expect(commit).not.toHaveBeenCalled()
+    expect(box('clock').classList.contains('widget-box--resizing')).toBe(false)
+  })
+
+  it.each([
+    ['past the smallest size', 500, 300],
+    ['past the largest size and page edge', 1300, 800],
+  ])('marks a resize %s red and commits nothing', (_reason, x, y) => {
+    const { commit, grip, view } = setup()
+    const target = grip('clock', 'se')
+    press(target, 800, 500)
+    drag(target, x, y)
+    expect(view.container.querySelector('.grid__ghost')?.getAttribute('data-valid')).toBe('false')
+    release(target, x, y)
+    expect(commit).not.toHaveBeenCalled()
+  })
+
+  it('shows only the nearest grip within 24px on an unselected Widget', () => {
+    const { box, grid } = setup()
+    vi.spyOn(Element.prototype, 'getBoundingClientRect').mockImplementation(function (
+      this: Element,
+    ) {
+      // Only the Clock is in this pointer's neighborhood. The Weather's grips must not
+      // share these synthetic coordinates: real Widgets occupy different places on the Grid.
+      const widgetId = this.closest<HTMLElement>('.widget-box')?.dataset.widgetId
+      if (widgetId && widgetId !== 'clock0001') {
+        return {
+          bottom: 5001,
+          height: 2,
+          left: 4999,
+          right: 5001,
+          top: 4999,
+          width: 2,
+          x: 5000,
+          y: 5000,
+        } as DOMRect
+      }
+      const centers: Record<string, [number, number]> = {
+        e: [800, 400],
+        n: [600, 300],
+        ne: [800, 300],
+        nw: [400, 300],
+        s: [600, 500],
+        se: [800, 500],
+        sw: [400, 500],
+        w: [400, 400],
+      }
+      const side = (this as HTMLElement).dataset.grip
+      const [x, y]: [number, number] = side ? (centers[side] ?? [0, 0]) : [0, 0]
+      return {
+        bottom: y + 1,
+        height: 2,
+        left: x - 1,
+        right: x + 1,
+        top: y - 1,
+        width: 2,
+        x,
+        y,
+      } as DOMRect
+    })
+    fireEvent.pointerMove(grid(), { buttons: 0, clientX: 801, clientY: 501, pointerType: 'mouse' })
+    expect(box('clock').querySelector('[data-grip="se"]')?.getAttribute('data-near')).toBe('true')
+    expect(box('clock').querySelectorAll('.widget-box__grip[data-near="true"]')).toHaveLength(1)
+    expect(document.querySelectorAll('.widget-box__grip[data-near="true"]')).toHaveLength(1)
+    expect(box('clock').dataset.selected).toBe('false')
+  })
+
+  it('uses the nearest overlapping hit area on a small Widget', () => {
+    const small = layoutOf(weather('wthr0001', 2, 2))
+    const { box, commit, grip } = setup(small)
+    vi.spyOn(Element.prototype, 'getBoundingClientRect').mockImplementation(function (
+      this: Element,
+    ) {
+      const centers: Record<string, [number, number]> = {
+        e: [520, 410],
+        n: [510, 400],
+        ne: [520, 400],
+        nw: [500, 400],
+        s: [510, 420],
+        se: [520, 420],
+        sw: [500, 420],
+        w: [500, 410],
+      }
+      const side = (this as HTMLElement).dataset.grip
+      if (side) {
+        const [x, y] = centers[side]!
+        return {
+          bottom: y + 22,
+          height: 44,
+          left: x - 22,
+          right: x + 22,
+          top: y - 22,
+          width: 44,
+          x,
+          y,
+        } as DOMRect
+      }
+      const r = this.classList.contains('grid') ? GRID : { height: 0, left: 0, top: 0, width: 0 }
+      return {
+        ...r,
+        bottom: r.top + r.height,
+        right: r.left + r.width,
+        x: r.left,
+        y: r.top,
+      } as DOMRect
+    })
+    fireEvent.click(box('weather'))
+    const target = grip('weather', 'nw')
+    press(target, 511, 400)
+    drag(target, 411, 400)
+    release(target, 411, 400)
+    expect(commit).not.toHaveBeenCalled()
+  })
+
+  it('places the grips at the page border inside the box', () => {
+    const edgeLayout = layoutOf(clock('edge0001', 1, 1))
+    const { box } = setup(edgeLayout)
+    expect(box('clock').dataset.atTop).toBe('true')
+    expect(box('clock').dataset.atLeft).toBe('true')
+    expect(css).toMatch(
+      /\.widget-box\[data-at-top='true'\] \.widget-box__grip\[data-grip='nw'\],[\s\S]*?\.widget-box\[data-at-top='true'\] \.widget-box__grip\[data-grip='ne'\] \{\s*top: 0;\s*\}/,
+    )
+    expect(css).toMatch(
+      /\.widget-box\[data-at-left='true'\] \.widget-box__grip\[data-grip='nw'\],[\s\S]*?\.widget-box\[data-at-left='true'\] \.widget-box__grip\[data-grip='sw'\] \{\s*left: 0;\s*\}/,
+    )
+  })
+
   it('saves once on release however many times the pointer moved, and none before', () => {
     const { commit, handle } = setup()
     const grab = handle('clock')
@@ -323,7 +525,7 @@ describe('Grid, resizing a Widget by its handle', () => {
     expect(commit).not.toHaveBeenCalled()
   })
 
-  it('shrinks too, down to the smallest size and no further', () => {
+  it('marks overshooting the smallest size refused and saves nothing', () => {
     const { box, commit, handle } = setup()
     press(handle('clock'), HANDLE.x, HANDLE.y)
     drag(handle('clock'), 590, 390)
@@ -331,24 +533,23 @@ describe('Grid, resizing a Widget by its handle', () => {
     expect(box('clock').style.width).toBe('300px')
     expect(box('clock').style.height).toBe('200px')
     expect(document.querySelector<HTMLElement>('.grid__ghost')?.style.gridColumn).toBe('5 / span 3')
-    expect(document.querySelector<HTMLElement>('.grid__ghost')?.dataset.valid).toBe('true')
+    expect(document.querySelector<HTMLElement>('.grid__ghost')?.dataset.valid).toBe('false')
     release(handle('clock'), 590, 390)
-    const [next] = commit.mock.calls[0] as [Layout]
-    expect(sizeOf(next, 'clock0001')).toEqual({ col: 5, h: 2, row: 4, w: 3 })
+    expect(commit).not.toHaveBeenCalled()
   })
 
-  it('stops at the smallest size however far back the pointer goes, even past the top left', () => {
+  it('marks overshooting the smallest size refused however far back the pointer goes', () => {
     const { box, commit, handle } = setup()
     press(handle('clock'), HANDLE.x, HANDLE.y)
     drag(handle('clock'), -300, -300)
     expect(box('clock').style.width).toBe('300px')
     expect(box('clock').style.height).toBe('200px')
+    expect(document.querySelector<HTMLElement>('.grid__ghost')?.dataset.valid).toBe('false')
     release(handle('clock'), -300, -300)
-    const [next] = commit.mock.calls[0] as [Layout]
-    expect(sizeOf(next, 'clock0001')).toEqual({ col: 5, h: 2, row: 4, w: 3 })
+    expect(commit).not.toHaveBeenCalled()
   })
 
-  it('stops at the largest size however far out the pointer goes, off the Grid and the page', () => {
+  it('marks overshooting the largest size refused, off the Grid and page', () => {
     // The Clock at column 2, row 2 has the room, so only its largest, 8 by 4, stops it.
     const { box, commit, handle } = setup(ROOMY)
     const grab = handle('clock')
@@ -359,35 +560,33 @@ describe('Grid, resizing a Widget by its handle', () => {
     expect(box('clock').style.height).toBe('400px')
     const ghost = document.querySelector<HTMLElement>('.grid__ghost')
     expect([ghost?.style.gridColumn, ghost?.style.gridRow]).toEqual(['2 / span 8', '2 / span 4'])
-    expect(ghost?.dataset.valid).toBe('true')
+    expect(ghost?.dataset.valid).toBe('false')
     release(document.body, 5000, 5000)
-    const [next] = commit.mock.calls[0] as [Layout]
-    expect(sizeOf(next, 'clock0001')).toEqual({ col: 2, h: 4, row: 2, w: 8 })
+    expect(commit).not.toHaveBeenCalled()
   })
 
   it('reaches the largest size from a place with exactly that much room', () => {
     const { box, commit, handle } = setup()
     press(handle('clock'), HANDLE.x, HANDLE.y)
-    drag(handle('clock'), 5000, 5000)
-    // From column 5 there are 8 columns (the largest), and 5 rows from row 4 (more than the 4 it may).
+    drag(handle('clock'), 1190, 690)
+    // The pointer reaches exactly the largest size, without overshooting it or the Grid.
     expect(box('clock').style.width).toBe('800px')
     expect(box('clock').style.height).toBe('400px')
-    release(handle('clock'), 5000, 5000)
+    release(handle('clock'), 1190, 690)
     const [next] = commit.mock.calls[0] as [Layout]
     expect(sizeOf(next, 'clock0001')).toEqual({ col: 5, h: 4, row: 4, w: 8 })
   })
 
-  it('stops at the Grid’s edge when that is nearer than the largest size', () => {
+  it('marks a resize past the Grid edge refused', () => {
     // From column 9 there are four columns and from row 7 two rows; the Clock could be 8 by 4.
     const { box, commit, handle } = setup(layoutOf(clock('clock0001', 9, 7, 3, 2)))
     press(handle('clock'), 1190, 790)
     drag(handle('clock'), 5000, 5000)
     expect(box('clock').style.width).toBe('400px')
     expect(box('clock').style.height).toBe('200px')
+    expect(document.querySelector<HTMLElement>('.grid__ghost')?.dataset.valid).toBe('false')
     release(handle('clock'), 5000, 5000)
-    expect(commit).toHaveBeenCalledTimes(1)
-    const [last] = commit.mock.calls[0] as [Layout]
-    expect(sizeOf(last, 'clock0001')).toEqual({ col: 9, h: 2, row: 7, w: 4 })
+    expect(commit).not.toHaveBeenCalled()
   })
 
   it('draws the outline refused over a neighbour, and a release there saves nothing', () => {
@@ -468,7 +667,7 @@ describe('Grid, resizing a Widget by its handle', () => {
     fireEvent.click(screen.getByText('start'))
     const handle = (type: string) =>
       view.container.querySelector<HTMLElement>(
-        `.widget-box[data-widget="${type}"] .widget-box__resize`,
+        `.widget-box[data-widget="${type}"] .widget-box__grip[data-grip="se"]`,
       )!
     const boxOf = (type: string) =>
       view.container.querySelector<HTMLElement>(`.widget-box[data-widget="${type}"]`)!
@@ -527,13 +726,13 @@ describe('Grid, a press on the handle and a press on the Widget are not each oth
   it('does not move the Widget when the handle is pressed and dragged', () => {
     const { box, commit, handle } = setup()
     press(handle('clock'), HANDLE.x, HANDLE.y)
-    drag(handle('clock'), HANDLE.x - 200, HANDLE.y - 100)
+    drag(handle('clock'), HANDLE.x - 100, HANDLE.y)
     expect(moving(box('clock'))).toBe(false)
     expect(box('clock').style.transform).toBe('')
     expect(box('clock').style.gridColumn).toBe('5 / span 4')
-    release(handle('clock'), HANDLE.x - 200, HANDLE.y - 100)
+    release(handle('clock'), HANDLE.x - 100, HANDLE.y)
     const [next] = commit.mock.calls[0] as [Layout]
-    // The size changed, the place did not.
+    // A legal resize changed only the size; it did not turn into a move.
     expect(sizeOf(next, 'clock0001')).toEqual({ col: 5, h: 2, row: 4, w: 3 })
   })
 
@@ -589,7 +788,7 @@ describe('Grid, a press on the handle and a press on the Widget are not each oth
 
   it('does not resize outside edit mode or on a Layout that may not be changed', () => {
     const outside = setup(LAYOUT, { editing: false })
-    expect(outside.view.container.querySelector('.widget-box__resize')).toBeNull()
+    expect(outside.view.container.querySelector('.widget-box__grip[data-grip="se"]')).toBeNull()
     press(outside.box('clock'), HANDLE.x, HANDLE.y)
     drag(outside.box('clock'), 990, 590)
     release(outside.box('clock'), 990, 590)
@@ -669,7 +868,7 @@ describe('Grid, a resize that the page changes under', () => {
     )
     fireEvent.click(screen.getByText('start'))
     const grab = view.container.querySelector<HTMLElement>(
-      '.widget-box[data-widget="clock"] .widget-box__resize',
+      '.widget-box[data-widget="clock"] .widget-box__grip[data-grip="se"]',
     )!
     press(grab, HANDLE.x, HANDLE.y)
     drag(grab, 990, 590)
@@ -696,7 +895,7 @@ describe('Grid, a resize that the page changes under', () => {
     )
     fireEvent.click(screen.getByText('start'))
     const grab = view.container.querySelector<HTMLElement>(
-      '.widget-box[data-widget="clock"] .widget-box__resize',
+      '.widget-box[data-widget="clock"] .widget-box__grip[data-grip="se"]',
     )!
     press(grab, HANDLE.x, HANDLE.y)
     drag(grab, 990, 590)
@@ -734,16 +933,15 @@ describe('Grid, a resize that the page changes under', () => {
 })
 
 describe('Grid, a resize that leaves the Grid', () => {
-  it('is a resize when the first move past the threshold is outside the Grid', () => {
+  it('refuses a resize when the first move past the threshold is outside the Grid', () => {
     const { box, commit, handle } = setup()
     press(handle('clock'), HANDLE.x, HANDLE.y)
     // The Bottom bar: the pointer is on the page, not on the Grid.
     drag(document.body, HANDLE.x, 850)
     expect(resizing(box('clock'))).toBe(true)
+    expect(document.querySelector<HTMLElement>('.grid__ghost')?.dataset.valid).toBe('false')
     release(document.body, HANDLE.x, 850)
-    expect(commit).toHaveBeenCalledTimes(1)
-    const [next] = commit.mock.calls[0] as [Layout]
-    expect(sizeOf(next, 'clock0001').h).toBe(4)
+    expect(commit).not.toHaveBeenCalled()
   })
 
   it('is ended by a release outside the Grid before it was a resize: the Widget does not follow after', () => {
@@ -824,7 +1022,7 @@ describe('Grid, resizing with reduced motion', () => {
 
 describe('the styles of a resize', () => {
   it('shows the diagonal cursor on the handle, and lifts the Widget being resized above the others', () => {
-    expect(rule('.widget-box__resize')).toMatch(/cursor:\s*nwse-resize/)
+    expect(rule('.widget-box__grip')).toMatch(/cursor:\s*nwse-resize/)
     expect(rule('.widget-box.widget-box--resizing')).toMatch(/z-index:\s*[1-9]/)
   })
 
@@ -843,30 +1041,18 @@ describe('the styles of a resize', () => {
     expect(rule('.widget-box__name')).toMatch(/max-width:\s*calc\(100% - 3rem\)/)
   })
 
-  it('keeps the handle clear of the Options and remove buttons in a box as narrow as the smallest on a phone', () => {
+  it('keeps the corner buttons clear of the name in a narrow box', () => {
     const start = css.indexOf('@container (max-width: 4.5rem) {')
     const narrow = css.slice(start, css.indexOf('\n}\n', start))
-    expect(narrow).toMatch(/\.widget-box__resize/)
+    expect(narrow).toMatch(/\.widget-box__options/)
+    expect(narrow).toMatch(/\.widget-box__remove/)
     expect(narrow).toMatch(/\.widget-box__name/)
   })
 
-  it('keeps the name out of the handle’s whole hit ring in a narrow box, not only its mark', () => {
-    const start = css.indexOf('@container (max-width: 4.5rem) {')
-    const narrow = css.slice(start, css.indexOf('\n}\n', start))
-    const inside = (selector: string, property: string) => {
-      const body = new RegExp(`${selector.replace(/\./g, '\\.')} \\{([^}]*)\\}`).exec(narrow)?.[1]
-      const value = body && new RegExp(`${property}:\\s*([\\d.]+)rem`).exec(body)?.[1]
-      if (!value) throw new Error(`${selector} gives no ${property} in rem`)
-      return Number(value)
-    }
-    // The ring reaches as far past the mark as `inset` says (in rem, a negative number).
-    const ring = -Number(/inset:\s*(-[\d.]+)rem/.exec(rule('.widget-box__resize::after'))?.[1])
-    const top =
-      inside('.widget-box__resize', 'bottom') + inside('.widget-box__resize', 'height') + ring
-    expect(inside('.widget-box__name', 'bottom')).toBeGreaterThanOrEqual(top)
-  })
-
-  it('is a bigger target than it looks, so a finger can find it', () => {
-    expect(rule('.widget-box__resize::after')).toMatch(/inset:\s*-/)
+  it('uses white dots and pills, with wide pointer hit areas', () => {
+    expect(rule('.widget-box__grip::before')).toMatch(/width:\s*10px/)
+    expect(css).toMatch(/\.widget-box__grip\[data-grip='n'\]::before,[\s\S]*?width: 22px;/)
+    expect(css).toMatch(/\.widget-box__grip\[data-grip='e'\]::before,[\s\S]*?height: 22px;/)
+    expect(rule('.widget-box__grip')).toMatch(/width:\s*44px/)
   })
 })

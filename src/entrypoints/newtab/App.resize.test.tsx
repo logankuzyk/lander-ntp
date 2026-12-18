@@ -60,7 +60,7 @@ const box = (type: string) => {
   return found
 }
 const handle = (type: string) => {
-  const found = box(type).querySelector<HTMLElement>('.widget-box__resize')
+  const found = box(type).querySelector<HTMLElement>('.widget-box__grip[data-grip="se"]')
   if (!found) throw new Error(`no handle on ${type}`)
   return found
 }
@@ -233,7 +233,7 @@ describe('App, resizing a Widget', () => {
     const set = vi.spyOn(fakeBrowser.storage.sync, 'set')
 
     expect(document.querySelector('.grid--movable')).toBeNull()
-    expect(document.querySelector('.widget-box__resize')).toBeNull()
+    expect(document.querySelector('.widget-box__grip[data-grip="se"]')).toBeNull()
     press(box('clock'), HANDLE.x, HANDLE.y)
     drag(box('clock'), 990, 590)
     expect(document.querySelector('.grid__ghost')).toBeNull()
@@ -257,7 +257,7 @@ describe('App, resizing a Widget', () => {
         LAYOUT.widgets[1],
       ],
     })
-    expect(box('future-widget').querySelector('.widget-box__resize')).toBeNull()
+    expect(box('future-widget').querySelector('.widget-box__grip[data-grip="se"]')).toBeNull()
     expect(handle('weather')).not.toBeNull()
   })
 })
@@ -350,7 +350,11 @@ describe('App, the handle and the buttons on the frame', () => {
 
   it('is on the Weather’s small box and apart from its buttons, in the markup', async () => {
     await drawn()
-    const parts = ['.widget-box__options', '.widget-box__remove', '.widget-box__resize']
+    const parts = [
+      '.widget-box__options',
+      '.widget-box__remove',
+      '.widget-box__grip[data-grip="se"]',
+    ]
     for (const part of parts) {
       expect(box('weather').querySelectorAll(part)).toHaveLength(1)
     }

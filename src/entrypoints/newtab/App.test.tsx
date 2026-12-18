@@ -1075,7 +1075,7 @@ describe('App, when the Layout is from a newer version', () => {
     const done = screen.getByRole('button', { name: 'Done' })
     expect(done.parentElement?.textContent).toContain(UPDATE_TO_CHANGE)
     expect(container.querySelector('.grid--movable')).toBeNull()
-    expect(container.querySelector('.widget-box__resize')).toBeNull()
+    expect(container.querySelector('.widget-box__grip[data-grip="se"]')).toBeNull()
     expect(container.querySelector('.widget-box__remove')).toBeNull()
 
     fireEvent.click(await screen.findByRole('button', { name: 'Add' }))

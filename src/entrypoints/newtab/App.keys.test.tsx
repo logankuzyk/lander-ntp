@@ -335,7 +335,7 @@ describe('App, a drag with the mouse while a Widget is picked up from the keyboa
     clock.focus()
     key(clock, 'Enter')
     key(clock, 'ArrowRight', { shiftKey: true })
-    const handle = clock.querySelector<HTMLElement>('.widget-box__resize')!
+    const handle = clock.querySelector<HTMLElement>('.widget-box__grip[data-grip="se"]')!
 
     press(handle, 790, 490)
     drag(handle, 890, 590)

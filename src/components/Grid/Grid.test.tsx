@@ -479,7 +479,7 @@ describe('Grid in edit mode', () => {
     expect(
       screen.queryByRole('button', { name: 'Unknown widget, future-widget options' }),
     ).toBeNull()
-    expect(document.querySelector('.widget-box__resize')).toBeNull()
+    expect(document.querySelector('.widget-box__grip[data-grip="se"]')).toBeNull()
 
     fireEvent.click(screen.getByRole('button', { name: 'Remove Unknown widget, future-widget' }))
 

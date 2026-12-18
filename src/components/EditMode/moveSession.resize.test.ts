@@ -142,36 +142,40 @@ describe('resizeSession, resizing', () => {
     expect(moved.place).toMatchObject({ h: 2, w: 5 })
   })
 
-  it('stops at the largest size, however far the pointer goes', () => {
+  it('marks overshooting the largest size refused, however far the pointer goes', () => {
     // Column 2 to 12 and rows 2 to 8 are free to it, so only the Clock's 8 by 4 stops it.
     const roomy = layoutOf(clock('clock0001', 2, 2))
     const session = held(roomy, 'clock0001')
     const far = move(session, corner(session, 40, 40))
     expect(far.place).toEqual({ col: 2, h: 4, row: 2, w: 8 })
     expect(far.size).toEqual({ h: 4, w: 8 })
-    expect(far.valid).toBe(true)
+    expect(far.valid).toBe(false)
     // Just under it, and at it: not past.
     expect(move(session, corner(session, 3.4, 1.4)).place).toMatchObject({ h: 3, w: 7 })
     expect(move(session, corner(session, 3.6, 1.6)).place).toMatchObject({ h: 4, w: 8 })
     expect(move(session, corner(session, 4.4, 2.4)).place).toMatchObject({ h: 4, w: 8 })
   })
 
-  it('stops at the smallest size, however far back the pointer goes, even past the top left', () => {
+  it('marks overshooting the smallest size refused, even past the top left', () => {
     const session = held(layout, 'clock0001')
     const far = move(session, corner(session, -40, -40))
     expect(far.place).toEqual({ col: 5, h: 2, row: 4, w: 3 })
     expect(far.size).toEqual({ h: 2, w: 3 })
-    expect(far.valid).toBe(true)
+    expect(far.valid).toBe(false)
     expect(move(session, corner(session, -0.6, -0.6)).place).toMatchObject({ h: 2, w: 3 })
     expect(move(session, corner(session, -1.4, 0)).place).toMatchObject({ w: 3 })
     expect(move(session, corner(session, -1.6, 0)).place).toMatchObject({ w: 3 })
   })
 
-  it('clamps each side on its own: the width at its limit and the height free', () => {
+  it('marks only the overshot axis refused: the width at its limit and height free', () => {
     const roomy = layoutOf(clock('clock0001', 2, 2))
     const session = held(roomy, 'clock0001')
-    expect(move(session, corner(session, 40, 1)).place).toMatchObject({ h: 3, w: 8 })
-    expect(move(session, corner(session, -40, 1)).place).toMatchObject({ h: 3, w: 3 })
+    const tooWide = move(session, corner(session, 40, 1))
+    expect(tooWide.place).toMatchObject({ h: 3, w: 8 })
+    expect(tooWide.valid).toBe(false)
+    const tooNarrow = move(session, corner(session, -40, 1))
+    expect(tooNarrow.place).toMatchObject({ h: 3, w: 3 })
+    expect(tooNarrow.valid).toBe(false)
   })
 
   it('stops at the edge of the Grid when that is nearer than the largest size', () => {
@@ -180,7 +184,7 @@ describe('resizeSession, resizing', () => {
     const session = held(edge, 'clock0001')
     const far = move(session, corner(session, 40, 40))
     expect(far.place).toEqual({ col: 9, h: ROWS - 7 + 1, row: 7, w: COLS - 9 + 1 })
-    expect(far.valid).toBe(true)
+    expect(far.valid).toBe(false)
     expect(far.size).toEqual({ h: 2, w: 4 })
   })
 
@@ -189,7 +193,7 @@ describe('resizeSession, resizing', () => {
     const session = held(layout, 'wthr0001')
     const far = move(session, corner(session, 40, 0.2))
     expect(far.place).toEqual({ col: 11, h: 2, row: 1, w: 2 })
-    expect(far.valid).toBe(true)
+    expect(far.valid).toBe(false)
   })
 
   it('refuses a size that takes another Widget’s cells, and says what size it would have been', () => {
@@ -279,9 +283,13 @@ describe('resizeSession, resizing', () => {
   it('does not change the session it was given, or the Layout', () => {
     const before = stored(layout)
     const session = held(layout, 'clock0001')
-    const copy = structuredClone({ ...session, definition: undefined })
+    const { definition, editable: sessionEditable, ...values } = session
+    const copy = structuredClone(values)
     move(session, corner(session, 3, 2))
-    expect({ ...session, definition: undefined }).toEqual(copy)
+    const { definition: afterDefinition, editable: afterEditable, ...after } = session
+    expect(after).toEqual(copy)
+    expect(afterDefinition).toBe(definition)
+    expect(afterEditable).toBe(sessionEditable)
     expect(stored(layout)).toEqual(before)
   })
 })
@@ -303,13 +311,13 @@ describe('resizeSession, dropping', () => {
     )
   })
 
-  it('gives the size it was clamped to, not the one the pointer reached', () => {
+  it('does not commit a pointer resize after it has been refused at a size limit', () => {
     const roomy = layoutOf(clock('clock0001', 2, 2))
     const session = held(roomy, 'clock0001')
     const large = drop(move(session, corner(session, 40, 40)), editable(roomy))
-    expect(large && stored(large)).toEqual(stored(layoutOf(clock('clock0001', 2, 2, 8, 4))))
+    expect(large).toBeNull()
     const small = drop(move(session, corner(session, -40, -40)), editable(roomy))
-    expect(small && stored(small)).toEqual(stored(layoutOf(clock('clock0001', 2, 2, 3, 2))))
+    expect(small).toBeNull()
   })
 
   it('gives one result however many moves came before it', () => {
