@@ -223,7 +223,7 @@ describe('the Bookmarks Widget', () => {
     expect(rule('.bookmarks__tile')).toContain('container-type: size')
     expect(rule('.bookmarks__tile .quick-dial')).toContain('width: 100%')
     expect(rule('.bookmarks__tile .quick-dial')).toContain('height: 100%')
-    expect(rule('.quick-dial')).toContain('font-size: min(18cqw, 18cqh)')
+    expect(rule('.bookmarks__tile .quick-dial')).toContain('font-size: clamp(10px, 33cqh, 22px)')
     expect(rule('.widget-box')).toContain('position: relative')
   })
 
