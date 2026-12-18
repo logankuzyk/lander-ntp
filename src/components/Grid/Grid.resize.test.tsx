@@ -290,6 +290,23 @@ describe('Grid, resizing a Widget by its handle', () => {
     expect(sizeOf(commit.mock.calls[0]![0] as Layout, 'clock0001')).toEqual({ ...expected })
   })
 
+  it.each([
+    ['west', 'w', 400, 400, 300, 400, 'translate(-100px, 0px)'],
+    ['north', 'n', 600, 300, 600, 200, 'translate(0px, -100px)'],
+  ] as const)(
+    'keeps the opposite edge fixed in the live %s resize preview',
+    (_name, side, startX, startY, endX, endY, transform) => {
+      const { box, grip } = setup()
+      const target = grip('clock', side)
+      press(target, startX, startY)
+      drag(target, endX, endY)
+
+      // A west/north resize grows to the left/up while its opposite edge stays in place.
+      expect(box('clock').style.transform).toBe(transform)
+      expect(document.querySelector('.grid__ghost')?.getAttribute('data-valid')).toBe('true')
+    },
+  )
+
   it('marks a refused resize red and commits nothing', () => {
     const { box, commit, grip, view } = setup(BESIDE)
     const target = grip('clock', 'e')
