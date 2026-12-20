@@ -74,7 +74,7 @@ describe('the tour stories', () => {
       expect(progress()).toBe(count)
       if (name === 'AddStop') {
         expect(screen.getByRole('note').textContent).toContain(
-          'The Date, Analog clock, Bookmarks and Quick dial are in the same menu. A Quick dial is one site; add one for each.',
+          'The Date, Analog clock and Bookmarks are in the same menu.',
         )
       }
       if (name === 'BackgroundStop') {

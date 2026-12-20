@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 
-import { NEWS, type PageTourStop, TOUR } from './callouts'
+import { NEWS, type PageCallout, type PageTourStop, TOUR } from './callouts'
 
 describe('the tour', () => {
   it('goes from Edit to Add on the page, then Background in the settings panel', () => {
@@ -11,9 +11,7 @@ describe('the tour', () => {
     expect(TOUR.map(({ id }) => id)).toEqual(['tour-edit', 'tour-add', 'tour-photos'])
     const add = TOUR.find(({ id }) => id === 'tour-add')
     const background = TOUR.find(({ id }) => id === 'tour-photos')
-    expect(add?.body).toBe(
-      'The Date, Analog clock, Bookmarks and Quick dial are in the same menu. A Quick dial is one site; add one for each.',
-    )
+    expect(add?.body).toBe('The Date, Analog clock and Bookmarks are in the same menu.')
     expect(background).toMatchObject({
       id: 'tour-photos',
       section: 'photos',
@@ -66,7 +64,11 @@ describe('the tour', () => {
       ]),
     ]
     for (const text of onboardingText) {
-      if (text !== undefined) expect(text).not.toMatch(/keyboard|\bE\b|Tab|Enter|arrow|Shift/i)
+      if (text !== undefined) {
+        expect(text).not.toMatch(/keyboard|\bE\b|Enter|arrow|Shift/i)
+        // Lowercase “tab” describes the Background settings tab; capitalized Tab names the key.
+        expect(text).not.toMatch(/\bTab\b/)
+      }
     }
   })
 })
@@ -87,8 +89,8 @@ describe('the news', () => {
   describe('the update note about the Layout', () => {
     const note = NEWS.find(({ id }) => id === 'layout')
 
-    it('is the one entry, at the Edit button', () => {
-      expect(NEWS.map(({ id }) => id)).toEqual(['layout'])
+    it('is the first entry, before the note about Widgets and backgrounds', () => {
+      expect(NEWS.map(({ id }) => id)).toEqual(['layout', 'widgets-and-backgrounds'])
       expect(note?.target).toBe('edit')
       expect(note?.section).toBeUndefined()
     })
@@ -121,6 +123,42 @@ describe('the news', () => {
     it('is shown to anyone with it: not held back by the settings', () => {
       expect(note?.relevant).toBeUndefined()
       expect(note?.available).toBeUndefined()
+    })
+  })
+
+  describe('the update note about Widgets and backgrounds', () => {
+    const note = NEWS.find(
+      (entry): entry is PageCallout =>
+        entry.id === 'widgets-and-backgrounds' && entry.target !== undefined,
+    )
+
+    it('follows the Layout note and introduces the new Widgets, Background tab and photo favourites', () => {
+      expect(NEWS.map(({ id }) => id)).toEqual(['layout', 'widgets-and-backgrounds'])
+      expect(note).toMatchObject({
+        actionLabel: 'Show me',
+        body: 'Three new widgets are in Add. Settings has a Background tab with solid colours, and photo details has a heart for favourites.',
+        target: 'edit',
+        title: 'New: widgets and backgrounds',
+      })
+    })
+
+    it('walks through Add, the photo heart, and the Background tab', () => {
+      expect(note?.walk?.map(({ id }) => id)).toEqual([
+        'news-widgets-add',
+        'news-photo-heart',
+        'news-background',
+      ])
+      expect(note?.walk?.map(({ target }) => target)).toEqual([
+        'menu-item',
+        'photo-heart',
+        undefined,
+      ])
+      expect(note?.walk?.map((stop) => ('show' in stop ? stop.show : null))).toEqual([
+        { adding: true, editing: true },
+        { adding: false, editing: false, info: true },
+        null,
+      ])
+      expect(note?.walk?.[2]).toMatchObject({ section: 'photos' })
     })
   })
 })
