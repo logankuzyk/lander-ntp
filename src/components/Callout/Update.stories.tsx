@@ -30,7 +30,7 @@ export const WidgetsInAdd: Story = {
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement)
     await userEvent.click(await canvas.findByRole('button', { name: COPY['news.show-me'] }))
-    await expect(canvas.getByRole('menu', { name: 'Add a widget' })).toBeInTheDocument()
+    await expect(await canvas.findByRole('menu', { name: 'Add a widget' })).toBeInTheDocument()
   },
 }
 
@@ -48,7 +48,7 @@ export const WidgetsAtLimit: Story = {
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement)
     await userEvent.click(await canvas.findByRole('button', { name: COPY['news.show-me'] }))
-    await expect(canvas.getByRole('menu', { name: 'Add a widget' })).toBeInTheDocument()
+    await expect(await canvas.findByRole('menu', { name: 'Add a widget' })).toBeInTheDocument()
     await expect(
       canvas.getByText("That's all 8 widgets. Remove one to add another."),
     ).toBeInTheDocument()
@@ -61,8 +61,9 @@ export const Heart: Story = {
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement)
     await userEvent.click(await canvas.findByRole('button', { name: COPY['news.show-me'] }))
-    await userEvent.click(await canvas.findByRole('button', { name: COPY['tour.next'] }))
-    await expect(canvas.getByRole('dialog', { name: 'Photo details' })).toBeInTheDocument()
+    await canvas.findByText(COPY['news-widgets-add.title'])
+    await userEvent.click(canvas.getByRole('button', { name: COPY['tour.next'] }))
+    await expect(await canvas.findByRole('dialog', { name: 'Photo details' })).toBeInTheDocument()
     await expect(canvas.getByRole('button', { name: 'Favourite' })).toBeInTheDocument()
   },
 }
@@ -73,9 +74,11 @@ export const Background: Story = {
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement)
     await userEvent.click(await canvas.findByRole('button', { name: COPY['news.show-me'] }))
-    await userEvent.click(await canvas.findByRole('button', { name: COPY['tour.next'] }))
-    await userEvent.click(await canvas.findByRole('button', { name: COPY['tour.next'] }))
-    await expect(canvas.getByRole('tab', { name: /Background/ })).toHaveAttribute(
+    await canvas.findByText(COPY['news-widgets-add.title'])
+    await userEvent.click(canvas.getByRole('button', { name: COPY['tour.next'] }))
+    await canvas.findByText(COPY['news-photo-heart.title'])
+    await userEvent.click(canvas.getByRole('button', { name: COPY['tour.next'] }))
+    await expect(await canvas.findByRole('tab', { name: /Background/ })).toHaveAttribute(
       'aria-selected',
       'true',
     )

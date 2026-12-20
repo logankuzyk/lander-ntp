@@ -12,7 +12,7 @@ import { takeTour } from '../../../.storybook/takeTour'
 // whole page (`App`) over a seeded new install, the welcome answered with "Show me around" and
 // Next pressed until the stop. The tour is page state, so storage only holds the install. Nothing
 // is fetched. They fill the window; the toolbar's Viewport menu has 1440 by 900, 1366 by 768 and
-// a phone's 390 by 800. The words are proposed, for the owner (LR-107).
+// a phone's 390 by 800. The words are placeholders the owner writes in src/onboarding/copy.ts.
 const meta = {
   component: App,
   title: 'Onboarding copy/New install',

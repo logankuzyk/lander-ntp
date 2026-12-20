@@ -27,8 +27,8 @@ export const Note: Story = {
   },
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement)
-    await expect(canvas.getByText(COPY['news-widgets.title'])).toBeInTheDocument()
-    await userEvent.click(canvas.getByRole('button', { name: COPY['news.show-me'] }))
-    await expect(canvas.getByText(COPY['news-widgets-add.title'])).toBeInTheDocument()
+    await expect(await canvas.findByText(COPY['news-widgets.title'])).toBeInTheDocument()
+    await userEvent.click(await canvas.findByRole('button', { name: COPY['news.show-me'] }))
+    await expect(await canvas.findByText(COPY['news-widgets-add.title'])).toBeInTheDocument()
   },
 }

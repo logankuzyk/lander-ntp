@@ -73,9 +73,9 @@ export const WalkFirstStop: Story = {
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement)
     await userEvent.click(await canvas.findByRole('button', { name: COPY['news.show-me'] }))
-    await expect(canvas.getByText(COPY['tour-edit.title'])).toBeInTheDocument()
+    await expect(await canvas.findByText(COPY['tour-edit.title'])).toBeInTheDocument()
     await expect(canvas.getByRole('button', { name: COPY['tour.next'] })).toBeInTheDocument()
-    await expect(canvas.getByRole('button', { name: COPY['tour.done'] })).not.toBeInTheDocument()
+    await expect(canvas.queryByRole('button', { name: COPY['tour.done'] })).not.toBeInTheDocument()
   },
 }
 
@@ -87,7 +87,7 @@ export const NewInstallNoNote: Story = {
   beforeEach: () => seedPage(PAGE_SEEDS.newInstall),
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement)
-    await userEvent.click(await canvas.findByRole('button', { name: COPY['news.got-it'] }))
+    await userEvent.click(await canvas.findByRole('button', { name: COPY['welcome.skip'] }))
     await waitFor(() => expect(canvas.queryByRole('dialog')).toBeNull())
     await expect(canvas.queryByRole('note')).toBeNull()
   },

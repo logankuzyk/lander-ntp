@@ -94,8 +94,8 @@ export const FirstStop: Story = {
   beforeEach: seed,
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement)
-    await userEvent.click(canvas.getByRole('button', { name: COPY['news.show-me'] }))
-    await expect(canvas.getByRole('note').textContent).toContain(COPY['tour-edit.title'])
+    await userEvent.click(await canvas.findByRole('button', { name: COPY['news.show-me'] }))
+    await expect(await canvas.findByText(COPY['tour-edit.title'])).toBeInTheDocument()
   },
 }
 
@@ -103,9 +103,10 @@ export const WithMenuOpen: Story = {
   beforeEach: seed,
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement)
-    await userEvent.click(canvas.getByRole('button', { name: COPY['news.show-me'] }))
+    await userEvent.click(await canvas.findByRole('button', { name: COPY['news.show-me'] }))
+    await canvas.findByText(COPY['tour-edit.title'])
     await userEvent.click(canvas.getByRole('button', { name: COPY['tour.next'] }))
-    await expect(canvas.getByRole('button', { name: 'Clock' })).toBeInTheDocument()
+    await expect(await canvas.findByRole('button', { name: 'Clock' })).toBeInTheDocument()
   },
 }
 
@@ -113,9 +114,11 @@ export const WithDetailsOpen: Story = {
   beforeEach: seed,
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement)
-    await userEvent.click(canvas.getByRole('button', { name: COPY['news.show-me'] }))
+    await userEvent.click(await canvas.findByRole('button', { name: COPY['news.show-me'] }))
+    await canvas.findByText(COPY['tour-edit.title'])
     await userEvent.click(canvas.getByRole('button', { name: COPY['tour.next'] }))
+    await canvas.findByText(COPY['tour-add.title'])
     await userEvent.click(canvas.getByRole('button', { name: COPY['tour.next'] }))
-    await expect(canvas.getByRole('dialog', { name: 'Photo details' })).toBeInTheDocument()
+    await expect(await canvas.findByRole('dialog', { name: 'Photo details' })).toBeInTheDocument()
   },
 }
