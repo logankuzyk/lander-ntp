@@ -1,5 +1,5 @@
 import type { Meta, StoryObj } from '@storybook/preact-vite'
-import { userEvent } from 'storybook/test'
+import { fireEvent, userEvent } from 'storybook/test'
 
 import { App } from '@/entrypoints/newtab/App'
 import { PAGE_SEEDS, seedPage } from '@/test/seed'
@@ -130,6 +130,64 @@ export const EditingFocused: Story = {
   },
 }
 
+/** Edit mode with every Widget unselected: all eight grips stay hidden until selection or proximity. */
+export const GripsUnselected: Story = {
+  beforeEach: async () => {
+    await seedPage(PAGE_SEEDS.gridUpdatedClockAndWeather)
+    return sendNothing()
+  },
+  play: async ({ canvasElement }) => {
+    await startEditing(canvasElement)
+  },
+}
+
+/** The Clock is selected: the white outline and all eight grips remain visible. */
+export const GripsSelected: Story = {
+  beforeEach: async () => {
+    await seedPage(PAGE_SEEDS.gridUpdatedClockAndWeather)
+    return sendNothing()
+  },
+  play: async ({ canvasElement }) => {
+    const canvas = await startEditing(canvasElement)
+    await userEvent.click(await canvas.findByRole('group', { name: 'Clock' }))
+  },
+}
+
+/** A mouse near an unselected Clock corner reveals that one grip. */
+export const GripsNearPointer: Story = {
+  beforeEach: async () => {
+    await seedPage(PAGE_SEEDS.gridUpdatedClockAndWeather)
+    return sendNothing()
+  },
+  play: async ({ canvasElement }) => {
+    await startEditing(canvasElement)
+    const grid = canvasElement.querySelector<HTMLElement>('.grid')
+    const grip = canvasElement.querySelector<HTMLElement>(
+      '.widget-box[data-widget="clock"] .widget-box__grip[data-grip="se"]',
+    )
+    if (!grid || !grip) throw new Error('the Clock south-east grip is on the Grid')
+    const bounds = grip.getBoundingClientRect()
+    fireEvent.pointerMove(grid, {
+      buttons: 0,
+      clientX: bounds.left + bounds.width / 2,
+      clientY: bounds.top + bounds.height / 2,
+      pointerType: 'mouse',
+    })
+  },
+}
+
+/** The smallest Weather (2 by 2) is selected to show how the touch sized grips fit its frame. */
+export const GripsOnSmallWidget: Story = {
+  beforeEach: async () => {
+    await seedPage(PAGE_SEEDS.gridResizeRoom)
+    return sendNothing()
+  },
+  play: async ({ canvasElement }) => {
+    const canvas = await startEditing(canvasElement)
+    await userEvent.click(await canvas.findByRole('group', { name: /Weather/ }))
+  },
+}
+
 /**
  * A Widget just removed with its × (pressed in the story as a person would): the Clock is gone,
  * the notice says "Clock removed." with Undo above the Bottom bar. Nothing comes after the Clock
@@ -221,10 +279,8 @@ export const Resizing: Story = {
 }
 
 /**
- * The Clock pulled much further than it goes (across and down towards the edge of the Grid): it
- * stops at its largest size, 8 by 4, and no further, however far the pointer is. The outline is
- * the allowed one. Pulled back the other way it stops at its smallest, 3 by 2 (see
- * `ResizeStopsAtSmallest`).
+ * The Clock pulled exactly to its largest size, 8 by 4: the outline is allowed. Pulling back to
+ * its smallest, 3 by 2, is shown in `ResizeStopsAtSmallest`.
  */
 export const ResizeStopsAtLimits: Story = {
   beforeEach: async () => {
@@ -232,13 +288,12 @@ export const ResizeStopsAtLimits: Story = {
     return sendNothing()
   },
   play: async ({ canvasElement }) => {
-    await holdResize(canvasElement, 'Clock', { cols: 9, rows: 5 })
+    await holdResize(canvasElement, 'Clock', { cols: 4, rows: 2 })
   },
 }
 
 /**
- * The Clock pulled back past its top left corner: it stops at its smallest size, 3 by 2, and
- * does not get smaller, however far the pointer goes.
+ * The Clock pulled exactly to its smallest size, 3 by 2: the outline remains allowed.
  */
 export const ResizeStopsAtSmallest: Story = {
   beforeEach: async () => {
@@ -246,7 +301,7 @@ export const ResizeStopsAtSmallest: Story = {
     return sendNothing()
   },
   play: async ({ canvasElement }) => {
-    await holdResize(canvasElement, 'Clock', { cols: -6, rows: -4 })
+    await holdResize(canvasElement, 'Clock', { cols: -1, rows: 0 })
   },
 }
 

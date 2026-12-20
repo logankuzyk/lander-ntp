@@ -420,6 +420,39 @@ const changeLayout = (change: (layout: Layout) => Layout) => async () => {
   await layoutItem.setValue(change(await storeExampleLayout()))
 }
 
+/** Resizes by one edge through the page's Layout commit for the frozen-reader write table. */
+const resizeEdgeThroughPage = (grip: 'n' | 'w') => async () => {
+  await fakeBrowser.storage.sync.clear()
+  await settingsItem.setValue(SEED)
+  await onboardingItem.setValue(SEED_ONBOARDING)
+  const layout = await storeExampleLayout()
+  const clock = clockOf(layout)
+  const held = pickUpResize(
+    { layout, readOnly: false },
+    clock.id,
+    { col: clock.col - 1 + (grip === 'w' ? 0 : clock.w / 2), row: clock.row - 1 },
+    grip,
+  )
+  if (!held) throw new Error(`the Clock could not be picked up by its ${grip} edge`)
+  const next = drop(
+    move(held, {
+      col: clock.col - 1 + (grip === 'w' ? -1 : clock.w / 2),
+      row: clock.row - 1 + (grip === 'n' ? -1 : 0),
+    }),
+    { layout, readOnly: false },
+  )
+  if (!next) throw new Error(`the Clock's ${grip} edge resize was refused`)
+  const after = clockOf(next)
+  if (
+    grip === 'n'
+      ? after.row !== clock.row - 1 || after.h !== clock.h + 1 || after.col !== clock.col
+      : after.col !== clock.col - 1 || after.w !== clock.w + 1 || after.row !== clock.row
+  ) {
+    throw new Error(`the ${grip} edge resize did not move the fixed opposite side`)
+  }
+  await commitThroughPage(next, 'clock')
+}
+
 /** Commits a Layout through the same hook the page uses. */
 async function commitThroughPage(
   next: Layout,
@@ -1132,6 +1165,16 @@ const PHASE_2_WRITES: PhaseTwoWrite[] = [
       }
       return next
     }),
+  },
+  {
+    layoutOnly: true,
+    name: 'resize from the top edge moves the row and writes through the page Layout commit',
+    write: resizeEdgeThroughPage('n'),
+  },
+  {
+    layoutOnly: true,
+    name: 'resize from the left edge moves the column and writes through the page Layout commit',
+    write: resizeEdgeThroughPage('w'),
   },
   {
     layoutOnly: true,

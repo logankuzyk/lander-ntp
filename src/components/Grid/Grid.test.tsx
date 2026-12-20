@@ -479,7 +479,7 @@ describe('Grid in edit mode', () => {
     expect(
       screen.queryByRole('button', { name: 'Unknown widget, future-widget options' }),
     ).toBeNull()
-    expect(document.querySelector('.widget-box__resize')).toBeNull()
+    expect(document.querySelector('.widget-box__grip[data-grip="se"]')).toBeNull()
 
     fireEvent.click(screen.getByRole('button', { name: 'Remove Unknown widget, future-widget' }))
 
@@ -593,15 +593,21 @@ describe('the Grid styles', () => {
     expect(rule('.grid--editing .widget-box')).toMatch(/position:\s*relative/)
   })
 
-  it('rings a focused frame in page ink with a dark line outside it', () => {
-    const focused = rule('.grid--editing .widget-box:focus-visible')
+  it('distinguishes a focused unselected frame from a selected frame', () => {
+    const focused = rule(".grid--editing .widget-box:focus-visible:not([data-selected='true'])")
     expect(focused).toMatch(/outline:\s*2px solid var\(--page-fg\)/)
     expect(focused).toMatch(/box-shadow:\s*0 0 0 1px rgb\(0 0 0 \/ 60%\)/)
+    expect(rule(".grid--editing .widget-box[data-selected='true']")).toContain(
+      'outline: 3px solid var(--page-fg)',
+    )
   })
 
   it('uses the page ink for the edit mode dot grid and frame', () => {
     expect(rule('.grid__dots circle')).toContain('fill: var(--page-fg)')
-    expect(rule('.grid--editing .widget-box')).toContain('outline: 1px solid var(--page-fg)')
+    expect(rule('.grid--editing .widget-box')).toContain('outline: none')
+    expect(rule(".grid--editing .widget-box[data-selected='true']")).toContain(
+      'outline: 3px solid var(--page-fg)',
+    )
   })
 
   it('keeps a long credit clear of the buttons on a narrow window', () => {
