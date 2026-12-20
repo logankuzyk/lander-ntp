@@ -179,6 +179,22 @@ describe('useStorageItem, saving', () => {
     expect(page.shown()).toBe('8')
   })
 
+  it('does not replace a suppressed external change with a delayed write echo when rereading fails', async () => {
+    const { commit, failReads, item, settlers } = fakeItem()
+    const page = mount(item)
+    await waitFor(() => expect(page.shown()).toBe('0'))
+
+    page.update(1)
+    page.update(2)
+    act(() => commit(8))
+    await act(async () => settlers[0]?.resolve())
+    failReads()
+    await act(async () => settlers[1]?.reject(new Error('quota')))
+    await tick()
+
+    expect(page.shown()).toBe('8')
+  })
+
   it('keeps the latest change over a delayed echo from an earlier save', async () => {
     const { commit, item, settlers } = fakeItem()
     const page = mount(item)
