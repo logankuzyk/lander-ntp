@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'preact/hooks'
+import { useState } from 'preact/hooks'
 
 import { readableInk } from '@/backdrop/readableInk'
 import { useEditMode } from '@/components/EditMode/useEditMode'
@@ -29,10 +29,10 @@ export function QuickDialTile({
   const { editing } = useEditMode()
   const tidy = tidyUrl(url)
   const host = tidy ? new URL(tidy).hostname : ''
-  const [failed, setFailed] = useState(false)
-  useEffect(() => {
-    setFailed(false)
-  }, [tidy])
+  const siteSrc = host && showIcon ? iconUrl(host) : ''
+  // Failure is remembered per address, so a new site gets a fresh try with no effect to reset it.
+  const [failedSrc, setFailedSrc] = useState<string | null>(null)
+  const failed = failedSrc === siteSrc
   const text = label.trim() || host
   const stopInEdit = (event: Event) => {
     if (editing) event.preventDefault()
@@ -58,9 +58,13 @@ export function QuickDialTile({
           {host && !failed ? (
             <img
               alt=""
-              onError={() => setFailed(true)}
+              onError={() => setFailedSrc(siteSrc)}
+              ref={(image) => {
+                // An image that failed before this ran never fires `error` again.
+                if (image?.complete && image.naturalWidth === 0) setFailedSrc(siteSrc)
+              }}
               referrerPolicy="no-referrer"
-              src={iconUrl(host)}
+              src={siteSrc}
             />
           ) : (
             <span aria-hidden="true">{host.charAt(0).toUpperCase()}</span>

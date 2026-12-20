@@ -1,5 +1,5 @@
 import { act, fireEvent, render, screen, waitFor } from '@testing-library/preact'
-import { afterEach, describe, expect, it } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
 import { createFakeBookmarksPort } from '@/bookmarks/fake'
 import { EditModeProvider, useEditMode } from '@/components/EditMode/useEditMode'
@@ -30,7 +30,12 @@ const TREE = [
   },
 ]
 
+beforeEach(() => {
+  vi.spyOn(HTMLImageElement.prototype, 'complete', 'get').mockReturnValue(false)
+})
+
 afterEach(() => {
+  vi.restoreAllMocks()
   document.body.innerHTML = ''
 })
 
@@ -244,6 +249,25 @@ describe('the Bookmarks Widget', () => {
       'https://example.com/favicon.ico',
     )
     expect(link.querySelector('.quick-dial__label')?.textContent).toBe('One bookmark')
+  })
+
+  it('draws a letter tile when a site icon had already failed before the tile mounted', async () => {
+    vi.spyOn(HTMLImageElement.prototype, 'complete', 'get').mockReturnValue(true)
+    vi.spyOn(HTMLImageElement.prototype, 'naturalWidth', 'get').mockReturnValue(0)
+    const port = createFakeBookmarksPort({ granted: true, tree: TREE })
+    render(
+      <WidgetBox
+        definition={createBookmarksDefinition(port)}
+        options={{ folder: 'bar', openInNewTab: false, showFolderName: false }}
+        page={PAGE}
+        rect={RECT}
+      />,
+    )
+
+    const link = await screen.findByRole('link', { name: 'One bookmark' })
+    await waitFor(() => expect(link.classList.contains('quick-dial--failed')).toBe(true))
+    expect(link.querySelector('.quick-dial__icon img')).toBeNull()
+    expect(link.querySelector('.quick-dial__icon')?.textContent).toBe('E')
   })
 
   it('opens links in a new tab when that option is on', async () => {
