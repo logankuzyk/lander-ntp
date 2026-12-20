@@ -1143,12 +1143,18 @@ body {
 
 .date__week-day {
   display: grid;
+  min-width: 0;
   justify-items: center;
   gap: 0.35em;
   padding: 0.25em 0;
   color: inherit;
   text-decoration: none;
   opacity: 0.75;
+}
+
+.date--week.date--long .date__week-day span {
+  font-size: clamp(0.5rem, 7cqw, 1.5rem);
+  white-space: nowrap;
 }
 
 .date__week-day[aria-current='date'] strong,
@@ -1184,13 +1190,13 @@ body {
   text-align: left;
 }
 
+.date--grid.date--long .date__month {
+  font-size: clamp(0.65rem, 7cqw, 1.15em);
+  white-space: nowrap;
+}
+
 .date--grid.date--long .date__weekday {
-  box-sizing: border-box;
-  min-width: 0;
-  width: 100%;
-  overflow: hidden;
-  text-align: center;
-  text-overflow: ellipsis;
+  font-size: clamp(0.4rem, 5cqw, 1rem);
   white-space: nowrap;
 }
 

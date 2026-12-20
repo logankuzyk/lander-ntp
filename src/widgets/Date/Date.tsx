@@ -74,7 +74,10 @@ export function Date({
   if (isWeekStrip) {
     const days = weekStrip(today, weekStartsOn)
     return (
-      <div aria-label={formatMonth(today, locale)} class="date date--week">
+      <div
+        aria-label={formatMonth(today, locale)}
+        class={`date date--week${format === 'long' ? ' date--long' : ''}`}
+      >
         {days.map((day) => (
           <time
             aria-current={day.toDateString() === today.toDateString() ? 'date' : undefined}
@@ -82,7 +85,7 @@ export function Date({
             dateTime={day.toISOString()}
             key={day.toISOString()}
           >
-            <span>{formatWeekday(day, locale, format === 'short' ? 'narrow' : 'long')}</span>
+            <span>{formatWeekday(day, locale, format === 'short' ? 'narrow' : 'short')}</span>
             <strong>{formatDay(day, locale)}</strong>
           </time>
         ))}
@@ -109,7 +112,7 @@ export function Date({
               key={`weekday-${day.getDay()}`}
               title={format === 'long' ? formatWeekday(day, locale, 'long') : undefined}
             >
-              {formatWeekday(day, locale, format === 'short' ? 'narrow' : 'long')}
+              {formatWeekday(day, locale, format === 'short' ? 'narrow' : 'short')}
             </span>
           ))}
           {weeks.flatMap((week, index) => [
