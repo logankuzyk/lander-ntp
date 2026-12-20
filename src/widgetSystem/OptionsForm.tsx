@@ -2,11 +2,8 @@ import type { ComponentChildren } from 'preact'
 import { useCallback, useEffect, useId, useLayoutEffect, useMemo, useRef } from 'preact/hooks'
 
 import { ColourPicker } from '@/components/ColourPicker/ColourPicker'
-import { siteIconUrl as defaultSiteIconUrl } from '@/quickDial/siteIconUrl'
-import { tidyUrl } from '@/quickDial/tidyUrl'
 
 import { Choice } from './controls/Choice'
-import { IconControl } from './controls/IconControl'
 import { OrderedListControl } from './controls/OrderedListControl'
 import { PickFromList } from './controls/PickFromList'
 import { PlaceControl } from './controls/PlaceControl'
@@ -143,8 +140,6 @@ type OptionsFormProps = {
    * take focus on, such as the place search for a Weather that has no place.
    */
   focusOption?: string
-  /** Injectable site icon address, so stories never make a request. */
-  iconUrl?: (host: string) => string
   /** The Widget's whole options, with the change made: one call, and so one save, per change. */
   onChange: (options: Record<string, unknown>) => Promise<unknown> | void
   /** A page-wide value changed. It is the page's, so it does not go through `onChange`. */
@@ -173,7 +168,6 @@ export function OptionsForm({
   definition,
   disabled = false,
   focusOption,
-  iconUrl = defaultSiteIconUrl,
   onChange,
   onPageValueChange,
   options,
@@ -245,19 +239,6 @@ export function OptionsForm({
             label={option.label}
             onChange={(value) => change({ [option.id]: value })}
             value={read[option.id] as string}
-          />
-        )
-      case 'icon':
-        return (
-          <IconControl
-            disabled={off}
-            onChange={(value) => change({ [option.id]: value })}
-            siteIcon={
-              typeof read.url === 'string' && tidyUrl(read.url)
-                ? iconUrl(new URL(tidyUrl(read.url)!).hostname)
-                : ''
-            }
-            value={read[option.id] as string | null}
           />
         )
       case 'orderedList': {

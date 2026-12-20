@@ -227,7 +227,7 @@ describe('the Bookmarks Widget', () => {
     expect(rule('.widget-box')).toContain('position: relative')
   })
 
-  it('draws each bookmark with the Quick dial icon tile and label style', async () => {
+  it('draws each bookmark with the icon tile and label style', async () => {
     const port = createFakeBookmarksPort({ granted: true, tree: TREE })
     render(
       <WidgetBox
