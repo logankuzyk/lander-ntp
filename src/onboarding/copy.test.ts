@@ -1,7 +1,7 @@
 import { readFileSync } from 'node:fs'
 import { describe, expect, it } from 'vitest'
 
-import { COPY } from './copy'
+import { COPY, placeholder } from './copy'
 
 const RELEASE_CHECK =
   process.env.GITHUB_BASE_REF === 'main' ||
@@ -52,6 +52,10 @@ const UI_FILES = [
 describe('onboarding copy', () => {
   it('contains exactly the listed strings', () => {
     expect(Object.keys(COPY).sort()).toEqual(KEYS)
+  })
+
+  it('marks unfinished copy with the complete placeholder brackets', () => {
+    expect(placeholder('copy-test.key')).toBe('[[WRITE copy-test.key]]')
   })
 
   it('routes every listed string through the UI', () => {

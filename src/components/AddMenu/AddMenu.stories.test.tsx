@@ -47,6 +47,12 @@ describe('the Add menu stories', () => {
     const menu = await openMenu()
 
     await waitFor(() => expect(menu.querySelectorAll('.new-mark')).toHaveLength(3))
+    expect(
+      within(menu).getByRole('menuitem', { name: 'Weather' }).querySelector('.new-mark'),
+    ).toBeNull()
+    expect(
+      within(menu).getByRole('menuitem', { name: 'Clock' }).querySelector('.new-mark'),
+    ).toBeNull()
     await waitFor(async () =>
       expect((await onboardingItem.getValue())?.dismissed).toEqual([
         'date',
