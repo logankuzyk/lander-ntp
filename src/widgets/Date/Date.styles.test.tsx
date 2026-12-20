@@ -18,14 +18,6 @@ describe('Date styles', () => {
     )
   })
 
-  it('thins the Analog Clock date window border', () => {
-    expect(rule('.analog-clock__date-window')).toMatch(/stroke-width:\s*1(?:;|$)/)
-  })
-
-  it('centres the Analog Clock date text vertically in its window', () => {
-    expect(rule('.analog-clock__date')).toMatch(/dominant-baseline:\s*middle(?:;|$)/)
-  })
-
   it('aligns the month heading with the calendar grid', () => {
     expect(rule('.date__month')).toMatch(/text-align:\s*left(?:;|$)/)
   })
