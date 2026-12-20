@@ -56,7 +56,8 @@ export type StorageItemOptions = {
 type Saves<T> = {
   latest: number
   latestValue: T
-  listeners: Set<(value: T) => void>
+  /** `newer`, when given, is what storage says about who wrote the value (see `readOnly`). */
+  listeners: Set<(value: T, newer?: boolean) => void>
   pending: number
   pendingWatchValue: { revision: number; value: T } | null
   pendingWrites: T[]
@@ -122,7 +123,10 @@ export function useStorageItem<T>(
   useEffect(() => {
     let active = true
     const entry = savesFor(item)
-    const listen = (next: T) => setValue(next)
+    const listen = (next: T, newer?: boolean) => {
+      setValue(next)
+      if (newer !== undefined) setReadOnly(newer)
+    }
     entry.listeners.add(listen)
     // A change can land before the first read resolves; the read is older, so it loses.
     let changed = false
@@ -149,7 +153,9 @@ export function useStorageItem<T>(
         }
       }
       setValue(!isNewer && entry.pending > 0 ? entry.latestValue : (next ?? item.fallback))
-      setReadOnly(isNewer)
+      // An ordinary echo from a pending save cannot establish that a newer stored value is
+      // gone. Keep the newer-version signal until an ordinary event arrives after saves settle.
+      if (isNewer || entry.pending === 0) setReadOnly(isNewer)
     })
     return () => {
       active = false
@@ -207,20 +213,14 @@ export function useStorageItem<T>(
             const revision = entry.watchRevision
             const pendingWatchValue = entry.pendingWatchValue
             void whenRead(item, (stored) => {
-              if (
-                entry.pending !== 0 ||
-                entry.latest !== latest ||
-                entry.watchRevision !== revision
-              ) {
-                return
-              }
+              // A newer update bumps `latest` as it starts, so this also covers one still pending.
+              if (entry.latest !== latest || entry.watchRevision !== revision) return
               entry.latestValue = stored.value
               entry.pendingWatchValue = null
-              entry.listeners.forEach((listen) => listen(stored.value))
+              entry.listeners.forEach((listen) => listen(stored.value, stored.newer))
             }).catch(() => {
               // If storage cannot be reread, keep the last external value seen during a save.
               if (
-                entry.pending === 0 &&
                 entry.latest === latest &&
                 entry.watchRevision === revision &&
                 pendingWatchValue

@@ -1,6 +1,8 @@
 import { act, render, waitFor } from '@testing-library/preact'
 import { describe, expect, it, vi } from 'vitest'
 
+import type { SaveResult } from '@/storage/writeQueue'
+
 import { type StorageItemLike, type StorageItemOptions, useStorageItem } from './useStorageItem'
 
 /** A number in storage whose writes (and, when asked, reads) the test settles by hand. */
@@ -63,9 +65,14 @@ function fakeItem(stored = 0) {
     holdReads: () => {
       heldReadStarted = false
       let resolveRead = (_value: number) => {}
-      const promise = new Promise<number>((resolve) => (resolveRead = resolve))
+      let rejectRead = (_error: Error) => {}
+      const promise = new Promise<number>((resolve, reject) => {
+        resolveRead = resolve
+        rejectRead = reject
+      })
       heldRead = { promise, resolve: resolveRead }
-      return resolveRead
+      Object.assign(resolveRead, { reject: rejectRead })
+      return resolveRead as typeof resolveRead & { reject: (error: Error) => void }
     },
     item,
     settlers,
@@ -188,6 +195,7 @@ describe('useStorageItem, saving', () => {
     page.update(2)
     act(() => commit(8))
     await act(async () => settlers[0]?.resolve())
+    expect(page.shown()).toBe('2')
     failReads()
     await act(async () => settlers[1]?.reject(new Error('quota')))
     await tick()
@@ -221,6 +229,71 @@ describe('useStorageItem, saving', () => {
     page.update(2)
     expect(page.shown()).toBe('2')
 
+    act(() => release(1))
+    await tick()
+
+    expect(page.shown()).toBe('2')
+  })
+
+  it('does not let a failed reread put back a watch value over a newer update', async () => {
+    const { commit, failReads, heldReadStarted, holdReads, item, settlers, store } = fakeItem()
+    const page = mount(item)
+    await waitFor(() => expect(page.shown()).toBe('0'))
+
+    page.update(1)
+    act(() => commit(8))
+    const held = holdReads()
+    await act(async () => settlers[0]?.resolveQuietly())
+    await waitFor(() => expect(heldReadStarted()).toBe(true))
+
+    // The newer update's own reread fails too, so only the guard keeps 8 from coming back.
+    failReads()
+    page.update(2)
+    store(2)
+    await waitFor(() => expect(settlers).toHaveLength(2))
+    await act(async () => settlers[1]?.resolveQuietly())
+    await tick()
+    act(() => held.reject(new Error('cannot read')))
+    await tick()
+
+    expect(page.shown()).toBe('2')
+  })
+
+  it('does not let a failed reread put back a watch value over a newer watch event', async () => {
+    const { arriveNewer, commit, heldReadStarted, holdReads, item, settlers } = fakeItem()
+    const page = mount(item)
+    await waitFor(() => expect(page.shown()).toBe('0'))
+
+    page.update(1)
+    act(() => commit(8))
+    const held = holdReads()
+    await act(async () => settlers[0]?.resolveQuietly())
+    await waitFor(() => expect(heldReadStarted()).toBe(true))
+
+    act(() => arriveNewer(9))
+    act(() => held.reject(new Error('cannot read')))
+    await tick()
+
+    expect(page.shown()).toBe('9')
+  })
+
+  it('does not let an older reread that lands late put back its value over a newer update', async () => {
+    const { failReads, heldReadStarted, holdReads, item, settlers, store } = fakeItem()
+    const page = mount(item)
+    await waitFor(() => expect(page.shown()).toBe('0'))
+
+    const release = holdReads()
+    page.update(1)
+    await act(async () => settlers[0]?.resolveQuietly())
+    await waitFor(() => expect(heldReadStarted()).toBe(true))
+
+    // The newer update's own reread fails, so only the guard keeps 1 from coming back.
+    failReads()
+    page.update(2)
+    store(2)
+    await waitFor(() => expect(settlers).toHaveLength(2))
+    await act(async () => settlers[1]?.resolveQuietly())
+    await tick()
     act(() => release(1))
     await tick()
 
@@ -263,6 +336,65 @@ describe('useStorageItem, saving', () => {
 
     expect(container.querySelector('output')?.textContent).toBe('9')
     expect(container.querySelector('output')?.getAttribute('data-read-only')).toBe('true')
+  })
+
+  it('stays read-only after an ordinary pending-write echo follows a newer event', async () => {
+    const { arriveNewer, commit, item, settlers } = fakeItem()
+    const api: { update: (value: number) => Promise<SaveResult> } = {
+      update: (_: number) => Promise.resolve('saved'),
+    }
+    function Counter() {
+      const [value, update, , readOnly] = useStorageItem(item)
+      api.update = update
+      return <output data-read-only={String(readOnly)}>{value}</output>
+    }
+    const { container } = render(<Counter />)
+    await waitFor(() => expect(container.querySelector('output')?.textContent).toBe('0'))
+
+    let save: ReturnType<typeof api.update> | undefined
+    act(() => {
+      save = api.update(1)
+      arriveNewer(9)
+      commit(1)
+    })
+
+    const output = container.querySelector('output')
+    expect(output?.textContent).toBe('9')
+    expect(output?.getAttribute('data-read-only')).toBe('true')
+    await expect(api.update(2)).resolves.toBe('refused')
+    await act(async () => settlers[0]?.resolveQuietly())
+    await save
+  })
+
+  it('lifts read-only in every hook once the reread after the last save finds no newer version', async () => {
+    const { arriveNewer, commit, item, settlers } = fakeItem()
+    const api = { update: (_: number) => Promise.resolve<SaveResult>('saved') }
+    function Counter({ saves }: { saves?: boolean }) {
+      const [value, update, , readOnly] = useStorageItem(item)
+      if (saves) api.update = update
+      return <output data-read-only={String(readOnly)}>{value}</output>
+    }
+    const { container } = render(
+      <>
+        <Counter saves />
+        <Counter />
+      </>,
+    )
+    const outputs = () => [...container.querySelectorAll('output')]
+    await waitFor(() => expect(outputs().map((o) => o.textContent)).toEqual(['0', '0']))
+
+    act(() => {
+      void api.update(1)
+      arriveNewer(9)
+      commit(1)
+    })
+    expect(outputs().map((o) => o.getAttribute('data-read-only'))).toEqual(['true', 'true'])
+
+    // What storage holds once the save lands was not written by a newer version.
+    await act(async () => settlers[0]?.resolveQuietly())
+    await tick()
+
+    expect(outputs().map((o) => o.getAttribute('data-read-only'))).toEqual(['false', 'false'])
   })
 
   it('keeps the newer version value over later ordinary events during a pending save', async () => {
