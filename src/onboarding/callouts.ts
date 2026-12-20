@@ -79,7 +79,7 @@ export type PageTourStop = CalloutBase & {
    * would cover it).
    */
   target: 'menu-item' | 'widget' | CalloutTarget
-  /** Said at the end of the body when the tour has no stop of its own for the setup button. */
+  /** Said at the end of the body: the tour has no stop of its own for the setup button. */
   unlessSetup?: string
   /**
    * Only in the tour of a page that has this: a Widget (`widget`), or one waiting for the person
@@ -91,51 +91,22 @@ export type PageTourStop = CalloutBase & {
 export type TourStop = PageTourStop | SettingsStop
 
 /**
- * The tour a new install is offered after the welcome, in order: edit mode, moving and resizing
- * a Widget, a Widget's options, the setup button, the Add menu and Done on the page, then the
- * settings panel's Photos and Font (its own stops, drawn inside it: the Clock's and the
- * Weather's options are on their widgets). `planTour` picks the stops a page has. The words are
- * proposed, for the owner to review (LR-107).
+ * The tour a new install is offered after the welcome, in order: edit mode and the Add menu on
+ * the page, then the settings panel's Background (its own stop, drawn inside it). Three stops
+ * (LR-187); `planTour` picks the ones a page has. The update note's walk is these stops with
+ * Photo details after Edit. The words are the owner's.
  */
 export const TOUR: readonly TourStop[] = [
   {
-    body: 'Press Edit, or E on the keyboard, to move things around and change what is on your page.',
+    body: 'Press Edit to move things around and change what is on your page.',
     id: 'tour-edit',
-    readOnlyBody:
-      'Press Edit, or E on the keyboard, to look at your page in edit mode. Update Lander to change it.',
+    readOnlyBody: 'Press Edit to look at your page in edit mode. Update Lander to change it.',
     show: { adding: false, editing: false },
     target: 'edit',
     title: 'Edit your page',
   },
   {
-    body: 'Drag a widget to move it, and drag the handle in its corner to resize it. From the keyboard, Tab to a widget, press Enter to pick it up, move it with the arrow keys (resize it with Shift and the arrows) and press Enter to put it down.',
-    changes: true,
-    id: 'tour-move',
-    show: { adding: false, editing: true },
-    target: 'widget',
-    title: 'Move and resize',
-    when: 'widget',
-  },
-  {
-    body: 'Each widget has its own options. Press the button in its corner to change them.',
-    changes: true,
-    id: 'tour-options',
-    show: { adding: false, editing: true },
-    target: 'options',
-    title: 'Options',
-    when: 'widget',
-  },
-  {
-    body: 'A widget that needs something from you, like a place for the weather, shows a button for it. Press that button to set it up.',
-    changes: true,
-    id: 'tour-setup',
-    show: { adding: false, editing: true },
-    target: 'setup',
-    title: 'Set up a widget',
-    when: 'setup',
-  },
-  {
-    body: 'Pick a widget from the Add menu and it goes in the free spot nearest the middle.',
+    body: 'The Date, Analog clock, Bookmarks and Quick dial are in the same menu. A Quick dial is one site; add one for each.',
     changes: true,
     id: 'tour-add',
     show: { adding: true, editing: true },
@@ -145,23 +116,10 @@ export const TOUR: readonly TourStop[] = [
       'One that needs something from you, like a place for the weather, shows a button to set it up.',
   },
   {
-    body: 'Press Done, or E again, to leave edit mode. Each change is saved as you make it.',
-    id: 'tour-done',
-    show: { adding: false, editing: true },
-    target: 'edit',
-    title: 'When you are done',
-  },
-  {
-    body: 'Choose how often the photo changes, which tags to draw from, and whether to cycle your favourite photos. Pick a photo from the gallery to show it now.',
+    body: 'Choose how often the photo changes, which tags to draw from, or a solid colour. Pick a photo from the gallery to show it now. The heart in photo details keeps favourites, and Favourites only cycles just those.',
     id: 'tour-photos',
     section: 'photos',
-    title: 'Photos',
-  },
-  {
-    body: 'Set the font for the clock and everything around it.',
-    id: 'tour-general',
-    section: 'general',
-    title: 'Font',
+    title: 'Background',
   },
 ]
 
