@@ -404,37 +404,6 @@ body {
   pointer-events: none;
 }
 
-.widget-box[data-at-top='true'] .widget-box__grip[data-grip='nw'],
-.widget-box[data-at-top='true'] .widget-box__grip[data-grip='n'],
-.widget-box[data-at-top='true'] .widget-box__grip[data-grip='ne'] {
-  top: 0;
-}
-.widget-box[data-at-right='true'] .widget-box__grip[data-grip='ne'],
-.widget-box[data-at-right='true'] .widget-box__grip[data-grip='e'],
-.widget-box[data-at-right='true'] .widget-box__grip[data-grip='se'] {
-  right: 0;
-}
-.widget-box[data-at-bottom='true'] .widget-box__grip[data-grip='se'],
-.widget-box[data-at-bottom='true'] .widget-box__grip[data-grip='s'],
-.widget-box[data-at-bottom='true'] .widget-box__grip[data-grip='sw'] {
-  bottom: 0;
-}
-.widget-box[data-at-left='true'] .widget-box__grip[data-grip='nw'],
-.widget-box[data-at-left='true'] .widget-box__grip[data-grip='w'],
-.widget-box[data-at-left='true'] .widget-box__grip[data-grip='sw'] {
-  left: 0;
-}
-
-/* Keep the corner dots beyond the Options and remove buttons, whose hit areas stay above grips. */
-.widget-box[data-at-top='true'][data-at-left='true'] .widget-box__grip[data-grip='nw'] {
-  top: 1.75rem;
-  left: 1.75rem;
-}
-.widget-box[data-at-top='true'][data-at-right='true'] .widget-box__grip[data-grip='ne'] {
-  top: 1.75rem;
-  right: 1.75rem;
-}
-
 .widget-box__options,
 .widget-box__remove {
   z-index: 2;

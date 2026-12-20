@@ -286,17 +286,11 @@ describe('Grid, resize grips', () => {
     )
   })
 
-  it('puts grips on the outline, uses 44px hit areas, and moves border grips inside', () => {
+  it('puts grips on the outline and uses 44px hit areas', () => {
     const gripRule = rule('.widget-box__grip')
     expect(gripRule).toMatch(/width:\s*44px/)
     expect(gripRule).toMatch(/height:\s*44px/)
     expect(rule(".widget-box__grip[data-grip='n']")).toMatch(/top:\s*-22px/)
-    expect(css).toMatch(
-      /\.widget-box\[data-at-top='true'\] \.widget-box__grip\[data-grip='nw'\],[\s\S]*?\.widget-box\[data-at-top='true'\] \.widget-box__grip\[data-grip='ne'\] \{\s*top: 0;\s*\}/,
-    )
-    expect(css).toMatch(
-      /\.widget-box\[data-at-left='true'\] \.widget-box__grip\[data-grip='nw'\],[\s\S]*?\.widget-box\[data-at-left='true'\] \.widget-box__grip\[data-grip='sw'\] \{\s*left: 0;\s*\}/,
-    )
   })
 })
 
@@ -472,21 +466,16 @@ describe('Grid, resizing a Widget by its handle', () => {
     expect(commit).not.toHaveBeenCalled()
   })
 
-  it('places the grips at the page border inside the box', () => {
+  it('keeps the grips on the outline at the page border too', () => {
     const edgeLayout = layoutOf(clock('edge0001', 1, 1))
     const { box } = setupWithButtons(edgeLayout)
     expect(box('clock').dataset.atTop).toBe('true')
     expect(box('clock').dataset.atLeft).toBe('true')
     expect(box('clock').querySelector('.widget-box__options')).not.toBeNull()
-    expect(css).toMatch(
-      /\.widget-box\[data-at-top='true'\] \.widget-box__grip\[data-grip='nw'\],[\s\S]*?\.widget-box\[data-at-top='true'\] \.widget-box__grip\[data-grip='ne'\] \{\s*top: 0;\s*\}/,
-    )
-    expect(css).toMatch(
-      /\.widget-box\[data-at-left='true'\] \.widget-box__grip\[data-grip='nw'\],[\s\S]*?\.widget-box\[data-at-left='true'\] \.widget-box__grip\[data-grip='sw'\] \{\s*left: 0;\s*\}/,
-    )
+    expect(css).not.toMatch(/\.widget-box\[data-at-[a-z]+='true'\][^{]*\.widget-box__grip/)
   })
 
-  it('keeps the top-right grip clear of the remove button', () => {
+  it('keeps the remove button above the top-right grip', () => {
     const edgeLayout = layoutOf(clock('clock0001', 9, 1))
     const { box } = setupWithButtons(edgeLayout)
     const right = box('clock')
@@ -496,12 +485,6 @@ describe('Grid, resizing a Widget by its handle', () => {
     expect(right.querySelector('.widget-box__grip[data-grip="ne"]')).not.toBeNull()
     expect(right.querySelector('.widget-box__remove')).not.toBeNull()
 
-    expect(css).toMatch(
-      /\.widget-box\[data-at-top='true'\]\[data-at-left='true'\] \.widget-box__grip\[data-grip='nw'\] \{\s*top: 1\.75rem;\s*left: 1\.75rem;/,
-    )
-    expect(css).toMatch(
-      /\.widget-box\[data-at-top='true'\]\[data-at-right='true'\] \.widget-box__grip\[data-grip='ne'\] \{\s*top: 1\.75rem;\s*right: 1\.75rem;/,
-    )
     expect(css).toMatch(/\.widget-box__grip\s*\{\s*position: absolute;\s*z-index: 1;/)
     expect(css).toMatch(
       /\.widget-box__options,\s*\.widget-box__remove \{\s*position: absolute;\s*top: 0\.375rem;[\s\S]*?width: 1\.75rem;\s*height: 1\.75rem;/,
