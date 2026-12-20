@@ -39,21 +39,30 @@ export type StorageItemOptions = {
 }
 
 /** What every hook on one item shares: its saves, and a count of the changes made to it. */
-type Saves<T> = { latest: number; queue: WriteQueue<T> }
+type Saves<T> = {
+  latest: number
+  latestValue: T
+  listeners: Set<(value: T) => void>
+  pending: number
+  queue: WriteQueue<T>
+}
 
-const saves = new WeakMap<object, Saves<never>>()
+const saves = new WeakMap<object, Saves<unknown>>()
 const savesFor = <T>(item: StorageItemLike<T>): Saves<T> => {
   let entry = saves.get(item) as Saves<T> | undefined
   if (!entry) {
     entry = {
       latest: 0,
+      latestValue: item.fallback,
+      listeners: new Set(),
+      pending: 0,
       // A newer version's value is refused, which is not a failure to save: see `readOnly`.
       queue: createWriteQueue(
         (value: T) => item.setValue(value),
         (error) => error instanceof NewerVersionError,
       ),
     }
-    saves.set(item, entry as Saves<never>)
+    saves.set(item, entry as unknown as Saves<unknown>)
   }
   return entry
 }
@@ -69,11 +78,14 @@ const savesFor = <T>(item: StorageItemLike<T>): Saves<T> => {
  * saved then: `update` does nothing, as the page is read-only (see storage/guard).
  *
  * `update` shows the new value at once, then saves it, one write at a time with only the latest
- * change waiting behind one in flight. If the browser rejects the write, the value it still
- * holds is put back and `onRejected` is called (first, before that value has been read). If the
- * write is refused because a newer version has arrived since the page last read, that is no
- * failure to save: the page goes read-only, the newer value is put back, and `onRejected` is
- * not called.
+ * change waiting behind one in flight. While any save from this page is pending, ordinary watch
+ * events show the latest change instead of an older write's echo; a newer-version event still
+ * takes precedence and makes the page read-only. Once saves settle, the shown value follows the
+ * last successful write or the stored value after a rejection. If the browser rejects the write,
+ * the value it still holds is put back and `onRejected` is called (first, before that value has
+ * been read). If the write is refused because a newer version has arrived since the page last
+ * read, that is no failure to save: the page goes read-only, the newer value is put back, and
+ * `onRejected` is not called.
  */
 export function useStorageItem<T>(
   item: StorageItemLike<T>,
@@ -88,6 +100,9 @@ export function useStorageItem<T>(
 
   useEffect(() => {
     let active = true
+    const entry = savesFor(item)
+    const listen = (next: T) => setValue(next)
+    entry.listeners.add(listen)
     // A change can land before the first read resolves; the read is older, so it loses.
     let changed = false
     const arrived = (stored: { newer: boolean; value: T }) => {
@@ -101,12 +116,15 @@ export function useStorageItem<T>(
     void whenRead(item, arrived)
     const unwatch = item.watch((next, newer) => {
       changed = true
-      setValue(next ?? item.fallback)
-      setReadOnly(next !== null && newer === true)
+      const isNewer = next !== null && newer === true
+      const entry = savesFor(item)
+      setValue(!isNewer && entry.pending > 0 ? entry.latestValue : (next ?? item.fallback))
+      setReadOnly(isNewer)
     })
     return () => {
       active = false
       unwatch()
+      entry.listeners.delete(listen)
     }
   }, [item])
 
@@ -120,25 +138,35 @@ export function useStorageItem<T>(
       // Counts changes to the item from every hook, so a rejection can tell whether a newer one
       // has since taken over.
       const mine = ++entry.latest
+      entry.latestValue = next
+      entry.pending += 1
       setValue(next)
-      return entry.queue.save(next).then(async (result) => {
-        if (result === 'saved') handlers.current.onSaved?.()
-        if (result === 'refused') setReadOnly(true)
-        if (result !== 'rejected' && result !== 'refused') return result
-        // Before reading anything back, so a newer change that is saved meanwhile is heard of
-        // after this rejection, not before it.
-        if (result === 'rejected') handlers.current.onRejected?.()
-        // Put back what the browser still holds, unless a newer change has taken over: that one
-        // is on its way to storage, and puts itself back if it fails too.
-        try {
-          await whenRead(item, (stored) => {
-            if (entry.latest === mine) setValue(stored.value)
-          })
-        } catch {
-          // Nothing to put back from: leave what is shown.
-        }
-        return result
-      })
+      return entry.queue
+        .save(next)
+        .then(async (result) => {
+          if (result === 'saved') handlers.current.onSaved?.()
+          if (result === 'refused') setReadOnly(true)
+          if (result !== 'rejected' && result !== 'refused') return result
+          // Before reading anything back, so a newer change that is saved meanwhile is heard of
+          // after this rejection, not before it.
+          if (result === 'rejected') handlers.current.onRejected?.()
+          // Put back what the browser still holds, unless a newer change has taken over: that one
+          // is on its way to storage, and puts itself back if it fails too.
+          try {
+            await whenRead(item, (stored) => {
+              if (entry.latest === mine) {
+                entry.latestValue = stored.value
+                entry.listeners.forEach((listen) => listen(stored.value))
+              }
+            })
+          } catch {
+            // Nothing to put back from: leave what is shown.
+          }
+          return result
+        })
+        .finally(() => {
+          entry.pending -= 1
+        })
     },
     [item],
   )

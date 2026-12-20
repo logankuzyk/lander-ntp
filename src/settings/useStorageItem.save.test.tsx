@@ -7,7 +7,7 @@ import { type StorageItemLike, type StorageItemOptions, useStorageItem } from '.
 function fakeItem(stored = 0) {
   const written: number[] = []
   const settlers: { reject: (reason: Error) => void; resolve: () => void }[] = []
-  const watchers = new Set<(value: number | null) => void>()
+  const watchers = new Set<(value: number | null, newer?: boolean) => void>()
   let reads: 'fail' | 'held' | 'open' = 'open'
   let release: () => void = () => {}
   let held = Promise.resolve()
@@ -20,7 +20,16 @@ function fakeItem(stored = 0) {
     },
     setValue: (value) => {
       written.push(value)
-      return new Promise<void>((resolve, reject) => settlers.push({ reject, resolve }))
+      return new Promise<void>((resolve, reject) =>
+        settlers.push({
+          reject,
+          resolve: () => {
+            stored = value
+            watchers.forEach((notify) => notify(value))
+            resolve()
+          },
+        }),
+      )
     },
     watch: (callback) => {
       watchers.add(callback)
@@ -29,6 +38,10 @@ function fakeItem(stored = 0) {
   }
   return {
     /** Writes `value` to storage as an accepted save would, and tells everything watching. */
+    arriveNewer: (value: number) => {
+      stored = value
+      watchers.forEach((notify) => notify(value, true))
+    },
     commit: (value: number) => {
       stored = value
       watchers.forEach((notify) => notify(value))
@@ -87,6 +100,63 @@ describe('useStorageItem, saving', () => {
     expect(written).toEqual([1, 20])
     await act(async () => settlers[1]?.resolve())
     expect(page.shown()).toBe('20')
+  })
+
+  it("doesn't show the first write's echo over a newer change", async () => {
+    const { item, settlers, written } = fakeItem()
+    const page = mount(item)
+    await waitFor(() => expect(page.shown()).toBe('0'))
+
+    page.update(1)
+    page.update(2)
+    await act(async () => settlers[0]?.resolve())
+
+    expect(written).toEqual([1, 2])
+    expect(page.shown()).toBe('2')
+
+    await act(async () => settlers[1]?.resolve())
+    expect(page.shown()).toBe('2')
+  })
+
+  it('shows the echo when there is no newer change', async () => {
+    const { item, settlers } = fakeItem()
+    const page = mount(item)
+    await waitFor(() => expect(page.shown()).toBe('0'))
+
+    page.update(1)
+    await act(async () => settlers[0]?.resolve())
+
+    expect(page.shown()).toBe('1')
+  })
+
+  it('shows a change from another tab when no save is pending', async () => {
+    const { commit, item } = fakeItem()
+    const page = mount(item)
+    await waitFor(() => expect(page.shown()).toBe('0'))
+
+    act(() => commit(8))
+
+    expect(page.shown()).toBe('8')
+  })
+
+  it('shows a newer version and becomes read-only during a pending save', async () => {
+    const { arriveNewer, item } = fakeItem()
+    const api = { update: (_: number) => {} }
+    function Counter() {
+      const [value, update, , readOnly] = useStorageItem(item)
+      api.update = update
+      return <output data-read-only={String(readOnly)}>{value}</output>
+    }
+    const { container } = render(<Counter />)
+    await waitFor(() => expect(container.querySelector('output')?.textContent).toBe('0'))
+
+    act(() => {
+      void api.update(1)
+      arriveNewer(9)
+    })
+
+    expect(container.querySelector('output')?.textContent).toBe('9')
+    expect(container.querySelector('output')?.getAttribute('data-read-only')).toBe('true')
   })
 
   it('puts back the stored value and says so when the write is rejected', async () => {
@@ -275,6 +345,21 @@ describe('useStorageItem, saving', () => {
       await tick()
       expect(a.shown()).toBe('7')
       expect(b.shown()).toBe('7')
+    })
+
+    it("doesn't show a stale echo in either hook while the other hook has a save pending", async () => {
+      const { item, settlers } = fakeItem()
+      const a = mount(item)
+      const b = mount(item)
+      await waitFor(() => expect(a.shown()).toBe('0'))
+      await waitFor(() => expect(b.shown()).toBe('0'))
+
+      a.update(1)
+      a.update(2)
+      await act(async () => settlers[0]?.resolve())
+
+      expect(a.shown()).toBe('2')
+      expect(b.shown()).toBe('2')
     })
   })
 })
