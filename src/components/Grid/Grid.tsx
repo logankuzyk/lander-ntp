@@ -70,8 +70,9 @@ function Dots() {
  *
  * Also in edit mode, a Widget can be dragged to another place and resized by the handle at its
  * bottom right corner (see `useGridMove`): the Grid hears the pointer for all its boxes, so a box
- * has nothing of it in it. Where the Widget would land, or what cells it would have, is
- * outlined, and the Layout is saved once, with `commit`, when it is put down. A focused frame can
+ * has nothing of it in it. A dragged Widget is drawn in the cell it would be put down in, which
+ * is as far as it may go; the cells a resize would have are outlined. The Layout is saved once,
+ * with `commit`, when it is put down. A focused frame can
  * also be picked up with Enter or Space, moved with the arrow keys and resized with Shift and
  * them, and put down with Enter or back with Escape (see `useGridKeys`): the same machine, the
  * same outline, the same one save. Nothing else here saves anything.

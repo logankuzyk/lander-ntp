@@ -134,8 +134,8 @@ describe('Grid, a pointer pressed on a Widget that is picked up from the keyboar
     // One column left and one row up from the press: a drag, from the place it was put back to.
     drag(box(), 590, 380)
     drag(box(), 500, 300)
-    expect(ghost()?.style.gridColumn).toBe('4 / span 4')
-    expect(ghost()?.style.gridRow).toBe('3 / span 2')
+    expect(box().style.transform).toBe('translate(-100px, -100px)')
+    expect(ghost()).toBeNull()
     release(box(), 500, 300)
 
     expect(commit).toHaveBeenCalledTimes(1)
@@ -164,7 +164,7 @@ describe('Grid, a pointer pressed on a Widget that is picked up from the keyboar
     expect(box().classList.contains('widget-box--held')).toBe(true)
   })
 
-  it('shows only the pointer’s outline while it drags, never the keyboard’s', () => {
+  it('shows only the pointer’s drag while it drags, never the keyboard’s outline', () => {
     const { box, ghost } = setup()
     box().focus()
     key(box(), 'Enter')
@@ -174,8 +174,8 @@ describe('Grid, a pointer pressed on a Widget that is picked up from the keyboar
     drag(box(), 700, 400)
     drag(box(), 800, 400)
     // Two columns right of where it was stored: not the keyboard's column 5, row 6.
-    expect(ghost()?.style.gridColumn).toBe('7 / span 4')
-    expect(ghost()?.style.gridRow).toBe('4 / span 2')
+    expect(box().style.transform).toBe('translate(200px, 0px)')
+    expect(ghost()).toBeNull()
     release(box(), 800, 400)
   })
 

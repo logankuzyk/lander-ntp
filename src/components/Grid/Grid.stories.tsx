@@ -148,9 +148,9 @@ export const EditingWithUndo: Story = {
 }
 
 /**
- * The Clock picked up and held two columns left and one row down: it follows the pointer, and an
- * outline shows the cells it will land in (column 3, row 5). The pointer is still down, so nothing
- * has been saved.
+ * The Clock picked up and held two columns left and one row down: it is drawn in the cells it will
+ * land in (column 3, row 5), and glides there from cell to cell as the pointer moves. The pointer
+ * is still down, so nothing has been saved.
  */
 export const Dragging: Story = {
   beforeEach: async () => {
@@ -163,10 +163,10 @@ export const Dragging: Story = {
 }
 
 /**
- * The Clock held over the Weather in the top right corner: the outline is red and dashed, because
- * the place is refused. Letting go would put the Clock back, with no error and nothing saved.
+ * The Clock held over the Weather in the top right corner: it does not go over the Weather, but
+ * slides along it to the nearest cell it may be put down in, which is where letting go puts it.
  */
-export const DraggingRefused: Story = {
+export const DraggingBlocked: Story = {
   beforeEach: async () => {
     await seedPage(PAGE_SEEDS.gridUpdatedClockAndWeather)
     return sendNothing()
@@ -177,8 +177,8 @@ export const DraggingRefused: Story = {
 }
 
 /**
- * Dragging with the system asking for reduced motion: the Clock does not follow the pointer, it
- * sits in the cell it will land in. It is held a little off the cell, so following would show.
+ * Dragging with the system asking for reduced motion: the Clock jumps from cell to cell instead of
+ * gliding. It is held a little off the cell, so a Clock under the pointer would show.
  */
 export const DraggingReducedMotion: Story = {
   beforeEach: async () => {

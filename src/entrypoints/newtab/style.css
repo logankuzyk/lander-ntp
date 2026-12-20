@@ -152,8 +152,8 @@ body {
  * Dragging a Widget (see useGridMove). Where it can be dragged (edit mode, on a Layout that can be
  * changed) a touch is the Widget's and not the page's, or the browser would scroll or zoom
  * instead, and a press must not start selecting the text inside it. A press that moves takes the
- * pointer for the box, which the script lifts above the others and moves by a transform, so
- * nothing about it transitions: it follows the pointer, or jumps a cell under reduced motion.
+ * pointer for the box, which the script lifts above the others and moves by a transform, one whole
+ * cell at a time. The transform glides from cell to cell, and jumps under reduced motion.
  */
 .grid--movable .widget-box {
   cursor: grab;
@@ -166,9 +166,16 @@ body {
 .widget-box.widget-box--moving {
   z-index: 2;
   cursor: grabbing;
+  transition: transform 160ms var(--photo-ease);
   box-shadow:
     0 0 0 1px rgb(0 0 0 / 45%),
     0 0.5rem 1.5rem rgb(0 0 0 / 40%);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .widget-box.widget-box--moving {
+    transition: none;
+  }
 }
 
 /*
