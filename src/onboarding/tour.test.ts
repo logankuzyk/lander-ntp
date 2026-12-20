@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest'
 
+import { COPY } from './copy'
 import { planTour } from './tour'
 
 const ids = (stops: readonly { id: string }[]) => stops.map(({ id }) => id)
@@ -41,8 +42,8 @@ describe('planTour', () => {
         widget: 'widget:clock',
       })
 
-      expect(plan.page.find(({ id }) => id === 'tour-add')?.body).toMatch(
-        /needs something from you/,
+      expect(plan.page.find(({ id }) => id === 'tour-add')?.body).toBe(
+        `${COPY['tour-add.body']} ${COPY['tour-add.setup']}`,
       )
     }
   })
@@ -119,8 +120,8 @@ describe('planTour', () => {
     it('words the Edit stop for looking, and says to update', () => {
       const edit = planTour(readOnly).page.find(({ id }) => id === 'tour-edit')
 
-      expect(edit?.body).toMatch(/Update Lander to change/)
-      expect(edit?.body).not.toMatch(/move things around/)
+      expect(edit?.body).toBe(COPY['tour-edit.read-only-body'])
+      expect(edit?.body).not.toBe(COPY['tour-edit.body'])
     })
 
     it('words the Edit stop as it is for a Layout that can be changed', () => {
@@ -128,7 +129,7 @@ describe('planTour', () => {
         ({ id }) => id === 'tour-edit',
       )
 
-      expect(edit?.body).toMatch(/move things around/)
+      expect(edit?.body).toBe(COPY['tour-edit.body'])
     })
 
     it('still has the Edit stop with edit mode off', () => {

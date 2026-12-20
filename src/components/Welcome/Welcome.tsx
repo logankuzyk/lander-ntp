@@ -1,6 +1,7 @@
 import { useEffect, useRef } from 'preact/hooks'
 
 import { Wordmark } from '@/components/Wordmark/Wordmark'
+import { COPY } from '@/onboarding/copy'
 import { useLeave } from '@/onboarding/useLeave'
 
 type WelcomeProps = {
@@ -24,7 +25,7 @@ export function Welcome({ onSkip, onTour }: WelcomeProps) {
 
   return (
     <dialog
-      aria-labelledby="welcome-heading"
+      aria-label={`${COPY['welcome.heading-prefix']}Lander`}
       class={leaving ? 'welcome welcome--leaving' : 'welcome'}
       // Escape would close a modal dialog on the spot: held back, so it fades like a skip.
       onCancel={(event) => {
@@ -36,16 +37,16 @@ export function Welcome({ onSkip, onTour }: WelcomeProps) {
       ref={dialog}
     >
       <h1 id="welcome-heading">
-        <span class="visually-hidden">Welcome to </span>
+        <span class="visually-hidden">{COPY['welcome.heading-prefix']}</span>
         <Wordmark />
       </h1>
-      <p>Take a minute to set how often the photo changes, and configure what sits on top of it.</p>
+      <p>{COPY['welcome.body']}</p>
       <div class="welcome__actions">
         <button class="welcome__skip" onClick={() => leave(onSkip)} type="button">
-          Skip
+          {COPY['welcome.skip']}
         </button>
         <button class="callout__action" onClick={() => leave(onTour)} type="button">
-          Show me around
+          {COPY['welcome.tour']}
         </button>
       </div>
     </dialog>

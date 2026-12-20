@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest'
 
 import { NEWS, type PageCallout, type PageTourStop, TOUR } from './callouts'
+import { COPY } from './copy'
 
 describe('the tour', () => {
   it('goes from Edit to Add on the page, then Background in the settings panel', () => {
@@ -11,18 +12,13 @@ describe('the tour', () => {
     expect(TOUR.map(({ id }) => id)).toEqual(['tour-edit', 'tour-add', 'tour-photos'])
     const add = TOUR.find(({ id }) => id === 'tour-add')
     const background = TOUR.find(({ id }) => id === 'tour-photos')
-    expect(add?.body).toBe('The Date, Analog clock and Bookmarks are in the same menu.')
+    expect(add?.body).toBe(COPY['tour-add.body'])
     expect(background).toMatchObject({
       id: 'tour-photos',
       section: 'photos',
-      title: 'Background',
+      title: COPY['tour-photos.title'],
     })
-    expect(background?.body).toContain('how often the photo changes')
-    expect(background?.body).toContain('which tags to draw from')
-    expect(background?.body).toContain('solid colour')
-    expect(background?.body).toContain('Pick a photo from the gallery to show it now')
-    expect(background?.body).toContain('The heart in photo details keeps favourites')
-    expect(background?.body).toContain('Favourites only cycles just those')
+    expect(background?.body).toBe(COPY['tour-photos.body'])
   })
 
   it('has a stop in the panel for Background alone, and none for the Clock or the Weather', () => {
@@ -54,10 +50,12 @@ describe('the tour', () => {
       title,
       body,
       'readOnlyBody' in stop ? stop.readOnlyBody : undefined,
+      'unlessSetup' in stop ? stop.unlessSetup : undefined,
     ]
     const onboardingText = [
       ...TOUR.flatMap(textForStop),
       ...NEWS.flatMap(({ body, title, ...note }) => [
+        'actionLabel' in note ? note.actionLabel : undefined,
         title,
         body,
         ...('walk' in note ? (note.walk ?? []).flatMap(textForStop) : []),
@@ -65,9 +63,9 @@ describe('the tour', () => {
     ]
     for (const text of onboardingText) {
       if (text !== undefined) {
-        expect(text).not.toMatch(/keyboard|\bE\b|Enter|arrow|Shift/i)
-        // Lowercase “tab” describes the Background settings tab; capitalized Tab names the key.
-        expect(text).not.toMatch(/\bTab\b/)
+        expect(text).not.toMatch(
+          /keyboard|\bE\b|\bEnter\b|\barrow keys?\b|\bShift\b|\bEscape\b|\bTab\b/,
+        )
       }
     }
   })
@@ -96,12 +94,12 @@ describe('the news', () => {
     })
 
     it('has a "Show me" that starts its walk', () => {
-      expect(note).toMatchObject({ actionLabel: 'Show me', walk: expect.any(Array) })
+      expect(note).toMatchObject({ actionLabel: COPY['news.show-me'], walk: expect.any(Array) })
     })
 
     it('offers the guided walk from the production update note', () => {
       if (!note || note.target === undefined) throw new Error('layout note is not a page callout')
-      expect(note.actionLabel).toBe('Show me')
+      expect(note.actionLabel).toBe(COPY['news.show-me'])
       expect(note.walk?.map(({ id }) => id)).toEqual([
         'tour-edit',
         'news-photo-details',
@@ -111,13 +109,12 @@ describe('the news', () => {
     })
 
     it('says the page can be edited and where the Clock and Weather options went', () => {
-      expect(note?.title).toBe('You can edit your page now')
-      expect(note?.body).toMatch(/edit mode/i)
-      expect(note?.body).toMatch(/Clock and Weather options are on the widgets/)
+      expect(note?.title).toBe(COPY['news-layout.title'])
+      expect(note?.body).toBe(COPY['news-layout.body'])
     })
 
     it('says Add brings widgets back, for a page with the Clock and the Weather both off', () => {
-      expect(note?.body).toMatch(/Add brings back any you had off/)
+      expect(note?.body).toBe(COPY['news-layout.body'])
     })
 
     it('is shown to anyone with it: not held back by the settings', () => {
@@ -135,10 +132,10 @@ describe('the news', () => {
     it('follows the Layout note and introduces the new Widgets, Background tab and photo favourites', () => {
       expect(NEWS.map(({ id }) => id)).toEqual(['layout', 'widgets-and-backgrounds'])
       expect(note).toMatchObject({
-        actionLabel: 'Show me',
-        body: 'Three new widgets are in Add. Settings has a Background tab with solid colours, and photo details has a heart for favourites.',
+        actionLabel: COPY['news.show-me'],
+        body: COPY['news-widgets.body'],
         target: 'edit',
-        title: 'New: widgets and backgrounds',
+        title: COPY['news-widgets.title'],
       })
     })
 

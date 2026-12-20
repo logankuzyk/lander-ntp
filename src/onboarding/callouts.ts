@@ -1,6 +1,7 @@
 import type { SectionId } from '@/components/SettingsPanel/SettingsPanel'
 import type { Settings } from '@/settings/schema'
 
+import { COPY } from './copy'
 import type { CalloutTarget } from './target'
 
 type CalloutBase = {
@@ -98,28 +99,27 @@ export type TourStop = PageTourStop | SettingsStop
  */
 export const TOUR: readonly TourStop[] = [
   {
-    body: 'Press Edit to move things around and change what is on your page.',
+    body: COPY['tour-edit.body'],
     id: 'tour-edit',
-    readOnlyBody: 'Press Edit to look at your page in edit mode. Update Lander to change it.',
+    readOnlyBody: COPY['tour-edit.read-only-body'],
     show: { adding: false, editing: false },
     target: 'edit',
-    title: 'Edit your page',
+    title: COPY['tour-edit.title'],
   },
   {
-    body: 'The Date, Analog clock and Bookmarks are in the same menu.',
+    body: COPY['tour-add.body'],
     changes: true,
     id: 'tour-add',
     show: { adding: true, editing: true },
     target: 'menu-item',
-    title: 'Add a widget',
-    unlessSetup:
-      'One that needs something from you, like a place for the weather, shows a button to set it up.',
+    title: COPY['tour-add.title'],
+    unlessSetup: COPY['tour-add.setup'],
   },
   {
-    body: 'Choose how often the photo changes, which tags to draw from, or a solid colour. Pick a photo from the gallery to show it now. The heart in photo details keeps favourites, and Favourites only cycles just those.',
+    body: COPY['tour-photos.body'],
     id: 'tour-photos',
     section: 'photos',
-    title: 'Background',
+    title: COPY['tour-photos.title'],
   },
 ]
 
@@ -127,11 +127,11 @@ export const TOUR: readonly TourStop[] = [
 const NEWS_WALK: readonly TourStop[] = [
   ...TOUR.slice(0, 1),
   {
-    body: 'Open photo details to see the camera settings and location for this photo.',
+    body: COPY['news-photo-details.body'],
     id: 'news-photo-details',
     show: { adding: false, editing: false, info: true },
     target: 'edit',
-    title: 'Photo details',
+    title: COPY['news-photo-details.title'],
   },
   ...TOUR.slice(1),
 ]
@@ -139,24 +139,24 @@ const NEWS_WALK: readonly TourStop[] = [
 /** The walk shown with the phase 3 update note. */
 const WIDGETS_AND_BACKGROUNDS_WALK: readonly TourStop[] = [
   {
-    body: 'Add one wherever it fits.',
+    body: COPY['news-widgets-add.body'],
     id: 'news-widgets-add',
     show: { adding: true, editing: true },
     target: 'menu-item',
-    title: 'Three new Widgets',
+    title: COPY['news-widgets-add.title'],
   },
   {
-    body: 'The heart keeps a photo as a favourite. Favourites only, in Settings, cycles just those.',
+    body: COPY['news-photo-heart.body'],
     id: 'news-photo-heart',
     show: { adding: false, editing: false, info: true },
     target: 'photo-heart',
-    title: 'Favourite photos',
+    title: COPY['news-photo-heart.title'],
   },
   {
-    body: 'Photos is now Background. Pick one solid colour instead of a photo.',
+    body: COPY['news-background.body'],
     id: 'news-background',
     section: 'photos',
-    title: 'Solid colour backgrounds',
+    title: COPY['news-background.title'],
   },
 ]
 
@@ -176,19 +176,19 @@ const WIDGETS_AND_BACKGROUNDS_WALK: readonly TourStop[] = [
  */
 export const NEWS: readonly CalloutInfo[] = [
   {
-    actionLabel: 'Show me',
-    body: 'Move, resize and add widgets in edit mode. Clock and Weather options are on the widgets now, and Add brings back any you had off.',
+    actionLabel: COPY['news.show-me'],
+    body: COPY['news-layout.body'],
     id: 'layout',
     target: 'edit',
-    title: 'You can edit your page now',
+    title: COPY['news-layout.title'],
     walk: NEWS_WALK,
   },
   {
-    actionLabel: 'Show me',
-    body: 'Three new widgets are in Add. Settings has a Background tab with solid colours, and photo details has a heart for favourites.',
+    actionLabel: COPY['news.show-me'],
+    body: COPY['news-widgets.body'],
     id: 'widgets-and-backgrounds',
     target: 'edit',
-    title: 'New: widgets and backgrounds',
+    title: COPY['news-widgets.title'],
     walk: WIDGETS_AND_BACKGROUNDS_WALK,
   },
 ]

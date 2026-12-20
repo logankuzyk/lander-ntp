@@ -5,12 +5,13 @@ import { AddMenuControlProvider } from '@/components/AddMenu/useAddMenuControl'
 import { EditModeProvider } from '@/components/EditMode/useEditMode'
 import type { Layout } from '@/layout/types'
 import type { PageCallout } from '@/onboarding/callouts'
+import { COPY } from '@/onboarding/copy'
 
 import { PageNews } from './PageNews'
 
 const layout: Layout = { extra: {}, widgets: [] }
 const news: PageCallout = {
-  actionLabel: 'Show me',
+  actionLabel: COPY['news.show-me'],
   body: 'A three stop walk.',
   id: 'made-up-walk',
   target: 'edit',
@@ -80,19 +81,25 @@ afterEach(() => {
 describe('an update note walk', () => {
   it('runs each stop in order and dismisses the note once at the end', async () => {
     renderNews()
-    fireEvent.click(screen.getByRole('button', { name: 'Show me' }))
+    fireEvent.click(screen.getByRole('button', { name: COPY['news.show-me'] }))
     await act(async () => {})
     expect(screen.getByRole('note').textContent).toContain('First')
 
-    fireEvent.click(within(screen.getByRole('note')).getByRole('button', { name: 'Next' }))
+    fireEvent.click(
+      within(screen.getByRole('note')).getByRole('button', { name: COPY['tour.next'] }),
+    )
     await act(async () => {})
     expect(screen.getByRole('note').textContent).toContain('Second')
     expect(screen.getByRole('button', { name: 'Clock' })).toBeTruthy()
 
-    fireEvent.click(within(screen.getByRole('note')).getByRole('button', { name: 'Next' }))
+    fireEvent.click(
+      within(screen.getByRole('note')).getByRole('button', { name: COPY['tour.next'] }),
+    )
     await act(async () => {})
     expect(screen.getByRole('note').textContent).toContain('Third')
-    fireEvent.click(within(screen.getByRole('note')).getByRole('button', { name: 'Next' }))
+    fireEvent.click(
+      within(screen.getByRole('note')).getByRole('button', { name: COPY['tour.next'] }),
+    )
     await act(async () => {})
     expect(dismiss).toHaveBeenCalledTimes(1)
     expect(dismiss).toHaveBeenCalledWith('made-up-walk')
@@ -100,9 +107,11 @@ describe('an update note walk', () => {
 
   it('dismisses the entire walk with one stored id', async () => {
     renderNews()
-    fireEvent.click(screen.getByRole('button', { name: 'Show me' }))
+    fireEvent.click(screen.getByRole('button', { name: COPY['news.show-me'] }))
     await act(async () => {})
-    fireEvent.click(within(screen.getByRole('note')).getByRole('button', { name: 'Dismiss' }))
+    fireEvent.click(
+      within(screen.getByRole('note')).getByRole('button', { name: COPY['callout.dismiss'] }),
+    )
     expect(dismiss).toHaveBeenCalledTimes(1)
     expect(dismiss).toHaveBeenCalledWith('made-up-walk')
   })
@@ -113,7 +122,7 @@ describe('an update note walk', () => {
       walk: [{ body: 'Set the font.', id: 'panel-font', section: 'general', title: 'Font' }],
     }
     renderNews(panelWalk)
-    fireEvent.click(screen.getByRole('button', { name: 'Show me' }))
+    fireEvent.click(screen.getByRole('button', { name: COPY['news.show-me'] }))
     await act(async () => {})
 
     expect(dismiss).toHaveBeenCalledWith('made-up-walk')

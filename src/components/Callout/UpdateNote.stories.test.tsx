@@ -2,6 +2,7 @@ import { fireEvent, render, screen, waitFor } from '@testing-library/preact'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
 import { App } from '@/entrypoints/newtab/App'
+import { COPY } from '@/onboarding/copy'
 
 import * as stories from './UpdateNote.stories'
 
@@ -46,7 +47,8 @@ describe('the update note stories', () => {
       const { container } = render(<App />)
 
       const note = await screen.findByRole('note')
-      expect(note.textContent).toContain('You can edit your page now')
+      expect(note.textContent).toContain(COPY['news-layout.title'])
+      expect(note.textContent).toContain(COPY['news-layout.body'])
       expect(note.classList.contains('callout--beside')).toBe(true)
       await waitFor(() => expect(container.querySelector('.grid')).not.toBeNull())
       expect(container.querySelectorAll('[data-callout-target="widget:clock"]')).toHaveLength(
@@ -69,18 +71,19 @@ describe('the update note stories', () => {
     await seed('WalkFirstStop')
     render(<App />)
 
-    fireEvent.click(await screen.findByRole('button', { name: 'Show me' }))
+    fireEvent.click(await screen.findByRole('button', { name: COPY['news.show-me'] }))
 
-    expect(await screen.findByText('Edit your page')).toBeTruthy()
-    expect(screen.getByRole('button', { name: 'Next' })).toBeTruthy()
-    expect(screen.queryByRole('button', { name: 'Done' })).toBeNull()
+    expect(await screen.findByText(COPY['tour-edit.title'])).toBeTruthy()
+    expect(screen.getByText(COPY['tour-edit.body'])).toBeTruthy()
+    expect(screen.getByRole('button', { name: COPY['tour.next'] })).toBeTruthy()
+    expect(screen.queryByRole('button', { name: COPY['tour.done'] })).toBeNull()
   })
 
   it('NewInstallNoNote has the welcome and, once it is skipped, no note', async () => {
     await seed('NewInstallNoNote')
     render(<App />)
 
-    fireEvent.click(await screen.findByRole('button', { name: 'Skip' }))
+    fireEvent.click(await screen.findByRole('button', { name: COPY['welcome.skip'] }))
 
     await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull())
     await new Promise((resolve) => setTimeout(resolve, 50))

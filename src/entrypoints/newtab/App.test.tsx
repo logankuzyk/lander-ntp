@@ -5,6 +5,7 @@ import { fakeBrowser } from 'wxt/testing/fake-browser'
 import { favouritesItem } from '@/backdrop/favourites'
 import { backgroundItem, DEFAULT_BACKGROUND } from '@/backdrop/storage'
 import { layoutItem } from '@/layout/storage'
+import { COPY } from '@/onboarding/copy'
 import { onboardingItem } from '@/onboarding/storage'
 import { MANIFEST_CACHE_SHAPE, manifestCache, photoState } from '@/photos/storage'
 import { DEFAULT_SETTINGS } from '@/settings/schema'
@@ -472,9 +473,11 @@ describe('App', () => {
       await onboardingItem.setValue({ dismissed: ['weather'], welcomed: false })
       render(<App />)
 
-      expect(await screen.findByRole('dialog', { name: 'Welcome to Lander' })).toBeTruthy()
+      expect(
+        await screen.findByRole('dialog', { name: `${COPY['welcome.heading-prefix']}Lander` }),
+      ).toBeTruthy()
 
-      fireEvent.click(screen.getByRole('button', { name: 'Skip' }))
+      fireEvent.click(screen.getByRole('button', { name: COPY['welcome.skip'] }))
 
       await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull())
       expect(screen.queryByRole('note')).toBeNull()
@@ -489,12 +492,14 @@ describe('App', () => {
         .mockImplementation(() => new DOMRect(1100, 834, 40, 40))
       render(<App />)
 
-      fireEvent.click(await screen.findByRole('button', { name: 'Show me around' }))
+      fireEvent.click(await screen.findByRole('button', { name: COPY['welcome.tour'] }))
 
       const note = await screen.findByRole('note')
       drawn.mockRestore()
-      expect(screen.queryByRole('dialog', { name: 'Welcome to Lander' })).toBeNull()
-      expect(note.textContent).toContain('Edit your page')
+      expect(
+        screen.queryByRole('dialog', { name: `${COPY['welcome.heading-prefix']}Lander` }),
+      ).toBeNull()
+      expect(note.textContent).toContain(COPY['tour-edit.title'])
       expect(note.textContent).toContain('1 of 3')
       // The settings come at the end of the tour, and the tour is not offered again from the gear.
       expect(screen.queryByRole('dialog', { name: 'Settings' })).toBeNull()
@@ -1021,7 +1026,7 @@ describe('App, when a change cannot be saved', () => {
     vi.spyOn(onboardingItem, 'setValue').mockRejectedValue(new Error('quota'))
     render(<App />)
 
-    fireEvent.click(await screen.findByRole('button', { name: 'Skip' }))
+    fireEvent.click(await screen.findByRole('button', { name: COPY['welcome.skip'] }))
 
     await waitFor(() => expect(said()).toContain(SAVE_FAILED))
   })

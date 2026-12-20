@@ -4,6 +4,7 @@ import { useAddMenuControl } from '@/components/AddMenu/useAddMenuControl'
 import { useEditMode } from '@/components/EditMode/useEditMode'
 import type { Layout } from '@/layout/types'
 import { type PageState, TOUR, type TourStop } from '@/onboarding/callouts'
+import { COPY } from '@/onboarding/copy'
 import { pageFacts } from '@/onboarding/pageFacts'
 import { findTarget } from '@/onboarding/target'
 import { planTour, type TourPlan } from '@/onboarding/tour'
@@ -191,7 +192,7 @@ export function PageTour({
 
   return (
     <Callout
-      action={{ label: 'Next', onClick: () => go(index + 1) }}
+      action={{ label: COPY['tour.next'], onClick: () => go(index + 1) }}
       body={stop.body}
       layout={layout}
       onDismiss={dismiss}

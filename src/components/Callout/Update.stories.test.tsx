@@ -2,6 +2,7 @@ import { act, fireEvent, render, screen, waitFor, within } from '@testing-librar
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
 import { App } from '@/entrypoints/newtab/App'
+import { COPY } from '@/onboarding/copy'
 import { onboardingItem } from '@/onboarding/storage'
 import { PAGE_SEEDS, seedPage } from '@/test/seed'
 
@@ -37,8 +38,8 @@ async function seed(name: StoryName) {
 }
 
 async function startWalk() {
-  fireEvent.click(await screen.findByRole('button', { name: 'Show me' }))
-  await screen.findByText('Three new Widgets')
+  fireEvent.click(await screen.findByRole('button', { name: COPY['news.show-me'] }))
+  await screen.findByText(COPY['news-widgets-add.title'])
 }
 
 describe('the phase three update stories', () => {
@@ -48,9 +49,14 @@ describe('the phase three update stories', () => {
     vi.stubGlobal('fetch', vi.fn())
     render(<App />)
 
-    fireEvent.click(await screen.findByRole('button', { name: 'Show me' }))
+    const note = await screen.findByRole('note')
+    expect(note.textContent).toContain(COPY['news-widgets.title'])
+    expect(note.textContent).toContain(COPY['news-widgets.body'])
 
-    expect(await screen.findByText('Three new Widgets')).toBeTruthy()
+    fireEvent.click(await screen.findByRole('button', { name: COPY['news.show-me'] }))
+
+    expect(await screen.findByText(COPY['news-widgets-add.title'])).toBeTruthy()
+    expect(screen.getByText(COPY['news-widgets-add.body'])).toBeTruthy()
     expect(vi.mocked(fetch)).not.toHaveBeenCalled()
   })
 
@@ -87,11 +93,14 @@ describe('the phase three update stories', () => {
     await seed('Heart')
     render(<App />)
     await startWalk()
-    fireEvent.click(within(screen.getByRole('note')).getByRole('button', { name: 'Next' }))
+    fireEvent.click(
+      within(screen.getByRole('note')).getByRole('button', { name: COPY['tour.next'] }),
+    )
 
     const details = await screen.findByRole('dialog', { name: 'Photo details' })
     expect(details.querySelector('[data-callout-target="photo-heart"]')).toBeTruthy()
-    expect(screen.getByRole('note').textContent).toContain('Favourite photos')
+    expect(screen.getByRole('note').textContent).toContain(COPY['news-photo-heart.title'])
+    expect(screen.getByRole('note').textContent).toContain(COPY['news-photo-heart.body'])
     expect(document.querySelector('[data-edit-toggle]')?.getAttribute('aria-pressed')).toBe('false')
     expect(vi.mocked(fetch)).not.toHaveBeenCalled()
   })
@@ -100,10 +109,16 @@ describe('the phase three update stories', () => {
     await seed('Background')
     render(<App />)
     await startWalk()
-    fireEvent.click(within(screen.getByRole('note')).getByRole('button', { name: 'Next' }))
-    fireEvent.click(within(await screen.findByRole('note')).getByRole('button', { name: 'Next' }))
+    fireEvent.click(
+      within(screen.getByRole('note')).getByRole('button', { name: COPY['tour.next'] }),
+    )
+    fireEvent.click(
+      within(await screen.findByRole('note')).getByRole('button', { name: COPY['tour.next'] }),
+    )
 
     const settings = await screen.findByRole('dialog', { name: 'Settings' })
+    expect(screen.getByRole('note').textContent).toContain(COPY['news-background.title'])
+    expect(screen.getByRole('note').textContent).toContain(COPY['news-background.body'])
     await waitFor(() =>
       expect(
         within(settings)
@@ -120,7 +135,9 @@ describe('the phase three update stories', () => {
     render(<App />)
     await startWalk()
     vi.useFakeTimers()
-    fireEvent.click(within(screen.getByRole('note')).getByRole('button', { name: 'Next' }))
+    fireEvent.click(
+      within(screen.getByRole('note')).getByRole('button', { name: COPY['tour.next'] }),
+    )
     await act(async () => {})
     await act(async () => {
       await vi.advanceTimersByTimeAsync(1_500)

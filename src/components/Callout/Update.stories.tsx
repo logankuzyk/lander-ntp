@@ -2,12 +2,13 @@ import type { Meta, StoryObj } from '@storybook/preact-vite'
 import { expect, userEvent, within } from 'storybook/test'
 
 import { App } from '@/entrypoints/newtab/App'
+import { COPY } from '@/onboarding/copy'
 import { onboardingItem } from '@/onboarding/storage'
 import { PAGE_SEEDS, seedPage } from '@/test/seed'
 
 const meta = {
   component: App,
-  title: 'Update',
+  title: 'Onboarding copy/Update walk',
 } satisfies Meta<typeof App>
 export default meta
 
@@ -28,7 +29,7 @@ export const WidgetsInAdd: Story = {
   beforeEach: seedUpdate,
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement)
-    await userEvent.click(await canvas.findByRole('button', { name: 'Show me' }))
+    await userEvent.click(await canvas.findByRole('button', { name: COPY['news.show-me'] }))
     await expect(canvas.getByRole('menu', { name: 'Add a widget' })).toBeInTheDocument()
   },
 }
@@ -46,7 +47,7 @@ export const WidgetsAtLimit: Story = {
   },
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement)
-    await userEvent.click(await canvas.findByRole('button', { name: 'Show me' }))
+    await userEvent.click(await canvas.findByRole('button', { name: COPY['news.show-me'] }))
     await expect(canvas.getByRole('menu', { name: 'Add a widget' })).toBeInTheDocument()
     await expect(
       canvas.getByText("That's all 8 widgets. Remove one to add another."),
@@ -59,8 +60,8 @@ export const Heart: Story = {
   beforeEach: seedUpdate,
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement)
-    await userEvent.click(await canvas.findByRole('button', { name: 'Show me' }))
-    await userEvent.click(await canvas.findByRole('button', { name: 'Next' }))
+    await userEvent.click(await canvas.findByRole('button', { name: COPY['news.show-me'] }))
+    await userEvent.click(await canvas.findByRole('button', { name: COPY['tour.next'] }))
     await expect(canvas.getByRole('dialog', { name: 'Photo details' })).toBeInTheDocument()
     await expect(canvas.getByRole('button', { name: 'Favourite' })).toBeInTheDocument()
   },
@@ -71,9 +72,9 @@ export const Background: Story = {
   beforeEach: seedUpdate,
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement)
-    await userEvent.click(await canvas.findByRole('button', { name: 'Show me' }))
-    await userEvent.click(await canvas.findByRole('button', { name: 'Next' }))
-    await userEvent.click(await canvas.findByRole('button', { name: 'Next' }))
+    await userEvent.click(await canvas.findByRole('button', { name: COPY['news.show-me'] }))
+    await userEvent.click(await canvas.findByRole('button', { name: COPY['tour.next'] }))
+    await userEvent.click(await canvas.findByRole('button', { name: COPY['tour.next'] }))
     await expect(canvas.getByRole('tab', { name: /Background/ })).toHaveAttribute(
       'aria-selected',
       'true',

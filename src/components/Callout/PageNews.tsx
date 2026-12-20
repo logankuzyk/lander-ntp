@@ -3,6 +3,7 @@ import { useState } from 'preact/hooks'
 import { useEditMode } from '@/components/EditMode/useEditMode'
 import type { Layout } from '@/layout/types'
 import type { PageCallout, SettingsStop } from '@/onboarding/callouts'
+import { COPY } from '@/onboarding/copy'
 
 import { Callout } from './Callout'
 import { PageTour } from './PageTour'
@@ -67,7 +68,7 @@ export function PageNews({
   }
   const action = news.walk
     ? {
-        label: news.actionLabel ?? 'Show me',
+        label: news.actionLabel ?? COPY['news.show-me'],
         onClick: () => {
           setWalking(true)
           onWalkChange?.(true)
@@ -75,7 +76,7 @@ export function PageNews({
       }
     : news.showMe === 'edit'
       ? {
-          label: 'Show me',
+          label: COPY['news.show-me'],
           onClick: () => {
             dismiss(news.id)
             enter()
@@ -84,7 +85,7 @@ export function PageNews({
             document.querySelector<HTMLElement>('[data-edit-toggle]')?.focus()
           },
         }
-      : { label: 'Got it', onClick: () => finish() }
+      : { label: COPY['news.got-it'], onClick: () => finish() }
 
   return (
     <Callout

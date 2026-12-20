@@ -2,6 +2,7 @@ import type { Meta, StoryObj } from '@storybook/preact-vite'
 import { expect, userEvent, waitFor, within } from 'storybook/test'
 
 import { App } from '@/entrypoints/newtab/App'
+import { COPY } from '@/onboarding/copy'
 import { PAGE_SEEDS, seedPage } from '@/test/seed'
 
 // The note an update from v0.2.3 shows once, at the Edit button: the real `NEWS` entry, drawn by
@@ -10,7 +11,7 @@ import { PAGE_SEEDS, seedPage } from '@/test/seed'
 // 1440 by 900, 1366 by 768 and a phone's 390 by 800. The words are the owner's call (LR-108).
 const meta = {
   component: App,
-  title: 'Callout/UpdateNote',
+  title: 'Onboarding copy/Update note',
 } satisfies Meta<typeof App>
 export default meta
 
@@ -71,10 +72,10 @@ export const WalkFirstStop: Story = {
   },
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement)
-    await userEvent.click(await canvas.findByRole('button', { name: 'Show me' }))
-    await expect(canvas.getByText('Edit your page')).toBeInTheDocument()
-    await expect(canvas.getByRole('button', { name: 'Next' })).toBeInTheDocument()
-    await expect(canvas.getByRole('button', { name: 'Done' })).not.toBeInTheDocument()
+    await userEvent.click(await canvas.findByRole('button', { name: COPY['news.show-me'] }))
+    await expect(canvas.getByText(COPY['tour-edit.title'])).toBeInTheDocument()
+    await expect(canvas.getByRole('button', { name: COPY['tour.next'] })).toBeInTheDocument()
+    await expect(canvas.getByRole('button', { name: COPY['tour.done'] })).not.toBeInTheDocument()
   },
 }
 
@@ -86,7 +87,7 @@ export const NewInstallNoNote: Story = {
   beforeEach: () => seedPage(PAGE_SEEDS.newInstall),
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement)
-    await userEvent.click(await canvas.findByRole('button', { name: 'Skip' }))
+    await userEvent.click(await canvas.findByRole('button', { name: COPY['news.got-it'] }))
     await waitFor(() => expect(canvas.queryByRole('dialog')).toBeNull())
     await expect(canvas.queryByRole('note')).toBeNull()
   },

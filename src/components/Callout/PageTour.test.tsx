@@ -5,6 +5,7 @@ import { AddMenuControlProvider } from '@/components/AddMenu/useAddMenuControl'
 import { EditModeProvider } from '@/components/EditMode/useEditMode'
 import type { Layout } from '@/layout/types'
 import type { TourStop } from '@/onboarding/callouts'
+import { COPY } from '@/onboarding/copy'
 
 import { MISSING_MS, PageTour } from './PageTour'
 
@@ -88,7 +89,7 @@ afterEach(() => {
 
 const title = () => screen.getByRole('note').querySelector('strong')?.textContent
 const next = () =>
-  fireEvent.click(within(screen.getByRole('note')).getByRole('button', { name: 'Next' }))
+  fireEvent.click(within(screen.getByRole('note')).getByRole('button', { name: COPY['tour.next'] }))
 
 describe('focus when the tour starts', () => {
   it('goes to the Next button when it was dropped to the page', async () => {
@@ -96,7 +97,7 @@ describe('focus when the tour starts', () => {
     await act(async () => {})
 
     expect(document.activeElement).toBe(
-      within(screen.getByRole('note')).getByRole('button', { name: 'Next' }),
+      within(screen.getByRole('note')).getByRole('button', { name: COPY['tour.next'] }),
     )
   })
 

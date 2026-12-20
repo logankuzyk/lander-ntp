@@ -2,6 +2,7 @@ import { act, fireEvent, render, screen, waitFor } from '@testing-library/preact
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
 import { App } from '@/entrypoints/newtab/App'
+import { COPY } from '@/onboarding/copy'
 
 import * as stories from './Tour.stories'
 
@@ -43,7 +44,7 @@ const progress = () => screen.queryByRole('note')?.querySelector('.callout__prog
 
 /** What a story's `play` does: answer the welcome, then Next until the stop. */
 async function takeTour(stop?: string) {
-  fireEvent.click(await screen.findByRole('button', { name: 'Show me around' }))
+  fireEvent.click(await screen.findByRole('button', { name: COPY['welcome.tour'] }))
   await screen.findByRole('note')
   for (let presses = 0; stop !== undefined && title() !== stop && presses < 10; presses += 1) {
     fireEvent.click(screen.getByRole('note').querySelector('.callout__action') ?? document.body)
@@ -52,35 +53,38 @@ async function takeTour(stop?: string) {
 }
 
 const STOPS = [
-  ['Edit', 'Edit your page', '1 of 3'],
-  ['AddStop', 'Add a widget', '2 of 3'],
-  ['BackgroundStop', 'Background', '3 of 3'],
-  ['Setup', 'Add a widget', '2 of 3'],
-  ['ClockAndWeather', 'Add a widget', '2 of 3'],
-  ['EmptyGrid', 'Add a widget', '2 of 3'],
-  ['NewerLayout', 'Edit your page', '1 of 2'],
+  ['Edit', COPY['tour-edit.title'], COPY['tour-edit.body'], '1 of 3'],
+  ['AddStop', COPY['tour-add.title'], COPY['tour-add.body'], '2 of 3'],
+  ['BackgroundStop', COPY['tour-photos.title'], COPY['tour-photos.body'], '3 of 3'],
+  ['Setup', COPY['tour-add.title'], COPY['tour-add.body'], '2 of 3'],
+  ['ClockAndWeather', COPY['tour-add.title'], COPY['tour-add.body'], '2 of 3'],
+  ['EmptyGrid', COPY['tour-add.title'], COPY['tour-add.body'], '2 of 3'],
+  ['NewerLayout', COPY['tour-edit.title'], COPY['tour-edit.read-only-body'], '1 of 2'],
 ] as const
 
 describe('the tour stories', () => {
   it.each(STOPS)(
-    '%s is reached by Show me around and Next: %s, %s',
-    async (name, wanted, count) => {
+    '%s is reached by the welcome and Next with its copy: %s, %s',
+    async (name, wanted, body, count) => {
       await seed(name)
       render(<App />)
 
       await takeTour(wanted)
 
       expect(title()).toBe(wanted)
+      expect(screen.getByRole('note').textContent).toContain(body)
       expect(progress()).toBe(count)
       if (name === 'AddStop') {
-        expect(screen.getByRole('note').textContent).toContain(
-          'The Date, Analog clock and Bookmarks are in the same menu.',
-        )
+        expect(screen.getByRole('note').textContent).toContain(COPY['tour-add.body'])
+      }
+      if (name === 'Setup') {
+        expect(screen.getByRole('note').textContent).toContain(COPY['tour-add.setup'])
       }
       if (name === 'BackgroundStop') {
-        expect(screen.getByRole('note').textContent).toContain(
-          'Choose how often the photo changes, which tags to draw from, or a solid colour. Pick a photo from the gallery to show it now. The heart in photo details keeps favourites, and Favourites only cycles just those.',
-        )
+        expect(screen.getByRole('note').textContent).toContain(COPY['tour-photos.body'])
+      }
+      if (name === 'NewerLayout') {
+        expect(screen.getByRole('note').textContent).toContain(COPY['tour-edit.read-only-body'])
       }
       expect(fetchSpy).not.toHaveBeenCalled()
     },
@@ -90,7 +94,9 @@ describe('the tour stories', () => {
     await seed('Welcome')
     render(<App />)
 
-    expect(await screen.findByRole('dialog', { name: 'Welcome to Lander' })).toBeTruthy()
+    expect(
+      await screen.findByRole('dialog', { name: `${COPY['welcome.heading-prefix']}Lander` }),
+    ).toBeTruthy()
     expect(screen.queryByRole('note')).toBeNull()
     expect(fetchSpy).not.toHaveBeenCalled()
   })
@@ -99,7 +105,7 @@ describe('the tour stories', () => {
     await seed('AddStop')
     render(<App />)
 
-    await takeTour('Add a widget')
+    await takeTour(COPY['tour-add.title'])
 
     expect(screen.getByRole('menu', { name: 'Add a widget' })).toBeTruthy()
   })
@@ -108,7 +114,7 @@ describe('the tour stories', () => {
     await seed('SkippedWelcome')
     render(<App />)
 
-    fireEvent.click(await screen.findByRole('button', { name: 'Skip' }))
+    fireEvent.click(await screen.findByRole('button', { name: COPY['welcome.skip'] }))
 
     await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull())
     expect(screen.queryByRole('note')).toBeNull()
@@ -117,9 +123,9 @@ describe('the tour stories', () => {
   it('DismissedMidTour has no note and no edit mode after Dismiss', async () => {
     await seed('DismissedMidTour')
     render(<App />)
-    await takeTour('Add a widget')
+    await takeTour(COPY['tour-add.title'])
 
-    fireEvent.click(screen.getByRole('button', { name: 'Dismiss' }))
+    fireEvent.click(screen.getByRole('button', { name: COPY['callout.dismiss'] }))
     await act(async () => {})
 
     expect(screen.queryByRole('note')).toBeNull()

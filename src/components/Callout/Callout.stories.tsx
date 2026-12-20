@@ -3,6 +3,7 @@ import type { ComponentChildren } from 'preact'
 import { fn } from 'storybook/test'
 
 import { App } from '@/entrypoints/newtab/App'
+import { COPY } from '@/onboarding/copy'
 import type { CalloutTarget } from '@/onboarding/target'
 import { PAGE_SEEDS, seedPage } from '@/test/seed'
 
@@ -15,7 +16,7 @@ import { Callout } from './Callout'
 // windows the Grid is judged at (1440 by 900, 1366 by 768) and a phone's, 390 by 800.
 const meta = {
   component: App,
-  title: 'Callout',
+  title: 'Onboarding copy/Callout',
 } satisfies Meta<typeof App>
 export default meta
 
@@ -48,7 +49,7 @@ function BesidePage({ body, children, target, title }: BesidePageProps) {
       <App />
       {children}
       <Callout
-        action={{ label: 'Got it', onClick: fn() }}
+        action={{ label: COPY['news.got-it'], onClick: fn() }}
         body={body}
         onDismiss={fn()}
         target={target}

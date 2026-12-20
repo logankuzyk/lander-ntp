@@ -3,6 +3,7 @@ import { expect, userEvent, waitFor, within } from 'storybook/test'
 import { fakeBrowser } from 'wxt/testing/fake-browser'
 
 import { App } from '@/entrypoints/newtab/App'
+import { COPY } from '@/onboarding/copy'
 import { PAGE_SEEDS, seedPage } from '@/test/seed'
 
 import { takeTour } from '../../../.storybook/takeTour'
@@ -14,7 +15,7 @@ import { takeTour } from '../../../.storybook/takeTour'
 // a phone's 390 by 800. The words are proposed, for the owner (LR-107).
 const meta = {
   component: App,
-  title: 'Tour',
+  title: 'Onboarding copy/New install',
 } satisfies Meta<typeof App>
 export default meta
 
@@ -56,7 +57,7 @@ export const Edit: Story = {
 export const AddStop: Story = {
   beforeEach: newInstall,
   play: async ({ canvasElement }) => {
-    const canvas = await takeTour(canvasElement, 'Add a widget')
+    const canvas = await takeTour(canvasElement, COPY['tour-add.title'])
     await expect(canvas.getByRole('menu', { name: 'Add a widget' })).toBeTruthy()
   },
 }
@@ -68,7 +69,7 @@ export const AddStop: Story = {
 export const BackgroundStop: Story = {
   beforeEach: newInstall,
   play: async ({ canvasElement }) => {
-    await takeTour(canvasElement, 'Background')
+    await takeTour(canvasElement, COPY['tour-photos.title'])
   },
 }
 
@@ -77,7 +78,7 @@ export const SkippedWelcome: Story = {
   beforeEach: newInstall,
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement)
-    await userEvent.click(await canvas.findByRole('button', { name: 'Skip' }))
+    await userEvent.click(await canvas.findByRole('button', { name: COPY['welcome.skip'] }))
     await waitFor(() => expect(canvas.queryByRole('dialog')).toBeNull())
     await expect(canvas.queryByRole('note')).toBeNull()
   },
@@ -90,8 +91,10 @@ export const SkippedWelcome: Story = {
 export const DismissedMidTour: Story = {
   beforeEach: newInstall,
   play: async ({ canvasElement }) => {
-    const canvas = await takeTour(canvasElement, 'Add a widget')
-    await userEvent.click(within(canvas.getByRole('note')).getByRole('button', { name: 'Dismiss' }))
+    const canvas = await takeTour(canvasElement, COPY['tour-add.title'])
+    await userEvent.click(
+      within(canvas.getByRole('note')).getByRole('button', { name: COPY['callout.dismiss'] }),
+    )
     await waitFor(() => expect(canvas.queryByRole('note')).toBeNull())
     await expect(canvas.getByRole('button', { name: 'Edit' })).toBeTruthy()
   },
@@ -107,7 +110,7 @@ export const Setup: Story = {
     return sendNothing()
   },
   play: async ({ canvasElement }) => {
-    await takeTour(canvasElement, 'Add a widget')
+    await takeTour(canvasElement, COPY['tour-add.title'])
   },
 }
 
@@ -118,7 +121,7 @@ export const ClockAndWeather: Story = {
     return sendNothing()
   },
   play: async ({ canvasElement }) => {
-    await takeTour(canvasElement, 'Add a widget')
+    await takeTour(canvasElement, COPY['tour-add.title'])
   },
 }
 
@@ -129,7 +132,7 @@ export const EmptyGrid: Story = {
     return sendNothing()
   },
   play: async ({ canvasElement }) => {
-    await takeTour(canvasElement, 'Add a widget')
+    await takeTour(canvasElement, COPY['tour-add.title'])
   },
 }
 

@@ -2,12 +2,13 @@ import type { Meta, StoryObj } from '@storybook/preact-vite'
 import { expect, userEvent, within } from 'storybook/test'
 
 import { App } from '@/entrypoints/newtab/App'
+import { COPY } from '@/onboarding/copy'
 import { onboardingItem } from '@/onboarding/storage'
 import { PAGE_SEEDS, seedPage } from '@/test/seed'
 
 const meta = {
   component: App,
-  title: 'Callout/PhaseThreeNote',
+  title: 'Onboarding copy/Update note preview',
 } satisfies Meta<typeof App>
 export default meta
 
@@ -26,8 +27,8 @@ export const Note: Story = {
   },
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement)
-    await expect(canvas.getByText('New: widgets and backgrounds')).toBeInTheDocument()
-    await userEvent.click(canvas.getByRole('button', { name: 'Show me' }))
-    await expect(canvas.getByText('Three new Widgets')).toBeInTheDocument()
+    await expect(canvas.getByText(COPY['news-widgets.title'])).toBeInTheDocument()
+    await userEvent.click(canvas.getByRole('button', { name: COPY['news.show-me'] }))
+    await expect(canvas.getByText(COPY['news-widgets-add.title'])).toBeInTheDocument()
   },
 }
