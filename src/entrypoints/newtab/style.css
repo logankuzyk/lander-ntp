@@ -324,7 +324,6 @@ body {
   height: 10px;
   border-radius: 50%;
   background: white;
-  box-shadow: 0 0 0 1px rgb(0 0 0 / 55%);
 }
 
 .widget-box__grip[data-grip='nw'] {
@@ -2322,6 +2321,8 @@ button.chip:hover {
   position: fixed;
   right: 1.25rem;
   bottom: 1rem;
+  /* Above the Widgets' grips (1) and a Widget being moved (2), so the Add menu is never under them. */
+  z-index: 3;
   display: flex;
   gap: 0.5rem;
 }
