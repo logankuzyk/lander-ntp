@@ -273,6 +273,15 @@ describe('addWidget', () => {
 })
 
 describe('setWidgetSize', () => {
+  it('refuses to change a Widget in a read-only Layout', () => {
+    const layout = layoutOf(clock('clock0001', 5, 4))
+
+    expect(setWidgetSize({ layout, readOnly: true }, 'clock0001', 'L')).toEqual({
+      ok: false,
+      reason: 'read only',
+    })
+  })
+
   it('grows from the top left, sliding left and up to stay on the Grid', () => {
     const layout = layoutOf(clock('clock0001', 9, 6))
 

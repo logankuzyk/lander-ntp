@@ -244,6 +244,7 @@ export function OptionsPopoverProvider({
             const cells = target.definition.sizes[name]
             return cells.w === target.placed.w && cells.h === target.placed.h
           })}
+          sizeCurrentLabel={`${target.placed.w} × ${target.placed.h} (current)`}
           sizeDisabledReasons={sizeDisabledReasons}
         />
       )}

@@ -11,6 +11,7 @@ type ChoiceProps<T extends string> = {
   label: string
   onChange: (value: T) => void
   value: T
+  valueLabel?: (value: T) => string | undefined
 }
 
 /** One of several values, as a row: the label, and a menu at the end. */
@@ -21,6 +22,7 @@ export function Choice<T extends string>({
   label,
   onChange,
   value,
+  valueLabel,
 }: ChoiceProps<T>) {
   const labelId = useId()
   return (
@@ -35,6 +37,7 @@ export function Choice<T extends string>({
             [choice.value, choice.label, undefined, disabledReasons?.[choice.value]] as const,
         )}
         value={value}
+        valueLabel={valueLabel}
       />
     </div>
   )

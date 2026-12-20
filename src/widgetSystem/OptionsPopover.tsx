@@ -38,6 +38,7 @@ type OptionsPopoverProps = {
   /** Shows the reason the Widget's options cannot be changed. */
   readOnly?: boolean
   size?: WidgetSize
+  sizeCurrentLabel?: string
   sizeDisabledReasons?: Partial<Record<WidgetSize, string>>
 }
 
@@ -68,6 +69,7 @@ export function OptionsPopover({
   pageValuesDisabled = disabled,
   readOnly = false,
   size,
+  sizeCurrentLabel,
   sizeDisabledReasons,
 }: OptionsPopoverProps) {
   const title = `${name} options`
@@ -166,6 +168,7 @@ export function OptionsPopover({
             label="Size"
             onChange={(value) => onSizeChange(value as WidgetSize)}
             value={size ?? ''}
+            valueLabel={() => sizeCurrentLabel}
           />
         )}
       </div>
