@@ -12,15 +12,20 @@ function fakeItem(stored = 0) {
     resolveQuietly: () => void
   }[] = []
   const watchers = new Set<(value: number | null, newer?: boolean) => void>()
-  let reads: 'fail' | 'held' | 'open' = 'open'
-  let release: () => void = () => {}
-  let held = Promise.resolve()
+  let reads: 'fail' | 'open' = 'open'
+  let heldRead: { promise: Promise<number>; resolve: (value: number) => void } | null = null
+  let heldReadStarted = false
   const item: StorageItemLike<number> = {
     fallback: 0,
-    getValue: async () => {
+    getValue: () => {
       if (reads === 'fail') throw new Error('cannot read')
-      await held
-      return stored
+      if (heldRead) {
+        const read = heldRead
+        heldRead = null
+        heldReadStarted = true
+        return read.promise
+      }
+      return Promise.resolve(stored)
     },
     setValue: (value) => {
       written.push(value)
@@ -53,11 +58,14 @@ function fakeItem(stored = 0) {
     },
     /** From now on, reads throw. */
     failReads: () => (reads = 'fail'),
+    heldReadStarted: () => heldReadStarted,
     /** From now on, reads wait until `release()`. */
     holdReads: () => {
-      reads = 'held'
-      held = new Promise<void>((resolve) => (release = resolve))
-      return () => release()
+      heldReadStarted = false
+      let resolveRead = (_value: number) => {}
+      const promise = new Promise<number>((resolve) => (resolveRead = resolve))
+      heldRead = { promise, resolve: resolveRead }
+      return resolveRead
     },
     item,
     settlers,
@@ -157,6 +165,20 @@ describe('useStorageItem, saving', () => {
     await waitFor(() => expect(page.shown()).toBe('8'))
   })
 
+  it('keeps the last watch value when reconciliation cannot reread storage', async () => {
+    const { commit, failReads, item, settlers } = fakeItem()
+    const page = mount(item)
+    await waitFor(() => expect(page.shown()).toBe('0'))
+
+    page.update(1)
+    act(() => commit(8))
+    failReads()
+    await act(async () => settlers[0]?.resolveQuietly())
+    await tick()
+
+    expect(page.shown()).toBe('8')
+  })
+
   it('keeps the latest change over a delayed echo from an earlier save', async () => {
     const { commit, item, settlers } = fakeItem()
     const page = mount(item)
@@ -169,6 +191,42 @@ describe('useStorageItem, saving', () => {
 
     act(() => commit(1))
     expect(page.shown()).toBe('2')
+  })
+
+  it('keeps a newer update over an older reread that was already in flight', async () => {
+    const { heldReadStarted, holdReads, item, settlers } = fakeItem()
+    const page = mount(item)
+    await waitFor(() => expect(page.shown()).toBe('0'))
+
+    const release = holdReads()
+    page.update(1)
+    await act(async () => settlers[0]?.resolve())
+    await waitFor(() => expect(heldReadStarted()).toBe(true))
+    page.update(2)
+    expect(page.shown()).toBe('2')
+
+    act(() => release(1))
+    await tick()
+
+    expect(page.shown()).toBe('2')
+  })
+
+  it('keeps a watch event that arrives while the reread is held', async () => {
+    const { commit, heldReadStarted, holdReads, item, settlers } = fakeItem()
+    const page = mount(item)
+    await waitFor(() => expect(page.shown()).toBe('0'))
+
+    const release = holdReads()
+    page.update(1)
+    await act(async () => settlers[0]?.resolve())
+    await waitFor(() => expect(heldReadStarted()).toBe(true))
+    act(() => commit(8))
+    expect(page.shown()).toBe('8')
+
+    act(() => release(1))
+    await tick()
+
+    expect(page.shown()).toBe('8')
   })
 
   it('shows a newer version and becomes read-only during a pending save', async () => {
@@ -189,6 +247,26 @@ describe('useStorageItem, saving', () => {
 
     expect(container.querySelector('output')?.textContent).toBe('9')
     expect(container.querySelector('output')?.getAttribute('data-read-only')).toBe('true')
+  })
+
+  it('keeps the newer version value over later ordinary events during a pending save', async () => {
+    const { arriveNewer, commit, item } = fakeItem()
+    const api = { update: (_: number) => {} }
+    function Counter() {
+      const [value, update] = useStorageItem(item)
+      api.update = update
+      return <output>{value}</output>
+    }
+    const { container } = render(<Counter />)
+    await waitFor(() => expect(container.querySelector('output')?.textContent).toBe('0'))
+
+    act(() => {
+      void api.update(1)
+      arriveNewer(9)
+      commit(8)
+    })
+
+    expect(container.querySelector('output')?.textContent).toBe('9')
   })
 
   it('puts back the stored value and says so when the write is rejected', async () => {
@@ -300,7 +378,7 @@ describe('useStorageItem, saving', () => {
     page.update(2)
     await act(async () => settlers[0]?.reject(new Error('quota')))
     await act(async () => settlers[1]?.resolve())
-    release()
+    release(5)
     await tick()
 
     // The newer change went through after the rejected one, so the last word is "saved".

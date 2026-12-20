@@ -25,10 +25,24 @@ export type StorageItemLike<T> = {
 const whenRead = <T>(
   item: StorageItemLike<T>,
   then: (stored: { newer: boolean; value: T }) => void,
-) =>
-  item.read
-    ? item.read().then(then)
-    : item.getValue().then((value) => then({ newer: false, value }))
+) => {
+  try {
+    return item.read
+      ? item.read().then(then)
+      : item.getValue().then((value) => then({ newer: false, value }))
+  } catch (error) {
+    return Promise.reject(error)
+  }
+}
+
+const sameStoredValue = (left: unknown, right: unknown) => {
+  if (Object.is(left, right)) return true
+  try {
+    return JSON.stringify(left) === JSON.stringify(right)
+  } catch {
+    return false
+  }
+}
 
 /** What to do about a save, besides showing the new value at once. */
 export type StorageItemOptions = {
@@ -38,12 +52,14 @@ export type StorageItemOptions = {
   onSaved?: () => void
 }
 
-/** What every hook on one item shares: its saves, and a count of the changes made to it. */
+/** Per-item save state shared by every hook, including the latest save and watch reconciliation. */
 type Saves<T> = {
   latest: number
   latestValue: T
   listeners: Set<(value: T) => void>
   pending: number
+  pendingWatchValue: { revision: number; value: T } | null
+  pendingWrites: T[]
   queue: WriteQueue<T>
   watchRevision: number
 }
@@ -57,6 +73,8 @@ const savesFor = <T>(item: StorageItemLike<T>): Saves<T> => {
       latestValue: item.fallback,
       listeners: new Set(),
       pending: 0,
+      pendingWatchValue: null,
+      pendingWrites: [],
       // A newer version's value is refused, which is not a failure to save: see `readOnly`.
       queue: createWriteQueue(
         (value: T) => item.setValue(value),
@@ -83,7 +101,8 @@ const savesFor = <T>(item: StorageItemLike<T>): Saves<T> => {
  * change waiting behind one in flight. While any save from this page is pending, ordinary watch
  * events show the latest change instead of an older write's echo; a newer-version event still
  * takes precedence and makes the page read-only. Once saves settle, the shown value follows the
- * last successful write or the stored value after a rejection. If the browser rejects the write,
+ * last successful write or the stored value after a rejection. A write that never settles keeps
+ * other tabs' changes hidden for this item until it settles. If the browser rejects the write,
  * the value it still holds is put back and `onRejected` is called (first, before that value has
  * been read). If the write is refused because a newer version has arrived since the page last
  * read, that is no failure to save: the page goes read-only, the newer value is put back, and
@@ -120,6 +139,15 @@ export function useStorageItem<T>(
       changed = true
       entry.watchRevision += 1
       const isNewer = next !== null && newer === true
+      if (isNewer) {
+        entry.latestValue = next ?? item.fallback
+        entry.pendingWatchValue = null
+      } else if (entry.pending > 0) {
+        const watched = next ?? item.fallback
+        if (!entry.pendingWrites.some((write) => sameStoredValue(write, watched))) {
+          entry.pendingWatchValue = { revision: entry.watchRevision, value: watched }
+        }
+      }
       setValue(!isNewer && entry.pending > 0 ? entry.latestValue : (next ?? item.fallback))
       setReadOnly(isNewer)
     })
@@ -140,7 +168,12 @@ export function useStorageItem<T>(
       // Counts changes to the item from every hook, so a rejection can tell whether a newer one
       // has since taken over.
       const mine = ++entry.latest
+      if (entry.pending === 0) {
+        entry.pendingWrites = []
+        entry.pendingWatchValue = null
+      }
       entry.latestValue = next
+      entry.pendingWrites.push(next)
       entry.pending += 1
       setValue(next)
       return entry.queue
@@ -169,8 +202,10 @@ export function useStorageItem<T>(
         .finally(() => {
           entry.pending -= 1
           if (entry.pending === 0) {
+            entry.pendingWrites = []
             const latest = entry.latest
             const revision = entry.watchRevision
+            const pendingWatchValue = entry.pendingWatchValue
             void whenRead(item, (stored) => {
               if (
                 entry.pending !== 0 ||
@@ -180,9 +215,20 @@ export function useStorageItem<T>(
                 return
               }
               entry.latestValue = stored.value
+              entry.pendingWatchValue = null
               entry.listeners.forEach((listen) => listen(stored.value))
             }).catch(() => {
-              // A watch event already answered the change; with no readable value, leave it shown.
+              // If storage cannot be reread, keep the last external value seen during a save.
+              if (
+                entry.pending === 0 &&
+                entry.latest === latest &&
+                entry.watchRevision === revision &&
+                pendingWatchValue
+              ) {
+                entry.latestValue = pendingWatchValue.value
+                entry.pendingWatchValue = null
+                entry.listeners.forEach((listen) => listen(pendingWatchValue.value))
+              }
             })
           }
         })
