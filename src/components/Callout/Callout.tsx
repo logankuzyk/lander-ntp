@@ -1,5 +1,6 @@
 import { CloseIcon } from '@/components/Popover/CloseIcon'
 import type { Layout } from '@/layout/types'
+import { COPY } from '@/onboarding/copy'
 import type { CalloutTarget } from '@/onboarding/target'
 import { useLeave } from '@/onboarding/useLeave'
 
@@ -65,7 +66,7 @@ export function Callout({
       <div class="callout__header">
         <strong>{title}</strong>
         <button
-          aria-label="Dismiss"
+          aria-label={COPY['callout.dismiss']}
           class="popover__close"
           onClick={() => leave(onDismiss)}
           type="button"

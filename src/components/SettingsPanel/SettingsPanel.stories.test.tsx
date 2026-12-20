@@ -42,7 +42,7 @@ describe('settings panel stories', () => {
   it('walks the tour in WithTheTour', () => {
     renderStory('WithTheTour')
 
-    expect(screen.getByText('1 of 2')).toBeTruthy()
+    expect(screen.getByText('1 of 1')).toBeTruthy()
   })
 
   it('says to update, and turns the section off, in FromNewerVersion', () => {

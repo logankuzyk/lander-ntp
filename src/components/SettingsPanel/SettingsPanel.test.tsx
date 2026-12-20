@@ -5,6 +5,7 @@ import { fakeBrowser } from 'wxt/testing/fake-browser'
 import { favouritesItem } from '@/backdrop/favourites'
 import { type Background, DEFAULT_BACKGROUND } from '@/backdrop/storage'
 import type { SettingsStop } from '@/onboarding/callouts'
+import { COPY } from '@/onboarding/copy'
 import type { PhotoSettings } from '@/photos/rotation'
 import type { Photo } from '@/photos/schema'
 import { DEFAULT_SETTINGS, type Settings } from '@/settings/schema'
@@ -702,7 +703,7 @@ describe('SettingsPanel', () => {
     it('moves to the next stop and its section, and ends after the last', async () => {
       renderTour()
 
-      fireEvent.click(screen.getByRole('button', { name: 'Next' }))
+      fireEvent.click(screen.getByRole('button', { name: COPY['tour.next'] }))
 
       // The note fades out first, and comes back as the next stop.
       expect(screen.getByRole('note').classList.contains('callout--leaving')).toBe(true)
@@ -710,7 +711,7 @@ describe('SettingsPanel', () => {
       expect(within(screen.getByRole('note')).getByText('2 of 2')).toBeTruthy()
       expect(screen.getByRole('note').classList.contains('callout--leaving')).toBe(false)
 
-      fireEvent.click(screen.getByRole('button', { name: 'Done' }))
+      fireEvent.click(screen.getByRole('button', { name: COPY['tour.done'] }))
 
       await waitFor(() => expect(screen.queryByRole('note')).toBeNull())
       expect(selectedTab()).toBe('Background')
@@ -768,14 +769,14 @@ describe('SettingsPanel', () => {
         />,
       )
       // Where the page's Next button had it: the next press goes on with the tour.
-      expect(document.activeElement).toBe(screen.getByRole('button', { name: 'Next' }))
+      expect(document.activeElement).toBe(screen.getByRole('button', { name: COPY['tour.next'] }))
     })
 
     it('puts focus on the Close button when the last stop is done, or the note dismissed', async () => {
       renderTour()
-      fireEvent.click(screen.getByRole('button', { name: 'Next' }))
+      fireEvent.click(screen.getByRole('button', { name: COPY['tour.next'] }))
       await waitFor(() => expect(selectedTab()).toBe('Background'))
-      const done = screen.getByRole('button', { name: 'Done' })
+      const done = screen.getByRole('button', { name: COPY['tour.done'] })
       done.focus()
 
       fireEvent.click(done)
@@ -789,7 +790,7 @@ describe('SettingsPanel', () => {
       const tab = screen.getByRole('tab', { name: 'Background' })
       tab.focus()
 
-      fireEvent.click(screen.getByRole('button', { name: 'Dismiss' }))
+      fireEvent.click(screen.getByRole('button', { name: COPY['callout.dismiss'] }))
 
       await waitFor(() => expect(screen.queryByRole('note')).toBeNull())
       expect(document.activeElement).toBe(tab)
@@ -800,7 +801,7 @@ describe('SettingsPanel', () => {
 
       // A press on the note is inside the panel, not a click outside it.
       fireEvent.pointerDown(screen.getByRole('note'))
-      fireEvent.click(screen.getByRole('button', { name: 'Dismiss' }))
+      fireEvent.click(screen.getByRole('button', { name: COPY['callout.dismiss'] }))
 
       await waitFor(() => expect(screen.queryByRole('note')).toBeNull())
       expect(onClose).not.toHaveBeenCalled()

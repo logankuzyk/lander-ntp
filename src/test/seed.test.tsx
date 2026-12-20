@@ -3,6 +3,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { browser } from 'wxt/browser'
 
 import { App } from '@/entrypoints/newtab/App'
+import { COPY } from '@/onboarding/copy'
 import { MANIFEST_CACHE_SHAPE, manifestCache } from '@/photos/storage'
 
 import { STORY_PHOTOS } from './fixtures'
@@ -91,7 +92,9 @@ describe('the page stories', () => {
     await seedPage(PAGE_SEEDS.newInstall)
     render(<App />)
 
-    expect(await screen.findByRole('dialog', { name: 'Welcome to Lander' })).toBeTruthy()
+    expect(
+      await screen.findByRole('dialog', { name: `${COPY['welcome.heading-prefix']}Lander` }),
+    ).toBeTruthy()
     await expectFirstStoryPhoto()
     expect(fetchSpy).not.toHaveBeenCalled()
   })
@@ -164,7 +167,9 @@ describe('the tour stories’ seeds', () => {
     await seedPage(PAGE_SEEDS.tourClockAndWeather)
     const { container } = render(<App />)
 
-    expect(await screen.findByRole('dialog', { name: 'Welcome to Lander' })).toBeTruthy()
+    expect(
+      await screen.findByRole('dialog', { name: `${COPY['welcome.heading-prefix']}Lander` }),
+    ).toBeTruthy()
     expect((await screen.findByRole('region', { name: 'Weather' })).textContent).toContain('13°')
     expect(widgets(container)).toEqual([
       ['weather', '12 / span 1', '1 / span 1'],
@@ -177,7 +182,9 @@ describe('the tour stories’ seeds', () => {
     await seedPage(PAGE_SEEDS.tourWeatherWaiting)
     const { container } = render(<App />)
 
-    expect(await screen.findByRole('dialog', { name: 'Welcome to Lander' })).toBeTruthy()
+    expect(
+      await screen.findByRole('dialog', { name: `${COPY['welcome.heading-prefix']}Lander` }),
+    ).toBeTruthy()
     await waitFor(() =>
       expect(container.querySelector('[data-callout-target="setup"]')).not.toBeNull(),
     )
@@ -189,7 +196,9 @@ describe('the tour stories’ seeds', () => {
     await seedPage(PAGE_SEEDS.tourEmptyGrid)
     const { container } = render(<App />)
 
-    expect(await screen.findByRole('dialog', { name: 'Welcome to Lander' })).toBeTruthy()
+    expect(
+      await screen.findByRole('dialog', { name: `${COPY['welcome.heading-prefix']}Lander` }),
+    ).toBeTruthy()
     await waitFor(() => expect(container.querySelector('.grid')).not.toBeNull())
     expect(widgets(container)).toEqual([])
   })

@@ -6,6 +6,7 @@ import { checkLayout } from '@/layout/check'
 import { layoutItem } from '@/layout/storage'
 import type { StoredLayout } from '@/layout/types'
 import type { CalloutInfo } from '@/onboarding/callouts'
+import { COPY } from '@/onboarding/copy'
 import { onboardingItem } from '@/onboarding/storage'
 import { makePlace } from '@/test/fixtures'
 import { PAGE_SEEDS, seedPage } from '@/test/seed'
@@ -96,7 +97,9 @@ describe('App, with news that points at the page', () => {
     news.current = [AT_EDIT]
     const { unmount } = render(<App />)
 
-    fireEvent.click(within(await screen.findByRole('note')).getByRole('button', { name: 'Got it' }))
+    fireEvent.click(
+      within(await screen.findByRole('note')).getByRole('button', { name: COPY['news.got-it'] }),
+    )
 
     await waitFor(() => expect(screen.queryByRole('note')).toBeNull())
     expect((await onboardingItem.getValue())?.dismissed).toEqual(['at-edit'])
@@ -113,7 +116,7 @@ describe('App, with news that points at the page', () => {
     const first = await screen.findByRole('note')
     expect(first.textContent).toContain('Edit mode')
 
-    fireEvent.click(within(first).getByRole('button', { name: 'Got it' }))
+    fireEvent.click(within(first).getByRole('button', { name: COPY['news.got-it'] }))
 
     const second = await screen.findByText('Edit mode, again')
     const secondNote = second.closest('[role="note"]')
@@ -127,7 +130,7 @@ describe('App, with news that points at the page', () => {
     await onboardingItem.setValue({ dismissed: ['seen-before'], welcomed: true })
     render(<App />)
 
-    fireEvent.click(await screen.findByRole('button', { name: 'Dismiss' }))
+    fireEvent.click(await screen.findByRole('button', { name: COPY['callout.dismiss'] }))
 
     await waitFor(async () =>
       expect(await onboardingItem.getValue()).toEqual({
@@ -181,7 +184,7 @@ describe('App, with news that points at the page', () => {
     expect(screen.queryByRole('note')).toBeNull()
   })
 
-  it.each(['Dismiss', 'Got it'])(
+  it.each([COPY['callout.dismiss'], COPY['news.got-it']])(
     'writes only the id it was dismissed by, with %s: nothing else of the synced settings',
     async (button) => {
       news.current = [AT_EDIT]

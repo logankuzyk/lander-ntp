@@ -7,6 +7,7 @@ import { EditModeProvider } from '@/components/EditMode/useEditMode'
 import { PhotoInfo } from '@/components/PhotoInfo/PhotoInfo'
 import type { Layout } from '@/layout/types'
 import { type PageCallout, type TourStop } from '@/onboarding/callouts'
+import { COPY } from '@/onboarding/copy'
 import { onboardingItem } from '@/onboarding/storage'
 import { makePhoto } from '@/test/fixtures'
 
@@ -15,33 +16,33 @@ import { PageNews } from './PageNews'
 const layout: Layout = { extra: {}, widgets: [] }
 const walk: readonly TourStop[] = [
   {
-    body: 'Start in edit mode.',
+    body: COPY['tour-edit.body'],
     id: 'one',
     show: { adding: false, editing: false },
     target: 'edit',
-    title: 'First stop',
+    title: COPY['tour-edit.title'],
   },
   {
-    body: 'Add a Widget here.',
+    body: COPY['tour-add.body'],
     id: 'two',
     show: { adding: true, editing: true },
     target: 'menu-item',
-    title: 'Choose a Widget',
+    title: COPY['tour-add.title'],
   },
   {
-    body: 'See the photo details.',
+    body: COPY['news-photo-details.body'],
     id: 'three',
     show: { adding: false, editing: true, info: true },
     target: 'edit',
-    title: 'Photo details',
+    title: COPY['news-photo-details.title'],
   },
 ]
 const news: PageCallout = {
-  actionLabel: 'Show me',
-  body: 'Walk through the page.',
+  actionLabel: COPY['news.show-me'],
+  body: COPY['news-layout.body'],
   id: 'story-walk',
   target: 'edit',
-  title: 'A guided walk',
+  title: COPY['news-layout.title'],
   walk,
 }
 
@@ -80,7 +81,7 @@ function WalkPage() {
 
 const meta = {
   component: WalkPage,
-  title: 'Callout/Walk',
+  title: 'Onboarding copy/Walk examples',
 } satisfies Meta<typeof WalkPage>
 export default meta
 type Story = StoryObj<typeof meta>
@@ -93,8 +94,8 @@ export const FirstStop: Story = {
   beforeEach: seed,
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement)
-    await userEvent.click(canvas.getByRole('button', { name: 'Show me' }))
-    await expect(canvas.getByRole('note').textContent).toContain('First stop')
+    await userEvent.click(await canvas.findByRole('button', { name: COPY['news.show-me'] }))
+    await expect(await canvas.findByText(COPY['tour-edit.title'])).toBeInTheDocument()
   },
 }
 
@@ -102,9 +103,10 @@ export const WithMenuOpen: Story = {
   beforeEach: seed,
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement)
-    await userEvent.click(canvas.getByRole('button', { name: 'Show me' }))
-    await userEvent.click(canvas.getByRole('button', { name: 'Next' }))
-    await expect(canvas.getByRole('button', { name: 'Clock' })).toBeInTheDocument()
+    await userEvent.click(await canvas.findByRole('button', { name: COPY['news.show-me'] }))
+    await canvas.findByText(COPY['tour-edit.title'])
+    await userEvent.click(canvas.getByRole('button', { name: COPY['tour.next'] }))
+    await expect(await canvas.findByRole('button', { name: 'Clock' })).toBeInTheDocument()
   },
 }
 
@@ -112,9 +114,11 @@ export const WithDetailsOpen: Story = {
   beforeEach: seed,
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement)
-    await userEvent.click(canvas.getByRole('button', { name: 'Show me' }))
-    await userEvent.click(canvas.getByRole('button', { name: 'Next' }))
-    await userEvent.click(canvas.getByRole('button', { name: 'Next' }))
-    await expect(canvas.getByRole('dialog', { name: 'Photo details' })).toBeInTheDocument()
+    await userEvent.click(await canvas.findByRole('button', { name: COPY['news.show-me'] }))
+    await canvas.findByText(COPY['tour-edit.title'])
+    await userEvent.click(canvas.getByRole('button', { name: COPY['tour.next'] }))
+    await canvas.findByText(COPY['tour-add.title'])
+    await userEvent.click(canvas.getByRole('button', { name: COPY['tour.next'] }))
+    await expect(await canvas.findByRole('dialog', { name: 'Photo details' })).toBeInTheDocument()
   },
 }

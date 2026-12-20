@@ -2,9 +2,10 @@ import { act, fireEvent, render, screen, within } from '@testing-library/preact'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
 import { AddMenuControlProvider } from '@/components/AddMenu/useAddMenuControl'
-import { EditModeProvider } from '@/components/EditMode/useEditMode'
+import { EditModeProvider, useEditMode } from '@/components/EditMode/useEditMode'
 import type { Layout } from '@/layout/types'
 import type { TourStop } from '@/onboarding/callouts'
+import { COPY } from '@/onboarding/copy'
 
 import { MISSING_MS, PageTour } from './PageTour'
 
@@ -43,6 +44,20 @@ const onFinish = vi.fn()
 const openInfo = vi.fn()
 const closeInfo = vi.fn()
 
+function EditToggle() {
+  const { editing, enter, leave } = useEditMode()
+  return (
+    <button
+      data-callout-target="edit"
+      data-edit-toggle
+      onClick={() => (editing ? leave() : enter())}
+      type="button"
+    >
+      {editing ? 'Done' : 'Edit'}
+    </button>
+  )
+}
+
 function renderTour(
   stops: readonly TourStop[] = STOPS,
   info: { closeInfo?: () => void; openInfo?: () => void } = {},
@@ -50,9 +65,7 @@ function renderTour(
   return render(
     <EditModeProvider>
       <AddMenuControlProvider>
-        <button data-callout-target="edit" data-edit-toggle type="button">
-          Edit
-        </button>
+        <EditToggle />
         <PageTour
           closeInfo={info.closeInfo}
           layout={EMPTY_LAYOUT}
@@ -88,7 +101,7 @@ afterEach(() => {
 
 const title = () => screen.getByRole('note').querySelector('strong')?.textContent
 const next = () =>
-  fireEvent.click(within(screen.getByRole('note')).getByRole('button', { name: 'Next' }))
+  fireEvent.click(within(screen.getByRole('note')).getByRole('button', { name: COPY['tour.next'] }))
 
 describe('focus when the tour starts', () => {
   it('goes to the Next button when it was dropped to the page', async () => {
@@ -96,7 +109,7 @@ describe('focus when the tour starts', () => {
     await act(async () => {})
 
     expect(document.activeElement).toBe(
-      within(screen.getByRole('note')).getByRole('button', { name: 'Next' }),
+      within(screen.getByRole('note')).getByRole('button', { name: COPY['tour.next'] }),
     )
   })
 
@@ -135,6 +148,35 @@ describe('photo details during a tour', () => {
     view.unmount()
 
     expect(closeInfo).toHaveBeenCalledTimes(1)
+  })
+})
+
+describe('page state between stops', () => {
+  it('leaves Edit mode when the next stop does not need it', async () => {
+    renderTour([
+      {
+        body: 'Arrange the Grid.',
+        id: 'edit',
+        show: { adding: false, editing: true },
+        target: 'edit',
+        title: 'Edit',
+      },
+      {
+        body: 'Look at the Background.',
+        id: 'background',
+        show: { adding: false, editing: false },
+        target: 'edit',
+        title: 'Background',
+      },
+    ])
+    await act(async () => {})
+
+    expect(screen.getByRole('button', { name: 'Done' })).toBeTruthy()
+    next()
+    await act(async () => {})
+
+    expect(title()).toBe('Background')
+    expect(screen.queryByRole('button', { name: 'Done' })).toBeNull()
   })
 })
 

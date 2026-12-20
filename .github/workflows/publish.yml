@@ -43,6 +43,8 @@ jobs:
           cache: npm
       - run: npm ci
 
+      - run: npm run check:copy
+
       # Also builds the Firefox sources zip that AMO review needs.
       - run: npm run zip:all
 

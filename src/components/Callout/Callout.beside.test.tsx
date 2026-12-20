@@ -3,6 +3,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
 import { EditModeProvider, useEditMode } from '@/components/EditMode/useEditMode'
 import type { Layout } from '@/layout/types'
+import { COPY } from '@/onboarding/copy'
 import { placeBeside } from '@/onboarding/placeBeside'
 import type { CalloutTarget } from '@/onboarding/target'
 
@@ -77,7 +78,7 @@ const LAYOUT_A: Layout = { extra: {}, widgets: [] }
 const LAYOUT_B: Layout = { extra: {}, widgets: [] }
 
 const props = {
-  action: { label: 'Next', onClick: vi.fn() },
+  action: { label: COPY['tour.next'], onClick: vi.fn() },
   body: 'Press this to change the page.',
   onDismiss: vi.fn(),
   title: 'Edit',
@@ -140,8 +141,8 @@ describe('a callout beside its target', () => {
     draw('edit')
 
     expect(placed().textContent).toContain('Press this to change the page.')
-    fireEvent.click(screen.getByRole('button', { name: 'Next' }))
-    fireEvent.click(screen.getByRole('button', { name: 'Dismiss' }))
+    fireEvent.click(screen.getByRole('button', { name: COPY['tour.next'] }))
+    fireEvent.click(screen.getByRole('button', { name: COPY['callout.dismiss'] }))
   })
 
   describe('when its target is not there', () => {
@@ -151,7 +152,7 @@ describe('a callout beside its target', () => {
       draw('edit')
 
       expect(note()).toBeNull()
-      expect(screen.queryByRole('button', { name: 'Dismiss' })).toBeNull()
+      expect(screen.queryByRole('button', { name: COPY['callout.dismiss'] })).toBeNull()
       expect(counted).not.toHaveBeenCalled()
     })
 
@@ -659,7 +660,7 @@ describe('a callout beside its target', () => {
         within(placed())
           .getAllByRole('button')
           .map((button) => button.getAttribute('aria-label') ?? button.textContent),
-      ).toEqual(['Dismiss', 'Next'])
+      ).toEqual([COPY['callout.dismiss'], COPY['tour.next']])
       expect(placed().querySelector('[tabindex]')).toBeNull()
     })
 

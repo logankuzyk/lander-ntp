@@ -1,0 +1,76 @@
+import { readFileSync } from 'node:fs'
+import { describe, expect, it } from 'vitest'
+
+import { COPY, placeholder } from './copy'
+
+const RELEASE_CHECK =
+  process.env.GITHUB_BASE_REF === 'main' ||
+  process.env.GITHUB_REF === 'refs/heads/main' ||
+  process.env.LANDER_RELEASE_CHECK === '1'
+
+const KEYS = [
+  'welcome.body',
+  'welcome.heading-prefix',
+  'welcome.skip',
+  'welcome.tour',
+  'tour-edit.title',
+  'tour-edit.body',
+  'tour-edit.read-only-body',
+  'tour-add.title',
+  'tour-add.body',
+  'tour-add.setup',
+  'tour-photos.title',
+  'tour-photos.body',
+  'news-layout.title',
+  'news-layout.body',
+  'news-photo-details.title',
+  'news-photo-details.body',
+  'news-widgets.title',
+  'news-widgets.body',
+  'news-widgets-add.title',
+  'news-widgets-add.body',
+  'news-photo-heart.title',
+  'news-photo-heart.body',
+  'news-background.title',
+  'news-background.body',
+  'callout.dismiss',
+  'tour.next',
+  'tour.done',
+  'news.show-me',
+  'news.got-it',
+].sort()
+
+const UI_FILES = [
+  '../components/Welcome/Welcome.tsx',
+  '../components/Callout/Callout.tsx',
+  '../components/Callout/PageTour.tsx',
+  '../components/Callout/PageNews.tsx',
+  '../components/SettingsPanel/SettingsPanel.tsx',
+  './callouts.ts',
+]
+
+describe('onboarding copy', () => {
+  it('contains exactly the listed strings', () => {
+    expect(Object.keys(COPY).sort()).toEqual(KEYS)
+  })
+
+  it('marks unfinished copy with the complete placeholder brackets', () => {
+    expect(placeholder('copy-test.key')).toBe('[[WRITE copy-test.key]]')
+  })
+
+  it('routes every listed string through the UI', () => {
+    const ui = UI_FILES.map((path) => readFileSync(new URL(path, import.meta.url), 'utf8')).join(
+      '\n',
+    )
+    for (const key of KEYS) expect(ui, key).toContain(`COPY['${key}']`)
+  })
+
+  it.skipIf(!RELEASE_CHECK)(
+    'has no placeholders in release builds (skipped outside release check)',
+    () => {
+      for (const [key, value] of Object.entries(COPY)) {
+        expect(value, key).not.toMatch(/^\[\[WRITE .+\]\]$/)
+      }
+    },
+  )
+})
