@@ -25,7 +25,7 @@ const SIZES = [
     label: '1 by 1, one line',
     size: { h: 1, w: 1 },
   },
-  ...allWidgetSizes(weatherDefinition.sizes, allLines).map((size) => ({
+  ...allWidgetSizes(weatherDefinition.sizes).map((size) => ({
     fields: allLines.fields,
     label: `${size.w} by ${size.h}`,
     size,

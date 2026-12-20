@@ -45,7 +45,9 @@ function place<O>(
   row: number,
   column: (width: number) => number,
 ): LayoutWidget {
-  const { h, w } = definition.sizes.starting(options)
+  // These are the sizes v0.2.3 drew; the derived Layout remains frozen for compatibility.
+  const w = definition.type === 'clock' ? ((options as ClockOptions).showSeconds ? 6 : 4) : 3
+  const h = 2
   const placed: PlacedWidget = {
     col: column(w),
     h,

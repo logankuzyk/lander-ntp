@@ -42,8 +42,8 @@ const FIELDS =
 const WEATHER_OPTIONS = (place: string, followDevice = false) =>
   `{"fields":${FIELDS},"followDevice":${followDevice},"place":${place},"unit":"celsius"}`
 
-const WEATHER = (place: string, followDevice = false, size = 1) =>
-  `{"id":"weather0","type":"weather","col":${13 - size},"row":1,"w":${size},"h":${size},"options":${WEATHER_OPTIONS(place, followDevice)}}`
+const WEATHER = (place: string, followDevice = false, size = 3) =>
+  `{"id":"weather0","type":"weather","col":${13 - size},"row":1,"w":${size},"h":2,"options":${WEATHER_OPTIONS(place, followDevice)}}`
 
 const CLOCK_WAITING = '{"showDate":false,"showSeconds":false}'
 
@@ -134,12 +134,11 @@ describe('deriveLayout, the Weather', () => {
   const shown = (count: number): Settings['weather']['fields'] =>
     DEFAULT_SETTINGS.weather.fields.map((field, i) => ({ ...field, shown: i < count }))
 
-  it('starts at 1 by 1 with zero or one line, and 2 by 2 with more lines', () => {
+  it('keeps the v0.2.3 Weather size of 3 by 2 for every line selection', () => {
     for (const count of [0, 1, 2, 3, 4, 5]) {
       const { placed } = knownAt(deriveLayout(withWeather({ fields: shown(count) }, on)), 1)
 
-      const size = count <= 1 ? 1 : 2
-      expect(placed).toMatchObject({ col: 13 - size, h: size, row: 1, w: size })
+      expect(placed).toMatchObject({ col: 10, h: 2, row: 1, w: 3 })
     }
   })
 
@@ -168,8 +167,8 @@ describe('deriveLayout, the Weather', () => {
   it('does not overlap the Clock, with or without seconds', () => {
     const layout = deriveLayout(withClock({ showSeconds: true }, on))
 
-    expect(knownAt(layout, 0).placed).toMatchObject({ col: 4, row: 4, w: 6 })
-    expect(knownAt(layout, 1).placed).toMatchObject({ col: 12, row: 1, w: 1 })
+    expect(knownAt(layout, 0).placed).toMatchObject({ col: 4, h: 2, row: 4, w: 6 })
+    expect(knownAt(layout, 1).placed).toMatchObject({ col: 10, h: 2, row: 1, w: 3 })
   })
 
   it('gets defaults for settings from before the Weather: they have no weather block', async () => {

@@ -46,10 +46,9 @@ export const clockDefinition: WidgetDefinition<ClockOptions> = {
   // The Clock fills any box (it is as big as fits across and down), so nothing past 8 by 4 is
   // needed to show it well.
   sizes: {
-    largest: { h: 4, w: 8 },
-    smallest: { h: 2, w: 3 },
-    // Seconds need six columns. Both widths are even, so a new Clock is centred (LR-12).
-    starting: (options) => ({ h: 2, w: options.showSeconds ? 6 : 4 }),
+    L: { h: 4, w: 8 },
+    M: { h: 3, w: 6 },
+    S: { h: 2, w: 3 },
   },
   type: 'clock',
   View: ClockView,

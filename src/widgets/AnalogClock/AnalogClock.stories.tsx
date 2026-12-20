@@ -21,13 +21,13 @@ type Story = StoryObj<typeof meta>
 
 const rect = (w: number, h: number) => ({ col: Math.floor((12 - w) / 2) + 1, h, row: 2, w })
 const sizeRect = (size: 'largest' | 'smallest' | 'starting') => {
-  if (size === 'starting') return rect(2, 2)
+  if (size === 'starting') return rect(4, 4)
   const cells =
     size === 'smallest'
       ? smallestSize(analogClockDefinition.sizes, defaultOptions(analogClockDefinition))
       : size === 'largest'
-        ? analogClockDefinition.sizes.largest
-        : analogClockDefinition.sizes.starting(defaultOptions(analogClockDefinition))
+        ? analogClockDefinition.sizes.L
+        : analogClockDefinition.sizes.M
   return rect(cells.w, cells.h)
 }
 

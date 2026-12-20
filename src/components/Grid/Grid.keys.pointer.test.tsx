@@ -61,10 +61,9 @@ function setup() {
   )
   fireEvent.click(screen.getByText('start'))
   const box = () => view.container.querySelector<HTMLElement>('.widget-box[data-widget="clock"]')!
-  const handle = () => box().querySelector<HTMLElement>('.widget-box__grip[data-grip="se"]')!
   const ghost = () => view.container.querySelector<HTMLElement>('.grid__ghost')
   const said = () => view.container.querySelector('.grid + [aria-live="polite"]')?.textContent ?? ''
-  return { box, commit, ghost, handle, said }
+  return { box, commit, ghost, said }
 }
 
 const key = (el: Element, name: string, extra: KeyboardEventInit = {}) =>
@@ -177,37 +176,6 @@ describe('Grid, a pointer pressed on a Widget that is picked up from the keyboar
     expect(box().style.transform).toBe('translate(200px, 0px)')
     expect(ghost()).toBeNull()
     release(box(), 800, 400)
-  })
-
-  it('puts the keyboard’s pick-up back for a press on the resize handle, and the resize goes on', () => {
-    const { box, commit, handle, said } = setup()
-    box().focus()
-    key(box(), 'Enter')
-    key(box(), 'ArrowRight', { shiftKey: true })
-    key(box(), 'ArrowDown')
-    expect(box().style.gridColumn).toBe('5 / span 5')
-    expect(box().style.gridRow).toBe('5 / span 2')
-
-    // The handle is just inside the stored bottom right corner (800, 500).
-    act(() => {
-      press(handle(), 790, 490)
-    })
-    expect(box().classList.contains('widget-box--held')).toBe(false)
-    expect(box().style.gridColumn).toBe('5 / span 4')
-    expect(box().style.gridRow).toBe('4 / span 2')
-    expect(said()).toBe('Clock put back at column 5, row 4.')
-
-    drag(handle(), 890, 590)
-    release(handle(), 890, 590)
-
-    expect(commit).toHaveBeenCalledTimes(1)
-    expect(placeOf(commit.mock.calls[0]?.[0] as Layout, 'clock0001')).toEqual({
-      col: 5,
-      h: 3,
-      row: 4,
-      w: 5,
-    })
-    expect(box().classList.contains('widget-box--held')).toBe(false)
   })
 
   it('does the same for a touch or a pen: any press on the Grid ends the keyboard’s pick-up', () => {

@@ -9,7 +9,8 @@ import { withPage } from '../../../.storybook/withPage'
 import { Clock } from './Clock'
 import { clockDefinition } from './definition'
 
-const { largest, starting } = clockDefinition.sizes
+const largest = clockDefinition.sizes.L
+const starting = clockDefinition.sizes.M
 const smallest = smallestSize(clockDefinition.sizes, defaultOptions(clockDefinition))
 
 /** The box a size takes on the Grid, centred as far as whole cells allow (12 by 8). */
@@ -20,7 +21,7 @@ const centred = ({ h, w }: { h: number; w: number }): Rect => ({
   w,
 })
 
-const startingSize = starting(defaultOptions(clockDefinition))
+const startingSize = starting
 
 // The Clock is judged in its box, at the sizes the definition declares and in each of the four
 // fonts (the toolbar's Font menu), at 1440 by 900 and 1366 by 768 (the Viewport menu). The box is
@@ -62,5 +63,5 @@ export const WithTheDate: Story = { args: { showDate: true } }
 /** In the box the page gives a Clock with seconds: 6 columns wide, from column 4. */
 export const WithSeconds: Story = {
   args: { showSeconds: true },
-  parameters: { box: centred(starting({ showDate: false, showSeconds: true })) },
+  parameters: { box: centred(starting) },
 }

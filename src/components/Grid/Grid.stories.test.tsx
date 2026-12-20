@@ -86,7 +86,7 @@ describe('the Grid dragging stories', () => {
     await waitFor(() => expect(document.querySelector('.widget-box--moving')).not.toBeNull())
     expect(document.querySelector('.grid__ghost')).toBeNull()
     const clock = document.querySelector<HTMLElement>('.widget-box[data-widget="clock"]')
-    // As far right as it goes in its own rows, below the Weather: column 9, row 4.
+    // As far right as it goes in its own rows, below the Weather: column 7, row 3.
     expect(clock?.style.transform).toBe('translate(400px, 0px)')
     expect(set).not.toHaveBeenCalled()
     restore()

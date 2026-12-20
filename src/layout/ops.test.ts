@@ -15,6 +15,7 @@ import {
   restoreWidget,
   setOptions,
   settle,
+  setWidgetSize,
 } from './ops'
 import type { Layout, PlacedWidget } from './types'
 
@@ -70,7 +71,7 @@ const placedOf = (layout: Layout, id: string): PlacedWidget => {
 }
 
 describe('addWidget', () => {
-  it('puts a new Clock at the middle of an empty Grid at its starting size, with default options', () => {
+  it('puts a new Clock at the middle of an empty Grid at its medium size, with default options', () => {
     const result = addWidget(editable(layoutOf()), 'clock')
 
     expect(result.ok).toBe(true)
@@ -80,7 +81,7 @@ describe('addWidget', () => {
       definition: clockDefinition,
       kind: 'known',
       options: CLOCK_OPTIONS,
-      placed: { col: 5, h: 2, options: CLOCK_OPTIONS, row: 4, type: 'clock', w: 4 },
+      placed: { col: 4, h: 3, options: CLOCK_OPTIONS, row: 3, type: 'clock', w: 6 },
     })
   })
 
@@ -103,13 +104,13 @@ describe('addWidget', () => {
       v: 1,
       widgets: [
         {
-          col: 6,
-          h: 1,
+          col: 5,
+          h: 2,
           id: expect.stringMatching(/^[a-z0-9]{8}$/) as unknown,
           options: defaultOptions(weatherDefinition),
           row: 4,
           type: 'weather',
-          w: 1,
+          w: 3,
         },
       ],
     })
@@ -168,7 +169,7 @@ describe('addWidget', () => {
     expect(result).toEqual({ ok: false, reason: 'no room' })
   })
 
-  it('shrinks a Clock to fit before refusing it', () => {
+  it('refuses a Clock when its medium size cannot fit', () => {
     // Rows 1 to 5 taken, and the corners of rows 6 to 8: only columns 5 to 7 are free.
     const crowded = layoutOf(
       clock('top', 1, 1, { h: 5, w: 12 }),
@@ -178,12 +179,7 @@ describe('addWidget', () => {
 
     const result = addWidget(editable(crowded), 'clock')
 
-    expect(placedOf(accepted(result), result.ok ? result.id : '')).toMatchObject({
-      col: 5,
-      h: 2,
-      row: 6,
-      w: 3,
-    })
+    expect(result).toEqual({ ok: false, reason: 'no room' })
   })
 
   it('refuses a type this version does not know', () => {
@@ -243,9 +239,9 @@ describe('addWidget', () => {
       const next = accepted(addWidget(editable(before), 'clock'))
 
       expect(next.waiting).toEqual({ weather: waitingWeather })
-      // Seconds start a Clock at 6 by 2: the size follows the options it starts from.
+      // A new Clock uses its medium size, whatever its options.
       expect(next.widgets[0]).toMatchObject({
-        placed: { col: 4, h: 2, options: waitingClock, row: 4, w: 6 },
+        placed: { col: 4, h: 3, options: waitingClock, row: 3, w: 6 },
       })
     })
 
@@ -273,6 +269,35 @@ describe('addWidget', () => {
       expect(addWidget(editable(before), 'weather')).toEqual({ ok: false, reason: 'no room' })
       expect(before.waiting).toEqual({ weather: waitingWeather })
     })
+  })
+})
+
+describe('setWidgetSize', () => {
+  it('grows from the top left, sliding left and up to stay on the Grid', () => {
+    const layout = layoutOf(clock('clock0001', 9, 6))
+
+    const result = setWidgetSize(editable(layout), 'clock0001', 'L')
+
+    expect(result.ok).toBe(true)
+    expect(placedOf(accepted(result), 'clock0001')).toMatchObject({ col: 5, h: 4, row: 5, w: 8 })
+  })
+
+  it('refuses a size that overlaps a neighbour after sliding', () => {
+    const layout = layoutOf(clock('clock0001', 5, 4), weather('wthr0001', 10, 4))
+
+    expect(setWidgetSize(editable(layout), 'clock0001', 'L')).toEqual({
+      ok: false,
+      reason: 'overlap',
+    })
+  })
+
+  it('snaps a stored size to the closest declared area, preferring the smaller on a tie', () => {
+    const layout = layoutOf(clock('clock0001', 5, 4, { h: 2, w: 4 }))
+
+    const result = setWidgetSize(editable(layout), 'clock0001', 'M')
+
+    expect(result.ok).toBe(true)
+    expect(placedOf(accepted(result), 'clock0001')).toMatchObject({ col: 5, h: 3, row: 4, w: 6 })
   })
 })
 
@@ -526,11 +551,11 @@ describe('resizeWidget', () => {
     ).toMatchObject({ h: 3, w: 2 })
   })
 
-  it('allows a one-line Weather to shrink to 1 by 1 and refuses to shrink it further', () => {
+  it('refuses a Weather size smaller than its declared small size', () => {
     const oneLine = layoutOf(weather('small', 11, 1))
 
-    expect(resizeWidget(editable(oneLine), 'small', { h: 1, w: 1 }).ok).toBe(true)
-    expect(resizeWidget(editable(oneLine), 'small', { h: 1, w: 0 })).toEqual({
+    expect(resizeWidget(editable(oneLine), 'small', { h: 2, w: 2 }).ok).toBe(true)
+    expect(resizeWidget(editable(oneLine), 'small', { h: 1, w: 1 })).toEqual({
       ok: false,
       reason: 'too small',
     })

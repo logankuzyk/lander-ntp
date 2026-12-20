@@ -643,7 +643,7 @@ describe('App, on the Grid', () => {
 
     await drawn(container)
     expect(boxes(container)).toEqual([
-      ['weather', '12 / span 1', '1 / span 1'],
+      ['weather', '10 / span 3', '1 / span 2'],
       ['clock', '5 / span 4', '4 / span 2'],
     ])
   })

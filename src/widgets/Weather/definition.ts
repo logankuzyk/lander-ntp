@@ -150,13 +150,7 @@ export const weatherDefinition: WidgetDefinition<WeatherOptions, Reading, PlaceN
   // fonts at 1440 by 900, 1366 by 768, 1280 by 720, 800 by 600, 600 by 700 and 390 by 800. The
   // Weather fills any box, as big as fits across and down. It is nearly as wide as tall, so 4 by
   // 3 is as much room as it can use on a desktop window; the fourth column helps on a narrow one.
-  sizes: {
-    largest: { h: 3, w: 4 },
-    smallest: ({ fields }) =>
-      fields.filter(({ shown }) => shown).length <= 1 ? { h: 1, w: 1 } : { h: 2, w: 2 },
-    starting: ({ fields }) =>
-      fields.filter(({ shown }) => shown).length <= 1 ? { h: 1, w: 1 } : { h: 2, w: 2 },
-  },
+  sizes: { L: { h: 3, w: 4 }, M: { h: 2, w: 3 }, S: { h: 2, w: 2 } },
   source: { source: weatherSource, useQuery: useWeatherQuery },
   // From the options alone, as following the device is: the name of the place it is at is
   // looked up later, and a name that changed when it arrived would be announced again.

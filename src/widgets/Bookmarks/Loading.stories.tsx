@@ -11,6 +11,6 @@ const meta = {
 } satisfies Meta<typeof BookmarksStory>
 export default meta
 type Story = StoryObj<typeof meta>
-export const Smallest: Story = { args: { cells: { h: 2, w: 2 }, mode: 'loading' } }
+export const Smallest: Story = { args: { cells: { h: 3, w: 2 }, mode: 'loading' } }
 export const Starting: Story = {}
-export const Largest: Story = { args: { cells: { h: 8, w: 6 }, mode: 'loading' } }
+export const Largest: Story = { args: { cells: { h: 8, w: 4 }, mode: 'loading' } }

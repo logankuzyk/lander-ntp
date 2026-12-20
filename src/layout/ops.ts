@@ -1,16 +1,18 @@
-import { type Cells, smallestSize } from '@/widgetSystem/definition'
+import { type Cells, cellsForSize, smallestSize, type WidgetSize } from '@/widgetSystem/definition'
 import { defaultOptions, readOptions } from '@/widgetSystem/options'
 import { widgetDefinition } from '@/widgetSystem/registry'
 
 import { layoutWidget, type Registry } from './check'
 import {
   collides,
+  COLS,
   type Drawable,
   drawnRects,
   fitNew,
   isOnGrid,
   nearestFreeTo,
   type Rect,
+  ROWS,
 } from './geometry'
 import { newId } from './id'
 import { canAdd, WIDGET_LIMIT } from './limit'
@@ -123,8 +125,7 @@ function takeWaiting(
 }
 
 /**
- * Adds a Widget of `type` at its starting size in the free place nearest the middle, or at the
- * next smaller size that fits, down to its smallest. Any number of one type may be added.
+ * Adds a Widget of `type` at its medium size in the free place nearest the middle. Any number of one type may be added.
  *
  * It starts from the options an update kept for its type, if any are waiting, and takes them out
  * of `waiting` in the same Layout; every later one starts from the defaults. It is refused with
@@ -232,7 +233,7 @@ export function resizeWidget(
   if (!widget) return refused('not found')
   if (widget.kind === 'unknown') return refused('unknown type')
 
-  const { largest } = widget.definition.sizes
+  const largest = widget.definition.sizes.L
   const smallest = smallestSize(widget.definition.sizes, widget.options)
   if (size.w < smallest.w || size.h < smallest.h) return refused('too small')
   if (size.w > largest.w || size.h > largest.h) return refused('too large')
@@ -248,6 +249,37 @@ export function resizeWidget(
     return { layout: given, ok: true }
   }
 
+  const next = { ...widget, placed: { ...widget.placed, ...place } }
+  return { layout: replace(layout, widget, next), ok: true }
+}
+
+/** Gives a Widget one of its declared sizes, sliding its top left corner back onto the Grid. */
+export function setWidgetSize(
+  { layout: given, readOnly }: Editable,
+  id: string,
+  size: WidgetSize,
+): Changed | Refused {
+  if (readOnly) return refused('read only')
+  const layout = settle(given)
+  const widget = find(layout, id)
+  if (!widget) return refused('not found')
+  if (widget.kind === 'unknown') return refused('unknown type')
+  const current = drawnPlace(layout, widget)
+  if (!current) return refused('no room')
+
+  const cells = cellsForSize(widget.definition.sizes, size)
+  const place = {
+    col: Math.min(current.col, COLS - cells.w + 1),
+    h: cells.h,
+    row: Math.min(current.row, ROWS - cells.h + 1),
+    w: cells.w,
+  }
+  const reason = checkPlace(layout, widget, place)
+  if (reason) return refused(reason)
+  const before = find(given, id)
+  if (before && sameCells(before.placed, place) && sameCells(current, place)) {
+    return { layout: given, ok: true }
+  }
   const next = { ...widget, placed: { ...widget.placed, ...place } }
   return { layout: replace(layout, widget, next), ok: true }
 }
@@ -276,7 +308,7 @@ export function placeWidget(
 
   if (to.w !== current.w || to.h !== current.h) {
     if (widget.kind === 'unknown') return refused('unknown type')
-    const { largest } = widget.definition.sizes
+    const largest = widget.definition.sizes.L
     const smallest = smallestSize(widget.definition.sizes, widget.options)
     if (to.w < smallest.w || to.h < smallest.h) return refused('too small')
     if (to.w > largest.w || to.h > largest.h) return refused('too large')

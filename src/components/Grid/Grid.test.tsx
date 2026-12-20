@@ -165,7 +165,7 @@ describe('Grid', () => {
     )
     expect(boxes(grid)).toEqual([
       // Reading order: the Weather's row is above the Clock's.
-      ['weather', '12 / span 1', '1 / span 1'],
+      ['weather', '10 / span 3', '1 / span 2'],
       ['clock', '5 / span 4', '4 / span 2'],
     ])
   })
@@ -173,7 +173,7 @@ describe('Grid', () => {
   it('draws the Weather alone when the Clock is off, and nothing when both are', () => {
     const weatherOnly = settingsWith({ clock: { enabled: false }, weather: { enabled: true } })
     expect(boxes(drawnGrid(deriveLayout(weatherOnly)))).toEqual([
-      ['weather', '12 / span 1', '1 / span 1'],
+      ['weather', '10 / span 3', '1 / span 2'],
     ])
     const neither = settingsWith({ clock: { enabled: false } })
     const empty = drawnGrid(deriveLayout(neither))
@@ -496,7 +496,7 @@ describe('Grid in edit mode', () => {
 
     edit()
     expect(status.textContent).toBe(
-      'Editing widgets. Tab moves between widgets. Enter picks one up; the arrow keys move it, Shift with the arrows resizes it, Enter puts it down, Escape puts it back.',
+      'Editing widgets. Tab moves between widgets. Enter picks one up; arrow keys move it, plus and minus change its size, Enter puts it down, Escape puts it back.',
     )
 
     fireEvent.click(screen.getByText('leave'))
@@ -532,7 +532,7 @@ describe('Grid in edit mode', () => {
     edit()
 
     expect(status.textContent).toBe(
-      'Editing widgets. Tab moves between widgets. Enter picks one up; the arrow keys move it, Shift with the arrows resizes it, Enter puts it down, Escape puts it back. Update Lander to change this.',
+      'Editing widgets. Tab moves between widgets. Enter picks one up; arrow keys move it, plus and minus change its size, Enter puts it down, Escape puts it back. Update Lander to change this.',
     )
   })
 

@@ -91,11 +91,10 @@ describe('App, adding a Widget from the Add menu', () => {
     add('Weather')
     await settled()
 
-    // The Clock (with seconds) is on rows 4 and 5, so the nearest free 1 by 1 is above it,
-    // in the middle columns: of the two equally near, the upper is taken.
+    // The Clock's derived v0.2.3 size is on rows 4 to 5, so Weather's medium size lands above it.
     const box = await newestBox()
     expect(box.dataset.widget).toBe('weather')
-    expect([box.style.gridColumn, box.style.gridRow]).toEqual(['6 / span 1', '3 / span 1'])
+    expect([box.style.gridColumn, box.style.gridRow]).toEqual(['5 / span 3', '2 / span 2'])
     expect(screen.queryByRole('dialog')).toBeNull()
   })
 
@@ -326,7 +325,7 @@ describe('App, adding back what an update from v0.2.3 left off', () => {
     const layout = (await stored('layout')) as Stored
     expect(layout.widgets.map(({ type }) => type)).toEqual(['clock', 'weather'])
     expect(layout.waiting).toBeUndefined()
-    expect(layout.widgets[0]).toMatchObject({ col: 4, row: 4, type: 'clock', w: 6 })
+    expect(layout.widgets[0]).toMatchObject({ col: 4, row: 3, type: 'clock', w: 6 })
     expect(await stored('settings')).toEqual(settingsBefore)
     expect(document.querySelectorAll('.widget-box')).toHaveLength(2)
   })

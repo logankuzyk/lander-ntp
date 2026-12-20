@@ -3,7 +3,7 @@ import { describe, expect, it } from 'vitest'
 import { checkLayout, storedLayout } from '@/layout/check'
 import type { Layout } from '@/layout/types'
 
-import { dropKeys, type KeySession, nudge, pickUpKeys, stretch } from './moveSession'
+import { dropKeys, type KeySession, nudge, pickUpKeys } from './moveSession'
 
 // The Clock is 3 by 2 to 8 by 4 cells, and the Weather 2 by 2 to 4 by 3 (their definitions).
 const clock = (id: string, col: number, row: number, w = 4, h = 2) => ({
@@ -72,15 +72,6 @@ describe('keyboard session, picking up', () => {
     expect(pickUpKeys(editable(layout, true), 'clock0001')).toBeNull()
     const bad = layoutOf(clock('clock0001', 5, 4), { id: 'junk0001', type: 'clock' })
     expect(pickUpKeys(editable(bad), 'junk0001')).toBeNull()
-  })
-
-  it('picks up a Widget of a type this version does not know, which can move but not resize', () => {
-    const future = layoutOf({ ...clock('futr0001', 5, 4), type: 'future-widget' })
-    const session = held(future, 'futr0001')
-    expect(nudge(session, RIGHT).place.col).toBe(6)
-    const stretched = stretch(session, RIGHT)
-    expect(stretched.place).toEqual(session.place)
-    expect(stretched.limit).toBe('unresizable')
   })
 })
 
@@ -156,81 +147,16 @@ describe('keyboard session, moving a cell at a time', () => {
   })
 })
 
-describe('keyboard session, resizing a cell at a time', () => {
-  const layout = layoutOf(clock('clock0001', 3, 3, 4), weather('wthr0001', 11, 1))
-
-  it('grows and shrinks from the top left corner, one cell at a time', () => {
-    const session = held(layout, 'clock0001')
-    expect(stretch(session, RIGHT).place).toEqual({ col: 3, h: 2, row: 3, w: 5 })
-    expect(stretch(session, LEFT).place).toEqual({ col: 3, h: 2, row: 3, w: 3 })
-    expect(stretch(session, DOWN).place).toEqual({ col: 3, h: 3, row: 3, w: 4 })
-    // It is already as short as it goes.
-    expect(stretch(session, UP).place).toEqual({ col: 3, h: 2, row: 3, w: 4 })
-  })
-
-  it('lets a one-line Weather shrink to 1 by 1 with Shift and arrows', () => {
-    const session = held(layout, 'wthr0001')
-    const width = stretch(session, LEFT)
-    const small = stretch(width, UP)
-    const smaller = stretch(small, UP)
-
-    expect(small.place).toMatchObject({ h: 1, w: 1 })
-    expect(smaller.place).toMatchObject({ h: 1, w: 1 })
-    expect(smaller.limit).toBe('smallest')
-  })
-
-  it('stops at the largest and the smallest, and says which', () => {
-    let session = press(held(layout, 'clock0001'), RIGHT, 10, stretch)
-    expect(session.place.w).toBe(8)
-    expect(session.limit).toBe('largest')
-    session = press(session, LEFT, 10, stretch)
-    expect(session.place.w).toBe(3)
-    expect(session.limit).toBe('smallest')
-    session = press(session, DOWN, 10, stretch)
-    expect(session.place.h).toBe(4)
-    expect(session.limit).toBe('largest')
-    session = press(session, UP, 10, stretch)
-    expect(session.place.h).toBe(2)
-    expect(session.limit).toBe('smallest')
-  })
-
-  it('stops at the Grid’s edge when that comes before the largest', () => {
-    let session = held(layoutOf(clock('clock0001', 9, 3, 3)), 'clock0001')
-    session = stretch(session, RIGHT)
-    expect(session.place.w).toBe(4)
-    session = stretch(session, RIGHT)
-    expect(session.place.w).toBe(4)
-    expect(session.limit).toBe('edge')
-  })
-
-  it('is refused over a neighbour, as a pointer’s resize is', () => {
-    const beside = layoutOf(clock('clock0001', 3, 4), weather('wthr0001', 8, 4))
-    let session = stretch(held(beside, 'clock0001'), RIGHT)
-    // Columns 3 to 7 touch the Weather at column 8 and do not overlap it.
-    expect(session.valid).toBe(true)
-    session = stretch(session, RIGHT)
-    expect(session.valid).toBe(false)
-    expect(stretch(session, LEFT).valid).toBe(true)
-  })
-
-  it('resizes the place it has been moved to, in the same pick-up', () => {
-    let session = nudge(nudge(held(layout, 'clock0001'), RIGHT), DOWN)
-    session = stretch(stretch(session, RIGHT), DOWN)
-    expect(session.place).toEqual({ col: 4, h: 3, row: 4, w: 5 })
-    expect(session.origin).toEqual({ col: 3, h: 2, row: 3, w: 4 })
-  })
-})
-
 describe('keyboard session, putting down', () => {
   const layout = layoutOf(clock('clock0001', 5, 4), weather('wthr0001', 11, 1))
 
-  it('gives the next Layout with the Widget at the place, moved and resized together', () => {
+  it('gives the next Layout with the Widget moved to its place', () => {
     let session = nudge(nudge(held(layout, 'clock0001'), LEFT), UP)
-    session = stretch(session, RIGHT)
+    session = nudge(session, RIGHT)
     const next = dropKeys(session, editable(layout))
     if (!next) throw new Error('nothing to save')
     const widgets = storedWidgets(next)
-    expect(widgets.find((w) => w.id === 'clock0001')).toMatchObject({ col: 4, h: 2, row: 3, w: 5 })
+    expect(widgets.find((w) => w.id === 'clock0001')).toMatchObject({ col: 5, h: 2, row: 3, w: 4 })
     expect(widgets.find((w) => w.id === 'wthr0001')).toMatchObject({ col: 11, h: 2, row: 1, w: 2 })
   })
 

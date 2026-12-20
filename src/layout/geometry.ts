@@ -1,4 +1,4 @@
-import { type Cells, type DefinitionOf, smallestSize } from '@/widgetSystem/definition'
+import { type Cells, type DefinitionOf } from '@/widgetSystem/definition'
 
 import type { KnownWidget, Layout, UnknownWidget } from './types'
 
@@ -85,41 +85,27 @@ export const nearestFreeToMiddle = (size: Cells, taken: readonly Rect[]): Rect |
   nearestFreeTo(size, taken, MIDDLE)
 
 /** `size` kept between the Widget's smallest and largest, one side at a time. */
-export function clampSize<O>(definition: DefinitionOf<O>, size: Cells, options?: O): Cells {
-  const { largest } = definition.sizes
-  const smallest = smallestSize(definition.sizes, options as O)
-  return {
-    h: Math.min(Math.max(size.h, smallest.h), largest.h),
-    w: Math.min(Math.max(size.w, smallest.w), largest.w),
-  }
-}
-
-/** The sizes from `starting` down to `smallest`, the one covering most cells first. */
-function sizesDownTo(starting: Cells, smallest: Cells): Cells[] {
-  const sizes: Cells[] = []
-  for (let w = starting.w; w >= smallest.w; w--) {
-    for (let h = starting.h; h >= smallest.h; h--) sizes.push({ h, w })
-  }
-  // The sort is stable: of two sizes covering as much, the wider comes first (it was pushed first).
-  return sizes.sort((a, b) => b.w * b.h - a.w * a.h)
+export function clampSize<O>(definition: DefinitionOf<O>, size: Cells, _options?: O): Cells {
+  return Object.values(definition.sizes).reduce((best, next) => {
+    const distance = Math.abs(next.w * next.h - size.w * size.h)
+    const bestDistance = Math.abs(best.w * best.h - size.w * size.h)
+    return distance < bestDistance ||
+      (distance === bestDistance && next.w * next.h < best.w * best.h)
+      ? next
+      : best
+  })
 }
 
 /**
- * Where a new Widget with these options goes, given the cells already `taken`: its starting size
- * in the free place nearest the middle, else the next smaller size that fits, down to its
- * smallest, else null.
+ * Where a new Widget goes, at its medium size in the free place nearest the middle, or null.
  */
 export function fitNew<O>(
   definition: DefinitionOf<O>,
   options: O,
   taken: readonly Rect[],
 ): Rect | null {
-  const starting = clampSize(definition, definition.sizes.starting(options), options)
-  for (const size of sizesDownTo(starting, smallestSize(definition.sizes, options))) {
-    const place = nearestFreeToMiddle(size, taken)
-    if (place) return place
-  }
-  return null
+  const starting = definition.sizes.M
+  return nearestFreeToMiddle(starting, taken)
 }
 
 /** Reading order: row by row from the top, then left to right, then by id. */

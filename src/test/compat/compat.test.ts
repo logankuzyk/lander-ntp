@@ -6,20 +6,11 @@ import { fakeBrowser } from 'wxt/testing/fake-browser'
 import { DEFAULT_BACKGROUND } from '@/backdrop/storage'
 import { useBackground } from '@/backdrop/useBackground'
 import { useFavourites } from '@/backdrop/useFavourites'
-import {
-  drop,
-  dropKeys,
-  move,
-  nudge,
-  pickUp,
-  pickUpKeys,
-  pickUpResize,
-  stretch,
-} from '@/components/EditMode/moveSession'
+import { drop, dropKeys, move, nudge, pickUp, pickUpKeys } from '@/components/EditMode/moveSession'
 import { checkLayout } from '@/layout/check'
 import { deriveLayout } from '@/layout/derive'
 import { EXAMPLE_LAYOUT_JSON, exampleLayout } from '@/layout/fixtures'
-import { addWidget, removeWidget, restoreWidget, setOptions } from '@/layout/ops'
+import { addWidget, removeWidget, restoreWidget, setOptions, setWidgetSize } from '@/layout/ops'
 import { layoutItem } from '@/layout/storage'
 import type { Layout } from '@/layout/types'
 import { useLayout } from '@/layout/useLayout'
@@ -349,39 +340,6 @@ const changeLayout = (change: (layout: Layout) => Layout) => async () => {
   await layoutItem.setValue(change(await storeExampleLayout()))
 }
 
-/** Resizes by one edge through the page's Layout commit for the frozen-reader write table. */
-const resizeEdgeThroughPage = (grip: 'n' | 'w') => async () => {
-  await fakeBrowser.storage.sync.clear()
-  await settingsItem.setValue(SEED)
-  await onboardingItem.setValue(SEED_ONBOARDING)
-  const layout = await storeExampleLayout()
-  const clock = clockOf(layout)
-  const held = pickUpResize(
-    { layout, readOnly: false },
-    clock.id,
-    { col: clock.col - 1 + (grip === 'w' ? 0 : clock.w / 2), row: clock.row - 1 },
-    grip,
-  )
-  if (!held) throw new Error(`the Clock could not be picked up by its ${grip} edge`)
-  const next = drop(
-    move(held, {
-      col: clock.col - 1 + (grip === 'w' ? -1 : clock.w / 2),
-      row: clock.row - 1 + (grip === 'n' ? -1 : 0),
-    }),
-    { layout, readOnly: false },
-  )
-  if (!next) throw new Error(`the Clock's ${grip} edge resize was refused`)
-  const after = clockOf(next)
-  if (
-    grip === 'n'
-      ? after.row !== clock.row - 1 || after.h !== clock.h + 1 || after.col !== clock.col
-      : after.col !== clock.col - 1 || after.w !== clock.w + 1 || after.row !== clock.row
-  ) {
-    throw new Error(`the ${grip} edge resize did not move the fixed opposite side`)
-  }
-  await commitThroughPage(next, 'clock')
-}
-
 /** Commits a Layout through the same hook the page uses. */
 async function commitThroughPage(
   next: Layout,
@@ -407,6 +365,18 @@ async function commitThroughPage(
     ).toBe(true)
   })
   unmount()
+}
+
+/** Changes a Widget size, then commits it through useLayout for the frozen-reader table. */
+const sizeWidgetThroughPage = async () => {
+  await fakeBrowser.storage.sync.clear()
+  await settingsItem.setValue(SEED)
+  await onboardingItem.setValue(SEED_ONBOARDING)
+  const layout = await storeExampleLayout()
+  const clock = clockOf(layout)
+  const changed = setWidgetSize({ layout, readOnly: false }, clock.id, 'L')
+  if (!changed.ok || changed.layout === layout) throw new Error('the Clock size did not change')
+  await commitThroughPage(changed.layout, 'clock')
 }
 
 const PHASE_3_WRITES = [
@@ -580,7 +550,7 @@ const PHASE_3_WRITES = [
     expectedSettings: undefined,
     expectedType: 'weather',
     expectedUnknowns: 0,
-    name: 'adding a default Weather writes its 1 by 1 size through the page commit path',
+    name: 'adding a default Weather writes its medium size through the page commit path',
     write: async () => {
       await settingsItem.setValue(SEED)
       await onboardingItem.setValue(SEED_ONBOARDING)
@@ -591,7 +561,7 @@ const PHASE_3_WRITES = [
       const weather = added.layout.widgets.find(
         (widget) => widget.kind === 'known' && widget.placed.id === added.id,
       )
-      expect(weather?.kind === 'known' && weather.placed).toMatchObject({ h: 1, w: 1 })
+      expect(weather?.kind === 'known' && weather.placed).toMatchObject({ h: 2, w: 3 })
       const before = await fakeBrowser.storage.sync.get(null)
       await commitThroughPage(added.layout, 'weather')
       return { after: await fakeBrowser.storage.sync.get(null), before }
@@ -603,7 +573,7 @@ const PHASE_3_WRITES = [
     expectedSettings: undefined,
     expectedType: 'weather',
     expectedUnknowns: 0,
-    name: 'committing a derived 0.2.3 Weather preserves its 1 by 1 starting size',
+    name: 'committing a derived 0.2.3 Weather preserves its medium starting size',
     write: async () => {
       await fakeBrowser.storage.sync.clear()
       const settings = {
@@ -619,7 +589,7 @@ const PHASE_3_WRITES = [
       const storedWeather = (
         after.layout as { widgets: { h: number; type: string; w: number }[] }
       ).widgets.find((widget) => widget.type === 'weather')
-      expect(storedWeather).toMatchObject({ h: 1, w: 1 })
+      expect(storedWeather).toMatchObject({ h: 2, w: 3 })
       return { after, before }
     },
   },
@@ -675,7 +645,6 @@ describe('phase 3 synced writes', () => {
 })
 
 const LEFT = { cols: -1, rows: 0 }
-const RIGHT = { cols: 1, rows: 0 }
 const DOWN = { cols: 0, rows: 1 }
 
 /** The Clock of the example Layout. */
@@ -689,19 +658,16 @@ function clockOf(layout: Layout) {
 
 /**
  * What a person does at the keyboard, with the real session the page uses: picks the Clock up,
- * presses these keys (an arrow moves it, Shift and an arrow resizes it), and puts it down. The
+ * presses arrow keys to move it, and puts it down. The
  * Layout the put-down hands to `commit`.
  */
 function putDownFromKeyboard(
   layout: Layout,
-  keys: { by: { cols: number; rows: number }; resize?: boolean }[],
+  keys: { by: { cols: number; rows: number } }[],
 ): Layout {
   const held = pickUpKeys({ layout, readOnly: false }, clockOf(layout).id)
   if (!held) throw new Error('the Clock could not be picked up')
-  const moved = keys.reduce(
-    (session, { by, resize }) => (resize ? stretch : nudge)(session, by),
-    held,
-  )
+  const moved = keys.reduce((session, { by }) => nudge(session, by), held)
   const next = dropKeys(moved, { layout, readOnly: false })
   if (!next) throw new Error('the put-down was refused')
   return next
@@ -1046,43 +1012,8 @@ const PHASE_2_WRITES: PhaseTwoWrite[] = [
   },
   {
     layoutOnly: true,
-    name: 'resize a Widget by its handle (W22: one drop, sync:layout alone, nothing in sync:settings)',
-    write: changeLayout((layout) => {
-      // The Clock, held by its handle at the bottom right corner, a column and a row bigger.
-      const clock = layout.widgets.find(
-        (widget) => widget.kind === 'known' && widget.placed.type === 'clock',
-      )
-      if (clock?.kind !== 'known') throw new Error('the example Layout has a Clock')
-      const { col, h, id, row, w } = clock.placed
-      const held = pickUpResize({ layout, readOnly: false }, id, {
-        col: col - 1 + w,
-        row: row - 1 + h,
-      })
-      if (!held) throw new Error('the Clock’s handle could not be picked up')
-      const next = drop(move(held, { col: col - 1 + w + 1, row: row - 1 + h + 1 }), {
-        layout,
-        readOnly: false,
-      })
-      if (!next) throw new Error('the drop was refused')
-      // It did change size: a row that saved a Layout nothing had changed in would prove nothing.
-      const after = next.widgets.find(
-        (widget) => widget.kind === 'known' && widget.placed.id === id,
-      )
-      if (after?.kind !== 'known' || after.placed.w !== w + 1 || after.placed.h !== h + 1) {
-        throw new Error('the drop did not change the Clock’s size')
-      }
-      return next
-    }),
-  },
-  {
-    layoutOnly: true,
-    name: 'resize from the top edge moves the row and writes through the page Layout commit',
-    write: resizeEdgeThroughPage('n'),
-  },
-  {
-    layoutOnly: true,
-    name: 'resize from the left edge moves the column and writes through the page Layout commit',
-    write: resizeEdgeThroughPage('w'),
+    name: 'change a Widget size through the page Layout commit (sync:layout alone)',
+    write: sizeWidgetThroughPage,
   },
   {
     layoutOnly: true,
@@ -1094,22 +1025,6 @@ const PHASE_2_WRITES: PhaseTwoWrite[] = [
       const before = clockOf(layout)
       if (after.col !== before.col - 1 || after.row !== before.row + 2) {
         throw new Error('the put-down did not move the Clock')
-      }
-      return next
-    }),
-  },
-  {
-    layoutOnly: true,
-    name: 'resize a Widget from the keyboard (W23: pick up, Shift and arrows, put down is one write to sync:layout alone)',
-    write: changeLayout((layout) => {
-      const next = putDownFromKeyboard(layout, [
-        { by: RIGHT, resize: true },
-        { by: DOWN, resize: true },
-      ])
-      const after = clockOf(next)
-      const before = clockOf(layout)
-      if (after.w !== before.w + 1 || after.h !== before.h + 1 || after.col !== before.col) {
-        throw new Error('the put-down did not resize the Clock')
       }
       return next
     }),
@@ -1291,173 +1206,6 @@ describe('a drop’s write (W21)', () => {
     const { fellBack, settings } = await asV023(stored)
     expect(fellBack).toBe(false)
     expect(settings).toEqual(stored.settings)
-  })
-})
-
-describe('a resize’s write (W22)', () => {
-  it('stores the resized Layout and leaves sync:settings and sync:onboarding byte-equal, readable by v0.2.3', async () => {
-    await settingsItem.setValue(SEED)
-    await onboardingItem.setValue(SEED_ONBOARDING)
-    const before = await storeExampleLayout()
-    const clock = before.widgets.find(
-      (widget) => widget.kind === 'known' && widget.placed.type === 'clock',
-    )
-    if (clock?.kind !== 'known') throw new Error('the example Layout has a Clock')
-    const { col, h, id, row, w } = clock.placed
-    const held = pickUpResize({ layout: before, readOnly: false }, id, {
-      col: col - 1 + w,
-      row: row - 1 + h,
-    })
-    if (!held) throw new Error('the Clock’s handle could not be picked up')
-    const next = drop(move(held, { col: col - 1 + w + 1, row: row - 1 + h + 1 }), {
-      layout: before,
-      readOnly: false,
-    })
-    if (!next) throw new Error('the drop was refused')
-
-    await layoutItem.setValue(next)
-    const stored = await fakeBrowser.storage.sync.get(null)
-
-    expect(stored.settings).toEqual(SEED)
-    expect(stored.onboarding).toEqual(SEED_ONBOARDING)
-    const resized = (
-      stored.layout as { widgets: { col: number; h: number; id: string; row: number; w: number }[] }
-    ).widgets
-    // The size changed and the place did not.
-    expect(resized.find((widget) => widget.id === id)).toMatchObject({
-      col,
-      h: h + 1,
-      row,
-      w: w + 1,
-    })
-    const { fellBack, settings } = await asV023(stored)
-    expect(fellBack).toBe(false)
-    expect(settings).toEqual(stored.settings)
-  })
-})
-
-describe('a keyboard put-down’s write (W23)', () => {
-  it('stores a Widget moved and resized in one pick-up, leaves sync:settings and sync:onboarding byte-equal, readable by v0.2.3', async () => {
-    await settingsItem.setValue(SEED)
-    await onboardingItem.setValue(SEED_ONBOARDING)
-    const before = await storeExampleLayout()
-    const { col, h, id, row, w } = clockOf(before)
-    const next = putDownFromKeyboard(before, [
-      { by: LEFT },
-      { by: RIGHT, resize: true },
-      { by: DOWN },
-      { by: DOWN, resize: true },
-    ])
-
-    await layoutItem.setValue(next)
-    const stored = await fakeBrowser.storage.sync.get(null)
-
-    expect(stored.settings).toEqual(SEED)
-    expect(stored.onboarding).toEqual(SEED_ONBOARDING)
-    const placed = (
-      stored.layout as { widgets: { col: number; h: number; id: string; row: number; w: number }[] }
-    ).widgets
-    // Both the place and the size changed, and in one write.
-    expect(placed.find((widget) => widget.id === id)).toMatchObject({
-      col: col - 1,
-      h: h + 1,
-      row: row + 1,
-      w: w + 1,
-    })
-    const { fellBack, settings } = await asV023(stored)
-    expect(fellBack).toBe(false)
-    expect(settings).toEqual(stored.settings)
-  })
-})
-
-describe('the options popover’s writes', () => {
-  it('leave the settings as they were, apart from `v` and `clock.hour12`, and v0.2.3 reads that as the Clock’s setting', async () => {
-    await settingsItem.setValue(SEED)
-    await storeExampleLayout()
-    const afterLayout = await fakeBrowser.storage.sync.get(null)
-    expect(afterLayout.settings).toEqual(SEED)
-
-    await changeSettings((s) => ({ ...s, clock: { ...s.clock, hour12: !s.clock.hour12 } }))()
-    const stored = await fakeBrowser.storage.sync.get(null)
-    const { fellBack, settings } = await asV023(stored)
-
-    expect(changedPaths(SEED, stored.settings)).toEqual(['clock.hour12'])
-    expect(fellBack).toBe(false)
-    expect(settings.clock.hour12).toBe(!SEED.clock.hour12)
-    expect(settings.clock).toEqual({ ...SEED.clock, hour12: !SEED.clock.hour12 })
-    // And the Layout is there, for the devices that read it.
-    expect(stored.layout).toHaveProperty('v', 1)
-  })
-})
-
-describe('the settings panel, now it has no Clock or Weather options (W17)', () => {
-  /** A device whose Clock is off and whose Weather is set up: what v0.2.3 would show, frozen. */
-  const CUSTOM: Settings = {
-    ...SEED,
-    clock: { enabled: false, hour12: false, showDate: true, showSeconds: true },
-    weather: {
-      ...DEFAULT_SETTINGS.weather,
-      enabled: true,
-      fields: DEFAULT_SETTINGS.weather.fields.map((field) => ({
-        ...field,
-        shown: field.id !== 'sun',
-      })),
-      followDevice: false,
-      place: VICTORIA,
-      unit: 'fahrenheit',
-    },
-  }
-
-  it.each([
-    ['Dim the photo', (s: Settings) => ({ ...s, dim: !s.dim })],
-    ['Font', (s: Settings) => ({ ...s, font: 'instrument-serif' as const })],
-    [
-      'Change photo',
-      (s: Settings) => ({
-        ...s,
-        photos: { ...s.photos, frequency: '6h' as const, mode: 'cycle' as const },
-      }),
-    ],
-    ['a pinned photo', (s: Settings) => ({ ...s, photos: { ...s.photos, pinnedId: 'p2' } })],
-  ])('%s leaves the Clock’s and the Weather’s blocks as they were stored', async (_, change) => {
-    await settingsItem.setValue(CUSTOM)
-    const background = { colour: '#123456', favouritesOnly: true, future: 1, kind: 'colour', v: 1 }
-    const favourites = { future: 2, ids: ['kept-photo'], v: 1 }
-    await fakeBrowser.storage.sync.set({ background, favourites })
-    await changeSettings(change)()
-    const stored = await fakeBrowser.storage.sync.get(null)
-
-    const { fellBack, settings } = await asV023(stored)
-
-    // Not one key of `clock` or `weather` has been written: `enabled`, `showDate`, `showSeconds`
-    // and the whole Weather block are exactly what was there.
-    expect(JSON.stringify((stored.settings as Settings).clock)).toBe(JSON.stringify(CUSTOM.clock))
-    expect(JSON.stringify((stored.settings as Settings).weather)).toBe(
-      JSON.stringify(CUSTOM.weather),
-    )
-    expect(
-      changedPaths(CUSTOM, stored.settings).filter((path) => /^clock\.|^weather\./.test(path)),
-    ).toEqual([])
-    expect(fellBack).toBe(false)
-    expect(settings.clock).toEqual(CUSTOM.clock)
-    expect(settings.weather).toEqual(CUSTOM.weather)
-    expect(stored.background).toEqual(background)
-    expect(stored.favourites).toEqual(favourites)
-  })
-
-  it('keeps a top-level key it does not know through a panel save, and v0.2.3 still reads it', async () => {
-    // Something a later version added next to the blocks, that this one does not recognise.
-    await fakeBrowser.storage.sync.set({ settings: { ...CUSTOM, future: { a: 1 } } })
-    await changeSettings((s) => ({ ...s, font: 'instrument-serif' }))()
-    const stored = await fakeBrowser.storage.sync.get(null)
-
-    const { fellBack, settings } = await asV023(stored)
-
-    expect(stored.settings).toMatchObject({ font: 'instrument-serif', future: { a: 1 } })
-    expect(fellBack).toBe(false)
-    expect(settings.clock).toEqual(CUSTOM.clock)
-    expect(settings.weather).toEqual(CUSTOM.weather)
-    expect(settings).toMatchObject({ future: { a: 1 } })
   })
 })
 

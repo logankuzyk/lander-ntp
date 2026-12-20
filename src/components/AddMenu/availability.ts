@@ -34,8 +34,7 @@ const withArticle = (name: string) => `${/^[aeiou]/i.test(name) ? 'an' : 'a'} ${
 
 /**
  * The state of the item for a type of Widget: unavailable under the menu's note, when the
- * Layout cannot be changed, and when there is no room for the Widget at any size down to its
- * smallest. That is `addWidget`'s own answer, so what the menu says and what a pick does cannot
+ * Layout cannot be changed, and when there is no room for the Widget at its medium size. That is `addWidget`'s own answer, so what the menu says and what a pick does cannot
  * disagree.
  */
 export function itemState(

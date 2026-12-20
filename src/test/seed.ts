@@ -16,7 +16,6 @@ import { settingsItem } from '@/settings/storage'
 import { cacheKey, type Weather } from '@/weather/openMeteo'
 import { weatherSource } from '@/weather/weatherSource'
 import { weatherDefinition } from '@/widgets/Weather/definition'
-import { smallestSize } from '@/widgetSystem/definition'
 import { defaultOptions } from '@/widgetSystem/options'
 
 import { makeManifest, makePlace, makeWeather, STORY_PHOTOS } from './fixtures'
@@ -561,15 +560,10 @@ export type WeatherBoxSize = 'largest' | 'smallest' | 'starting'
  */
 export function weatherBoxRect(
   size: WeatherBoxSize,
-  options = defaultOptions(weatherDefinition),
+  _options = defaultOptions(weatherDefinition),
 ): Rect {
   const { sizes } = weatherDefinition
-  const { h, w } =
-    size === 'starting'
-      ? sizes.starting(options)
-      : size === 'smallest'
-        ? smallestSize(sizes, options)
-        : sizes.largest
+  const { h, w } = size === 'starting' ? sizes.M : size === 'smallest' ? sizes.S : sizes.L
   return { col: COLS + 1 - w, h, row: 1, w }
 }
 

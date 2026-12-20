@@ -3,12 +3,13 @@ import { useCallback, useEffect, useRef, useState } from 'preact/hooks'
 
 import { useEditMode } from '@/components/EditMode/useEditMode'
 import { drawnRects, type Rect } from '@/layout/geometry'
+import { moveWidget, setWidgetSize } from '@/layout/ops'
 import type { Layout } from '@/layout/types'
+import type { WidgetSize } from '@/widgetSystem/definition'
 import { useOptionsPopover } from '@/widgetSystem/useOptionsPopover'
 
 import {
   cannotPutDown,
-  cannotResize,
   couldNotPutDown,
   moved,
   pickedUp,
@@ -16,13 +17,14 @@ import {
   putDown,
   resized,
 } from './keyAnnouncements'
-import { dropKeys, type KeySession, nudge, pickUpKeys, stretch } from './moveSession'
+import { dropKeys, type KeySession, nudge, pickUpKeys } from './moveSession'
 
 type Options = {
   /** Saves the Layout. Without it nothing can be picked up: there is nowhere to put the result. */
   commit?: (next: Layout) => void
   grid: RefObject<HTMLElement>
   layout: Layout
+  selectedId?: string | null
 }
 
 /** A Widget in the air: the session, and what it is called, which is said again on each end. */
@@ -65,7 +67,7 @@ const hasShortcutModifier = (event: KeyboardEvent) => event.altKey || event.ctrl
  * `ghost` is the outline of where it would land, and `held` says which Widget is up and where it
  * is drawn meanwhile.
  */
-export function useGridKeys({ commit, grid, layout }: Options) {
+export function useGridKeys({ commit, grid, layout, selectedId }: Options) {
   const { canChange, editing } = useEditMode()
   const popover = useOptionsPopover()
   const movable = commit !== undefined && editing && canChange
@@ -174,11 +176,59 @@ export function useGridKeys({ commit, grid, layout }: Options) {
       return
     const was = current.current
     if (!was) {
+      const direction = event.key === '-' ? -1 : event.key === '+' || event.key === '=' ? 1 : 0
+      if (selectedId && direction && movable && !event.repeat && !hasShortcutModifier(event)) {
+        const drawn = drawnRects(latest.current).find(
+          ({ widget }) => widget.placed.id === selectedId,
+        )
+        if (drawn?.widget.kind === 'known') {
+          const definition = drawn.widget.definition
+          event.preventDefault()
+          event.stopPropagation()
+          const declared: WidgetSize[] = ['S', 'M', 'L']
+          const nearest = declared.reduce((best, size) => {
+            const cells = definition.sizes[size]
+            const distance = Math.abs(cells.w * cells.h - drawn.rect.w * drawn.rect.h)
+            const currentBest = definition.sizes[best]
+            const bestDistance = Math.abs(
+              currentBest.w * currentBest.h - drawn.rect.w * drawn.rect.h,
+            )
+            return distance < bestDistance ||
+              (distance === bestDistance && cells.w * cells.h < currentBest.w * currentBest.h)
+              ? size
+              : best
+          }, 'S')
+          const target =
+            declared[Math.max(0, Math.min(2, declared.indexOf(nearest) + direction))] ?? nearest
+          const result = setWidgetSize(
+            { layout: latest.current, readOnly: !changeable.current },
+            selectedId,
+            target,
+          )
+          if (!result.ok) {
+            say('No room next to another Widget.')
+            return
+          }
+          if (result.layout !== latest.current) {
+            latest.current = result.layout
+            committing.current?.(result.layout)
+          }
+          const name = (event.target as HTMLElement).getAttribute('aria-label') ?? 'Widget'
+          const place = result.layout.widgets.find(
+            (widget) => widget.kind !== 'malformed' && widget.placed.id === selectedId,
+          )
+          if (place && place.kind !== 'malformed') {
+            say(`${place.placed.w} columns by ${place.placed.h} rows.`)
+          } else say(`${name} size unchanged.`)
+        }
+        return
+      }
       pickUp(event)
       return
     }
     if (event.key === 'Tab' || hasShortcutModifier(event) || event.isComposing) return
     const step = ARROWS[event.key]
+    const sizeDirection = event.key === '-' ? -1 : event.key === '+' || event.key === '=' ? 1 : 0
     const ours =
       step !== undefined ||
       event.key === 'Enter' ||
@@ -197,15 +247,61 @@ export function useGridKeys({ commit, grid, layout }: Options) {
       if (!event.repeat) putDownNow(was)
     } else if (step) {
       const { name, session } = was
-      const next = event.shiftKey ? stretch(session, step) : nudge(session, step)
+      const next = nudge(session, step)
       hold({ name, session: next })
-      say(
-        event.shiftKey
-          ? next.limit === 'unresizable'
-            ? cannotResize(name)
-            : resized(next)
-          : moved(next),
+      say(moved(next))
+    } else if (sizeDirection) {
+      const { name, session } = was
+      const declared: WidgetSize[] = ['S', 'M', 'L']
+      if (!session.definition) {
+        say(`${name} can't change size.`)
+        return
+      }
+      const nearest = declared.reduce((best, size) => {
+        const cells = session.definition!.sizes[size]
+        const distance = Math.abs(cells.w * cells.h - session.place.w * session.place.h)
+        const bestCells = session.definition!.sizes[best]
+        const bestDistance = Math.abs(bestCells.w * bestCells.h - session.place.w * session.place.h)
+        return distance < bestDistance ||
+          (distance === bestDistance && cells.w * cells.h < bestCells.w * bestCells.h)
+          ? size
+          : best
+      }, 'S')
+      const target =
+        declared[Math.max(0, Math.min(2, declared.indexOf(nearest) + sizeDirection))] ?? nearest
+      const positioned = moveWidget(
+        { layout: latest.current, readOnly: !changeable.current },
+        session.id,
+        { col: session.place.col, row: session.place.row },
       )
+      const result = positioned.ok
+        ? setWidgetSize(
+            { layout: positioned.layout, readOnly: !changeable.current },
+            session.id,
+            target,
+          )
+        : positioned
+      if (!result.ok) {
+        say(`No room for ${target === 'S' ? 'small' : target === 'M' ? 'medium' : 'large'} size.`)
+        return
+      }
+      const placed = result.layout.widgets.find(
+        (widget) => widget.kind !== 'malformed' && widget.placed.id === session.id,
+      )
+      if (!placed || placed.kind === 'malformed') return
+      const next = {
+        ...session,
+        limit: null,
+        place: {
+          col: placed.placed.col,
+          h: placed.placed.h,
+          row: placed.placed.row,
+          w: placed.placed.w,
+        },
+        valid: true,
+      }
+      hold({ name, session: next })
+      say(resized(next))
     }
   }
 
