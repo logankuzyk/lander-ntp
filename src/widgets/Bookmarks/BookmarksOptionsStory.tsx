@@ -1,6 +1,8 @@
+import { useEffect } from 'preact/hooks'
+
 import { createFakeBookmarksPort } from '@/bookmarks/fake'
 import type { Layout, PlacedWidget } from '@/layout/types'
-import { OptionsPopoverProvider } from '@/widgetSystem/useOptionsPopover'
+import { OptionsPopoverProvider, useOptionsPopover } from '@/widgetSystem/useOptionsPopover'
 import { WidgetBox } from '@/widgetSystem/WidgetBox'
 
 import { createBookmarksDefinition } from './definition'
@@ -9,6 +11,12 @@ const options = {
   folder: JSON.stringify({ id: 'from-another-device', title: 'Reading' }),
   openInNewTab: false,
   showFolderName: true,
+}
+
+function OpenBookmarksOptions() {
+  const { open } = useOptionsPopover()
+  useEffect(() => open('bookmarks-story'), [open])
+  return null
 }
 
 export function BookmarksOptionsStory({ folderMissing = false }: { folderMissing?: boolean }) {
@@ -50,6 +58,7 @@ export function BookmarksOptionsStory({ folderMissing = false }: { folderMissing
         otherOpen={false}
         page={page}
       >
+        <OpenBookmarksOptions />
         <WidgetBox
           definition={definition}
           id={placed.id}

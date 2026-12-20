@@ -34,15 +34,16 @@ export function Bookmarks({ cells, iconUrl, options, reading }: Props) {
           style={{ '--bookmarks-columns': columns, '--bookmarks-rows': rows } as JSX.CSSProperties}
         >
           {visible.map((item) => (
-            <QuickDialTile
-              iconUrl={iconUrl}
-              key={item.id}
-              label={item.title}
-              newTab={options.openInNewTab}
-              rel="noopener noreferrer"
-              title={item.url}
-              url={item.url}
-            />
+            <div class="bookmarks__tile" key={item.id}>
+              <QuickDialTile
+                iconUrl={iconUrl}
+                label={item.title}
+                newTab={options.openInNewTab}
+                rel="noopener noreferrer"
+                title={item.url}
+                url={item.url}
+              />
+            </div>
           ))}
           {overflow && (
             <span class="bookmarks__more">+{reading.items.length - visible.length} more</span>

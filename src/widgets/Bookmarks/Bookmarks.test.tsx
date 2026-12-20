@@ -3,6 +3,7 @@ import { afterEach, describe, expect, it } from 'vitest'
 
 import { createFakeBookmarksPort } from '@/bookmarks/fake'
 import { EditModeProvider, useEditMode } from '@/components/EditMode/useEditMode'
+import { rule } from '@/test/styles'
 import { OptionsPopover } from '@/widgetSystem/OptionsPopover'
 import { WidgetBox } from '@/widgetSystem/WidgetBox'
 
@@ -22,6 +23,7 @@ const TREE = [
         id: 'bar',
         title: 'Bookmarks bar',
       },
+      { children: [], id: 'reading', title: 'Reading' },
     ],
     id: 'root',
     title: '',
@@ -100,7 +102,7 @@ describe('the Bookmarks Widget', () => {
     )
   })
 
-  it('clearly labels a missing saved folder that has no stored title', async () => {
+  it('shows a deleted folder without a saved title as missing in the folder choices', async () => {
     const port = createFakeBookmarksPort({ granted: true, tree: TREE })
     render(
       <OptionsPopover
@@ -117,6 +119,11 @@ describe('the Bookmarks Widget', () => {
 
     fireEvent.click(screen.getByRole('combobox', { name: 'Folder' }))
 
+    await waitFor(() =>
+      expect(screen.getByRole('combobox', { name: 'Folder' }).textContent).toContain(
+        'Folder missing',
+      ),
+    )
     expect(await screen.findByRole('option', { name: 'Folder missing' })).toBeTruthy()
   })
 
@@ -173,6 +180,51 @@ describe('the Bookmarks Widget', () => {
       '--bookmarks-columns: 3; --bookmarks-rows: 7',
     )
     expect(screen.getByText('Bookmarks bar')).toBeTruthy()
+  })
+
+  it('fits its list to the WidgetBox and sizes each tile from its own box', async () => {
+    const port = createFakeBookmarksPort({
+      granted: true,
+      tree: [
+        {
+          children: [
+            {
+              children: [
+                { id: 'one', title: 'One bookmark', url: 'https://example.com/one' },
+                { id: 'two', title: 'Two bookmark', url: 'https://example.com/two' },
+                { id: 'three', title: 'Three bookmark', url: 'https://example.com/three' },
+                { id: 'four', title: 'Four bookmark', url: 'https://example.com/four' },
+              ],
+              folderType: 'bookmarks-bar',
+              id: 'bar',
+              title: 'Bookmarks bar',
+            },
+          ],
+          id: 'root',
+          title: '',
+        },
+      ],
+    })
+    render(
+      <WidgetBox
+        definition={createBookmarksDefinition(port)}
+        options={{ folder: 'bar', openInNewTab: false, showFolderName: true }}
+        page={PAGE}
+        rect={{ col: 1, h: 2, row: 1, w: 2 }}
+      />,
+    )
+
+    expect(await screen.findAllByRole('link')).toHaveLength(2)
+    expect(screen.getByText('+2 more')).toBeTruthy()
+    expect(document.querySelector('.bookmarks__tile')).toBeTruthy()
+    expect(rule('.bookmarks')).not.toContain('height: 100%')
+    expect(rule('.bookmarks')).toContain('position: absolute')
+    expect(rule('.bookmarks')).toContain('inset: 0')
+    expect(rule('.bookmarks__tile')).toContain('container-type: size')
+    expect(rule('.bookmarks__tile .quick-dial')).toContain('width: 100%')
+    expect(rule('.bookmarks__tile .quick-dial')).toContain('height: 100%')
+    expect(rule('.bookmarks__tile .quick-dial')).toContain('font-size: clamp(10px, 33cqh, 22px)')
+    expect(rule('.widget-box')).toContain('position: relative')
   })
 
   it('draws each bookmark with the icon tile and label style', async () => {
