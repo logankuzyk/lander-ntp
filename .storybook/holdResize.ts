@@ -1,4 +1,4 @@
-import { fireEvent } from 'storybook/test'
+import { fireEvent, userEvent } from 'storybook/test'
 
 import { COLS, ROWS } from '@/layout/geometry'
 
@@ -8,8 +8,8 @@ import { startEditing } from './startEditing'
 const MOUSE = { button: 0, buttons: 1, isPrimary: true, pointerId: 1, pointerType: 'mouse' }
 
 /**
- * For a story's `play`: presses Edit, then takes a Widget by its handle, as a person would, and
- * pulls its bottom right corner by `cols` columns and `rows` rows, and holds it there, with the
+ * For a story's `play`: presses Edit, selects a Widget, then takes its south-east grip, as a
+ * person would, and pulls that corner by `cols` columns and `rows` rows, and holds it there, with the
  * pointer still down, so the story is the resize in progress. Nothing is dropped, so nothing is
  * saved. Leaving the story lets go.
  *
@@ -24,8 +24,9 @@ export async function holdResize(
 ) {
   const canvas = await startEditing(canvasElement)
   const box = await canvas.findByRole('group', { name: widget })
-  const handle = box.querySelector('.widget-box__resize')
-  if (!handle) throw new Error(`no resize handle on ${widget}`)
+  await userEvent.click(box)
+  const handle = box.querySelector('.widget-box__grip[data-grip="se"]')
+  if (!handle) throw new Error(`no south-east resize grip on ${widget}`)
   const grid = canvasElement.querySelector('.grid')
   if (!grid) throw new Error('no Grid')
   const gridBox = grid.getBoundingClientRect()

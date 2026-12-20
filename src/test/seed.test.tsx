@@ -63,7 +63,7 @@ describe('the page stories', () => {
       const { container } = render(<App />)
       if (editing) fireEvent.click(await screen.findByRole('button', { name: 'Edit' }))
 
-      const expectedCount = name === 'everyWidgetAtTheLimit' ? 8 : 6
+      const expectedCount = name === 'everyWidgetAtTheLimit' ? 8 : 5
       await waitFor(() =>
         expect(container.querySelectorAll('.widget-box')).toHaveLength(expectedCount),
       )
@@ -71,16 +71,7 @@ describe('the page stories', () => {
         [...container.querySelectorAll<HTMLElement>('.widget-box')].map(
           (box) => box.dataset.widget,
         ),
-      ).toEqual(
-        expect.arrayContaining([
-          'clock',
-          'date',
-          'analog-clock',
-          'bookmarks',
-          'weather',
-          'quick-dial',
-        ]),
-      )
+      ).toEqual(expect.arrayContaining(['clock', 'date', 'analog-clock', 'bookmarks', 'weather']))
       expect((await screen.findByRole('region', { name: 'Weather' })).textContent).toContain('13°')
       if (colour)
         expect(container.querySelector('.background')?.getAttribute('style')).toContain(colour)
@@ -176,7 +167,7 @@ describe('the tour stories’ seeds', () => {
     expect(await screen.findByRole('dialog', { name: 'Welcome to Lander' })).toBeTruthy()
     expect((await screen.findByRole('region', { name: 'Weather' })).textContent).toContain('13°')
     expect(widgets(container)).toEqual([
-      ['weather', '11 / span 2', '1 / span 2'],
+      ['weather', '12 / span 1', '1 / span 1'],
       ['clock', '5 / span 4', '4 / span 2'],
     ])
     expect(fetchSpy).not.toHaveBeenCalled()
@@ -190,7 +181,7 @@ describe('the tour stories’ seeds', () => {
     await waitFor(() =>
       expect(container.querySelector('[data-callout-target="setup"]')).not.toBeNull(),
     )
-    expect(widgets(container)).toEqual([['weather', '11 / span 2', '1 / span 2']])
+    expect(widgets(container)).toEqual([['weather', '12 / span 1', '1 / span 1']])
     expect(fetchSpy).not.toHaveBeenCalled()
   })
 
@@ -230,7 +221,7 @@ describe('the Grid stories', () => {
     const weather = await screen.findByRole('region', { name: 'Weather' })
     expect(weather.textContent).toContain('13°')
     expect(boxes(container)).toEqual([
-      ['weather', '11 / span 2', '1 / span 2'],
+      ['weather', '12 / span 1', '1 / span 1'],
       ['clock', '5 / span 4', '4 / span 2'],
     ])
     expect(fetchSpy).not.toHaveBeenCalled()

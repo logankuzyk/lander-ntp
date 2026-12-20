@@ -1,4 +1,5 @@
 import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/preact'
+import userEvent from '@testing-library/user-event'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { fakeBrowser } from 'wxt/testing/fake-browser'
 
@@ -121,6 +122,46 @@ describe('App, the options popover', () => {
       expect(screen.getByRole('heading', { name: 'Weather, Victoria options' })).toBeTruthy()
     })
 
+    it('limits Weather line options to the cells the Widget currently occupies', async () => {
+      const user = userEvent.setup()
+      await drawn({
+        v: 1,
+        widgets: [
+          {
+            ...weather({ ...DEFAULT_SETTINGS.weather, place: PLACE, unit: 'celsius' }),
+            h: 1,
+            w: 1,
+          },
+        ],
+      })
+      edit()
+      open('Weather')
+
+      const extraLine = within(screen.getByRole('dialog')).getByRole('button', {
+        name: 'Show Conditions',
+      })
+      expect(extraLine.getAttribute('aria-disabled')).toBe('true')
+      expect(extraLine.getAttribute('aria-pressed')).toBe('false')
+      const descriptionId = extraLine.getAttribute('aria-describedby') ?? ''
+      const tooltip = () => document.getElementById(descriptionId)
+      expect(tooltip()?.getAttribute('role')).toBe('tooltip')
+      expect(tooltip()?.textContent).toBe('Make the Weather larger to show more lines.')
+      expect(tooltip()?.classList.contains('fields__tooltip--visible')).toBe(false)
+
+      fireEvent.mouseEnter(extraLine)
+      expect(tooltip()?.classList.contains('fields__tooltip--visible')).toBe(true)
+      fireEvent.mouseLeave(extraLine)
+      expect(tooltip()?.classList.contains('fields__tooltip--visible')).toBe(false)
+
+      within(screen.getByRole('dialog')).getByRole('button', { name: 'Reorder Conditions' }).focus()
+      await user.tab()
+      expect(document.activeElement).toBe(extraLine)
+      expect(extraLine.getAttribute('aria-describedby')).toBe(descriptionId)
+      expect(tooltip()?.textContent).toBe('Make the Weather larger to show more lines.')
+      fireEvent.click(extraLine)
+      expect(extraLine.getAttribute('aria-pressed')).toBe('false')
+    })
+
     it('opens a dialog labelled with the Widget’s name, focus on its first option', async () => {
       await drawn(THREE)
       edit()
@@ -220,10 +261,15 @@ describe('App, the options popover', () => {
       edit()
       open('Weather')
 
-      fireEvent.keyDown(document.activeElement ?? document.body, { key: 'Escape' })
+      fireEvent.keyDown(document.body, { key: 'Escape' })
       expect(dialog(WEATHER)).toBeNull()
+      expect(document.querySelector('[data-widget="weather"]')?.getAttribute('data-selected')).toBe(
+        'true',
+      )
       expect(screen.getByRole('button', { name: 'Done' })).toBeTruthy()
 
+      fireEvent.keyDown(document.activeElement ?? document.body, { key: 'Escape' })
+      expect(screen.getByRole('button', { name: 'Done' })).toBeTruthy()
       fireEvent.keyDown(document.activeElement ?? document.body, { key: 'Escape' })
       expect(screen.getByRole('button', { name: 'Edit' })).toBeTruthy()
     })

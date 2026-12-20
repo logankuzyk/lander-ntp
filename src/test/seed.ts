@@ -16,6 +16,7 @@ import { settingsItem } from '@/settings/storage'
 import { cacheKey, type Weather } from '@/weather/openMeteo'
 import { weatherSource } from '@/weather/weatherSource'
 import { weatherDefinition } from '@/widgets/Weather/definition'
+import { smallestSize } from '@/widgetSystem/definition'
 import { defaultOptions } from '@/widgetSystem/options'
 
 import { makeManifest, makePlace, makeWeather, STORY_PHOTOS } from './fixtures'
@@ -230,15 +231,6 @@ const EVERY_WIDGETS: StoredLayout = {
       w: 2,
     },
     weatherAt('weather1', 4, 5),
-    {
-      col: 8,
-      h: 1,
-      id: 'quickdial1',
-      options: { icon: null, label: '', newTab: false, url: '' },
-      row: 5,
-      type: 'quick-dial',
-      w: 1,
-    },
   ],
 }
 
@@ -246,6 +238,7 @@ const EVERY_WIDGETS_AT_LIMIT: StoredLayout = {
   v: 1,
   widgets: [
     ...EVERY_WIDGETS.widgets,
+    clockAt('clock2aa', 6, 3, 4),
     {
       col: 6,
       h: 2,
@@ -565,10 +558,17 @@ export type WeatherBoxSize = 'largest' | 'smallest' | 'starting'
  * The cells a Weather is drawn in at one of its sizes, from the Grid's top right corner, where
  * an update puts it. Worked out from its definition, so the stories follow its sizes.
  */
-export function weatherBoxRect(size: WeatherBoxSize): Rect {
+export function weatherBoxRect(
+  size: WeatherBoxSize,
+  options = defaultOptions(weatherDefinition),
+): Rect {
   const { sizes } = weatherDefinition
   const { h, w } =
-    size === 'starting' ? sizes.starting(defaultOptions(weatherDefinition)) : sizes[size]
+    size === 'starting'
+      ? sizes.starting(options)
+      : size === 'smallest'
+        ? smallestSize(sizes, options)
+        : sizes.largest
   return { col: COLS + 1 - w, h, row: 1, w }
 }
 

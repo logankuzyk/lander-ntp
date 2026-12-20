@@ -180,7 +180,7 @@ describe('the Bookmarks Widget', () => {
     expect(screen.getByText('Bookmarks bar')).toBeTruthy()
   })
 
-  it('draws each bookmark with the Quick dial icon tile and label style', async () => {
+  it('draws each bookmark with the icon tile and label style', async () => {
     const port = createFakeBookmarksPort({ granted: true, tree: TREE })
     render(
       <WidgetBox
@@ -197,6 +197,25 @@ describe('the Bookmarks Widget', () => {
       'https://example.com/favicon.ico',
     )
     expect(link.querySelector('.quick-dial__label')?.textContent).toBe('One bookmark')
+  })
+
+  it('draws a letter tile when a site icon had already failed before the tile mounted', async () => {
+    vi.spyOn(HTMLImageElement.prototype, 'complete', 'get').mockReturnValue(true)
+    vi.spyOn(HTMLImageElement.prototype, 'naturalWidth', 'get').mockReturnValue(0)
+    const port = createFakeBookmarksPort({ granted: true, tree: TREE })
+    render(
+      <WidgetBox
+        definition={createBookmarksDefinition(port)}
+        options={{ folder: 'bar', openInNewTab: false, showFolderName: false }}
+        page={PAGE}
+        rect={RECT}
+      />,
+    )
+
+    const link = await screen.findByRole('link', { name: 'One bookmark' })
+    await waitFor(() => expect(link.classList.contains('quick-dial--failed')).toBe(true))
+    expect(link.querySelector('.quick-dial__icon img')).toBeNull()
+    expect(link.querySelector('.quick-dial__icon')?.textContent).toBe('E')
   })
 
   it('opens links in a new tab when that option is on', async () => {

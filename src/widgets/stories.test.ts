@@ -25,9 +25,6 @@ const titlesStarting = (prefix: string) => [
   ),
 ]
 
-/** Quick dial's requested group is `QuickDial`; existing groups use their display names. */
-const storyGroup = (type: string, name: string) => (type === 'quick-dial' ? 'QuickDial' : name)
-
 const SIZES = ['Smallest', 'Starting', 'Largest']
 
 describe('the Widget stories', () => {
@@ -37,10 +34,7 @@ describe('the Widget stories', () => {
   })
 
   describe.each(
-    WIDGETS.map(
-      (definition) =>
-        [definition.name, storyGroup(definition.type, definition.name), definition] as const,
-    ),
+    WIDGETS.map((definition) => [definition.name, definition.name, definition] as const),
   )('the %s', (name, group, definition) => {
     it('is ready at its smallest, its starting and its largest size', () => {
       expect(storiesTitled(`${group}/Ready`)).toEqual(expect.arrayContaining(SIZES))

@@ -43,12 +43,6 @@ export type TextOption = OptionBase & {
   placeholder?: string
 }
 
-/** Icon data, null until a user uploads one. */
-export type IconOption = OptionBase & {
-  control: 'icon'
-  default: string | null
-}
-
 /** A six digit colour chosen with the shared Background colour picker. */
 export type ColourOption = OptionBase & {
   control: 'colour'
@@ -137,7 +131,6 @@ export type PageValueOption = OptionBase & {
 export type OptionDescription =
   | ChoiceOption
   | ColourOption
-  | IconOption
   | MultiPickOption
   | OrderedListOption
   | PageValueOption
@@ -156,10 +149,15 @@ export type Cells = { h: number; w: number }
 export type WidgetSizes<O> = {
   /** The most it may be resized to. */
   largest: Cells
-  /** The least it may be resized to. It holds everything the options can turn on at once. */
-  smallest: Cells
+  /** The least it may be resized to; may depend on which options are on. */
+  smallest: ((options: O) => Cells) | Cells
   /** Where it starts when added, which may depend on the options. Between smallest and largest. */
   starting: (options: O) => Cells
+}
+
+/** The least size for these options; most Widgets keep one fixed size. */
+export function smallestSize<O>(sizes: WidgetSizes<O>, options: O): Cells {
+  return typeof sizes.smallest === 'function' ? sizes.smallest(options) : sizes.smallest
 }
 
 /**
@@ -239,8 +237,6 @@ export type WidgetDefinition<O, R = undefined, C = undefined> = {
    * all are, it draws nothing. Defined once, not rebuilt on each render.
    */
   needs?: readonly Need<O>[]
-  /** Called when a removed Widget’s Undo notice expires or is dismissed. */
-  onDiscard?: (options: Record<string, unknown>) => void
   options: readonly OptionDescription[]
   /** How big it may be on the Grid, and how big it starts. */
   sizes: WidgetSizes<O>
