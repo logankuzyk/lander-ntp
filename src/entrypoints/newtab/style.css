@@ -166,7 +166,7 @@ body {
 .widget-box.widget-box--moving {
   z-index: 2;
   cursor: grabbing;
-  transition: transform 160ms var(--photo-ease);
+  transition: transform 100ms var(--photo-ease);
   box-shadow:
     0 0 0 1px rgb(0 0 0 / 45%),
     0 0.5rem 1.5rem rgb(0 0 0 / 40%);
