@@ -64,27 +64,30 @@ afterEach(async () => {
 })
 
 describe('the Grid dragging stories', () => {
-  it('Dragging holds the Clock over free cells: an allowed outline at column 3, row 5', async () => {
+  it('Dragging holds the Clock in the free cells it will land in: column 3, row 5', async () => {
     vi.stubGlobal('fetch', fetchSpy)
     const { restore, set } = await runStory(stories.Dragging as unknown as DragStory)
     vi.stubGlobal('fetch', fetchSpy)
 
-    await waitFor(() => expect(document.querySelector('.grid__ghost')).not.toBeNull())
-    const ghost = document.querySelector<HTMLElement>('.grid__ghost')
-    expect(ghost?.dataset.valid).toBe('true')
-    expect([ghost?.style.gridColumn, ghost?.style.gridRow]).toEqual(['3 / span 4', '5 / span 2'])
-    // The pointer is still down: it follows, and nothing is saved, not even by looking.
-    expect(document.querySelector('.widget-box--moving')).not.toBeNull()
+    await waitFor(() => expect(document.querySelector('.widget-box--moving')).not.toBeNull())
+    // Two columns left and one row down of column 5, row 4, with no outline.
+    const clock = document.querySelector<HTMLElement>('.widget-box[data-widget="clock"]')
+    expect(clock?.style.transform).toBe('translate(-200px, 100px)')
+    expect(document.querySelector('.grid__ghost')).toBeNull()
+    // The pointer is still down, and nothing is saved, not even by looking.
     expect(set).not.toHaveBeenCalled()
     restore()
   })
 
-  it('DraggingRefused holds the Clock over the Weather: the outline is refused', async () => {
+  it('DraggingBlocked holds the Clock against the Weather: it slides along it, not over it', async () => {
     vi.stubGlobal('fetch', fetchSpy)
-    const { restore, set } = await runStory(stories.DraggingRefused as unknown as DragStory)
+    const { restore, set } = await runStory(stories.DraggingBlocked as unknown as DragStory)
 
-    await waitFor(() => expect(document.querySelector('.grid__ghost')).not.toBeNull())
-    expect(document.querySelector<HTMLElement>('.grid__ghost')?.dataset.valid).toBe('false')
+    await waitFor(() => expect(document.querySelector('.widget-box--moving')).not.toBeNull())
+    expect(document.querySelector('.grid__ghost')).toBeNull()
+    const clock = document.querySelector<HTMLElement>('.widget-box[data-widget="clock"]')
+    // As far right as it goes in its own rows, below the Weather: column 9, row 4.
+    expect(clock?.style.transform).toBe('translate(400px, 0px)')
     expect(set).not.toHaveBeenCalled()
     restore()
   })
@@ -92,7 +95,7 @@ describe('the Grid dragging stories', () => {
   it('DraggingReducedMotion sits the Clock in the cell it will land in, not under the pointer', async () => {
     const { restore } = await runStory(stories.DraggingReducedMotion as unknown as DragStory)
 
-    await waitFor(() => expect(document.querySelector('.grid__ghost')).not.toBeNull())
+    await waitFor(() => expect(document.querySelector('.widget-box--moving')).not.toBeNull())
     // Held 2.3 columns left and one row down; the Clock's corner is a cell and a half in.
     const clock = document.querySelector<HTMLElement>('.widget-box[data-widget="clock"]')
     expect(clock?.style.transform).toBe('translate(-200px, 100px)')

@@ -180,6 +180,29 @@ export function move(session: Session, pointer: Point): Session {
   return session.kind === 'resize' ? resizeTo(session, pointer) : moveTo(session, pointer)
 }
 
+/**
+ * The pointer is now at `pointer`, for a Widget that is drawn only in whole cells and goes only
+ * where it may be put down (what dragging with the pointer does). `place` is the cell nearest
+ * where the pointer has the Widget; where that is taken by another Widget, the Widget does not
+ * go there. It slides along the neighbour instead (the column or the row of that cell, with the
+ * other kept), or, with no such cell free, stays where it last was. `valid` is therefore always
+ * true, and `place` is where a release would drop it. `at` is as `move` has it.
+ */
+export function follow(session: MoveSession, pointer: Point): MoveSession {
+  const wanted = moveTo(session, pointer)
+  if (wanted.valid) return wanted
+  const free = (place: Rect) => !session.others.some((other) => collides(place, other))
+  const away = (place: Rect) =>
+    (place.col - wanted.place.col) ** 2 + (place.row - wanted.place.row) ** 2
+  const slides = [
+    { ...wanted.place, row: session.place.row },
+    { ...wanted.place, col: session.place.col },
+  ]
+    .filter(free)
+    .sort((a, b) => away(a) - away(b))
+  return { ...wanted, place: slides[0] ?? session.place, valid: true }
+}
+
 function moveTo(session: MoveSession, pointer: Point): MoveSession {
   const { h, w } = session.origin
   const at = {
