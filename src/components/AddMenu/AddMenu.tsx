@@ -93,7 +93,7 @@ export function AddMenu({
     }
     let active = true
     const ids = MARKS.filter((id) =>
-      ['analog-clock', 'bookmarks', 'clock', 'date', 'quick-dial', 'weather-widget'].includes(id),
+      ['analog-clock', 'bookmarks', 'date', 'quick-dial'].includes(id),
     )
     void onboardingItem.getValue().then(async (record) => {
       if (!active || !record) return
@@ -252,7 +252,7 @@ export function AddMenu({
             {WIDGETS.map(({ name, type, unavailable }) => (
               <MenuItem
                 key={type}
-                marked={newMarks.has(type === 'weather' ? 'weather-widget' : type)}
+                marked={newMarks.has(type)}
                 name={name}
                 onPick={() => pick(type, name)}
                 state={itemState(editable, type, name, note, unavailable?.() ?? null)}

@@ -65,7 +65,7 @@ describe('the phase three update stories', () => {
       ),
     )
     const menu = await screen.findByRole('menu', { name: 'Add a widget' })
-    await waitFor(() => expect(menu.querySelectorAll('.new-mark')).toHaveLength(6))
+    await waitFor(() => expect(menu.querySelectorAll('.new-mark')).toHaveLength(4))
     for (const type of ['date', 'analog-clock', 'bookmarks', 'quick-dial']) {
       expect(menu.querySelector(`[data-callout-target="menu:${type}"] .new-mark`)).toBeTruthy()
     }

@@ -237,8 +237,6 @@ export const NEWS: readonly CalloutInfo[] = [
 
 /** IDs for the New marks shown in the current release. Keep these stable once stored. */
 export const MARKS = [
-  'clock',
-  'weather-widget',
   'photos',
   'photo-heart',
   'date',

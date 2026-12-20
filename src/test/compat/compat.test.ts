@@ -1184,18 +1184,12 @@ const PHASE_2_WRITES: PhaseTwoWrite[] = [
     })),
   },
   {
-    name: 'see the Add menu marks (all unseen old and new Widget IDs gained in one onboarding write)',
+    name: 'see the Add menu marks (all unseen new Widget IDs gained in one onboarding write)',
     onboardingOnly: true,
-    seenIds: MARKS.filter((id) =>
-      ['analog-clock', 'bookmarks', 'clock', 'date', 'quick-dial', 'weather-widget'].includes(id),
-    ),
+    seenIds: MARKS.filter((id) => ['analog-clock', 'bookmarks', 'date', 'quick-dial'].includes(id)),
     write: async () => {
       await recordSeen(
-        MARKS.filter((id) =>
-          ['analog-clock', 'bookmarks', 'clock', 'date', 'quick-dial', 'weather-widget'].includes(
-            id,
-          ),
-        ),
+        MARKS.filter((id) => ['analog-clock', 'bookmarks', 'date', 'quick-dial'].includes(id)),
       )
     },
   },
