@@ -31,7 +31,6 @@ import { type Onboarding, onboardingItem } from '@/onboarding/storage'
 import { recordSeen } from '@/onboarding/useSeen'
 import { MANIFEST_CACHE_SHAPE, manifestCache, photoState } from '@/photos/storage'
 import { usePhotoRotation } from '@/photos/usePhotoRotation'
-import { deleteIcon, saveIcon } from '@/quickDial/iconStorage'
 import { DEFAULT_SETTINGS, type Settings } from '@/settings/schema'
 import { settingsItem } from '@/settings/storage'
 import { useStorageItem } from '@/settings/useStorageItem'
@@ -74,15 +73,6 @@ const PHASE_3_LAYOUT = {
       type: 'bookmarks',
       w: 4,
     },
-    {
-      col: 6,
-      h: 3,
-      id: 'dial',
-      options: { icon: 'abcdefgh', label: 'Example', newTab: false, url: 'https://example.com' },
-      row: 4,
-      type: 'quick-dial',
-      w: 5,
-    },
   ],
 }
 
@@ -121,36 +111,6 @@ const V030_LAYOUT_WRITES: {
       return asV030(await fakeBrowser.storage.sync.get(null))
     },
   },
-  {
-    name: 'add and configure a Quick dial through the page commit; v0.3.0 keeps it byte for byte',
-    write: async () => {
-      await fakeBrowser.storage.sync.clear()
-      await settingsItem.setValue(SEED)
-      const page = {} as ReturnType<typeof useLayout>
-      function Probe() {
-        Object.assign(page, useLayout(SEED))
-        return null
-      }
-      render(h(Probe, {}))
-      await waitFor(() => expect(page.loaded).toBe(true))
-      const added = addWidget({ layout: page.layout, readOnly: page.readOnly }, 'quick-dial')
-      if (!added.ok) throw new Error(`could not add Quick dial: ${added.reason}`)
-      const configured = setOptions({ layout: added.layout, readOnly: false }, added.id, {
-        icon: 'abcdefgh',
-        label: 'Example',
-        newTab: false,
-        url: 'https://example.com/',
-      })
-      if (!configured.ok) throw new Error(`could not configure Quick dial: ${configured.reason}`)
-      await act(async () => {
-        await page.commit(configured.layout)
-      })
-      await waitFor(async () =>
-        expect(await fakeBrowser.storage.sync.get('layout')).toHaveProperty('layout'),
-      )
-      return asV030(await fakeBrowser.storage.sync.get(null))
-    },
-  },
 ]
 
 /** Every new synced item write goes through the page hook and leaves the released settings alone. */
@@ -173,26 +133,6 @@ const PHASE_3_SYNC_ITEM_WRITES = [
           favouritesOnly: true,
         }),
       )
-    },
-  },
-  {
-    key: 'icon:',
-    name: 'save a Quick dial icon item; frozen readers leave Layout and settings alone',
-    write: async () => {
-      const id = await saveIcon('data:image/webp;base64,YQ==')
-      return `icon:${id}`
-    },
-  },
-  {
-    expectedPresent: false,
-    key: 'icon:abcdefgh',
-    name: 'delete a Quick dial icon through its guarded path; frozen readers leave it removed',
-    write: async () => {
-      await fakeBrowser.storage.sync.set({
-        'icon:abcdefgh': { data: 'data:image/webp;base64,YQ==', v: 1 },
-      })
-      await deleteIcon('abcdefgh')
-      return 'icon:abcdefgh'
     },
   },
   {
@@ -223,27 +163,16 @@ describe('the frozen v0.3.0 reader', () => {
     const after = write ? await write() : await saveLikeV030(rawSync!, change!)
 
     if (write) {
-      const added = after.raw.layout.widgets.find((widget) =>
-        ['analog-clock', 'quick-dial'].includes((widget as { type?: string }).type ?? ''),
+      const added = after.raw.layout.widgets.find(
+        (widget) => (widget as { type?: string }).type === 'analog-clock',
       ) as { type?: string } | undefined
-      if (added?.type === 'quick-dial') {
-        expect(added).toMatchObject({
-          options: {
-            icon: 'abcdefgh',
-            label: 'Example',
-            newTab: false,
-            url: 'https://example.com/',
-          },
-        })
-      } else {
-        expect(added).toMatchObject({
-          options: { face: 'minimal', showDate: false, showSeconds: true },
-        })
-      }
+      expect(added).toMatchObject({
+        options: { face: 'minimal', showDate: false, showSeconds: true },
+      })
       expect(after.layout.widgets.filter((widget) => widget.kind === 'unknown')).toHaveLength(1)
       expect(after.raw.settings).toEqual(SEED)
     } else {
-      expect(after.layout.widgets.filter((widget) => widget.kind === 'unknown')).toHaveLength(4)
+      expect(after.layout.widgets.filter((widget) => widget.kind === 'unknown')).toHaveLength(3)
       expect(JSON.stringify(after.raw.layout.widgets.slice(1))).toBe(
         JSON.stringify(PHASE_3_LAYOUT.widgets.slice(1)),
       )
@@ -251,7 +180,7 @@ describe('the frozen v0.3.0 reader', () => {
     }
   })
 
-  it.each(PHASE_3_SYNC_ITEM_WRITES)('$name', async ({ expectedPresent = true, key, write }) => {
+  it.each(PHASE_3_SYNC_ITEM_WRITES)('$name', async ({ key, write }) => {
     await fakeBrowser.storage.sync.clear()
     await settingsItem.setValue(SEED)
     const settingsBefore = JSON.stringify((await fakeBrowser.storage.sync.get('settings')).settings)
@@ -262,7 +191,7 @@ describe('the frozen v0.3.0 reader', () => {
     const present = Object.keys(stored).some(
       (itemKey) => itemKey === writtenKey || itemKey.startsWith(writtenKey),
     )
-    expect(present).toBe(expectedPresent)
+    expect(present).toBe(true)
     expect(JSON.stringify(stored.settings)).toBe(settingsBefore)
     expect((await asV023(stored)).settings).toEqual(stored.settings)
     const frozen = await asV030(stored)
@@ -274,13 +203,13 @@ describe('the frozen v0.3.0 reader', () => {
       Object.keys(afterFrozenReads).some(
         (itemKey) => itemKey === writtenKey || itemKey.startsWith(writtenKey),
       ),
-    ).toBe(expectedPresent)
+    ).toBe(true)
   })
 
   it('keeps unknown Widget types when removing a different Widget', async () => {
     const after = await saveLikeV030({ layout: PHASE_3_LAYOUT }, { id: 'clock', kind: 'remove' })
 
-    expect(after.layout.widgets.filter((widget) => widget.kind === 'unknown')).toHaveLength(4)
+    expect(after.layout.widgets.filter((widget) => widget.kind === 'unknown')).toHaveLength(3)
     expect(JSON.stringify(after.raw.layout.widgets)).toBe(
       JSON.stringify(PHASE_3_LAYOUT.widgets.slice(1)),
     )
@@ -311,7 +240,7 @@ describe('the frozen v0.3.0 reader', () => {
     const v030 = await asV030(rawSync)
     const v023 = await asV023(rawSync)
 
-    expect(v030.layout.widgets.filter((widget) => widget.kind === 'unknown')).toHaveLength(4)
+    expect(v030.layout.widgets.filter((widget) => widget.kind === 'unknown')).toHaveLength(3)
     expect(v023.fellBack).toBe(false)
     expect(v023.settings).toEqual(rawSync.settings)
     expect(v023.onboarding).toEqual(rawSync.onboarding)
@@ -655,75 +584,7 @@ const PHASE_3_WRITES = [
       return { after, before }
     },
   },
-  {
-    expectedChangedKeys: ['layout'],
-    expectedOptions: {
-      colour: '#123456',
-      icon: null,
-      label: 'Example',
-      newTab: false,
-      showIcon: true,
-      url: 'https://example.com/',
-    },
-    expectedType: 'quick-dial',
-    name: 'choose a Quick dial colour through its page commit path; v0.2.3 settings stay byte-equal',
-    write: () => writeQuickDialOptions({ colour: '#123456' }),
-  },
-  {
-    expectedChangedKeys: ['layout'],
-    expectedOptions: {
-      colour: '#ffffff',
-      icon: null,
-      label: 'Example',
-      newTab: false,
-      showIcon: false,
-      url: 'https://example.com/',
-    },
-    expectedType: 'quick-dial',
-    name: 'turn off a Quick dial icon through its page commit path; v0.2.3 settings stay byte-equal',
-    write: () => writeQuickDialOptions({ showIcon: false }),
-  },
-  {
-    expectedChangedKeys: ['icon:abcdefgh', 'layout'],
-    expectedOptions: {
-      colour: '#ffffff',
-      icon: null,
-      label: 'Example',
-      newTab: false,
-      showIcon: true,
-      url: 'https://example.com/',
-    },
-    expectedType: 'quick-dial',
-    name: 'remove a Quick dial icon through its page commit path; v0.2.3 settings stay byte-equal',
-    write: () => writeQuickDialOptions({ icon: null }, true),
-  },
 ]
-
-async function writeQuickDialOptions(changes: Record<string, unknown>, removeStoredIcon = false) {
-  await settingsItem.setValue(SEED)
-  await onboardingItem.setValue(SEED_ONBOARDING)
-  if (removeStoredIcon)
-    await fakeBrowser.storage.sync.set({
-      'icon:abcdefgh': { data: 'data:image/webp;base64,YQ==', v: 1 },
-    })
-  const layout = await storeExampleLayout()
-  const added = addWidget({ layout, readOnly: false }, 'quick-dial')
-  if (!added.ok) throw new Error(`could not add Quick dial: ${added.reason}`)
-  const configured = setOptions({ layout: added.layout, readOnly: false }, added.id, {
-    colour: '#ffffff',
-    icon: removeStoredIcon ? 'abcdefgh' : null,
-    label: 'Example',
-    newTab: false,
-    showIcon: true,
-    url: 'https://example.com/',
-    ...changes,
-  })
-  if (!configured.ok) throw new Error(`could not configure Quick dial: ${configured.reason}`)
-  const before = await fakeBrowser.storage.sync.get(null)
-  await commitThroughPage(configured.layout, 'quick-dial')
-  if (removeStoredIcon) await deleteIcon('abcdefgh')
-  return { after: await fakeBrowser.storage.sync.get(null), before }
-}
 
 describe('phase 3 synced writes', () => {
   it.each(PHASE_3_WRITES)('$name', async (row) => {

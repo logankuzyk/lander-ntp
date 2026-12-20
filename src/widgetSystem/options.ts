@@ -33,8 +33,6 @@ function fieldsOf(option: OptionDescription): Field[] {
           schema: v.pipe(v.string(), v.regex(/^#[0-9a-fA-F]{6}$/)),
         },
       ]
-    case 'icon':
-      return [{ default: option.default, key: option.id, schema: v.nullable(v.string()) }]
     case 'orderedList': {
       const ids = option.items.map((item) => item.id)
       return [

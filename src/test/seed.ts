@@ -231,15 +231,6 @@ const EVERY_WIDGETS: StoredLayout = {
       w: 2,
     },
     weatherAt('weather1', 4, 5),
-    {
-      col: 8,
-      h: 1,
-      id: 'quickdial1',
-      options: { icon: null, label: '', newTab: false, url: '' },
-      row: 5,
-      type: 'quick-dial',
-      w: 1,
-    },
   ],
 }
 
@@ -247,6 +238,7 @@ const EVERY_WIDGETS_AT_LIMIT: StoredLayout = {
   v: 1,
   widgets: [
     ...EVERY_WIDGETS.widgets,
+    clockAt('clock2aa', 6, 3, 4),
     {
       col: 6,
       h: 2,

@@ -43,12 +43,6 @@ export type TextOption = OptionBase & {
   placeholder?: string
 }
 
-/** Icon data, null until a user uploads one. */
-export type IconOption = OptionBase & {
-  control: 'icon'
-  default: string | null
-}
-
 /** A six digit colour chosen with the shared Background colour picker. */
 export type ColourOption = OptionBase & {
   control: 'colour'
@@ -137,7 +131,6 @@ export type PageValueOption = OptionBase & {
 export type OptionDescription =
   | ChoiceOption
   | ColourOption
-  | IconOption
   | MultiPickOption
   | OrderedListOption
   | PageValueOption
@@ -244,8 +237,6 @@ export type WidgetDefinition<O, R = undefined, C = undefined> = {
    * all are, it draws nothing. Defined once, not rebuilt on each render.
    */
   needs?: readonly Need<O>[]
-  /** Called when a removed Widget’s Undo notice expires or is dismissed. */
-  onDiscard?: (options: Record<string, unknown>) => void
   options: readonly OptionDescription[]
   /** How big it may be on the Grid, and how big it starts. */
   sizes: WidgetSizes<O>

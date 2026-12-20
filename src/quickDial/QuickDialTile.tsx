@@ -13,7 +13,6 @@ export type QuickDialTileProps = {
   rel?: string
   showIcon?: boolean
   title?: string
-  uploadedIcon?: string | null
   url: string
 }
 
@@ -25,18 +24,15 @@ export function QuickDialTile({
   rel = 'noreferrer',
   showIcon = true,
   title,
-  uploadedIcon,
   url,
 }: QuickDialTileProps) {
   const { editing } = useEditMode()
   const tidy = tidyUrl(url)
   const host = tidy ? new URL(tidy).hostname : ''
   const [failed, setFailed] = useState(false)
-  const [uploadedFailed, setUploadedFailed] = useState(false)
   useEffect(() => {
     setFailed(false)
-    setUploadedFailed(false)
-  }, [tidy, uploadedIcon])
+  }, [tidy])
   const text = label.trim() || host
   const stopInEdit = (event: Event) => {
     if (editing) event.preventDefault()
@@ -62,11 +58,9 @@ export function QuickDialTile({
           {host && !failed ? (
             <img
               alt=""
-              onError={() =>
-                uploadedIcon && !uploadedFailed ? setUploadedFailed(true) : setFailed(true)
-              }
+              onError={() => setFailed(true)}
               referrerPolicy="no-referrer"
-              src={uploadedIcon && !uploadedFailed ? uploadedIcon : iconUrl(host)}
+              src={iconUrl(host)}
             />
           ) : (
             <span aria-hidden="true">{host.charAt(0).toUpperCase()}</span>

@@ -175,7 +175,7 @@ describe('the Bookmarks Widget', () => {
     expect(screen.getByText('Bookmarks bar')).toBeTruthy()
   })
 
-  it('draws each bookmark with the Quick dial icon tile and label style', async () => {
+  it('draws each bookmark with the icon tile and label style', async () => {
     const port = createFakeBookmarksPort({ granted: true, tree: TREE })
     render(
       <WidgetBox
