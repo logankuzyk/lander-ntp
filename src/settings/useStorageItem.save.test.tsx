@@ -300,6 +300,21 @@ describe('useStorageItem, saving', () => {
     expect(page.shown()).toBe('2')
   })
 
+  it('shows the newer version, not an older watch value, when the reread after a save fails', async () => {
+    const { arriveNewer, commit, failReads, item, settlers } = fakeItem()
+    const page = mount(item)
+    await waitFor(() => expect(page.shown()).toBe('0'))
+
+    page.update(1)
+    act(() => commit(8))
+    act(() => arriveNewer(9))
+    failReads()
+    await act(async () => settlers[0]?.resolveQuietly())
+    await tick()
+
+    expect(page.shown()).toBe('9')
+  })
+
   it('keeps a watch event that arrives while the reread is held', async () => {
     const { commit, heldReadStarted, holdReads, item, settlers } = fakeItem()
     const page = mount(item)
@@ -395,6 +410,38 @@ describe('useStorageItem, saving', () => {
     await tick()
 
     expect(outputs().map((o) => o.getAttribute('data-read-only'))).toEqual(['false', 'false'])
+  })
+
+  it('stays read-only once the last save settles while storage still holds a newer version', async () => {
+    const { arriveNewer, commit, item: base, settlers } = fakeItem()
+    let storedNewer = false
+    const item: StorageItemLike<number> = {
+      ...base,
+      read: async () => ({ newer: storedNewer, value: await base.getValue() }),
+    }
+    const api = { update: (_: number) => Promise.resolve<SaveResult>('saved') }
+    function Counter() {
+      const [value, update, , readOnly] = useStorageItem(item)
+      api.update = update
+      return <output data-read-only={String(readOnly)}>{value}</output>
+    }
+    const { container } = render(<Counter />)
+    await waitFor(() => expect(container.querySelector('output')?.textContent).toBe('0'))
+
+    act(() => {
+      void api.update(1)
+      storedNewer = true
+      arriveNewer(9)
+      commit(1)
+    })
+    // Our write lost to the newer version: storage still holds its value.
+    act(() => arriveNewer(9))
+    await act(async () => settlers[0]?.resolveQuietly())
+    await tick()
+
+    const output = container.querySelector('output')
+    expect(output?.textContent).toBe('9')
+    expect(output?.getAttribute('data-read-only')).toBe('true')
   })
 
   it('keeps the newer version value over later ordinary events during a pending save', async () => {
