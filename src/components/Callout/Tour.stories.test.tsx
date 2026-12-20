@@ -52,17 +52,13 @@ async function takeTour(stop?: string) {
 }
 
 const STOPS = [
-  ['Edit', 'Edit your page', '1 of 7'],
-  ['MoveAndResize', 'Move and resize', '2 of 7'],
-  ['Options', 'Options', '3 of 7'],
-  ['AddStop', 'Add a widget', '4 of 7'],
-  ['Done', 'When you are done', '5 of 7'],
-  ['BackgroundStop', 'Background', '6 of 7'],
-  ['Font', 'Font', '7 of 7'],
-  ['Setup', 'Set up a widget', '4 of 8'],
-  ['ClockAndWeather', 'Move and resize', '2 of 7'],
-  ['EmptyGrid', 'Add a widget', '2 of 5'],
-  ['NewerLayout', 'Edit your page', '1 of 4'],
+  ['Edit', 'Edit your page', '1 of 3'],
+  ['AddStop', 'Add a widget', '2 of 3'],
+  ['BackgroundStop', 'Background', '3 of 3'],
+  ['Setup', 'Add a widget', '2 of 3'],
+  ['ClockAndWeather', 'Add a widget', '2 of 3'],
+  ['EmptyGrid', 'Add a widget', '2 of 3'],
+  ['NewerLayout', 'Edit your page', '1 of 2'],
 ] as const
 
 describe('the tour stories', () => {
@@ -79,14 +75,6 @@ describe('the tour stories', () => {
       if (name === 'AddStop') {
         expect(screen.getByRole('note').textContent).toContain(
           'The Date, Analog clock, Bookmarks and Quick dial are in the same menu. A Quick dial is one site; add one for each.',
-        )
-      }
-      if (name === 'MoveAndResize') {
-        expect(screen.getByRole('note').textContent).toContain(
-          'Drag a widget to move it, and drag the handle in its corner to resize it.',
-        )
-        expect(screen.getByRole('note').textContent).not.toMatch(
-          /keyboard|\bE\b|Tab|Enter|arrow|Shift/i,
         )
       }
       if (name === 'BackgroundStop') {
@@ -129,7 +117,7 @@ describe('the tour stories', () => {
   it('DismissedMidTour has no note and no edit mode after Dismiss', async () => {
     await seed('DismissedMidTour')
     render(<App />)
-    await takeTour('Options')
+    await takeTour('Add a widget')
 
     fireEvent.click(screen.getByRole('button', { name: 'Dismiss' }))
     await act(async () => {})
@@ -140,7 +128,7 @@ describe('the tour stories', () => {
 
   it('has a story for every stop of the tour', () => {
     expect(Object.keys(stories).filter((name) => name !== 'default')).toEqual(
-      expect.arrayContaining(['Welcome', ...STOPS.slice(0, 7).map(([name]) => name)]),
+      expect.arrayContaining(['Welcome', 'Edit', 'AddStop', 'BackgroundStop']),
     )
   })
 })

@@ -46,13 +46,12 @@ export const SETTINGS_TOUR: readonly SettingsStop[] = TOUR.filter(isSettingsStop
 
 const bodyOf = (stop: PageTourStop, facts: PageFacts) => {
   if (!facts.canChange && stop.readOnlyBody) return stop.readOnlyBody
-  return !facts.setup && stop.unlessSetup ? `${stop.body} ${stop.unlessSetup}` : stop.body
+  return stop.unlessSetup ? `${stop.body} ${stop.unlessSetup}` : stop.body
 }
 
 /**
- * The tour for a page that has `facts`. The stops about a Widget are left out of an empty Grid,
- * and the setup button has a stop only when a Widget is waiting for setup; otherwise the Add
- * stop says it in a sentence. A Layout that cannot be changed has none of the stops that tell the
+ * The tour for a page that has `facts`. The setup button has no stop of its own: the Add stop
+ * says it in a sentence. A Layout that cannot be changed has none of the stops that tell the
  * person to change something. Pure: it reads nothing from the page.
  */
 export function planTour(facts: PageFacts, stops: readonly TourStop[] = TOUR): TourPlan {

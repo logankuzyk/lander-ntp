@@ -3,30 +3,12 @@ import { describe, expect, it } from 'vitest'
 import { NEWS, type PageTourStop, TOUR } from './callouts'
 
 describe('the tour', () => {
-  it('goes from Edit to Done on the page, then Background and the font in the settings panel', () => {
-    expect(TOUR.map(({ id }) => id)).toEqual([
-      'tour-edit',
-      'tour-move',
-      'tour-options',
-      'tour-setup',
-      'tour-add',
-      'tour-done',
-      'tour-photos',
-      'tour-general',
-    ])
+  it('goes from Edit to Add on the page, then Background in the settings panel', () => {
+    expect(TOUR.map(({ id }) => id)).toEqual(['tour-edit', 'tour-add', 'tour-photos'])
   })
 
   it('mentions the free Widgets in Add and the Background in the existing Photos stop', () => {
-    expect(TOUR.map(({ id }) => id)).toEqual([
-      'tour-edit',
-      'tour-move',
-      'tour-options',
-      'tour-setup',
-      'tour-add',
-      'tour-done',
-      'tour-photos',
-      'tour-general',
-    ])
+    expect(TOUR.map(({ id }) => id)).toEqual(['tour-edit', 'tour-add', 'tour-photos'])
     const add = TOUR.find(({ id }) => id === 'tour-add')
     const background = TOUR.find(({ id }) => id === 'tour-photos')
     expect(add?.body).toBe(
@@ -45,10 +27,10 @@ describe('the tour', () => {
     expect(background?.body).toContain('Favourites only cycles just those')
   })
 
-  it('has a stop in the panel for Background and one for the font, and none for the Clock or the Weather', () => {
+  it('has a stop in the panel for Background alone, and none for the Clock or the Weather', () => {
     expect(
       TOUR.filter(({ section }) => section !== undefined).map(({ section }) => section),
-    ).toEqual(['photos', 'general'])
+    ).toEqual(['photos'])
   })
 
   it('has a stop on the page only where it points at something', () => {
@@ -57,10 +39,10 @@ describe('the tour', () => {
     }
   })
 
-  it('opens the Add menu on the Add stop alone, and is in edit mode from the second stop to Done', () => {
+  it('opens the Add menu on the Add stop alone, and is in edit mode from the second stop', () => {
     const pageStops = TOUR.filter((stop): stop is PageTourStop => stop.section === undefined)
     expect(pageStops.filter(({ show }) => show.adding).map(({ id }) => id)).toEqual(['tour-add'])
-    expect(pageStops.map(({ show }) => show.editing)).toEqual([false, true, true, true, true, true])
+    expect(pageStops.map(({ show }) => show.editing)).toEqual([false, true])
   })
 
   it('says nothing of options that are on the widgets now', () => {
@@ -86,12 +68,6 @@ describe('the tour', () => {
     for (const text of onboardingText) {
       if (text !== undefined) expect(text).not.toMatch(/keyboard|\bE\b|Tab|Enter|arrow|Shift/i)
     }
-  })
-
-  it('keeps the Move and resize stop about dragging', () => {
-    expect(TOUR.find(({ id }) => id === 'tour-move')?.body).toBe(
-      'Drag a widget to move it, and drag the handle in its corner to resize it.',
-    )
   })
 })
 
@@ -127,13 +103,8 @@ describe('the news', () => {
       expect(note.walk?.map(({ id }) => id)).toEqual([
         'tour-edit',
         'news-photo-details',
-        'tour-move',
-        'tour-options',
-        'tour-setup',
         'tour-add',
-        'tour-done',
         'tour-photos',
-        'tour-general',
       ])
     })
 
