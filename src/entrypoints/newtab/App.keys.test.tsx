@@ -220,6 +220,8 @@ describe('App, moving and resizing from the keyboard', () => {
     key(clock, 'Escape')
     expect(screen.getByRole('button', { name: 'Done' })).toBeTruthy()
     key(clock, 'Escape')
+    expect(clock.dataset.selected).toBe('false')
+    key(clock, 'Escape')
     expect(screen.getByRole('button', { name: 'Edit' })).toBeTruthy()
   })
 
@@ -333,7 +335,7 @@ describe('App, a drag with the mouse while a Widget is picked up from the keyboa
     clock.focus()
     key(clock, 'Enter')
     key(clock, 'ArrowRight', { shiftKey: true })
-    const handle = clock.querySelector<HTMLElement>('.widget-box__resize')!
+    const handle = clock.querySelector<HTMLElement>('.widget-box__grip[data-grip="se"]')!
 
     press(handle, 790, 490)
     drag(handle, 890, 590)

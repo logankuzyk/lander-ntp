@@ -61,7 +61,7 @@ function setup() {
   )
   fireEvent.click(screen.getByText('start'))
   const box = () => view.container.querySelector<HTMLElement>('.widget-box[data-widget="clock"]')!
-  const handle = () => box().querySelector<HTMLElement>('.widget-box__resize')!
+  const handle = () => box().querySelector<HTMLElement>('.widget-box__grip[data-grip="se"]')!
   const ghost = () => view.container.querySelector<HTMLElement>('.grid__ghost')
   const said = () => view.container.querySelector('.grid + [aria-live="polite"]')?.textContent ?? ''
   return { box, commit, ghost, handle, said }
