@@ -45,6 +45,7 @@ type Saves<T> = {
   listeners: Set<(value: T) => void>
   pending: number
   queue: WriteQueue<T>
+  watchRevision: number
 }
 
 const saves = new WeakMap<object, Saves<unknown>>()
@@ -61,6 +62,7 @@ const savesFor = <T>(item: StorageItemLike<T>): Saves<T> => {
         (value: T) => item.setValue(value),
         (error) => error instanceof NewerVersionError,
       ),
+      watchRevision: 0,
     }
     saves.set(item, entry as unknown as Saves<unknown>)
   }
@@ -116,8 +118,8 @@ export function useStorageItem<T>(
     void whenRead(item, arrived)
     const unwatch = item.watch((next, newer) => {
       changed = true
+      entry.watchRevision += 1
       const isNewer = next !== null && newer === true
-      const entry = savesFor(item)
       setValue(!isNewer && entry.pending > 0 ? entry.latestValue : (next ?? item.fallback))
       setReadOnly(isNewer)
     })
@@ -166,6 +168,23 @@ export function useStorageItem<T>(
         })
         .finally(() => {
           entry.pending -= 1
+          if (entry.pending === 0) {
+            const latest = entry.latest
+            const revision = entry.watchRevision
+            void whenRead(item, (stored) => {
+              if (
+                entry.pending !== 0 ||
+                entry.latest !== latest ||
+                entry.watchRevision !== revision
+              ) {
+                return
+              }
+              entry.latestValue = stored.value
+              entry.listeners.forEach((listen) => listen(stored.value))
+            }).catch(() => {
+              // A watch event already answered the change; with no readable value, leave it shown.
+            })
+          }
         })
     },
     [item],

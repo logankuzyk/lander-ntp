@@ -6,7 +6,11 @@ import { type StorageItemLike, type StorageItemOptions, useStorageItem } from '.
 /** A number in storage whose writes (and, when asked, reads) the test settles by hand. */
 function fakeItem(stored = 0) {
   const written: number[] = []
-  const settlers: { reject: (reason: Error) => void; resolve: () => void }[] = []
+  const settlers: {
+    reject: (reason: Error) => void
+    resolve: () => void
+    resolveQuietly: () => void
+  }[] = []
   const watchers = new Set<(value: number | null, newer?: boolean) => void>()
   let reads: 'fail' | 'held' | 'open' = 'open'
   let release: () => void = () => {}
@@ -28,6 +32,7 @@ function fakeItem(stored = 0) {
             watchers.forEach((notify) => notify(value))
             resolve()
           },
+          resolveQuietly: resolve,
         }),
       )
     },
@@ -137,6 +142,33 @@ describe('useStorageItem, saving', () => {
     act(() => commit(8))
 
     expect(page.shown()).toBe('8')
+  })
+
+  it('reconciles an external change that arrives during a save after the save settles', async () => {
+    const { commit, item, settlers } = fakeItem()
+    const page = mount(item)
+    await waitFor(() => expect(page.shown()).toBe('0'))
+
+    page.update(1)
+    act(() => commit(8))
+    expect(page.shown()).toBe('1')
+
+    await act(async () => settlers[0]?.resolveQuietly())
+    await waitFor(() => expect(page.shown()).toBe('8'))
+  })
+
+  it('keeps the latest change over a delayed echo from an earlier save', async () => {
+    const { commit, item, settlers } = fakeItem()
+    const page = mount(item)
+    await waitFor(() => expect(page.shown()).toBe('0'))
+
+    page.update(1)
+    page.update(2)
+    await act(async () => settlers[0]?.resolve())
+    expect(page.shown()).toBe('2')
+
+    act(() => commit(1))
+    expect(page.shown()).toBe('2')
   })
 
   it('shows a newer version and becomes read-only during a pending save', async () => {
