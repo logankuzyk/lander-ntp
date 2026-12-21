@@ -1,5 +1,5 @@
 import type { Meta, StoryObj } from '@storybook/preact-vite'
-import { userEvent } from 'storybook/test'
+import { userEvent, within } from 'storybook/test'
 
 import { App } from '@/entrypoints/newtab/App'
 import { PAGE_SEEDS, seedPage } from '@/test/seed'
@@ -20,6 +20,125 @@ const meta = {
 export default meta
 
 type Story = StoryObj<typeof meta>
+
+/** Nothing stored but the defaults: the Clock alone, in the middle (column 4, row 4, 6 by 3). */
+export const NewInstall: Story = {
+  beforeEach: () => seedPage(PAGE_SEEDS.gridNewInstall),
+}
+
+/**
+ * Updated with the Clock and the Weather on: the Layout is worked out from the settings, the
+ * Weather in the top right corner (column 11, row 1, 2 by 2) and the Clock where it was.
+ */
+export const UpdatedClockAndWeather: Story = {
+  beforeEach: async () => {
+    await seedPage(PAGE_SEEDS.gridUpdatedClockAndWeather)
+    return sendNothing()
+  },
+}
+
+/** A Clock with seconds takes six columns, from column 4, so it stays in the middle. */
+export const ClockWithSeconds: Story = {
+  beforeEach: () => seedPage(PAGE_SEEDS.gridClockWithSeconds),
+}
+
+/** Both off: the Grid is there and empty, over the photo. */
+export const Empty: Story = {
+  beforeEach: () => seedPage(PAGE_SEEDS.gridEmpty),
+}
+
+/** Eight Widgets in a stored Layout: four Clocks and four Weathers. */
+export const EightWidgets: Story = {
+  beforeEach: async () => {
+    await seedPage(PAGE_SEEDS.gridEightWidgets)
+    return sendNothing()
+  },
+}
+
+/**
+ * A stored Layout of nine Widgets, one over the Widget limit (two devices that each added one, say):
+ * it loads whole and every Widget is drawn. Nothing is removed or hidden; only adding is off.
+ */
+export const NineWidgets: Story = {
+  beforeEach: async () => {
+    await seedPage(PAGE_SEEDS.gridNineWidgets)
+    return sendNothing()
+  },
+}
+
+/**
+ * Edit mode, entered by pressing Edit as a person would (it is page state, so nothing is
+ * seeded for it): the dots over the Grid, and a frame with its name on each Widget. Here the
+ * Weather in the top right corner and the Clock in the middle.
+ */
+export const EditingTwoWidgets: Story = {
+  beforeEach: async () => {
+    await seedPage(PAGE_SEEDS.gridUpdatedClockAndWeather)
+    return sendNothing()
+  },
+  play: async ({ canvasElement }) => {
+    await startEditing(canvasElement)
+  },
+}
+
+/**
+ * Edit mode with two Weathers, for Victoria and for Vancouver: each frame's name says its place,
+ * so the two can be told apart (to the eye and to a screen reader).
+ */
+export const EditingTwoWeathers: Story = {
+  beforeEach: async () => {
+    await seedPage(PAGE_SEEDS.gridTwoWeathers)
+    return sendNothing()
+  },
+  play: async ({ canvasElement }) => {
+    await startEditing(canvasElement)
+  },
+}
+
+/** Edit mode with no Widgets: the dots alone. */
+export const EditingEmpty: Story = {
+  beforeEach: () => seedPage(PAGE_SEEDS.gridEmpty),
+  play: async ({ canvasElement }) => {
+    await startEditing(canvasElement)
+  },
+}
+
+/** Edit mode with the first Widget reached by Tab: the focus ring on its frame. */
+export const EditingFocused: Story = {
+  beforeEach: async () => {
+    await seedPage(PAGE_SEEDS.gridUpdatedClockAndWeather)
+    return sendNothing()
+  },
+  play: async ({ canvasElement }) => {
+    const canvas = await startEditing(canvasElement)
+    // Where Tab goes first: the frames come before the Bottom bar in the page.
+    const [first] = await canvas.findAllByRole('group')
+    first?.focus()
+  },
+}
+
+/** The Clock's Large size is unavailable because the Weather is in its way. */
+export const SizeBlockedByNeighbour: Story = {
+  beforeEach: async () => {
+    const seed = structuredClone(PAGE_SEEDS.gridResizeBeside)
+    const layout = seed.layout as { widgets: Array<Record<string, unknown>> }
+    const [clock, weather] = layout.widgets
+    if (!clock || !weather) throw new Error('the seeded Clock and Weather are on the Grid')
+    Object.assign(clock, { col: 1, h: 2, row: 4, w: 3 })
+    Object.assign(weather, { col: 8, row: 4 })
+    await seedPage(seed)
+    return sendNothing()
+  },
+  play: async ({ canvasElement }) => {
+    const canvas = await startEditing(canvasElement)
+    await userEvent.click(await canvas.findByRole('button', { name: 'Clock options' }))
+    const dialog = await canvas.findByRole('dialog', { name: 'Clock options' })
+    await userEvent.click(await within(dialog).findByRole('combobox', { name: 'Size' }))
+    await within(dialog).findByRole('option', {
+      name: 'Large — No room next to another Widget.',
+    })
+  },
+}
 
 /** Prevents a long-lived story from sending requests to a source. */
 function sendNothing() {
@@ -104,16 +223,6 @@ export const DraggingReducedMotion: Story = {
     await holdDrag(canvasElement, 'Clock', { cols: -2.3, rows: 1 })
   },
 }
-
-/**
- * The Clock held by its handle, at its bottom right corner, two columns and a row bigger: the
- * Clock grows with the pointer, and an outline shows the cells it will have (6 by 3 from column
- * 3, row 3). The pointer is still down, so nothing has been saved.
- */
-
-/**
- * The Clock can be changed among its three declared sizes in its Options popover.
- */
 
 /**
  * The Clock picked up from the keyboard (Enter on its frame): lifted above the others, with an

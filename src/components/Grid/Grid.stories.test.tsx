@@ -63,7 +63,26 @@ afterEach(async () => {
   vi.unstubAllGlobals()
 })
 
-describe('the Grid dragging stories', () => {
+describe('the Grid stories', () => {
+  it('SizeBlockedByNeighbour shows the unavailable size and why it cannot be chosen', async () => {
+    const story = (stories as Record<string, unknown>).SizeBlockedByNeighbour as DragStory
+    expect(story).toBeDefined()
+    const { container, restore } = await runStory(story)
+    await waitFor(() => expect(container.querySelector('[role="dialog"]')).not.toBeNull())
+    const options = [...container.querySelectorAll<HTMLElement>('[role="option"]')]
+    expect(options.map(({ textContent }) => textContent)).toEqual([
+      'Small',
+      'Medium',
+      'Large — No room next to another Widget.',
+    ])
+    expect(options.map((option) => option.getAttribute('aria-disabled'))).toEqual([
+      null,
+      null,
+      'true',
+    ])
+    restore()
+  })
+
   it('Dragging holds the Clock in the free cells it will land in: column 3, row 5', async () => {
     vi.stubGlobal('fetch', fetchSpy)
     const { restore, set } = await runStory(stories.Dragging as unknown as DragStory)
