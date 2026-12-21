@@ -305,6 +305,20 @@ describe('setWidgetSize', () => {
     })
   })
 
+  it('takes a place it is given as it is, and still refuses one over another Widget', () => {
+    const layout = layoutOf(clock('clock0001', 5, 4), weather('wthr0001', 8, 2))
+
+    expect(
+      placedOf(
+        accepted(setWidgetSize(editable(layout), 'clock0001', 'S', { col: 5, row: 3 })),
+        'clock0001',
+      ),
+    ).toMatchObject({ col: 5, h: 2, row: 3, w: 3 })
+    expect(refusal(setWidgetSize(editable(layout), 'clock0001', 'M', { col: 5, row: 3 }))).not.toBe(
+      'accepted',
+    )
+  })
+
   it('refuses to change a Widget in a read-only Layout', () => {
     const layout = layoutOf(clock('clock0001', 5, 4))
 
