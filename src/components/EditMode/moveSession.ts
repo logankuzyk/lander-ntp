@@ -236,16 +236,18 @@ export function dropKeys(session: KeySession, editable: Editable): Layout | null
   ) {
     return null
   }
-  const result = moveWidget(editable, session.id, { col: place.col, row: place.row })
-  if (!result.ok) return null
+  const at = { col: place.col, row: place.row }
   if (place.w === origin.w && place.h === origin.h) {
-    return result.layout === editable.layout ? null : result.layout
+    const moved = moveWidget(editable, session.id, at)
+    return moved.ok && moved.layout !== editable.layout ? moved.layout : null
   }
+  // A new size is checked and saved with the new place in one step: the old size may not fit
+  // where the new one does.
   const size = (['S', 'M', 'L'] as const).find((candidate: WidgetSize) => {
     const cells = session.definition?.sizes[candidate]
     return cells?.w === place.w && cells.h === place.h
   })
   if (!size) return null
-  const resized = setWidgetSize({ ...editable, layout: result.layout }, session.id, size)
+  const resized = setWidgetSize(editable, session.id, size, at)
   return resized.ok && resized.layout !== editable.layout ? resized.layout : null
 }

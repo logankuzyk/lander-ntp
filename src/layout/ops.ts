@@ -219,6 +219,7 @@ export function setWidgetSize(
   { layout: given, readOnly }: Editable,
   id: string,
   size: WidgetSize,
+  at?: Pick<Rect, 'col' | 'row'>,
 ): Changed | Refused {
   if (readOnly) return refused('read only')
   const layout = settle(given)
@@ -229,12 +230,16 @@ export function setWidgetSize(
   if (!current) return refused('no room')
 
   const cells = cellsForSize(widget.definition.sizes, size)
-  const place = {
-    col: Math.min(current.col, COLS - cells.w + 1),
-    h: cells.h,
-    row: Math.min(current.row, ROWS - cells.h + 1),
-    w: cells.w,
-  }
+  // A place given is taken as it is (a keyboard put-down chose it at this size); otherwise the
+  // Widget grows from where it is and slides back onto the Grid.
+  const place = at
+    ? { col: at.col, h: cells.h, row: at.row, w: cells.w }
+    : {
+        col: Math.min(current.col, COLS - cells.w + 1),
+        h: cells.h,
+        row: Math.min(current.row, ROWS - cells.h + 1),
+        w: cells.w,
+      }
   const reason = checkPlace(layout, widget, place)
   if (reason) return refused(reason)
   const before = find(given, id)
