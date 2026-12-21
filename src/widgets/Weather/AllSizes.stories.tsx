@@ -26,7 +26,7 @@ const SIZES = [
     size: { h: 1, w: 1 },
   },
   ...allWidgetSizes(weatherDefinition.sizes).map((size) => ({
-    fields: allLines.fields,
+    fields: size.w === 1 ? defaultOptions(weatherDefinition).fields : allLines.fields,
     label: `${size.w} by ${size.h}`,
     size,
   })),

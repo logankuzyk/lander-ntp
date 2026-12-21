@@ -279,15 +279,15 @@ describe('Grid, moving a picked-up Widget with the arrow keys', () => {
 
 describe('Grid, changing a picked-up Widget size with the size keys', () => {
   it('steps from medium to large and announces the new size', () => {
-    const { box, said } = setup(layoutOf(clock('clock0001', 5, 4, 6, 3)))
+    const { box, said } = setup(layoutOf(clock('clock0001', 5, 4)))
     box('clock').focus()
     key(box('clock'), 'Enter')
 
     key(box('clock'), '+')
 
-    expect(box('clock').style.gridColumn).toBe('5 / span 8')
-    expect(box('clock').style.gridRow).toBe('4 / span 4')
-    expect(said()).toContain('8 columns by 4 rows')
+    expect(box('clock').style.gridColumn).toBe('5 / span 6')
+    expect(box('clock').style.gridRow).toBe('4 / span 2')
+    expect(said()).toContain('6 columns by 2 rows')
   })
 
   it('changes the size of a selected Widget without picking it up', () => {
@@ -298,7 +298,7 @@ describe('Grid, changing a picked-up Widget size with the size keys', () => {
 
     expect(commit).toHaveBeenCalledTimes(1)
     const next = commit.mock.calls[0]?.[0] as Layout
-    expect(placesIn(next).clock0001).toMatchObject({ col: 5, h: 3, row: 4, w: 6 })
+    expect(placesIn(next).clock0001).toMatchObject({ col: 5, h: 2, row: 4, w: 6 })
   })
 })
 

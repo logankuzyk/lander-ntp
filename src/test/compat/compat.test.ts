@@ -387,7 +387,7 @@ const putDownResizedFromKeyboardThroughPage = async () => {
   const layout = await storeExampleLayout()
   const original = pickUpKeys({ layout, readOnly: false }, clockOf(layout).id)
   if (!original) throw new Error('the Clock could not be picked up')
-  const resized = setWidgetSize({ layout, readOnly: false }, original.id, 'M')
+  const resized = setWidgetSize({ layout, readOnly: false }, original.id, 'S')
   if (!resized.ok) throw new Error(`the size change was refused: ${resized.reason}`)
   const clock = clockOf(resized.layout)
   const session = {
@@ -577,7 +577,7 @@ const PHASE_3_WRITES = [
     expectedSettings: undefined,
     expectedType: 'weather',
     expectedUnknowns: 0,
-    name: 'adding a default Weather writes its medium size through the page commit path',
+    name: 'adding a default Weather writes its new medium size through the page commit path',
     write: async () => {
       await settingsItem.setValue(SEED)
       await onboardingItem.setValue(SEED_ONBOARDING)
@@ -588,7 +588,7 @@ const PHASE_3_WRITES = [
       const weather = added.layout.widgets.find(
         (widget) => widget.kind === 'known' && widget.placed.id === added.id,
       )
-      expect(weather?.kind === 'known' && weather.placed).toMatchObject({ h: 2, w: 3 })
+      expect(weather?.kind === 'known' && weather.placed).toMatchObject({ h: 2, w: 2 })
       const before = await fakeBrowser.storage.sync.get(null)
       await commitThroughPage(added.layout, 'weather')
       return { after: await fakeBrowser.storage.sync.get(null), before }

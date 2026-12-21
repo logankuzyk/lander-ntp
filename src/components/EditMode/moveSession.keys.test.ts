@@ -6,7 +6,7 @@ import type { Layout } from '@/layout/types'
 import { pickedUp } from './keyAnnouncements'
 import { dropKeys, type KeySession, nudge, pickUpKeys } from './moveSession'
 
-// The Clock is 3 by 2 to 8 by 4 cells, and the Weather 2 by 2 to 4 by 3 (their definitions).
+// The Clock is 2 by 2 to 6 by 2 cells, and the Weather 1 by 1 to 4 by 2 (their definitions).
 const clock = (id: string, col: number, row: number, w = 4, h = 2) => ({
   col,
   h,
@@ -163,12 +163,12 @@ describe('keyboard session, putting down', () => {
 
   it('keeps a changed size when the Widget is put down after moving', () => {
     const session = nudge(held(layout, 'clock0001'), RIGHT)
-    const resized = { ...session, place: { ...session.place, h: 3, w: 6 } }
+    const resized = { ...session, place: { ...session.place, h: 2, w: 6 } }
     const next = dropKeys(resized, editable(layout))
     if (!next) throw new Error('nothing to save')
     expect(storedWidgets(next).find((w) => w.id === 'clock0001')).toMatchObject({
       col: 6,
-      h: 3,
+      h: 2,
       row: 4,
       w: 6,
     })
@@ -177,16 +177,16 @@ describe('keyboard session, putting down', () => {
   it('puts down a smaller size where only the smaller size fits', () => {
     // The Weather covers columns 8 and 9 of rows 2 and 3: the Clock at 4 by 2 would touch it on
     // row 3, at its small 3 by 2 it does not.
-    const near = layoutOf(clock('clock0001', 5, 4), weather('wthr0001', 8, 2))
+    const near = layoutOf(clock('clock0001', 5, 4), weather('wthr0001', 7, 2))
     const original = held(near, 'clock0001')
-    const session = { ...original, place: { col: 5, h: 2, row: 3, w: 3 }, valid: true }
+    const session = { ...original, place: { col: 5, h: 2, row: 3, w: 2 }, valid: true }
     const next = dropKeys(session, editable(near))
     if (!next) throw new Error('nothing to save')
     expect(storedWidgets(next).find((w) => w.id === 'clock0001')).toMatchObject({
       col: 5,
       h: 2,
       row: 3,
-      w: 3,
+      w: 2,
     })
   })
 
@@ -198,12 +198,12 @@ describe('keyboard session, putting down', () => {
 
   it('keeps a changed size when put down without moving', () => {
     const original = held(layout, 'clock0001')
-    const session = { ...original, place: { ...original.place, h: 3, w: 6 } }
+    const session = { ...original, place: { ...original.place, h: 2, w: 6 } }
     const next = dropKeys(session, editable(layout))
     if (!next) throw new Error('nothing to save')
     expect(storedWidgets(next).find((w) => w.id === 'clock0001')).toMatchObject({
       col: 5,
-      h: 3,
+      h: 2,
       row: 4,
       w: 6,
     })

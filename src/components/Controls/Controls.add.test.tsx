@@ -356,6 +356,7 @@ describe('Controls, a Widget with no room', () => {
       clock('clock0aa', 1, 1, 8),
       clock('clock0bb', 9, 1, 4),
       clock('clock0cc', 1, 5, 8),
+      clock('clock0ff', 9, 5, 1, 1),
       clock('clock0dd', 11, 5, 2),
       clock('clock0ee', 9, 7, 2, 2),
     )

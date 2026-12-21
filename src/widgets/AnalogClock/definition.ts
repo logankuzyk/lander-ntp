@@ -31,7 +31,8 @@ export const analogClockDefinition: WidgetDefinition<AnalogClockOptions> = {
     { control: 'switch', default: true, id: 'showSeconds', label: 'Seconds hand' },
     { control: 'switch', default: false, id: 'showDate', label: 'Date window' },
   ],
-  sizes: { L: { h: 6, w: 6 }, M: { h: 4, w: 4 }, S: { h: 2, w: 2 } },
+  // Even sizes centre the dial on the Grid; the 1 by 1 Smallest still scales to its box.
+  sizes: { L: { h: 4, w: 4 }, M: { h: 2, w: 2 }, S: { h: 1, w: 1 } },
   type: 'analog-clock',
   View: AnalogClockView,
 }

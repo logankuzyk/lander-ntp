@@ -124,8 +124,8 @@ export const SizeBlockedByNeighbour: Story = {
     const layout = seed.layout as { widgets: Array<Record<string, unknown>> }
     const [clock, weather] = layout.widgets
     if (!clock || !weather) throw new Error('the seeded Clock and Weather are on the Grid')
-    Object.assign(clock, { col: 1, h: 2, row: 4, w: 3 })
-    Object.assign(weather, { col: 8, row: 4 })
+    Object.assign(clock, { col: 1, h: 2, row: 4, w: 4 })
+    Object.assign(weather, { col: 5, h: 2, row: 4, w: 2 })
     await seedPage(seed)
     return sendNothing()
   },

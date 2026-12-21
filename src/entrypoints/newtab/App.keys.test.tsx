@@ -169,7 +169,7 @@ describe('App, moving from the keyboard', () => {
     await settled()
 
     expect(writtenKeys(set)).toEqual(['layout'])
-    expect(await inStorage('clock0aa')).toMatchObject({ col: 6, h: 3, row: 4, w: 6 })
+    expect(await inStorage('clock0aa')).toMatchObject({ col: 6, h: 2, row: 4, w: 6 })
     expect(await stored('settings')).toEqual(settingsBefore)
     expect(await stored('onboarding')).toEqual(onboardingBefore)
   })
@@ -413,7 +413,7 @@ describe('App, the keys on a Widget’s own buttons', () => {
     key(box('clock'), '+')
     await waitFor(() => expect(box('clock').style.gridColumn).toBe('5 / span 6'))
     key(box('clock'), '+')
-    await waitFor(() => expect(box('clock').style.gridColumn).toBe('5 / span 8'))
+    await waitFor(() => expect(box('clock').style.gridColumn).toBe('5 / span 6'))
     key(box('clock'), '+')
 
     await waitFor(() => expect(said()).toBe('Largest size.'))

@@ -40,15 +40,12 @@ export const clockDefinition: WidgetDefinition<ClockOptions> = {
     // Label and value are opposite: checked means hour12 is false, so a form inverts it.
     { control: 'switch', id: 'hour12', invert: true, label: '24-hour time', shared: 'hour12' },
   ],
-  // Measured in Storybook (LR-86), in all four fonts at 1440 by 900, 1366 by 768 and 1280 by 720.
-  // The smallest holds seconds and the date: at 1280 by 720, where a cell is about 103 by 79 px,
-  // 3 by 2 gives digits near 64px and a 12px date, even in the widest font. Narrower is under 45px.
-  // The Clock fills any box (it is as big as fits across and down), so nothing past 8 by 4 is
-  // needed to show it well.
+  // The centred sizes are even in both directions so the Clock can sit at the Grid's centre.
+  // It fills its box, so these smaller widths and heights set its type from the room it gets.
   sizes: {
-    L: { h: 4, w: 8 },
-    M: { h: 3, w: 6 },
-    S: { h: 2, w: 3 },
+    L: { h: 2, w: 6 },
+    M: { h: 2, w: 4 },
+    S: { h: 2, w: 2 },
   },
   type: 'clock',
   View: ClockView,

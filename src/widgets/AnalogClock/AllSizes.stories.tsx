@@ -16,7 +16,7 @@ type Story = StoryObj<typeof meta>
 function Sizes() {
   return (
     <div style={{ alignItems: 'center', display: 'flex', gap: '2rem' }}>
-      {[2, 4, 6].map((cells, index) => (
+      {[1, 2, 4].map((cells, index) => (
         <div key={index} style={{ height: `${cells * 5}rem`, width: `${cells * 5}rem` }}>
           <AnalogClock face="minimal" showDate={false} showSeconds />
         </div>

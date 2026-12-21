@@ -6,27 +6,27 @@ import { Date } from './Date'
 const layouts = [
   {
     cells: [
-      { h: 1, w: 2 },
-      { h: 1, w: 4 },
-      { h: 1, w: 6 },
+      { h: 2, w: 2 },
+      { h: 2, w: 4 },
+      { h: 4, w: 4 },
     ],
     label: 'One line',
     options: { format: 'long' as const, monthGrid: true, showYear: true },
   },
   {
     cells: [
-      { h: 1, w: 5 },
-      { h: 1, w: 6 },
-      { h: 2, w: 8 },
+      { h: 2, w: 2 },
+      { h: 2, w: 4 },
+      { h: 4, w: 4 },
     ],
     label: 'Week strip',
     options: { format: 'long' as const, monthGrid: true, showYear: false },
   },
   {
     cells: [
-      { h: 3, w: 3 },
+      { h: 2, w: 2 },
+      { h: 2, w: 4 },
       { h: 4, w: 4 },
-      { h: 5, w: 6 },
     ],
     label: 'Month grid',
     options: { format: 'long' as const, monthGrid: true, showYear: true },
@@ -34,7 +34,7 @@ const layouts = [
   {
     cells: [
       { h: 2, w: 2 },
-      { h: 3, w: 3 },
+      { h: 2, w: 4 },
       { h: 4, w: 4 },
     ],
     label: 'Day card',

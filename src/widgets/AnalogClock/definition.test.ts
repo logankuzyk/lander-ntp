@@ -8,7 +8,7 @@ import { analogClockDefinition } from './definition'
 
 describe('the Analog clock definition', () => {
   it('starts at its medium size', () => {
-    expect(analogClockDefinition.sizes.M).toEqual({ h: 4, w: 4 })
+    expect(analogClockDefinition.sizes.M).toEqual({ h: 2, w: 2 })
   })
 
   it('reads only valid option values, defaulting missing and invalid values', () => {
@@ -24,13 +24,13 @@ describe('the Analog clock definition', () => {
     })
   })
 
-  it('has no Needs or Source and is a square Widget from 2 by 2 through 6 by 6', () => {
+  it('has no Needs or Source and declares the three centred sizes', () => {
     expect(analogClockDefinition.needs).toBeUndefined()
     expect(analogClockDefinition.source).toBeUndefined()
     expect(analogClockDefinition.sizes).toEqual({
-      L: { h: 6, w: 6 },
-      M: { h: 4, w: 4 },
-      S: { h: 2, w: 2 },
+      L: { h: 4, w: 4 },
+      M: { h: 2, w: 2 },
+      S: { h: 1, w: 1 },
     })
   })
 
