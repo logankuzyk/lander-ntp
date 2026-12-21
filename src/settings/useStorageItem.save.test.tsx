@@ -6,7 +6,7 @@ import type { SaveResult } from '@/storage/writeQueue'
 import { type StorageItemLike, type StorageItemOptions, useStorageItem } from './useStorageItem'
 
 /** A number in storage whose writes (and, when asked, reads) the test settles by hand. */
-function fakeItem(stored = 0) {
+function fakeItem(stored = 0, echo: 'immediate' | 'late' = 'immediate') {
   const written: number[] = []
   const settlers: {
     reject: (reason: Error) => void
@@ -14,6 +14,7 @@ function fakeItem(stored = 0) {
     resolveQuietly: () => void
   }[] = []
   const watchers = new Set<(value: number | null, newer?: boolean) => void>()
+  const lateEchoes: number[] = []
   let reads: 'fail' | 'open' = 'open'
   let heldRead: { promise: Promise<number>; resolve: (value: number) => void } | null = null
   let heldReadStarted = false
@@ -36,7 +37,8 @@ function fakeItem(stored = 0) {
           reject,
           resolve: () => {
             stored = value
-            watchers.forEach((notify) => notify(value))
+            if (echo === 'late') lateEchoes.push(value)
+            else watchers.forEach((notify) => notify(value))
             resolve()
           },
           resolveQuietly: resolve,
@@ -56,6 +58,11 @@ function fakeItem(stored = 0) {
     },
     commit: (value: number) => {
       stored = value
+      watchers.forEach((notify) => notify(value))
+    },
+    deliverEcho: (index: number) => {
+      const value = lateEchoes[index]
+      if (value === undefined) return
       watchers.forEach((notify) => notify(value))
     },
     /** From now on, reads throw. */
@@ -106,6 +113,39 @@ function mount(item: StorageItemLike<number>, handlers?: StorageItemOptions) {
 const tick = () => act(() => new Promise((resolve) => setTimeout(resolve, 0)))
 
 describe('useStorageItem, saving', () => {
+  it("doesn't show a superseded write's late echo after the last save settles", async () => {
+    const { deliverEcho, item, settlers, written } = fakeItem(0, 'late')
+    const page = mount(item)
+    await waitFor(() => expect(page.shown()).toBe('0'))
+
+    page.update(1)
+    page.update(2)
+    await act(async () => settlers[0]?.resolve())
+    await waitFor(() => expect(written).toEqual([1, 2]))
+    await act(async () => settlers[1]?.resolve())
+    await waitFor(() => expect(page.shown()).toBe('2'))
+
+    act(() => deliverEcho(0))
+    expect(page.shown()).toBe('2')
+    act(() => deliverEcho(1))
+    expect(page.shown()).toBe('2')
+  })
+
+  it('shows a real external change that matches a superseded write after rereading storage', async () => {
+    const { commit, item, settlers } = fakeItem()
+    const page = mount(item)
+    await waitFor(() => expect(page.shown()).toBe('0'))
+
+    page.update(1)
+    page.update(2)
+    await act(async () => settlers[0]?.resolve())
+    await act(async () => settlers[1]?.resolve())
+    await waitFor(() => expect(page.shown()).toBe('2'))
+
+    act(() => commit(1))
+    await waitFor(() => expect(page.shown()).toBe('1'))
+  })
+
   it('sets the state at once and writes twenty quick updates as two writes, the last with the final value', async () => {
     const { item, settlers, written } = fakeItem()
     const page = mount(item)

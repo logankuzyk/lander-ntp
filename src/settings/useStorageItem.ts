@@ -56,6 +56,8 @@ export type StorageItemOptions = {
 type Saves<T> = {
   latest: number
   latestValue: T
+  /** Earlier values from a settled burst can still echo after their write promises resolve. */
+  lateWriteValues: T[]
   /** `newer`, when given, is what storage says about who wrote the value (see `readOnly`). */
   listeners: Set<(value: T, newer?: boolean) => void>
   pending: number
@@ -72,6 +74,7 @@ const savesFor = <T>(item: StorageItemLike<T>): Saves<T> => {
     entry = {
       latest: 0,
       latestValue: item.fallback,
+      lateWriteValues: [],
       listeners: new Set(),
       pending: 0,
       pendingWatchValue: null,
@@ -140,14 +143,37 @@ export function useStorageItem<T>(
     }
     void whenRead(item, arrived)
     const unwatch = item.watch((next, newer) => {
+      const watched = next ?? item.fallback
+      const isNewer = next !== null && newer === true
+      if (!isNewer && entry.pending === 0) {
+        if (entry.lateWriteValues.some((write) => sameStoredValue(write, watched))) {
+          // Chrome can deliver this tab's older write echo after its promise resolved. An
+          // external writer storing the same value is indistinguishable here, so reread storage
+          // to tell whether it really replaced our latest value.
+          changed = true
+          const revision = ++entry.watchRevision
+          const latest = entry.latest
+          void whenRead(item, (stored) => {
+            if (
+              entry.pending !== 0 ||
+              entry.latest !== latest ||
+              entry.watchRevision !== revision
+            ) {
+              return
+            }
+            entry.latestValue = stored.value
+            entry.listeners.forEach((listen) => listen(stored.value, stored.newer))
+          }).catch(() => {})
+          return
+        }
+        entry.lateWriteValues = []
+      }
       changed = true
       entry.watchRevision += 1
-      const isNewer = next !== null && newer === true
       if (isNewer) {
         entry.latestValue = next ?? item.fallback
         entry.pendingWatchValue = null
       } else if (entry.pending > 0) {
-        const watched = next ?? item.fallback
         if (!entry.pendingWrites.some((write) => sameStoredValue(write, watched))) {
           entry.pendingWatchValue = { revision: entry.watchRevision, value: watched }
         }
@@ -208,6 +234,13 @@ export function useStorageItem<T>(
         .finally(() => {
           entry.pending -= 1
           if (entry.pending === 0) {
+            const lastWrite = entry.pendingWrites.at(-1)
+            entry.lateWriteValues = [
+              ...entry.lateWriteValues,
+              ...entry.pendingWrites.filter(
+                (write) => lastWrite === undefined || !sameStoredValue(write, lastWrite),
+              ),
+            ]
             entry.pendingWrites = []
             const latest = entry.latest
             const revision = entry.watchRevision
