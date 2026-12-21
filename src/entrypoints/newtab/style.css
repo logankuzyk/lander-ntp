@@ -2393,6 +2393,15 @@ button.chip:hover {
   font-size: 2.75rem;
 }
 
+/* "Welcome to", on its own line above the wordmark, in the body's size. */
+.welcome__greeting {
+  display: block;
+  margin-bottom: 0.75rem;
+  font-size: 0.85rem;
+  font-weight: normal;
+  opacity: 0.85;
+}
+
 .welcome p {
   margin: 1.5rem 0 2rem;
   opacity: 0.85;

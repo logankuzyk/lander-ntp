@@ -37,7 +37,7 @@ export function Welcome({ onSkip, onTour }: WelcomeProps) {
       ref={dialog}
     >
       <h1 id="welcome-heading">
-        <span class="visually-hidden">{COPY['welcome.heading-prefix']}</span>
+        <span class="welcome__greeting">{COPY['welcome.heading-prefix']}</span>
         <Wordmark />
       </h1>
       <p>{COPY['welcome.body']}</p>
