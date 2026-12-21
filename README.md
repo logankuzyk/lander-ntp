@@ -1,8 +1,20 @@
 # lander-ntp
 
-A minimal new tab page showing photography from [logankuzyk.com](https://logankuzyk.com), with a Grid of Widgets you choose, such as a clock or the weather, photo details, and a gallery in settings for picking a photo or a tag to cycle through. Use Edit mode to add, move, change the size of and remove Widgets. Explore the page and its Widgets in Storybook.
+A minimal new tab page showing photography from [logankuzyk.com](https://logankuzyk.com), with a Grid of Widgets you choose, photo details, and a gallery. Use Edit mode to add, move, resize and remove Widgets. Choose a photo or solid colour in Background, and mark photos as favourites for cycling or to view in the gallery.
 
-The Grid can hold Date, Analog clock, Bookmarks, and Quick dial Widgets. The Background tab lets you choose a photo or a colour, and you can mark photos as favourites for cycling or view them in the gallery.
+The Grid holds Clock, Date, Analog clock, Bookmarks and Weather Widgets. Each Widget has Small, Medium and Large sizes, chosen in its Options or with `-` and `+` in Edit mode. New Widgets start at Medium. The Grid is 12 by 8 cells.
+
+| Widget       | Small | Medium | Large |
+| ------------ | ----- | ------ | ----- |
+| Clock        | 2 × 2 | 4 × 2  | 6 × 2 |
+| Analog clock | 1 × 1 | 2 × 2  | 4 × 4 |
+| Date         | 2 × 2 | 4 × 2  | 4 × 4 |
+| Weather      | 1 × 1 | 2 × 2  | 4 × 2 |
+| Bookmarks    | 2 × 2 | 2 × 4  | 4 × 4 |
+
+Sizes are Grid cells, written width × height.
+
+Bookmarks shows a folder from this device's browser bookmarks. Choosing a folder requests the optional bookmarks permission; the selected folder is part of the synced Layout, but permission is per device.
 
 Built with [WXT](https://wxt.dev) and Preact for Chrome, Firefox and Edge.
 
@@ -55,7 +67,7 @@ Photos come from `https://logankuzyk.com/new-tab/photos.json` (photos with **Sho
 WXT_PHOTO_MANIFEST_URL=http://localhost:3000/new-tab/photos.json
 ```
 
-The weather widget asks [Open-Meteo](https://open-meteo.com/) directly. If that ever has to change, the same manifest can carry an optional `weather` block, which installed versions pick up with their next manifest refresh:
+The Weather Widget asks [Open-Meteo](https://open-meteo.com/) directly. If that ever has to change, the same manifest can carry an optional `weather` block, which installed versions pick up with their next manifest refresh:
 
 ```json
 "weather": {
@@ -70,4 +82,4 @@ Each key is optional. A replacement address must be https, answer the same query
 
 ## Privacy
 
-Lander collects no personal data. The optional weather widget sends the place you pick to [Open-Meteo](https://open-meteo.com/), whose data (CC BY 4.0) it shows; icons are from [Lucide](https://lucide.dev) (ISC). See [PRIVACY.md](PRIVACY.md) for more information.
+Lander collects no personal data. The optional Weather Widget sends the place you pick to [Open-Meteo](https://open-meteo.com/), whose data (CC BY 4.0) it shows; icons are from [Lucide](https://lucide.dev) (ISC). See [PRIVACY.md](PRIVACY.md) for more information.
