@@ -140,12 +140,14 @@ export function Date({
   }
 
   if (isLine) {
+    const line = formatDateLine(today, { format, locale, showYear })
     return (
       <time
         class={`date date--line${format === 'long' ? ' date--long' : ''}`}
         dateTime={today.toISOString()}
+        style={{ '--date-chars': Math.max(1, line.length) }}
       >
-        {formatDateLine(today, { format, locale, showYear })}
+        {line}
       </time>
     )
   }

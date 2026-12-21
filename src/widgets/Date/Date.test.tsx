@@ -49,6 +49,14 @@ describe('Date Widget', () => {
     expect(container.textContent).toBe('Saturday, October 18, 2025')
   })
 
+  it('fits a one-line date using the length of its displayed text', () => {
+    const { container } = render(
+      <Date cells={cells(2, 1)} {...options} format="long" locale="en-US" showYear />,
+    )
+
+    expect(container.querySelector('.date--line')?.getAttribute('style')).toBe('--date-chars: 26;')
+  })
+
   it('shows or hides the year in the month grid heading', () => {
     const { container, rerender } = render(
       <Date cells={cells(3, 3)} {...options} format="long" locale="en-US" showYear />,
