@@ -370,6 +370,36 @@ describe('the Bookmarks Widget', () => {
     expect(port.request).toHaveBeenCalledTimes(2)
   })
 
+  it('clears the refusal as soon as a retry starts, while the request is still waiting', async () => {
+    const port = createFakeBookmarksPort({ tree: TREE })
+    let finishRetry!: (granted: boolean) => void
+    port.request = vi
+      .fn()
+      .mockResolvedValueOnce(false)
+      .mockImplementationOnce(() => new Promise<boolean>((resolve) => (finishRetry = resolve)))
+    render(
+      <WidgetBox
+        definition={createBookmarksDefinition(port)}
+        options={{ folder: 'bar', openInNewTab: false, showFolderName: true }}
+        page={PAGE}
+        rect={RECT}
+      />,
+    )
+
+    const button = await screen.findByRole('button', {
+      name: 'Bookmarks, Allow access to bookmarks',
+    })
+    fireEvent.click(button)
+    await screen.findByText('Access was denied. Press to try again.')
+
+    fireEvent.click(button)
+    expect(screen.queryByText('Access was denied. Press to try again.')).toBeNull()
+    expect(finishRetry).toBeTypeOf('function')
+
+    await act(async () => finishRetry(false))
+    expect(await screen.findByText('Access was denied. Press to try again.')).toBeTruthy()
+  })
+
   it('does not show the refusal line when the permission request rejects', async () => {
     const port = createFakeBookmarksPort({ tree: TREE })
     port.request = vi.fn(async () => {
