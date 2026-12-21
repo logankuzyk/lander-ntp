@@ -211,6 +211,128 @@ describe('useStorageItem, saving', () => {
     expect(page.shown()).toBe('3')
   })
 
+  it('keeps the newest external value over a held reread for a late echo', async () => {
+    const { commit, deliverEcho, heldReadStarted, holdReads, item, settlers } = fakeItem(0, 'late')
+    const page = mount(item)
+    await waitFor(() => expect(page.shown()).toBe('0'))
+
+    page.update(1)
+    page.update(2)
+    await act(async () => settlers[0]?.resolve())
+    await act(async () => settlers[1]?.resolve())
+    await waitFor(() => expect(page.shown()).toBe('2'))
+
+    const release = holdReads()
+    act(() => deliverEcho(0))
+    await waitFor(() => expect(heldReadStarted()).toBe(true))
+    act(() => commit(8))
+    act(() => release(2))
+    await tick()
+
+    expect(page.shown()).toBe('8')
+  })
+
+  it('does not restore a late echo when its failed reread belongs to an older update', async () => {
+    const { deliverEcho, failReads, heldReadStarted, holdReads, item, settlers } = fakeItem(
+      0,
+      'late',
+    )
+    const page = mount(item)
+    await waitFor(() => expect(page.shown()).toBe('0'))
+
+    page.update(1)
+    page.update(2)
+    await act(async () => settlers[0]?.resolve())
+    await act(async () => settlers[1]?.resolve())
+    await waitFor(() => expect(page.shown()).toBe('2'))
+
+    const reject = holdReads()
+    act(() => deliverEcho(0))
+    await waitFor(() => expect(heldReadStarted()).toBe(true))
+    page.update(3)
+    await waitFor(() => expect(settlers).toHaveLength(3))
+    failReads()
+    await act(async () => settlers[2]?.resolve())
+    act(() => reject.reject(new Error('cannot read')))
+    await tick()
+
+    expect(page.shown()).toBe('3')
+  })
+
+  it('keeps the oldest marker when more than eight writes settle separately', async () => {
+    const { deliverEcho, item, settlers } = fakeItem(0, 'late')
+    const page = mount(item)
+    await waitFor(() => expect(page.shown()).toBe('0'))
+
+    for (let value = 1; value <= 8; value++) {
+      page.update(value)
+      await waitFor(() => expect(settlers).toHaveLength(value))
+      await act(async () => settlers[value - 1]?.resolve())
+      await waitFor(() => expect(page.shown()).toBe(String(value)))
+    }
+
+    act(() => deliverEcho(0))
+    await tick()
+    expect(page.shown()).toBe('8')
+  })
+
+  it('keeps a newer-version signal when its value matches an old write marker', async () => {
+    const base = fakeItem(0)
+    let storedNewer = false
+    const item: StorageItemLike<number> = {
+      ...base.item,
+      read: async () => ({ newer: storedNewer, value: await base.item.getValue() }),
+    }
+    const api = { update: (_: number) => {} }
+    function Counter() {
+      const [value, update, , readOnly] = useStorageItem(item)
+      api.update = update
+      return <output data-read-only={String(readOnly)}>{value}</output>
+    }
+    const { container } = render(<Counter />)
+    await waitFor(() => expect(container.querySelector('output')?.textContent).toBe('0'))
+
+    act(() => api.update(1))
+    await act(async () => base.settlers[0]?.resolve())
+    await waitFor(() => expect(container.querySelector('output')?.textContent).toBe('1'))
+    storedNewer = true
+    base.failReads()
+    act(() => base.arriveNewer(0))
+
+    expect(container.querySelector('output')?.textContent).toBe('0')
+    expect(container.querySelector('output')?.getAttribute('data-read-only')).toBe('true')
+  })
+
+  it('marks the initial read stale when a late echo starts its reread', async () => {
+    const base = fakeItem(0, 'late')
+    let releaseInitialRead = (_value: number) => {}
+    const initialRead = new Promise<number>((resolve) => (releaseInitialRead = resolve))
+    let firstRead = true
+    const item: StorageItemLike<number> = {
+      ...base.item,
+      getValue: () => {
+        if (firstRead) {
+          firstRead = false
+          return initialRead
+        }
+        return base.item.getValue()
+      },
+    }
+    const page = mount(item)
+
+    page.update(1)
+    await act(async () => base.settlers[0]?.resolve())
+    await waitFor(() => expect(base.written).toHaveLength(1))
+    page.update(2)
+    await waitFor(() => expect(base.settlers).toHaveLength(2))
+    await act(async () => base.settlers[1]?.resolve())
+    act(() => base.deliverEcho(0))
+
+    act(() => releaseInitialRead(0))
+    await tick()
+    expect(page.shown()).toBe('2')
+  })
+
   it('shows a real external change that matches a superseded write after rereading storage', async () => {
     const { commit, item, settlers } = fakeItem()
     const page = mount(item)
