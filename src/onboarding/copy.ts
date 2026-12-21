@@ -62,11 +62,11 @@ export const COPY = {
   // Action on each non-final tour stop, beside its target or inside Settings; button-sized.
   'tour.next': 'Next',
   // Welcome dialog on a new install; body spans the centered dialog (max-width 30rem).
-  'welcome.body': 'Customize the background and widgets.',
-  // Visually hidden before the Wordmark in the welcome dialog; no visible width limit.
+  'welcome.body': 'Want help setting up your page?',
+  // Its own line above the Wordmark in the welcome dialog; 30rem maximum.
   'welcome.heading-prefix': 'Welcome to ',
   // Welcome dialog's first action; button width follows its label.
-  'welcome.skip': 'Skip',
+  'welcome.skip': 'No thanks',
   // Welcome dialog's second action; button width follows its label.
   'welcome.tour': 'Show me around',
 } as const
