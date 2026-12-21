@@ -45,4 +45,17 @@ describe('Date styles', () => {
       expect(sizing).not.toContain('clamp(')
     }
   })
+
+  it('keeps the one-line layout on one line and sizes it from its estimated text width', () => {
+    expect(rule('.date--line')).toContain('100cqw / var(--date-em-width)')
+    expect(rule('.date--line')).toContain('white-space: nowrap')
+  })
+
+  it('keeps week-strip days within their seven columns', () => {
+    expect(rule('.date--week')).toContain('100cqw / 12.6')
+  })
+
+  it('leaves room for all seven calendar rows and their gaps', () => {
+    expect(rule('.date--grid')).toContain('100cqh / 15.6')
+  })
 })

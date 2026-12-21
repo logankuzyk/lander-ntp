@@ -966,7 +966,7 @@ body {
 .date--line {
   display: block;
   width: 100%;
-  font-size: min(calc(100cqw / (var(--date-chars) * 0.7)), calc(100cqh / 1.2));
+  font-size: min(calc(100cqw / var(--date-em-width)), calc(100cqh / 1.2));
   font-weight: 500;
   line-height: 1.15;
   text-align: center;
