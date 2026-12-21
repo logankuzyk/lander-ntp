@@ -16,7 +16,7 @@ const layouts = [
   {
     cells: [
       { h: 1, w: 5 },
-      { h: 2, w: 6 },
+      { h: 1, w: 6 },
       { h: 2, w: 8 },
     ],
     label: 'Week strip',

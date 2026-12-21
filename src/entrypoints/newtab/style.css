@@ -1001,7 +1001,7 @@ body {
   grid-template-columns: repeat(7, minmax(0, 1fr));
   align-items: center;
   width: 100%;
-  font-size: min(calc(100cqw / 12.6), calc(100cqh / 2.7));
+  font-size: min(calc(100cqw / 12.6), calc(100cqb / 4));
   text-align: center;
 }
 

@@ -7,7 +7,7 @@ describe('Date styles', () => {
     for (const selector of ['.date--line', '.date--card', '.date--grid', '.date--week']) {
       expect(rule(selector)).toMatch(/font-size:\s*min\(/)
       expect(rule(selector)).toMatch(/cqw/)
-      expect(rule(selector)).toMatch(/cqh/)
+      expect(rule(selector)).toMatch(/cq[bh]/)
       expect(rule(selector)).not.toMatch(/[\d.]vw/)
     }
   })
@@ -41,7 +41,7 @@ describe('Date styles', () => {
       const sizing = rule(selector)
       expect(sizing).toMatch(/font-size:\s*min\(/)
       expect(sizing).toContain('cqw')
-      expect(sizing).toContain('cqh')
+      expect(sizing).toMatch(/cq[bh]/)
       expect(sizing).not.toContain('clamp(')
     }
   })
@@ -51,8 +51,9 @@ describe('Date styles', () => {
     expect(rule('.date--line')).toContain('white-space: nowrap')
   })
 
-  it('keeps week-strip days within their seven columns', () => {
+  it('keeps both week-strip lines inside a short Widget box', () => {
     expect(rule('.date--week')).toContain('100cqw / 12.6')
+    expect(rule('.date--week')).toContain('100cqb / 4')
   })
 
   it('leaves room for all seven calendar rows and their gaps', () => {
