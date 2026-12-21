@@ -392,4 +392,45 @@ describe('App, the keys on a Widget’s own buttons', () => {
     key(options, 'Enter')
     expect(box('clock').classList.contains('widget-box--held')).toBe(false)
   })
+
+  it('leaves + typed on an Options button to the button instead of resizing its Widget', async () => {
+    await drawn()
+    fireEvent.click(box('clock'))
+    const options = screen.getByRole('button', { name: 'Clock options' })
+    options.focus()
+    const event = new KeyboardEvent('keydown', { bubbles: true, cancelable: true, key: '+' })
+
+    options.dispatchEvent(event)
+
+    expect(event.defaultPrevented).toBe(false)
+    expect(box('clock').style.gridColumn).toBe('5 / span 4')
+  })
+
+  it('says when the selected Widget is already at its largest size', async () => {
+    await drawn()
+    fireEvent.click(box('clock'))
+    box('clock').focus()
+    key(box('clock'), '+')
+    await waitFor(() => expect(box('clock').style.gridColumn).toBe('5 / span 6'))
+    key(box('clock'), '+')
+    await waitFor(() => expect(box('clock').style.gridColumn).toBe('5 / span 8'))
+    key(box('clock'), '+')
+
+    await waitFor(() => expect(said()).toBe('Largest size.'))
+  })
+
+  it('says when another Widget leaves no room for the next size', async () => {
+    await drawn({
+      v: 1,
+      widgets: [
+        { ...LAYOUT.widgets[0], col: 1, row: 1 },
+        { ...LAYOUT.widgets[1], col: 5, row: 1 },
+      ],
+    })
+    fireEvent.click(box('clock'))
+    box('clock').focus()
+    key(box('clock'), '+')
+
+    await waitFor(() => expect(said()).toBe('No room next to another Widget.'))
+  })
 })

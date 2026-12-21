@@ -274,6 +274,37 @@ describe('addWidget', () => {
 })
 
 describe('setWidgetSize', () => {
+  it('refuses an unknown Widget type', () => {
+    const layout = checkLayout({
+      v: 1,
+      widgets: [{ col: 1, h: 1, id: 'future01', options: {}, row: 1, type: 'future-widget', w: 1 }],
+    })
+
+    expect(setWidgetSize(editable(layout), 'future01', 'S')).toEqual({
+      ok: false,
+      reason: 'unknown type',
+    })
+  })
+
+  it('refuses an id that is not in the Layout', () => {
+    expect(setWidgetSize(editable(layoutOf(clock('clock0001', 5, 4))), 'missing1', 'L')).toEqual({
+      ok: false,
+      reason: 'not found',
+    })
+  })
+
+  it('refuses a Widget with no drawn place', () => {
+    const layout = layoutOf(
+      { col: 1, h: 8, id: 'future01', options: {}, row: 1, type: 'future-widget', w: 12 },
+      clock('clock0001', 5, 4),
+    )
+
+    expect(setWidgetSize(editable(layout), 'clock0001', 'L')).toEqual({
+      ok: false,
+      reason: 'no room',
+    })
+  })
+
   it('refuses to change a Widget in a read-only Layout', () => {
     const layout = layoutOf(clock('clock0001', 5, 4))
 
@@ -294,6 +325,15 @@ describe('setWidgetSize', () => {
 
   it('refuses a size that overlaps a neighbour after sliding', () => {
     const layout = layoutOf(clock('clock0001', 5, 4), weather('wthr0001', 10, 4))
+
+    expect(setWidgetSize(editable(layout), 'clock0001', 'L')).toEqual({
+      ok: false,
+      reason: 'overlap',
+    })
+  })
+
+  it('refuses overlap after sliding a larger size back from the right edge', () => {
+    const layout = layoutOf(clock('clock0001', 9, 6), weather('wthr0001', 5, 5))
 
     expect(setWidgetSize(editable(layout), 'clock0001', 'L')).toEqual({
       ok: false,

@@ -600,7 +600,7 @@ const PHASE_3_WRITES = [
     expectedSettings: undefined,
     expectedType: 'weather',
     expectedUnknowns: 0,
-    name: 'committing a derived 0.2.3 Weather preserves its medium starting size',
+    name: 'committing a derived 0.2.3 Weather preserves its 1 by 1 starting size',
     write: async () => {
       await fakeBrowser.storage.sync.clear()
       const settings = {
@@ -616,7 +616,7 @@ const PHASE_3_WRITES = [
       const storedWeather = (
         after.layout as { widgets: { h: number; type: string; w: number }[] }
       ).widgets.find((widget) => widget.type === 'weather')
-      expect(storedWeather).toMatchObject({ h: 2, w: 3 })
+      expect(storedWeather).toMatchObject({ h: 1, w: 1 })
       return { after, before }
     },
   },
@@ -1238,6 +1238,97 @@ describe('a drop’s write (W21)', () => {
     const { fellBack, settings } = await asV023(stored)
     expect(fellBack).toBe(false)
     expect(settings).toEqual(stored.settings)
+  })
+})
+
+describe('the options popover’s writes', () => {
+  it('leave the settings as they were, apart from `v` and `clock.hour12`, and v0.2.3 reads that as the Clock’s setting', async () => {
+    await settingsItem.setValue(SEED)
+    await storeExampleLayout()
+    const afterLayout = await fakeBrowser.storage.sync.get(null)
+    expect(afterLayout.settings).toEqual(SEED)
+
+    await changeSettings((s) => ({ ...s, clock: { ...s.clock, hour12: !s.clock.hour12 } }))()
+    const stored = await fakeBrowser.storage.sync.get(null)
+    const { fellBack, settings } = await asV023(stored)
+
+    expect(changedPaths(SEED, stored.settings)).toEqual(['clock.hour12'])
+    expect(fellBack).toBe(false)
+    expect(settings.clock.hour12).toBe(!SEED.clock.hour12)
+    expect(settings.clock).toEqual({ ...SEED.clock, hour12: !SEED.clock.hour12 })
+    // And the Layout is there, for the devices that read it.
+    expect(stored.layout).toHaveProperty('v', 1)
+  })
+})
+
+describe('the settings panel, now it has no Clock or Weather options (W17)', () => {
+  /** A device whose Clock is off and whose Weather is set up: what v0.2.3 would show, frozen. */
+  const CUSTOM: Settings = {
+    ...SEED,
+    clock: { enabled: false, hour12: false, showDate: true, showSeconds: true },
+    weather: {
+      ...DEFAULT_SETTINGS.weather,
+      enabled: true,
+      fields: DEFAULT_SETTINGS.weather.fields.map((field) => ({
+        ...field,
+        shown: field.id !== 'sun',
+      })),
+      followDevice: false,
+      place: VICTORIA,
+      unit: 'fahrenheit',
+    },
+  }
+
+  it.each([
+    ['Dim the photo', (s: Settings) => ({ ...s, dim: !s.dim })],
+    ['Font', (s: Settings) => ({ ...s, font: 'instrument-serif' as const })],
+    [
+      'Change photo',
+      (s: Settings) => ({
+        ...s,
+        photos: { ...s.photos, frequency: '6h' as const, mode: 'cycle' as const },
+      }),
+    ],
+    ['a pinned photo', (s: Settings) => ({ ...s, photos: { ...s.photos, pinnedId: 'p2' } })],
+  ])('%s leaves the Clock’s and the Weather’s blocks as they were stored', async (_, change) => {
+    await settingsItem.setValue(CUSTOM)
+    const background = { colour: '#123456', favouritesOnly: true, future: 1, kind: 'colour', v: 1 }
+    const favourites = { future: 2, ids: ['kept-photo'], v: 1 }
+    await fakeBrowser.storage.sync.set({ background, favourites })
+    await changeSettings(change)()
+    const stored = await fakeBrowser.storage.sync.get(null)
+
+    const { fellBack, settings } = await asV023(stored)
+
+    // Not one key of `clock` or `weather` has been written: `enabled`, `showDate`, `showSeconds`
+    // and the whole Weather block are exactly what was there.
+    expect(JSON.stringify((stored.settings as Settings).clock)).toBe(JSON.stringify(CUSTOM.clock))
+    expect(JSON.stringify((stored.settings as Settings).weather)).toBe(
+      JSON.stringify(CUSTOM.weather),
+    )
+    expect(
+      changedPaths(CUSTOM, stored.settings).filter((path) => /^clock\.|^weather\./.test(path)),
+    ).toEqual([])
+    expect(fellBack).toBe(false)
+    expect(settings.clock).toEqual(CUSTOM.clock)
+    expect(settings.weather).toEqual(CUSTOM.weather)
+    expect(stored.background).toEqual(background)
+    expect(stored.favourites).toEqual(favourites)
+  })
+
+  it('keeps a top-level key it does not know through a panel save, and v0.2.3 still reads it', async () => {
+    // Something a later version added next to the blocks, that this one does not recognise.
+    await fakeBrowser.storage.sync.set({ settings: { ...CUSTOM, future: { a: 1 } } })
+    await changeSettings((s) => ({ ...s, font: 'instrument-serif' }))()
+    const stored = await fakeBrowser.storage.sync.get(null)
+
+    const { fellBack, settings } = await asV023(stored)
+
+    expect(stored.settings).toMatchObject({ font: 'instrument-serif', future: { a: 1 } })
+    expect(fellBack).toBe(false)
+    expect(settings.clock).toEqual(CUSTOM.clock)
+    expect(settings.weather).toEqual(CUSTOM.weather)
+    expect(settings).toMatchObject({ future: { a: 1 } })
   })
 })
 

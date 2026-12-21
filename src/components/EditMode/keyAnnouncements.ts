@@ -41,7 +41,6 @@ export function resized(session: KeySession): string {
   return `${sizeOf(session.place)}.${note(session)}`
 }
 
-/** Said when a Widget cannot be resized (a type this version does not know). */
 /** Said when Enter is pressed on a place that is refused: it stays up. */
 export function cannotPutDown(name: string, session: KeySession): string {
   return `${name} can't be put down at ${where(session.place)}. Another widget is there.`

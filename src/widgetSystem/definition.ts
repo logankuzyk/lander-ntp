@@ -148,6 +148,21 @@ export type WidgetSizes = { L: Cells; M: Cells; S: Cells }
 /** The size choice a Widget may have. */
 export type WidgetSize = keyof WidgetSizes
 
+/** The declared size nearest to the rectangle currently drawn, measured by cell area. */
+export function nearestSize(sizes: WidgetSizes, current: Cells): WidgetSize {
+  const area = current.w * current.h
+  return (['S', 'M', 'L'] as const).reduce((best, size) => {
+    const cells = sizes[size]
+    const bestCells = sizes[best]
+    const distance = Math.abs(cells.w * cells.h - area)
+    const bestDistance = Math.abs(bestCells.w * bestCells.h - area)
+    return distance < bestDistance ||
+      (distance === bestDistance && cells.w * cells.h < bestCells.w * bestCells.h)
+      ? size
+      : best
+  }, 'S')
+}
+
 /** The size a new Widget starts at. */
 export const STARTING_SIZE: WidgetSize = 'M'
 

@@ -28,7 +28,7 @@ export const NewInstall: Story = {
 
 /**
  * Updated with the Clock and the Weather on: the Layout is worked out from the settings, the
- * Weather in the top right corner (column 11, row 1, 2 by 2) and the Clock where it was.
+ * Weather in the top right corner (column 12, row 1, 1 by 1) and the Clock where it was.
  */
 export const UpdatedClockAndWeather: Story = {
   beforeEach: async () => {

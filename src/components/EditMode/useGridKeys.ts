@@ -5,7 +5,7 @@ import { useEditMode } from '@/components/EditMode/useEditMode'
 import { drawnRects, type Rect } from '@/layout/geometry'
 import { moveWidget, setWidgetSize } from '@/layout/ops'
 import type { Layout } from '@/layout/types'
-import type { WidgetSize } from '@/widgetSystem/definition'
+import { nearestSize, type WidgetSize } from '@/widgetSystem/definition'
 import { useOptionsPopover } from '@/widgetSystem/useOptionsPopover'
 
 import {
@@ -176,7 +176,15 @@ export function useGridKeys({ commit, grid, layout, selectedId }: Options) {
     const was = current.current
     if (!was) {
       const direction = event.key === '-' ? -1 : event.key === '+' || event.key === '=' ? 1 : 0
-      if (selectedId && direction && movable && !event.repeat && !hasShortcutModifier(event)) {
+      const frame = frameOf(target)
+      if (
+        selectedId &&
+        frame?.dataset.widgetId === selectedId &&
+        direction &&
+        movable &&
+        !event.repeat &&
+        !hasShortcutModifier(event)
+      ) {
         const drawn = drawnRects(latest.current).find(
           ({ widget }) => widget.placed.id === selectedId,
         )
@@ -185,20 +193,13 @@ export function useGridKeys({ commit, grid, layout, selectedId }: Options) {
           event.preventDefault()
           event.stopPropagation()
           const declared: WidgetSize[] = ['S', 'M', 'L']
-          const nearest = declared.reduce((best, size) => {
-            const cells = definition.sizes[size]
-            const distance = Math.abs(cells.w * cells.h - drawn.rect.w * drawn.rect.h)
-            const currentBest = definition.sizes[best]
-            const bestDistance = Math.abs(
-              currentBest.w * currentBest.h - drawn.rect.w * drawn.rect.h,
-            )
-            return distance < bestDistance ||
-              (distance === bestDistance && cells.w * cells.h < currentBest.w * currentBest.h)
-              ? size
-              : best
-          }, 'S')
+          const nearest = nearestSize(definition.sizes, drawn.rect)
           const target =
             declared[Math.max(0, Math.min(2, declared.indexOf(nearest) + direction))] ?? nearest
+          if (target === nearest) {
+            say(direction > 0 ? 'Largest size.' : 'Smallest size.')
+            return
+          }
           const result = setWidgetSize(
             { layout: latest.current, readOnly: !changeable.current },
             selectedId,
@@ -256,18 +257,13 @@ export function useGridKeys({ commit, grid, layout, selectedId }: Options) {
         say(`${name} can't change size.`)
         return
       }
-      const nearest = declared.reduce((best, size) => {
-        const cells = session.definition!.sizes[size]
-        const distance = Math.abs(cells.w * cells.h - session.place.w * session.place.h)
-        const bestCells = session.definition!.sizes[best]
-        const bestDistance = Math.abs(bestCells.w * bestCells.h - session.place.w * session.place.h)
-        return distance < bestDistance ||
-          (distance === bestDistance && cells.w * cells.h < bestCells.w * bestCells.h)
-          ? size
-          : best
-      }, 'S')
+      const nearest = nearestSize(session.definition.sizes, session.place)
       const target =
         declared[Math.max(0, Math.min(2, declared.indexOf(nearest) + sizeDirection))] ?? nearest
+      if (target === nearest) {
+        say(sizeDirection > 0 ? 'Largest size.' : 'Smallest size.')
+        return
+      }
       const positioned = moveWidget(
         { layout: latest.current, readOnly: !changeable.current },
         session.id,
@@ -281,7 +277,7 @@ export function useGridKeys({ commit, grid, layout, selectedId }: Options) {
           )
         : positioned
       if (!result.ok) {
-        say(`No room for ${target === 'S' ? 'small' : target === 'M' ? 'medium' : 'large'} size.`)
+        say('No room next to another Widget.')
         return
       }
       const placed = result.layout.widgets.find(
