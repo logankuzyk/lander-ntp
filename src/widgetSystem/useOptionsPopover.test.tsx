@@ -141,7 +141,7 @@ describe('OptionsPopoverProvider', () => {
       expect(commit).toHaveBeenCalledTimes(1)
       const [next] = commit.mock.calls[0] as [Layout]
       const [widget] = next.widgets
-      expect(widget?.kind === 'known' && widget.placed).toMatchObject({ h: 2, w: 3 })
+      expect(widget?.kind === 'known' && widget.placed).toMatchObject({ h: 2, w: 2 })
     })
 
     it('commits the Layout with the change made, once', () => {

@@ -21,7 +21,7 @@ type Story = StoryObj<typeof meta>
 
 const rect = (w: number, h: number) => ({ col: Math.floor((12 - w) / 2) + 1, h, row: 2, w })
 const sizeRect = (size: 'largest' | 'smallest' | 'starting') => {
-  if (size === 'starting') return rect(4, 4)
+  if (size === 'starting') return rect(2, 2)
   const cells =
     size === 'smallest'
       ? smallestSize(analogClockDefinition.sizes, defaultOptions(analogClockDefinition))
@@ -34,10 +34,10 @@ const sizeRect = (size: 'largest' | 'smallest' | 'starting') => {
 /** A new Analog clock has the Minimal face and the Seconds hand on. */
 export const Starting: Story = { parameters: { box: rect(2, 2) } }
 
-/** The smallest Analog clock may be: 2 by 2. */
+/** The smallest Analog clock may be: 1 by 1. */
 export const Smallest: Story = { parameters: { box: sizeRect('smallest') } }
 
-/** The largest Analog clock may be: 6 by 6. */
+/** The largest Analog clock may be: 4 by 4. */
 export const Largest: Story = { parameters: { box: sizeRect('largest') } }
 
 /** The crowded combination at the smallest size. */

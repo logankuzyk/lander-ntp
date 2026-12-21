@@ -40,6 +40,15 @@ afterEach(() => {
 })
 
 describe('the Bookmarks Widget', () => {
+  it('declares its three sizes for the Grid', () => {
+    const definition = createBookmarksDefinition(createFakeBookmarksPort())
+    expect(definition.sizes).toEqual({
+      L: { h: 4, w: 4 },
+      M: { h: 4, w: 2 },
+      S: { h: 2, w: 2 },
+    })
+  })
+
   it('shows the stored folder name as soon as its options open', () => {
     const port = createFakeBookmarksPort({ granted: true, tree: TREE })
     render(

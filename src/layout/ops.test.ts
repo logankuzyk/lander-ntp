@@ -80,7 +80,7 @@ describe('addWidget', () => {
       definition: clockDefinition,
       kind: 'known',
       options: CLOCK_OPTIONS,
-      placed: { col: 4, h: 3, options: CLOCK_OPTIONS, row: 3, type: 'clock', w: 6 },
+      placed: { col: 5, h: 2, options: CLOCK_OPTIONS, row: 4, type: 'clock', w: 4 },
     })
   })
 
@@ -103,13 +103,13 @@ describe('addWidget', () => {
       v: 1,
       widgets: [
         {
-          col: 5,
+          col: 6,
           h: 2,
           id: expect.stringMatching(/^[a-z0-9]{8}$/) as unknown,
           options: defaultOptions(weatherDefinition),
           row: 4,
           type: 'weather',
-          w: 3,
+          w: 2,
         },
       ],
     })
@@ -180,7 +180,7 @@ describe('addWidget', () => {
 
     expect(result.ok).toBe(true)
     if (result.ok)
-      expect(placedOf(result.layout, result.id)).toMatchObject({ col: 5, h: 2, row: 6, w: 3 })
+      expect(placedOf(result.layout, result.id)).toMatchObject({ col: 6, h: 2, row: 6, w: 2 })
   })
 
   it('refuses a type this version does not know', () => {
@@ -242,7 +242,7 @@ describe('addWidget', () => {
       expect(next.waiting).toEqual({ weather: waitingWeather })
       // A new Clock uses its medium size, whatever its options.
       expect(next.widgets[0]).toMatchObject({
-        placed: { col: 4, h: 3, options: waitingClock, row: 3, w: 6 },
+        placed: { col: 5, h: 2, options: waitingClock, row: 4, w: 4 },
       })
     })
 
@@ -313,7 +313,7 @@ describe('setWidgetSize', () => {
         accepted(setWidgetSize(editable(layout), 'clock0001', 'S', { col: 5, row: 3 })),
         'clock0001',
       ),
-    ).toMatchObject({ col: 5, h: 2, row: 3, w: 3 })
+    ).toMatchObject({ col: 5, h: 2, row: 3, w: 2 })
     expect(refusal(setWidgetSize(editable(layout), 'clock0001', 'M', { col: 5, row: 3 }))).not.toBe(
       'accepted',
     )
@@ -334,7 +334,7 @@ describe('setWidgetSize', () => {
     const result = setWidgetSize(editable(layout), 'clock0001', 'L')
 
     expect(result.ok).toBe(true)
-    expect(placedOf(accepted(result), 'clock0001')).toMatchObject({ col: 5, h: 4, row: 5, w: 8 })
+    expect(placedOf(accepted(result), 'clock0001')).toMatchObject({ col: 7, h: 2, row: 6, w: 6 })
   })
 
   it('refuses a size that overlaps a neighbour after sliding', () => {
@@ -347,7 +347,7 @@ describe('setWidgetSize', () => {
   })
 
   it('refuses overlap after sliding a larger size back from the right edge', () => {
-    const layout = layoutOf(clock('clock0001', 9, 6), weather('wthr0001', 5, 5))
+    const layout = layoutOf(clock('clock0001', 9, 6), weather('wthr0001', 7, 6, { h: 2, w: 2 }))
 
     expect(setWidgetSize(editable(layout), 'clock0001', 'L')).toEqual({
       ok: false,
@@ -361,7 +361,7 @@ describe('setWidgetSize', () => {
     const result = setWidgetSize(editable(layout), 'clock0001', 'M')
 
     expect(result.ok).toBe(true)
-    expect(placedOf(accepted(result), 'clock0001')).toMatchObject({ col: 5, h: 3, row: 4, w: 6 })
+    expect(placedOf(accepted(result), 'clock0001')).toMatchObject({ col: 5, h: 2, row: 4, w: 4 })
   })
 })
 

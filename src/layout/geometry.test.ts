@@ -124,9 +124,9 @@ describe('placing Widgets at their declared sizes', () => {
   const weatherOptions = defaultOptions(weatherDefinition)
 
   it('starts the Clock at its medium size at the centre, independent of options', () => {
-    expect(fitNew(clockDefinition, clockOptions, [])).toEqual(rect(4, 3, 6, 3))
+    expect(fitNew(clockDefinition, clockOptions, [])).toEqual(rect(5, 4, 4, 2))
     expect(fitNew(clockDefinition, { ...clockOptions, showSeconds: true }, [])).toEqual(
-      rect(4, 3, 6, 3),
+      rect(5, 4, 4, 2),
     )
   })
 
@@ -142,7 +142,7 @@ describe('placing Widgets at their declared sizes', () => {
   it('puts a default Weather at its medium size in the free place nearest the middle', () => {
     expect(fitNew(weatherDefinition, weatherOptions, [rect(5, 4, 4, 2)])).toMatchObject({
       h: 2,
-      w: 3,
+      w: 2,
     })
   })
 })
@@ -151,25 +151,25 @@ describe('fitNew', () => {
   const options = defaultOptions(clockDefinition)
 
   it('tries the medium size first, even where a smaller one would sit nearer the middle', () => {
-    expect(fitNew(clockDefinition, options, [rect(8, 4, 1, 2)])).toEqual(rect(2, 3, 6, 3))
+    expect(fitNew(clockDefinition, options, [rect(8, 4, 1, 2)])).toEqual(rect(4, 4, 4, 2))
   })
 
   it('uses the Small size nearest the middle when Medium does not fit', () => {
-    // Free: columns 5 to 7 of rows 6 to 8 only, 3 wide.
+    // Free: columns 5 to 7 of rows 6 to 8 only; the 4-wide Medium cannot fit.
     const taken = [rect(1, 1, 12, 5), rect(1, 6, 4, 3), rect(8, 6, 5, 3)]
-    expect(fitNew(clockDefinition, options, taken)).toEqual(rect(5, 6, 3, 2))
+    expect(fitNew(clockDefinition, options, taken)).toEqual(rect(6, 6, 2, 2))
     // Options do not change the declared sizes.
     expect(fitNew(clockDefinition, { ...options, showSeconds: true }, taken)).toEqual(
-      rect(5, 6, 3, 2),
+      rect(6, 6, 2, 2),
     )
   })
 
   it('finds nothing when not even the smallest fits', () => {
-    // A gap two columns wide: the Clock's small size is 3 by 2.
+    // Only one cell remains, too small for the Clock.
     expect(
-      fitNew(clockDefinition, options, [rect(1, 1, 12, 5), rect(1, 6, 5, 3), rect(8, 6, 5, 3)]),
+      fitNew(clockDefinition, options, [rect(1, 1, 12, 5), rect(1, 6, 5, 3), rect(7, 6, 6, 3)]),
     ).toBeNull()
-    // The Weather's small size is 2 by 2, so leave no free cell.
+    // The Weather's small size is 1 by 1, so leave no free cell.
     expect(
       fitNew(weatherDefinition, defaultOptions(weatherDefinition), [rect(1, 1, 12, 8)]),
     ).toBeNull()

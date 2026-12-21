@@ -44,7 +44,8 @@ export const dateDefinition: WidgetDefinition<DateOptions> = {
     },
     { control: 'switch', default: false, id: 'weekNumbers', label: 'Week numbers' },
   ],
-  sizes: { L: { h: 4, w: 4 }, M: { h: 2, w: 2 }, S: { h: 1, w: 2 } },
+  // Even sizes centre the Date on the Grid; each layout scales to the box it receives.
+  sizes: { L: { h: 4, w: 4 }, M: { h: 2, w: 4 }, S: { h: 2, w: 2 } },
   type: 'date',
   View: DateView,
 }

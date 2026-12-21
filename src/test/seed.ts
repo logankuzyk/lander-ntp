@@ -318,13 +318,13 @@ export const PAGE_SEEDS = {
   },
   /** A new install, past the welcome: the Add menu has the Clock and the Weather to offer. */
   addMenuOpen: { onboarding: { dismissed: SEEN_NEWS, welcomed: true } },
-  /** The Weather's Small size fits in the corner; its Medium and the Clock's Small do not. */
+  /** Only a single cell remains, so only the Weather's 1 by 1 Small size fits. */
   addMenuSmallFits: {
     layout: {
       v: 1,
       widgets: [
         { ...clockAt('clock0aa', 1, 1, 4), h: 5, w: 12 },
-        { ...clockAt('clock0bb', 1, 6, 4), h: 3, w: 10 },
+        { ...clockAt('clock0bb', 1, 6, 4), h: 3, w: 11 },
       ],
     },
     onboarding: { dismissed: SEEN_NEWS, welcomed: true },

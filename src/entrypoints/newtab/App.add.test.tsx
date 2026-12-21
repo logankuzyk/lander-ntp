@@ -94,7 +94,7 @@ describe('App, adding a Widget from the Add menu', () => {
     // The Clock's derived v0.2.3 size is on rows 4 to 5, so Weather's medium size lands above it.
     const box = await newestBox()
     expect(box.dataset.widget).toBe('weather')
-    expect([box.style.gridColumn, box.style.gridRow]).toEqual(['5 / span 3', '2 / span 2'])
+    expect([box.style.gridColumn, box.style.gridRow]).toEqual(['6 / span 2', '2 / span 2'])
     expect(screen.queryByRole('dialog')).toBeNull()
   })
 
@@ -325,7 +325,7 @@ describe('App, adding back what an update from v0.2.3 left off', () => {
     const layout = (await stored('layout')) as Stored
     expect(layout.widgets.map(({ type }) => type)).toEqual(['clock', 'weather'])
     expect(layout.waiting).toBeUndefined()
-    expect(layout.widgets[0]).toMatchObject({ col: 4, row: 3, type: 'clock', w: 6 })
+    expect(layout.widgets[0]).toMatchObject({ col: 5, h: 2, row: 4, type: 'clock', w: 4 })
     expect(await stored('settings')).toEqual(settingsBefore)
     expect(document.querySelectorAll('.widget-box')).toHaveLength(2)
   })
