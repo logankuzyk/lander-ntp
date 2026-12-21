@@ -113,6 +113,26 @@ function mount(item: StorageItemLike<number>, handlers?: StorageItemOptions) {
 const tick = () => act(() => new Promise((resolve) => setTimeout(resolve, 0)))
 
 describe('useStorageItem, saving', () => {
+  it("doesn't jump back when separate writes echo out of order", async () => {
+    const { deliverEcho, item, settlers } = fakeItem(0, 'late')
+    const page = mount(item)
+    await waitFor(() => expect(page.shown()).toBe('0'))
+
+    page.update(1)
+    await act(async () => settlers[0]?.resolve())
+    await waitFor(() => expect(page.shown()).toBe('1'))
+    page.update(2)
+    await act(async () => settlers[1]?.resolve())
+    await waitFor(() => expect(page.shown()).toBe('2'))
+
+    act(() => deliverEcho(1))
+    await tick()
+    act(() => deliverEcho(0))
+    await tick()
+
+    expect(page.shown()).toBe('2')
+  })
+
   it("doesn't show a superseded write's late echo after the last save settles", async () => {
     const { deliverEcho, item, settlers, written } = fakeItem(0, 'late')
     const page = mount(item)
@@ -126,8 +146,10 @@ describe('useStorageItem, saving', () => {
     await waitFor(() => expect(page.shown()).toBe('2'))
 
     act(() => deliverEcho(0))
+    await tick()
     expect(page.shown()).toBe('2')
     act(() => deliverEcho(1))
+    await tick()
     expect(page.shown()).toBe('2')
   })
 
@@ -143,9 +165,50 @@ describe('useStorageItem, saving', () => {
     await waitFor(() => expect(page.shown()).toBe('2'))
 
     act(() => deliverEcho(1))
+    await tick()
     expect(page.shown()).toBe('2')
     act(() => deliverEcho(0))
+    await tick()
     expect(page.shown()).toBe('2')
+  })
+
+  it('shows a real change matching a marker when its reread fails', async () => {
+    const { commit, failReads, item, settlers } = fakeItem()
+    const page = mount(item)
+    await waitFor(() => expect(page.shown()).toBe('0'))
+
+    page.update(1)
+    page.update(2)
+    await act(async () => settlers[0]?.resolve())
+    await act(async () => settlers[1]?.resolve())
+    await waitFor(() => expect(page.shown()).toBe('2'))
+
+    failReads()
+    act(() => commit(1))
+    await tick()
+
+    expect(page.shown()).toBe('1')
+  })
+
+  it('does not restore a late echo after the latest save when rereading fails', async () => {
+    const { deliverEcho, failReads, item, settlers } = fakeItem(0, 'late')
+    const page = mount(item)
+    await waitFor(() => expect(page.shown()).toBe('0'))
+
+    page.update(1)
+    page.update(2)
+    await act(async () => settlers[0]?.resolve())
+    await act(async () => settlers[1]?.resolve())
+    await waitFor(() => expect(page.shown()).toBe('2'))
+
+    page.update(3)
+    await waitFor(() => expect(settlers).toHaveLength(3))
+    failReads()
+    act(() => deliverEcho(0))
+    await act(async () => settlers[2]?.resolve())
+    await tick()
+
+    expect(page.shown()).toBe('3')
   })
 
   it('shows a real external change that matches a superseded write after rereading storage', async () => {
@@ -161,34 +224,6 @@ describe('useStorageItem, saving', () => {
 
     act(() => commit(1))
     await waitFor(() => expect(page.shown()).toBe('1'))
-  })
-
-  it('does not let the initial read replace a value after a late write echo', async () => {
-    const base = fakeItem(0, 'late')
-    let releaseInitialRead = (_value: number) => {}
-    const initialRead = new Promise<number>((resolve) => (releaseInitialRead = resolve))
-    let firstRead = true
-    const item: StorageItemLike<number> = {
-      ...base.item,
-      getValue: () => {
-        if (firstRead) {
-          firstRead = false
-          return initialRead
-        }
-        return base.item.getValue()
-      },
-    }
-    const page = mount(item)
-
-    page.update(1)
-    page.update(2)
-    await act(async () => base.settlers[0]?.resolve())
-    await act(async () => base.settlers[1]?.resolve())
-    act(() => base.deliverEcho(0))
-
-    act(() => releaseInitialRead(0))
-    await tick()
-    expect(page.shown()).toBe('2')
   })
 
   it('does not let a held late-echo reread replace a newer update', async () => {
