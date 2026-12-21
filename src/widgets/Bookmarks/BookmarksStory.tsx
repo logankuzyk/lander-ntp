@@ -31,7 +31,7 @@ const tree: BookmarkNode[] = [
 
 function portFor(mode: StoryMode): BookmarksPort {
   const base = createFakeBookmarksPort({
-    granted: !['allow', 'unsupported'].includes(mode),
+    granted: !['allow', 'denied', 'unsupported'].includes(mode),
     supported: mode !== 'unsupported',
     tree,
   })
