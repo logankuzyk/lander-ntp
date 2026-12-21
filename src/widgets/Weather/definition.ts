@@ -31,15 +31,14 @@ function WeatherView({
   page,
   reading,
 }: WidgetViewProps<WeatherOptions, Reading, PlaceName>) {
+  const noSun = reading.sunrise === reading.sunset
+  const firstShown = options.fields.find(({ id, shown }) => shown && !(noSun && id === 'sun'))?.id
   const fields =
     cells.w === 1 && cells.h === 1
-      ? (() => {
-          const firstShown = options.fields.find(({ shown }) => shown)?.id
-          return options.fields.map((field) => ({
-            ...field,
-            shown: field.shown && field.id === firstShown,
-          }))
-        })()
+      ? options.fields.map((field) => ({
+          ...field,
+          shown: field.shown && field.id === firstShown,
+        }))
       : options.fields
   return h(Weather, {
     fields,

@@ -182,7 +182,30 @@ describe('the Weather at its smallest size', () => {
       />,
     )
 
-    expect(container.querySelectorAll('.weather__details li')).toHaveLength(lineCount)
+    const lines = [...container.querySelectorAll('.weather__details li')]
+    expect(lines).toHaveLength(lineCount)
+    expect(lines[0]?.textContent).toBe('H 16° · L 9°')
+  })
+
+  it('shows the next enabled detail when the sun line is unavailable', () => {
+    const options = defaultOptions(weatherDefinition)
+    const fields = options.fields.map((field) => ({
+      ...field,
+      shown: field.id === 'sun' || field.id === 'condition',
+    }))
+    const polarReading = { ...READING, sunrise: '2026-06-21T00:00', sunset: '2026-06-21T00:00' }
+    const { View } = weatherDefinition
+    const { container } = render(
+      <View
+        cells={weatherDefinition.sizes.S}
+        context="Victoria"
+        options={{ ...options, fields }}
+        page={{ hour12: false }}
+        reading={polarReading}
+      />,
+    )
+
+    expect(container.querySelector('.weather__details')?.textContent).toBe('Light rain')
   })
 
   it('draws all five lines at the largest size, with nothing hidden by markup', () => {
