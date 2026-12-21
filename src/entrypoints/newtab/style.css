@@ -526,6 +526,13 @@ body {
   font-weight: 600;
 }
 
+.widget-setup__refusal {
+  color: var(--page-fg);
+  font-size: 0.75em;
+  font-weight: 400;
+  opacity: 0.8;
+}
+
 /*
  * In edit mode the frame keeps the top left corner for the Options button (to 2rem down) and the
  * bottom left for the name (from 1.625rem up). At the Weather's smallest box on a short window

@@ -339,6 +339,62 @@ describe('the Bookmarks Widget', () => {
     await waitFor(() => expect(screen.getAllByRole('link')).toHaveLength(2), { timeout: 1000 })
   })
 
+  it('shows a refusal after permission is denied, clears it on retry, then shows bookmarks when granted', async () => {
+    const port = createFakeBookmarksPort({ tree: TREE })
+    const request = port.request
+    const denied = vi.fn(async () => false)
+    port.request = vi.fn().mockImplementationOnce(denied).mockImplementationOnce(request)
+    render(
+      <WidgetBox
+        definition={createBookmarksDefinition(port)}
+        options={{ folder: 'bar', openInNewTab: false, showFolderName: true }}
+        page={PAGE}
+        rect={RECT}
+      />,
+    )
+
+    const button = await screen.findByRole('button', {
+      name: 'Bookmarks, Allow access to bookmarks',
+    })
+    fireEvent.click(button)
+    const refusal = await screen.findByText('Access was denied. Press to try again.')
+    expect(button.getAttribute('aria-describedby')).toBe(refusal.id)
+    expect((button as HTMLButtonElement).disabled).toBe(false)
+    expect(denied).toHaveBeenCalledOnce()
+
+    fireEvent.click(button)
+    await waitFor(() =>
+      expect(screen.queryByText('Access was denied. Press to try again.')).toBeNull(),
+    )
+    await waitFor(() => expect(screen.getAllByRole('link')).toHaveLength(2), { timeout: 1000 })
+    expect(port.request).toHaveBeenCalledTimes(2)
+  })
+
+  it('does not show the refusal line when the permission request rejects', async () => {
+    const port = createFakeBookmarksPort({ tree: TREE })
+    port.request = vi.fn(async () => {
+      throw new Error('request failed')
+    })
+    render(
+      <WidgetBox
+        definition={createBookmarksDefinition(port)}
+        options={{ folder: 'bar', openInNewTab: false, showFolderName: true }}
+        page={PAGE}
+        rect={RECT}
+      />,
+    )
+
+    const button = await screen.findByRole('button', {
+      name: 'Bookmarks, Allow access to bookmarks',
+    })
+    fireEvent.click(button)
+    await waitFor(() => expect(port.request).toHaveBeenCalledOnce())
+    expect(screen.queryByText('Access was denied. Press to try again.')).toBeNull()
+    expect(
+      screen.getByRole('button', { name: 'Bookmarks, Allow access to bookmarks' }),
+    ).toBeTruthy()
+  })
+
   it('shows the folder Need when its saved id and title are not on this device', async () => {
     const port = createFakeBookmarksPort({ granted: true, tree: TREE })
     render(

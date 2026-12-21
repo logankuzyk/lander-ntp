@@ -52,6 +52,7 @@ export function createBookmarksDefinition(
     id: 'permission',
     label: 'Allow access to bookmarks',
     met: () => !port.isSupported() || port.contains(),
+    refusalText: 'Access was denied. Press to try again.',
   }
   const folder: Need<BookmarksOptions> = {
     action: { kind: 'option', option: 'folder' },
