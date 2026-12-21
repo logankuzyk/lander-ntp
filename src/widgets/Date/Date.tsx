@@ -25,6 +25,17 @@ export type DateProps = {
   weekStartsOn: WeekStart
 }
 
+const WIDE_GLYPH =
+  /[\p{Script=Han}\p{Script=Hiragana}\p{Script=Katakana}\p{Script=Hangul}\u3000-\u303f\uff01-\uff60]/u
+
+function estimatedLineWidth(text: string) {
+  const width = Array.from(text).reduce(
+    (total, glyph) => total + (WIDE_GLYPH.test(glyph) ? 1 : 0.7),
+    0,
+  )
+  return Number(width.toFixed(1))
+}
+
 /** Re-renders at local midnight and when a background tab becomes visible again. */
 function useToday(simulatedToday?: Date) {
   const [today, setToday] = useState(() => simulatedToday ?? new globalThis.Date())
@@ -140,12 +151,14 @@ export function Date({
   }
 
   if (isLine) {
+    const line = formatDateLine(today, { format, locale, showYear })
     return (
       <time
         class={`date date--line${format === 'long' ? ' date--long' : ''}`}
         dateTime={today.toISOString()}
+        style={{ '--date-em-width': Math.max(1, estimatedLineWidth(line)) }}
       >
-        {formatDateLine(today, { format, locale, showYear })}
+        {line}
       </time>
     )
   }
