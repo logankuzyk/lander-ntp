@@ -379,6 +379,33 @@ const sizeWidgetThroughPage = async () => {
   await commitThroughPage(changed.layout, 'clock')
 }
 
+/** Changes a picked-up Clock's size, puts it down, and commits through the page's Layout hook. */
+const putDownResizedFromKeyboardThroughPage = async () => {
+  await fakeBrowser.storage.sync.clear()
+  await settingsItem.setValue(SEED)
+  await onboardingItem.setValue(SEED_ONBOARDING)
+  const layout = await storeExampleLayout()
+  const original = pickUpKeys({ layout, readOnly: false }, clockOf(layout).id)
+  if (!original) throw new Error('the Clock could not be picked up')
+  const resized = setWidgetSize({ layout, readOnly: false }, original.id, 'M')
+  if (!resized.ok) throw new Error(`the size change was refused: ${resized.reason}`)
+  const clock = clockOf(resized.layout)
+  const session = {
+    ...original,
+    place: { ...original.place, h: clock.h, w: clock.w },
+  }
+  const next = dropKeys(session, { layout, readOnly: false })
+  if (!next) throw new Error('the put-down after resizing was refused')
+  await commitThroughPage(next, 'clock')
+  const saved = await layoutItem.getValue()
+  const placed = saved?.widgets.find(
+    (widget) => widget.kind === 'known' && widget.placed.id === original.id,
+  )
+  if (placed?.kind !== 'known' || placed.placed.w !== clock.w || placed.placed.h !== clock.h) {
+    throw new Error('the resized Clock was not saved')
+  }
+}
+
 const PHASE_3_WRITES = [
   {
     expectedChangedKeys: ['settings'],
@@ -1028,6 +1055,11 @@ const PHASE_2_WRITES: PhaseTwoWrite[] = [
       }
       return next
     }),
+  },
+  {
+    layoutOnly: true,
+    name: 'put down a Widget after changing its size while picked up: sync:layout alone',
+    write: putDownResizedFromKeyboardThroughPage,
   },
   {
     name: 'the shared 24-hour switch in a popover, after a first Layout write: clock.hour12 only',

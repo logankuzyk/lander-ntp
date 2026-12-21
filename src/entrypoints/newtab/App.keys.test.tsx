@@ -154,6 +154,26 @@ describe('App, moving from the keyboard', () => {
     expect(await stored('settings')).toEqual(settingsBefore)
   })
 
+  it('writes a size changed while picked up once with its new place', async () => {
+    await drawn()
+    const settingsBefore = await stored('settings')
+    const onboardingBefore = await stored('onboarding')
+    const set = vi.spyOn(fakeBrowser.storage.sync, 'set')
+    const clock = box('clock')
+    clock.focus()
+
+    key(clock, 'Enter')
+    key(clock, '+')
+    key(clock, 'ArrowRight')
+    key(clock, 'Enter')
+    await settled()
+
+    expect(writtenKeys(set)).toEqual(['layout'])
+    expect(await inStorage('clock0aa')).toMatchObject({ col: 6, h: 3, row: 4, w: 6 })
+    expect(await stored('settings')).toEqual(settingsBefore)
+    expect(await stored('onboarding')).toEqual(onboardingBefore)
+  })
+
   it('writes nothing for Escape, a refused place, a put-down where it began, or Tab away', async () => {
     await drawn()
     const set = vi.spyOn(fakeBrowser.storage.sync, 'set')

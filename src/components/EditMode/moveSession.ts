@@ -1,6 +1,7 @@
 import { collides, COLS, drawnRects, type Rect, ROWS } from '@/layout/geometry'
-import { type Editable, moveWidget } from '@/layout/ops'
+import { type Editable, moveWidget, setWidgetSize } from '@/layout/ops'
 import type { Layout } from '@/layout/types'
+import type { WidgetSize } from '@/widgetSystem/definition'
 import type { AnyWidgetDefinition } from '@/widgetSystem/registry'
 
 /**
@@ -236,6 +237,15 @@ export function dropKeys(session: KeySession, editable: Editable): Layout | null
     return null
   }
   const result = moveWidget(editable, session.id, { col: place.col, row: place.row })
-  if (!result.ok || result.layout === editable.layout) return null
-  return result.layout
+  if (!result.ok) return null
+  if (place.w === origin.w && place.h === origin.h) {
+    return result.layout === editable.layout ? null : result.layout
+  }
+  const size = (['S', 'M', 'L'] as const).find((candidate: WidgetSize) => {
+    const cells = session.definition?.sizes[candidate]
+    return cells?.w === place.w && cells.h === place.h
+  })
+  if (!size) return null
+  const resized = setWidgetSize({ ...editable, layout: result.layout }, session.id, size)
+  return resized.ok && resized.layout !== editable.layout ? resized.layout : null
 }

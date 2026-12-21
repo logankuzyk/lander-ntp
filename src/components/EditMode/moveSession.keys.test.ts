@@ -160,6 +160,32 @@ describe('keyboard session, putting down', () => {
     expect(widgets.find((w) => w.id === 'wthr0001')).toMatchObject({ col: 11, h: 2, row: 1, w: 2 })
   })
 
+  it('keeps a changed size when the Widget is put down after moving', () => {
+    const session = nudge(held(layout, 'clock0001'), RIGHT)
+    const resized = { ...session, place: { ...session.place, h: 3, w: 6 } }
+    const next = dropKeys(resized, editable(layout))
+    if (!next) throw new Error('nothing to save')
+    expect(storedWidgets(next).find((w) => w.id === 'clock0001')).toMatchObject({
+      col: 6,
+      h: 3,
+      row: 4,
+      w: 6,
+    })
+  })
+
+  it('keeps a changed size when put down without moving', () => {
+    const original = held(layout, 'clock0001')
+    const session = { ...original, place: { ...original.place, h: 3, w: 6 } }
+    const next = dropKeys(session, editable(layout))
+    if (!next) throw new Error('nothing to save')
+    expect(storedWidgets(next).find((w) => w.id === 'clock0001')).toMatchObject({
+      col: 5,
+      h: 3,
+      row: 4,
+      w: 6,
+    })
+  })
+
   it('gives nothing to save where the Widget is back where it was', () => {
     const session = nudge(nudge(held(layout, 'clock0001'), RIGHT), LEFT)
     expect(dropKeys(session, editable(layout))).toBeNull()
