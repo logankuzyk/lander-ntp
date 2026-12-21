@@ -142,22 +142,38 @@ export type OptionDescription =
 /** A size on the Grid, in whole cells. */
 export type Cells = { h: number; w: number }
 
-/**
- * The sizes a Widget may have, in cells. Any whole number of cells between `smallest` and
- * `largest` is allowed, and the Widget's content fills whatever box it is given.
- */
-export type WidgetSizes<O> = {
-  /** The most it may be resized to. */
-  largest: Cells
-  /** The least it may be resized to; may depend on which options are on. */
-  smallest: ((options: O) => Cells) | Cells
-  /** Where it starts when added, which may depend on the options. Between smallest and largest. */
-  starting: (options: O) => Cells
+/** A Widget's three available sizes on the Grid, in whole cells. */
+export type WidgetSizes = { L: Cells; M: Cells; S: Cells }
+
+/** The size choice a Widget may have. */
+export type WidgetSize = keyof WidgetSizes
+
+/** The declared size nearest to the rectangle currently drawn, measured by cell area. */
+export function nearestSize(sizes: WidgetSizes, current: Cells): WidgetSize {
+  const area = current.w * current.h
+  return (['S', 'M', 'L'] as const).reduce((best, size) => {
+    const cells = sizes[size]
+    const bestCells = sizes[best]
+    const distance = Math.abs(cells.w * cells.h - area)
+    const bestDistance = Math.abs(bestCells.w * bestCells.h - area)
+    return distance < bestDistance ||
+      (distance === bestDistance && cells.w * cells.h < bestCells.w * bestCells.h)
+      ? size
+      : best
+  }, 'S')
 }
 
-/** The least size for these options; most Widgets keep one fixed size. */
-export function smallestSize<O>(sizes: WidgetSizes<O>, options: O): Cells {
-  return typeof sizes.smallest === 'function' ? sizes.smallest(options) : sizes.smallest
+/** The size a new Widget starts at. */
+export const STARTING_SIZE: WidgetSize = 'M'
+
+/** The cells for one of a Widget's three sizes. */
+export function cellsForSize(sizes: WidgetSizes, size: WidgetSize): Cells {
+  return sizes[size]
+}
+
+/** The least of a Widget's three sizes. */
+export function smallestSize(sizes: WidgetSizes, _options?: unknown): Cells {
+  return sizes.S
 }
 
 /**
@@ -238,8 +254,8 @@ export type WidgetDefinition<O, R = undefined, C = undefined> = {
    */
   needs?: readonly Need<O>[]
   options: readonly OptionDescription[]
-  /** How big it may be on the Grid, and how big it starts. */
-  sizes: WidgetSizes<O>
+  /** The three sizes it may have on the Grid. */
+  sizes: WidgetSizes
   /**
    * Where its data comes from. Run once every need is met; the View is drawn only with a
    * reading, and without one the box says why (see `messages`). Defined once, not rebuilt on

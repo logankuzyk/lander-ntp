@@ -31,7 +31,7 @@ const inReadingOrder = (a: DrawnWidget, b: DrawnWidget) =>
 
 /** Said when edit mode starts, to people who cannot see the frames. */
 const EDITING_HELP =
-  'Editing widgets. Tab moves between widgets. Enter picks one up; the arrow keys move it, Shift with the arrows resizes it, Enter puts it down, Escape puts it back.'
+  'Editing widgets. Tab moves between widgets. Enter picks one up; arrow keys move it, plus and minus change its size, Enter puts it down, Escape puts it back.'
 
 /** What a Widget this version does not know says in its box, in the shared error state's panel. */
 const UNKNOWN_NAME = 'Unknown widget'
@@ -69,22 +69,19 @@ function Dots() {
  * In edit mode the dots show over the Grid and each box is a frame (see Box). A polite live
  * region says so; it is on the page from the start, empty, so that what it says is announced.
  *
- * Also in edit mode, a Widget can be dragged to another place and resized from any of its eight
- * grips (see `useGridMove`): the Grid hears the pointer for all its boxes, so a box has nothing of
- * it in it. A dragged Widget is drawn in the cell it would be put down in, which is as far as it
- * may go; the cells a resize would have are outlined. The Layout is saved once, with `commit`,
+ * Also in edit mode, a Widget can be dragged to another place (see `useGridMove`): the Grid hears
+ * the pointer for all its boxes, so a box has nothing of it in it. A dragged Widget is drawn in
+ * the cell it would be put down in, which is as far as it may go. The Layout is saved once, with `commit`,
  * when it is put down. A focused frame can
- * also be picked up with Enter or Space, moved with the arrow keys and resized with Shift and
- * them, and put down with Enter or back with Escape (see `useGridKeys`): the same machine, the
- * same outline, the same one save. Nothing else here saves anything.
+ * also be picked up with Enter or Space, moved with the arrow keys and changed among three sizes with plus or minus,
+ * and put down with Enter or back with Escape (see `useGridKeys`). Nothing else here saves anything.
  */
 export function Grid({ commit, layout, page }: GridProps) {
   const { canChange, editing } = useEditMode()
   const grid = useRef<HTMLDivElement>(null)
-  const pointer = useGridMove({ commit, grid, layout })
-  const keys = useGridKeys({ commit, grid, layout })
   const [selected, setSelected] = useState<string | null>(null)
-  const [nearGrip, setNearGrip] = useState<string | null>(null)
+  const pointer = useGridMove({ commit, grid, layout })
+  const keys = useGridKeys({ commit, grid, layout, selectedId: selected })
   useEffect(() => {
     if (!editing) setSelected(null)
   }, [editing])
@@ -150,28 +147,6 @@ export function Grid({ commit, layout, page }: GridProps) {
           if (box?.dataset.widgetId) setSelected(box.dataset.widgetId)
           else if (event.target === event.currentTarget) setSelected(null)
         }}
-        onPointerLeave={() => setNearGrip(null)}
-        onPointerMoveCapture={(event) => {
-          // Browsers always identify a pointer; a few DOM test implementations leave it empty.
-          if ((event.pointerType && event.pointerType !== 'mouse') || (event.buttons ?? 0) !== 0) {
-            setNearGrip(null)
-            return
-          }
-          const grips = grid.current?.querySelectorAll<HTMLElement>('.widget-box__grip') ?? []
-          let closest: { distance: number; key: string } | null = null
-          for (const grip of grips) {
-            const rect = grip.getBoundingClientRect()
-            const distance = Math.hypot(
-              event.clientX - (rect.left + rect.width / 2),
-              event.clientY - (rect.top + rect.height / 2),
-            )
-            if (distance <= 24 && (!closest || distance < closest.distance)) {
-              const id = grip.closest<HTMLElement>('.widget-box')?.dataset.widgetId
-              if (id && grip.dataset.grip) closest = { distance, key: `${id}:${grip.dataset.grip}` }
-            }
-          }
-          setNearGrip((was) => (was === closest?.key ? was : (closest?.key ?? null)))
-        }}
       >
         {editing && <Dots />}
         {ghost && (
@@ -199,7 +174,6 @@ export function Grid({ commit, layout, page }: GridProps) {
                 held={state}
                 id={widget.placed.id}
                 key={widget.placed.id}
-                nearGrip={nearGrip}
                 onFocus={() => setSelected(widget.placed.id)}
                 options={widget.placed.options}
                 page={page}
@@ -213,7 +187,6 @@ export function Grid({ commit, layout, page }: GridProps) {
                 // Its panel says what it is, so no second name is drawn in edit mode.
                 label={null}
                 name={unknownWidgetName(layout, widget.placed.id)}
-                nearGrip={nearGrip}
                 onFocus={() => setSelected(widget.placed.id)}
                 placedId={widget.placed.id}
                 rect={rect}

@@ -1,7 +1,6 @@
 import { describe, expect, it } from 'vitest'
 
 import { DEFAULT_SETTINGS } from '@/settings/schema'
-import { smallestSize } from '@/widgetSystem/definition'
 import { defaultOptions, readOptions } from '@/widgetSystem/options'
 
 import { clockDefinition } from './definition'
@@ -75,18 +74,11 @@ describe('the Clock definition', () => {
     expect(clockDefinition.credit).toBeUndefined()
   })
 
-  it('starts at least at its smallest size and at most at its largest, whatever its options', () => {
-    const { largest, starting } = clockDefinition.sizes
-    const smallest = smallestSize(clockDefinition.sizes, defaultOptions(clockDefinition))
-    for (const showDate of [false, true]) {
-      for (const showSeconds of [false, true]) {
-        const size = starting({ showDate, showSeconds })
-
-        expect(size.w).toBeGreaterThanOrEqual(smallest.w)
-        expect(size.h).toBeGreaterThanOrEqual(smallest.h)
-        expect(size.w).toBeLessThanOrEqual(largest.w)
-        expect(size.h).toBeLessThanOrEqual(largest.h)
-      }
-    }
+  it('declares exactly three fixed sizes, with the medium size as its starting size', () => {
+    expect(clockDefinition.sizes).toEqual({
+      L: { h: 4, w: 8 },
+      M: { h: 3, w: 6 },
+      S: { h: 2, w: 3 },
+    })
   })
 })

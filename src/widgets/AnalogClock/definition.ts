@@ -31,11 +31,7 @@ export const analogClockDefinition: WidgetDefinition<AnalogClockOptions> = {
     { control: 'switch', default: true, id: 'showSeconds', label: 'Seconds hand' },
     { control: 'switch', default: false, id: 'showDate', label: 'Date window' },
   ],
-  sizes: {
-    largest: { h: 6, w: 6 },
-    smallest: { h: 2, w: 2 },
-    starting: () => ({ h: 2, w: 2 }),
-  },
+  sizes: { L: { h: 6, w: 6 }, M: { h: 4, w: 4 }, S: { h: 2, w: 2 } },
   type: 'analog-clock',
   View: AnalogClockView,
 }

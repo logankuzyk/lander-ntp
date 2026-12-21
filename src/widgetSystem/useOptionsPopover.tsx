@@ -3,10 +3,10 @@ import { createContext } from 'preact'
 import { useCallback, useContext, useEffect, useMemo, useRef, useState } from 'preact/hooks'
 
 import { useEditMode } from '@/components/EditMode/useEditMode'
-import { setOptions, settle } from '@/layout/ops'
+import { setOptions, settle, setWidgetSize } from '@/layout/ops'
 import type { Layout, PlacedWidget } from '@/layout/types'
 
-import type { PageValueName, PageValues } from './definition'
+import type { PageValueName, PageValues, WidgetSize } from './definition'
 import { widgetBox } from './focusBox'
 import { accessibleName } from './name'
 import { readOptions } from './options'
@@ -154,6 +154,16 @@ export function OptionsPopoverProvider({
       )
     : undefined
   const target = widget?.kind === 'known' ? widget : null
+  const sizeDisabledReasons = target
+    ? (Object.fromEntries(
+        (['S', 'M', 'L'] as const).flatMap((size) => {
+          const result = setWidgetSize({ layout, readOnly: !canChange }, target.placed.id, size)
+          return !result.ok && result.reason === 'overlap'
+            ? [[size, 'No room next to another Widget.']]
+            : []
+        }),
+      ) as Partial<Record<WidgetSize, string>>)
+    : undefined
   // A Widget that goes (another device removed it) takes its options with it for good: were they
   // only hidden, they would come back, uninvited, if it came back with the same id (an undo).
   useEffect(() => {
@@ -186,6 +196,22 @@ export function OptionsPopoverProvider({
       : Promise.resolve(true)
   }
 
+  const changeSize = (id: string, size: WidgetSize) => {
+    if (!loaded) return
+    const base = latest.current
+    const result = setWidgetSize({ layout: base, readOnly: !canChange }, id, size)
+    if (!result.ok || result.layout === base) return
+    latest.current = result.layout
+    const outcome = commit(result.layout)
+    if (outcome && typeof (outcome as Promise<unknown>).then === 'function') {
+      void (outcome as Promise<string>).then((saved) => {
+        if (saved !== 'saved' && saved !== 'superseded' && latest.current === result.layout) {
+          latest.current = base
+        }
+      })
+    }
+  }
+
   const controls = useMemo<OptionsPopoverControls>(
     () => ({ available: true, close, open, openId: target ? openedId : null, toggle }),
     [close, open, openedId, target, toggle],
@@ -209,10 +235,17 @@ export function OptionsPopoverProvider({
           onChange={(next) => change(opened.id, next)}
           onClose={close}
           onPageValueChange={onPageValueChange}
+          onSizeChange={(size) => changeSize(opened.id, size)}
           options={target.placed.options}
           page={page}
           pageValuesDisabled={pageValuesDisabled}
           readOnly={!canChange}
+          size={(['S', 'M', 'L'] as const).find((name) => {
+            const cells = target.definition.sizes[name]
+            return cells.w === target.placed.w && cells.h === target.placed.h
+          })}
+          sizeCurrentLabel={`${target.placed.w} × ${target.placed.h} (current)`}
+          sizeDisabledReasons={sizeDisabledReasons}
         />
       )}
     </OptionsPopoverContext.Provider>

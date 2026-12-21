@@ -7,18 +7,22 @@ type ChoiceProps<T extends string> = {
   choices: readonly { label: string; value: T }[]
   /** Shows the choice but does not open: the value may not be changed. */
   disabled?: boolean
+  disabledReasons?: Partial<Record<T, string>>
   label: string
   onChange: (value: T) => void
   value: T
+  valueLabel?: (value: T) => string | undefined
 }
 
 /** One of several values, as a row: the label, and a menu at the end. */
 export function Choice<T extends string>({
   choices,
   disabled = false,
+  disabledReasons,
   label,
   onChange,
   value,
+  valueLabel,
 }: ChoiceProps<T>) {
   const labelId = useId()
   return (
@@ -28,8 +32,12 @@ export function Choice<T extends string>({
         disabled={disabled}
         labelId={labelId}
         onChange={onChange}
-        options={choices.map((choice) => [choice.value, choice.label] as const)}
+        options={choices.map(
+          (choice) =>
+            [choice.value, choice.label, undefined, disabledReasons?.[choice.value]] as const,
+        )}
         value={value}
+        valueLabel={valueLabel}
       />
     </div>
   )

@@ -9,7 +9,8 @@ import { withPage } from '../../../.storybook/withPage'
 import { Date } from './Date'
 import { dateDefinition } from './definition'
 
-const { largest, starting } = dateDefinition.sizes
+const largest = dateDefinition.sizes.L
+const starting = dateDefinition.sizes.M
 const smallest = smallestSize(dateDefinition.sizes, defaultOptions(dateDefinition))
 const centred = ({ h, w }: { h: number; w: number }): Rect => ({
   col: 1 + Math.floor((12 - w) / 2),
@@ -19,10 +20,10 @@ const centred = ({ h, w }: { h: number; w: number }): Rect => ({
 })
 const base = defaultOptions(dateDefinition)
 const meta = {
-  args: { cells: starting(base), ...base, locale: 'en-US' },
+  args: { cells: starting, ...base, locale: 'en-US' },
   component: Date,
   decorators: [withBox, withPage],
-  parameters: { box: centred(starting(base)) },
+  parameters: { box: centred(starting) },
   title: 'Date/Ready',
 } satisfies Meta<typeof Date>
 export default meta

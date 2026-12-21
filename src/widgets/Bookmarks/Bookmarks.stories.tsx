@@ -12,14 +12,14 @@ const meta = {
 export default meta
 type Story = StoryObj<typeof meta>
 
-export const Smallest: Story = { args: { cells: { h: 2, w: 2 }, mode: 'ready' } }
+export const Smallest: Story = { args: { cells: { h: 3, w: 2 }, mode: 'ready' } }
 export const Starting: Story = {}
-export const Largest: Story = { args: { cells: { h: 8, w: 6 }, mode: 'ready' } }
+export const Largest: Story = { args: { cells: { h: 8, w: 4 }, mode: 'ready' } }
 
 export const Overflow: Story = {
-  args: { cells: { h: 2, w: 2 }, mode: 'ready', showFolderName: false },
+  args: { cells: { h: 3, w: 2 }, mode: 'ready', showFolderName: false },
 }
 export const NoFolderName: Story = {
   args: { cells: { h: 3, w: 2 }, mode: 'ready', showFolderName: false },
 }
-export const Empty: Story = { args: { cells: { h: 2, w: 2 }, mode: 'empty' } }
+export const Empty: Story = { args: { cells: { h: 3, w: 2 }, mode: 'empty' } }

@@ -118,7 +118,7 @@ describe('Grid, picking a Widget up from the keyboard', () => {
 
     expect(held(box('clock'))).toBe(true)
     expect(said()).toBe(
-      'Clock picked up at column 5, row 4. Arrow keys move it, Enter puts it down, Escape puts it back. Shift with the arrow keys resizes it.',
+      'Clock picked up at column 5, row 4. Arrow keys move it, Enter puts it down, Escape puts it back. Plus and minus change its size.',
     )
     // The outline of where it would land is where it is.
     expect(ghost()?.style.gridColumn).toBe('5 / span 4')
@@ -277,6 +277,31 @@ describe('Grid, moving a picked-up Widget with the arrow keys', () => {
   })
 })
 
+describe('Grid, changing a picked-up Widget size with the size keys', () => {
+  it('steps from medium to large and announces the new size', () => {
+    const { box, said } = setup(layoutOf(clock('clock0001', 5, 4, 6, 3)))
+    box('clock').focus()
+    key(box('clock'), 'Enter')
+
+    key(box('clock'), '+')
+
+    expect(box('clock').style.gridColumn).toBe('5 / span 8')
+    expect(box('clock').style.gridRow).toBe('4 / span 4')
+    expect(said()).toContain('8 columns by 4 rows')
+  })
+
+  it('changes the size of a selected Widget without picking it up', () => {
+    const { box, commit } = setup(layoutOf(clock('clock0001', 5, 4)))
+    fireEvent.click(box('clock'))
+
+    key(box('clock'), '+')
+
+    expect(commit).toHaveBeenCalledTimes(1)
+    const next = commit.mock.calls[0]?.[0] as Layout
+    expect(placesIn(next).clock0001).toMatchObject({ col: 5, h: 3, row: 4, w: 6 })
+  })
+})
+
 describe('Grid, a picked-up Widget refused over a neighbour', () => {
   it('goes red over the Weather, says it is blocked, and puts down nothing with Enter', () => {
     const { box, commit, ghost, said } = setup()
@@ -414,113 +439,6 @@ describe('Grid, putting a picked-up Widget back', () => {
   })
 })
 
-describe('Grid, resizing a picked-up Widget with Shift and the arrow keys', () => {
-  const ROOMY = layoutOf(clock('clock0001', 3, 3), weather('wthr0001', 11, 1))
-
-  it('makes it wider and taller from its top left corner, and says its size', () => {
-    const { box, ghost, said } = setup(ROOMY)
-    box('clock').focus()
-    key(box('clock'), 'Enter')
-
-    key(box('clock'), 'ArrowRight', { shiftKey: true })
-    expect(said()).toBe('5 columns by 2 rows.')
-    expect(box('clock').style.gridColumn).toBe('3 / span 5')
-    expect(ghost()?.style.gridColumn).toBe('3 / span 5')
-
-    key(box('clock'), 'ArrowDown', { shiftKey: true })
-    expect(said()).toBe('5 columns by 3 rows.')
-    expect(box('clock').style.gridRow).toBe('3 / span 3')
-
-    key(box('clock'), 'ArrowLeft', { shiftKey: true })
-    key(box('clock'), 'ArrowUp', { shiftKey: true })
-    expect(said()).toBe('4 columns by 2 rows.')
-  })
-
-  it('stops at the largest and the smallest and says which', () => {
-    const { box, said } = setup(ROOMY)
-    box('clock').focus()
-    key(box('clock'), 'Enter')
-    for (let i = 0; i < 6; i++) key(box('clock'), 'ArrowRight', { shiftKey: true })
-    expect(box('clock').style.gridColumn).toBe('3 / span 8')
-    expect(said()).toBe('8 columns by 2 rows. Largest size.')
-    for (let i = 0; i < 7; i++) key(box('clock'), 'ArrowLeft', { shiftKey: true })
-    expect(box('clock').style.gridColumn).toBe('3 / span 3')
-    expect(said()).toBe('3 columns by 2 rows. Smallest size.')
-    for (let i = 0; i < 5; i++) key(box('clock'), 'ArrowDown', { shiftKey: true })
-    expect(box('clock').style.gridRow).toBe('3 / span 4')
-    for (let i = 0; i < 3; i++) key(box('clock'), 'ArrowUp', { shiftKey: true })
-    expect(box('clock').style.gridRow).toBe('3 / span 2')
-  })
-
-  it('moves and resizes in one pick-up and saves once, when it is put down', () => {
-    const { box, commit } = setup(ROOMY)
-    box('clock').focus()
-    key(box('clock'), 'Enter')
-    key(box('clock'), 'ArrowRight')
-    key(box('clock'), 'ArrowDown', { shiftKey: true })
-    key(box('clock'), 'ArrowRight', { shiftKey: true })
-    key(box('clock'), 'ArrowDown')
-    expect(commit).not.toHaveBeenCalled()
-
-    key(box('clock'), 'Enter')
-
-    expect(commit).toHaveBeenCalledTimes(1)
-    expect(placesIn(commit.mock.calls[0]?.[0] as Layout).clock0001).toEqual({
-      col: 4,
-      h: 3,
-      row: 4,
-      w: 5,
-    })
-  })
-
-  it('says the size as well when it is put down resized', () => {
-    const { box, said } = setup(ROOMY)
-    box('clock').focus()
-    key(box('clock'), 'Enter')
-    key(box('clock'), 'ArrowRight', { shiftKey: true })
-    key(box('clock'), 'Enter')
-    expect(said()).toBe('Clock put down at column 3, row 3, 5 columns by 2 rows.')
-  })
-
-  it('is refused over a neighbour, as a resize by the handle is', () => {
-    const beside = layoutOf(clock('clock0001', 3, 4), weather('wthr0001', 8, 4))
-    const { box, commit, ghost, said } = setup(beside)
-    box('clock').focus()
-    key(box('clock'), 'Enter')
-    key(box('clock'), 'ArrowRight', { shiftKey: true })
-    expect(ghost()?.dataset.valid).toBe('true')
-    key(box('clock'), 'ArrowRight', { shiftKey: true })
-    expect(ghost()?.dataset.valid).toBe('false')
-    expect(said()).toBe('6 columns by 2 rows. Another widget is there.')
-    key(box('clock'), 'Enter')
-    expect(commit).not.toHaveBeenCalled()
-  })
-
-  it('needs a pick-up first: Shift and an arrow on a Widget that is not up do nothing', () => {
-    const { box, commit } = setup(ROOMY)
-    box('clock').focus()
-    key(box('clock'), 'ArrowRight', { shiftKey: true })
-    expect(box('clock').style.gridColumn).toBe('3 / span 4')
-    expect(commit).not.toHaveBeenCalled()
-  })
-
-  it('cannot resize a Widget of a type this version does not know, and says so', () => {
-    const future = layoutOf({ ...clock('futr0001', 3, 3), type: 'future-widget' })
-    const { box, commit, said } = setup(future)
-    const unknown = box('future-widget')
-    unknown.focus()
-    key(unknown, 'Enter')
-    expect(said()).toMatch(
-      /^Unknown widget, future-widget picked up at column 3, row 3\. Arrow keys move it, Enter puts it down, Escape puts it back\.$/,
-    )
-    key(unknown, 'ArrowRight', { shiftKey: true })
-    expect(said()).toBe("Unknown widget, future-widget can't be resized.")
-    key(unknown, 'ArrowRight')
-    key(unknown, 'Enter')
-    expect(placesIn(commit.mock.calls[0]?.[0] as Layout).futr0001).toMatchObject({ col: 4, w: 4 })
-  })
-})
-
 describe('Grid, keys that belong to a picked-up Widget', () => {
   it('keeps → from changing the photo while a Widget is up, and not before or after', () => {
     const { box, onNext } = setup()
@@ -568,7 +486,7 @@ describe('Grid, keys that belong to a picked-up Widget', () => {
 
 describe('Grid, the live region', () => {
   const editingHelp =
-    'Editing widgets. Tab moves between widgets. Enter picks one up; the arrow keys move it, Shift with the arrows resizes it, Enter puts it down, Escape puts it back.'
+    'Editing widgets. Tab moves between widgets. Enter picks one up; arrow keys move it, plus and minus change its size, Enter puts it down, Escape puts it back.'
 
   it('is the one it already has, polite, and says the editing help until something else is said', () => {
     const { box, said, view } = setup()
@@ -705,36 +623,6 @@ describe('Grid, what starts a pick-up', () => {
     expect(held(box('clock'))).toBe(false)
     key(box('clock'), 'Enter')
     expect(held(box('clock'))).toBe(true)
-  })
-})
-
-describe('Grid, resizing only the height of a picked-up Widget', () => {
-  it('is put down: Shift and Down, then Enter, saves the taller Widget', () => {
-    const { box, commit, said } = setup()
-    box('clock').focus()
-    key(box('clock'), 'Enter')
-    key(box('clock'), 'ArrowDown', { shiftKey: true })
-
-    key(box('clock'), 'Enter')
-
-    expect(commit).toHaveBeenCalledTimes(1)
-    expect(placesIn(commit.mock.calls[0]?.[0] as Layout).clock0001).toEqual({
-      col: 5,
-      h: 3,
-      row: 4,
-      w: 4,
-    })
-    expect(said()).toBe('Clock put down at column 5, row 4, 4 columns by 3 rows.')
-  })
-
-  it('is not saved when it is made taller and shorter again', () => {
-    const { box, commit } = setup()
-    box('clock').focus()
-    key(box('clock'), 'Enter')
-    key(box('clock'), 'ArrowDown', { shiftKey: true })
-    key(box('clock'), 'ArrowUp', { shiftKey: true })
-    key(box('clock'), 'Enter')
-    expect(commit).not.toHaveBeenCalled()
   })
 })
 

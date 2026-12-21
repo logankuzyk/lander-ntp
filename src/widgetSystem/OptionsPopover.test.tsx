@@ -61,6 +61,16 @@ describe('OptionsPopover', () => {
     expect(screen.getByRole('switch', { name: 'Show date' })).toBeTruthy()
   })
 
+  it('shows the stored dimensions when they do not match a declared size', () => {
+    draw(widgetBox({ bottom: 300, left: 100, right: 300, top: 200 }), {
+      cells: { h: 2, w: 4 },
+      onSizeChange: vi.fn(),
+      sizeCurrentLabel: '4 × 2 (current)',
+    })
+
+    expect(screen.getByRole('combobox', { name: 'Size' }).textContent).toContain('4 × 2 (current)')
+  })
+
   it('sits to the right of the Widget, level with its top, as placeBeside says', () => {
     sizeOf(320, 240)
     draw(widgetBox({ bottom: 300, left: 100, right: 300, top: 200 }))

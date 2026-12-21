@@ -8,12 +8,12 @@ import { dateDefinition } from './definition'
 describe('Date definition', () => {
   it('starts within its smallest and largest sizes and exposes all five options', () => {
     const options = defaultOptions(dateDefinition)
-    const { h, w } = dateDefinition.sizes.starting(options)
+    const { h, w } = dateDefinition.sizes.M
     const smallest = smallestSize(dateDefinition.sizes, options)
     expect(w).toBeGreaterThanOrEqual(smallest.w)
     expect(h).toBeGreaterThanOrEqual(smallest.h)
-    expect(w).toBeLessThanOrEqual(dateDefinition.sizes.largest.w)
-    expect(h).toBeLessThanOrEqual(dateDefinition.sizes.largest.h)
+    expect(w).toBeLessThanOrEqual(dateDefinition.sizes.L.w)
+    expect(h).toBeLessThanOrEqual(dateDefinition.sizes.L.h)
     expect(dateDefinition.options.map(({ id }) => id)).toEqual([
       'format',
       'showYear',

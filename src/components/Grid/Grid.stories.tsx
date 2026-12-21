@@ -1,12 +1,11 @@
 import type { Meta, StoryObj } from '@storybook/preact-vite'
-import { fireEvent, userEvent } from 'storybook/test'
+import { userEvent, within } from 'storybook/test'
 
 import { App } from '@/entrypoints/newtab/App'
 import { PAGE_SEEDS, seedPage } from '@/test/seed'
 
 import { holdDrag } from '../../../.storybook/holdDrag'
 import { arrows, holdKeys } from '../../../.storybook/holdKeys'
-import { holdResize } from '../../../.storybook/holdResize'
 import { startEditing } from '../../../.storybook/startEditing'
 
 // The whole page, as `App` stories are: no `withPage`. Each story seeds the storage it needs, and
@@ -22,26 +21,14 @@ export default meta
 
 type Story = StoryObj<typeof meta>
 
-/**
- * The seeded readings are fresh for 30 minutes. A story left open longer would ask Open-Meteo
- * for new ones: a request that never settles keeps the reading and sends nothing.
- */
-function sendNothing() {
-  const real = globalThis.fetch
-  globalThis.fetch = () => new Promise<Response>(() => {})
-  return () => {
-    globalThis.fetch = real
-  }
-}
-
-/** Nothing stored but the defaults: the Clock alone, in the middle (column 5, row 4, 4 by 2). */
+/** Nothing stored but the defaults: the Clock alone, in the middle (column 4, row 4, 6 by 3). */
 export const NewInstall: Story = {
   beforeEach: () => seedPage(PAGE_SEEDS.gridNewInstall),
 }
 
 /**
  * Updated with the Clock and the Weather on: the Layout is worked out from the settings, the
- * Weather in the top right corner (column 11, row 1, 2 by 2) and the Clock where it was.
+ * Weather in the top right corner (column 12, row 1, 1 by 1) and the Clock where it was.
  */
 export const UpdatedClockAndWeather: Story = {
   beforeEach: async () => {
@@ -130,62 +117,36 @@ export const EditingFocused: Story = {
   },
 }
 
-/** Edit mode with every Widget unselected: all eight grips stay hidden until selection or proximity. */
-export const GripsUnselected: Story = {
+/** The Clock's Large size is unavailable because the Weather is in its way. */
+export const SizeBlockedByNeighbour: Story = {
   beforeEach: async () => {
-    await seedPage(PAGE_SEEDS.gridUpdatedClockAndWeather)
-    return sendNothing()
-  },
-  play: async ({ canvasElement }) => {
-    await startEditing(canvasElement)
-  },
-}
-
-/** The Clock is selected: the white outline and all eight grips remain visible. */
-export const GripsSelected: Story = {
-  beforeEach: async () => {
-    await seedPage(PAGE_SEEDS.gridUpdatedClockAndWeather)
+    const seed = structuredClone(PAGE_SEEDS.gridResizeBeside)
+    const layout = seed.layout as { widgets: Array<Record<string, unknown>> }
+    const [clock, weather] = layout.widgets
+    if (!clock || !weather) throw new Error('the seeded Clock and Weather are on the Grid')
+    Object.assign(clock, { col: 1, h: 2, row: 4, w: 3 })
+    Object.assign(weather, { col: 8, row: 4 })
+    await seedPage(seed)
     return sendNothing()
   },
   play: async ({ canvasElement }) => {
     const canvas = await startEditing(canvasElement)
-    await userEvent.click(await canvas.findByRole('group', { name: 'Clock' }))
-  },
-}
-
-/** A mouse near an unselected Clock corner reveals that one grip. */
-export const GripsNearPointer: Story = {
-  beforeEach: async () => {
-    await seedPage(PAGE_SEEDS.gridUpdatedClockAndWeather)
-    return sendNothing()
-  },
-  play: async ({ canvasElement }) => {
-    await startEditing(canvasElement)
-    const grid = canvasElement.querySelector<HTMLElement>('.grid')
-    const grip = canvasElement.querySelector<HTMLElement>(
-      '.widget-box[data-widget="clock"] .widget-box__grip[data-grip="se"]',
-    )
-    if (!grid || !grip) throw new Error('the Clock south-east grip is on the Grid')
-    const bounds = grip.getBoundingClientRect()
-    fireEvent.pointerMove(grid, {
-      buttons: 0,
-      clientX: bounds.left + bounds.width / 2,
-      clientY: bounds.top + bounds.height / 2,
-      pointerType: 'mouse',
+    await userEvent.click(await canvas.findByRole('button', { name: 'Clock options' }))
+    const dialog = await canvas.findByRole('dialog', { name: 'Clock options' })
+    await userEvent.click(await within(dialog).findByRole('combobox', { name: 'Size' }))
+    await within(dialog).findByRole('option', {
+      name: 'Large — No room next to another Widget.',
     })
   },
 }
 
-/** The smallest Weather (2 by 2) is selected to show how the touch sized grips fit its frame. */
-export const GripsOnSmallWidget: Story = {
-  beforeEach: async () => {
-    await seedPage(PAGE_SEEDS.gridResizeRoom)
-    return sendNothing()
-  },
-  play: async ({ canvasElement }) => {
-    const canvas = await startEditing(canvasElement)
-    await userEvent.click(await canvas.findByRole('group', { name: /Weather/ }))
-  },
+/** Prevents a long-lived story from sending requests to a source. */
+function sendNothing() {
+  const real = globalThis.fetch
+  globalThis.fetch = () => new Promise<Response>(() => {})
+  return () => {
+    globalThis.fetch = real
+  }
 }
 
 /**
@@ -264,95 +225,9 @@ export const DraggingReducedMotion: Story = {
 }
 
 /**
- * The Clock held by its handle, at its bottom right corner, two columns and a row bigger: the
- * Clock grows with the pointer, and an outline shows the cells it will have (6 by 3 from column
- * 3, row 3). The pointer is still down, so nothing has been saved.
- */
-export const Resizing: Story = {
-  beforeEach: async () => {
-    await seedPage(PAGE_SEEDS.gridResizeRoom)
-    return sendNothing()
-  },
-  play: async ({ canvasElement }) => {
-    await holdResize(canvasElement, 'Clock', { cols: 2, rows: 1 })
-  },
-}
-
-/**
- * The Clock pulled exactly to its largest size, 8 by 4: the outline is allowed. Pulling back to
- * its smallest, 3 by 2, is shown in `ResizeStopsAtSmallest`.
- */
-export const ResizeStopsAtLimits: Story = {
-  beforeEach: async () => {
-    await seedPage(PAGE_SEEDS.gridResizeRoom)
-    return sendNothing()
-  },
-  play: async ({ canvasElement }) => {
-    await holdResize(canvasElement, 'Clock', { cols: 4, rows: 2 })
-  },
-}
-
-/**
- * The Clock pulled exactly to its smallest size, 3 by 2: the outline remains allowed.
- */
-export const ResizeStopsAtSmallest: Story = {
-  beforeEach: async () => {
-    await seedPage(PAGE_SEEDS.gridResizeRoom)
-    return sendNothing()
-  },
-  play: async ({ canvasElement }) => {
-    await holdResize(canvasElement, 'Clock', { cols: -1, rows: 0 })
-  },
-}
-
-/**
- * The Clock pulled over the Weather beside it: the outline is red and dashed, because the size
- * is refused. Letting go would put the Clock back at the size it had, with no error and nothing
- * saved.
- */
-export const ResizeRefused: Story = {
-  beforeEach: async () => {
-    await seedPage(PAGE_SEEDS.gridResizeBeside)
-    return sendNothing()
-  },
-  play: async ({ canvasElement }) => {
-    await holdResize(canvasElement, 'Clock', { cols: 3, rows: 0 })
-  },
-}
-
-/**
- * Resizing with the system asking for reduced motion: the Clock does not follow the pointer, it
- * is the whole cells it will have. It is held a little off the cell, so following would show.
- */
-export const ResizeReducedMotion: Story = {
-  beforeEach: async () => {
-    await seedPage(PAGE_SEEDS.gridResizeRoom)
-    const restoreFetch = sendNothing()
-    const real = window.matchMedia.bind(window)
-    // Only the question about motion is answered differently; its answer never changes here.
-    window.matchMedia = (query: string) =>
-      query.includes('prefers-reduced-motion')
-        ? ({
-            addEventListener: () => {},
-            matches: true,
-            media: query,
-            removeEventListener: () => {},
-          } as unknown as MediaQueryList)
-        : real(query)
-    return () => {
-      window.matchMedia = real
-      restoreFetch()
-    }
-  },
-  play: async ({ canvasElement }) => {
-    await holdResize(canvasElement, 'Clock', { cols: 1.6, rows: 0.4 })
-  },
-}
-
-/**
  * The Clock picked up from the keyboard (Enter on its frame): lifted above the others, with an
- * outline of where it would be put down, which is where it is. Arrow keys move it, Shift and the
- * arrows resize it, Enter puts it down and Escape puts it back. A screen reader hears "Clock
+ * outline of where it would be put down, which is where it is. Arrow keys move it, Enter puts it
+ * down and Escape puts it back. A screen reader hears "Clock
  * picked up at column 5, row 4" and the keys. Nothing is saved until it is put down.
  */
 export const KeyboardPickedUp: Story = {
@@ -376,38 +251,6 @@ export const KeyboardMoved: Story = {
   },
   play: async ({ canvasElement }) => {
     await holdKeys(canvasElement, 'Clock', [...arrows('Right', 2), ...arrows('Down', 1)])
-  },
-}
-
-/**
- * The Clock picked up and made two columns wider and a row taller with Shift and the arrow keys:
- * 6 by 3 from column 3, row 3. It lays itself out in the size it will be as each key is pressed.
- */
-export const KeyboardResizing: Story = {
-  beforeEach: async () => {
-    await seedPage(PAGE_SEEDS.gridResizeRoom)
-    return sendNothing()
-  },
-  play: async ({ canvasElement }) => {
-    await holdKeys(canvasElement, 'Clock', [
-      ...arrows('Right', 2, true),
-      ...arrows('Down', 1, true),
-    ])
-  },
-}
-
-/**
- * Shift and the right arrow pressed more times than the Clock has room for: it stops at its
- * largest width, 8 columns, and says "Largest size". Shift and the left arrow stops it at its
- * smallest, 3 columns, the same way.
- */
-export const KeyboardResizeStopsAtLimits: Story = {
-  beforeEach: async () => {
-    await seedPage(PAGE_SEEDS.gridResizeRoom)
-    return sendNothing()
-  },
-  play: async ({ canvasElement }) => {
-    await holdKeys(canvasElement, 'Clock', arrows('Right', 6, true))
   },
 }
 

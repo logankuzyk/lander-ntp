@@ -1,11 +1,8 @@
 import { collides, COLS, drawnRects, type Rect, ROWS } from '@/layout/geometry'
-import { type Editable, moveWidget, placeWidget } from '@/layout/ops'
+import { type Editable, moveWidget, setWidgetSize } from '@/layout/ops'
 import type { Layout } from '@/layout/types'
-import type { Cells } from '@/widgetSystem/definition'
-import { smallestSize } from '@/widgetSystem/definition'
+import type { WidgetSize } from '@/widgetSystem/definition'
 import type { AnyWidgetDefinition } from '@/widgetSystem/registry'
-
-import type { Grip } from './grips'
 
 /**
  * A point on the Grid in cells, counted from its top left corner: (0, 0) is that corner, (1, 0)
@@ -15,8 +12,8 @@ import type { Grip } from './grips'
 export type Point = { col: number; row: number }
 
 /**
- * What a Widget being moved and a Widget being resized have in common: which Widget, where it
- * was and what the others take, and where it would end up if dropped now.
+ * What a Widget being moved needs: which Widget, where it was and what the others take, and where
+ * it would end up if dropped now.
  */
 type Held = {
   /** How far into the Widget the pointer was when it was picked up, in cells. */
@@ -41,32 +38,6 @@ export type MoveSession = Held & {
   readonly at: Point
   readonly kind: 'move'
 }
-
-/**
- * A Widget being resized by one of its eight grips: the same machine, with the opposite sides
- * fixed and the size changing. `grab` is how far the pointer was from the moving side at pick-up,
- * so the Widget does not jump. `place` is the snapped size and position, refused when disallowed.
- */
-export type ResizeSession = Held & {
-  /** The Widget's definition, which its smallest and largest sizes are read from. */
-  readonly definition: AnyWidgetDefinition
-  /** The Layout ops validate each pointer target against the Layout at pick-up. */
-  readonly editable?: Editable
-  /** The sides that follow the pointer; the opposite sides stay fixed. */
-  readonly grip: Grip
-  readonly kind: 'resize'
-  readonly options: Record<string, unknown>
-  /** Keyboard resize keeps its existing clamp-at-limits behavior; pointer grips refuse overshoot. */
-  readonly rejectLimits: boolean
-  /**
-   * The size under the pointer, in cells and not snapped, kept between the Widget's smallest and
-   * largest and on the Grid: what the Widget is drawn at while it follows the pointer.
-   */
-  readonly size: Cells
-}
-
-/** A Widget in the air, held by its body (a move) or by a grip (a resize). */
-export type Session = MoveSession | ResizeSession
 
 /** Where the Grid is on the screen, in pixels: what `getBoundingClientRect` says of it. */
 export type GridBox = { height: number; left: number; top: number; width: number }
@@ -114,70 +85,15 @@ export function pickUp(
 }
 
 /**
- * Picks up the grip of the Widget with this id, with the pointer at `pointer`. Nothing where the
- * Layout may not be changed,
- * or there is no such Widget, or it has no place to be drawn, or it is of a type this version
- * does not know, which has no sizes to resize between.
- */
-export function pickUpResize(
-  editable: Editable,
-  id: string,
-  pointer: Point,
-  grip: Grip = 'se',
-  rejectLimits = true,
-): ResizeSession | null {
-  const { layout, readOnly } = editable
-  if (readOnly) return null
-  const drawn = drawnRects(layout)
-  const mine = drawn.find(({ widget }) => widget.placed.id === id)
-  if (mine?.widget.kind !== 'known') return null
-  const { rect } = mine
-  return {
-    definition: mine.widget.definition,
-    editable,
-    grab: {
-      col: grip.includes('w')
-        ? pointer.col - (rect.col - 1)
-        : grip.includes('e')
-          ? pointer.col - (rect.col - 1 + rect.w)
-          : 0,
-      row: grip.includes('n')
-        ? pointer.row - (rect.row - 1)
-        : grip.includes('s')
-          ? pointer.row - (rect.row - 1 + rect.h)
-          : 0,
-    },
-    grip,
-    id,
-    kind: 'resize',
-    options: mine.widget.options,
-    origin: rect,
-    others: drawn.filter((other) => other !== mine).map((other) => other.rect),
-    place: rect,
-    rejectLimits,
-    size: { h: rect.h, w: rect.w },
-    valid: true,
-  }
-}
-
-/**
  * The pointer is now at `pointer`.
  *
  * - A move: the Widget follows it (`at`), kept on the Grid, and `place` is the cell it snaps to:
  *   the nearest one, so it lands where it is nearest to being.
- * - A resize: the side under the selected grip follows the pointer and the opposite side stays
- *   put. `size` is
- *   the size under the pointer and `place` the whole cells it snaps to (the nearest). Both are
- *   drawn within the Grid and size limits, and refused if the pointer asks to go beyond them.
- *
  * Over another Widget it is refused (`valid` is false), and `place` still says where it would
  * go, so that the outline can be drawn there in red.
  */
-export function move(session: MoveSession, pointer: Point): MoveSession
-export function move(session: ResizeSession, pointer: Point): ResizeSession
-export function move(session: Session, pointer: Point): Session
-export function move(session: Session, pointer: Point): Session {
-  return session.kind === 'resize' ? resizeTo(session, pointer) : moveTo(session, pointer)
+export function move(session: MoveSession, pointer: Point): MoveSession {
+  return moveTo(session, pointer)
 }
 
 /**
@@ -213,91 +129,13 @@ function moveTo(session: MoveSession, pointer: Point): MoveSession {
   return { ...session, at, place, valid: !session.others.some((other) => collides(place, other)) }
 }
 
-function resizeTo(session: ResizeSession, pointer: Point): ResizeSession {
-  const { definition, grab, grip, options, origin } = session
-  const west = grip.includes('w')
-  const east = grip.includes('e')
-  const north = grip.includes('n')
-  const south = grip.includes('s')
-  const fixedLeft = origin.col - 1
-  const fixedTop = origin.row - 1
-  const fixedRight = fixedLeft + origin.w
-  const fixedBottom = fixedTop + origin.h
-  const room = {
-    h: north ? fixedBottom : ROWS - fixedTop,
-    w: west ? fixedRight : COLS - fixedLeft,
-  }
-  const wanted = {
-    h: north
-      ? fixedBottom - (pointer.row - grab.row)
-      : south
-        ? pointer.row - grab.row - fixedTop
-        : origin.h,
-    w: west
-      ? fixedRight - (pointer.col - grab.col)
-      : east
-        ? pointer.col - grab.col - fixedLeft
-        : origin.w,
-  }
-  const { largest } = definition.sizes
-  const smallest = smallestSize(definition.sizes, options)
-  const clampOnAxis = (value: number, least: number, most: number, space: number) =>
-    Math.min(Math.max(value, least), most, space)
-  const size = {
-    h: north || south ? clampOnAxis(wanted.h, smallest.h, largest.h, room.h) : origin.h,
-    w: west || east ? clampOnAxis(wanted.w, smallest.w, largest.w, room.w) : origin.w,
-  }
-  const snapped = {
-    h: north || south ? clampOnAxis(Math.round(wanted.h), smallest.h, largest.h, room.h) : origin.h,
-    w: west || east ? clampOnAxis(Math.round(wanted.w), smallest.w, largest.w, room.w) : origin.w,
-  }
-  const place = {
-    col: west ? fixedRight - snapped.w + 1 : origin.col,
-    h: snapped.h,
-    row: north ? fixedBottom - snapped.h + 1 : origin.row,
-    w: snapped.w,
-  }
-  const requested = {
-    col: west ? fixedRight - Math.round(wanted.w) + 1 : origin.col,
-    h: north || south ? Math.round(wanted.h) : origin.h,
-    row: north ? fixedBottom - Math.round(wanted.h) + 1 : origin.row,
-    w: west || east ? Math.round(wanted.w) : origin.w,
-  }
-  const allowed = session.editable && placeWidget(session.editable, session.id, requested)
-  // A Layout may contain a Widget already smaller than its definition allows. The ops keep that
-  // stored size until a resize, but also accept a no-op placement at it. If the Grid edge leaves
-  // less room than the smallest size, ask the same ops about that smallest position so the
-  // pointer preview is refused instead of appearing to accept an impossible resize.
-  const smallestPlace = {
-    col: west ? fixedRight - smallest.w + 1 : origin.col,
-    h: north || south ? smallest.h : origin.h,
-    row: north ? fixedBottom - smallest.h + 1 : origin.row,
-    w: west || east ? smallest.w : origin.w,
-  }
-  const smallestFits =
-    ((!west && !east) || place.w >= smallest.w) && ((!north && !south) || place.h >= smallest.h)
-      ? true
-      : session.editable !== undefined &&
-        placeWidget(session.editable, session.id, smallestPlace).ok
-  return {
-    ...session,
-    place,
-    size,
-    valid: session.rejectLimits
-      ? allowed?.ok === true && smallestFits
-      : !session.others.some((other) => collides(place, other)),
-  }
-}
-
 /**
  * Puts the Widget down where `session` has it. The next Layout, to save in one write, or null
- * where there is nothing to save: the place is refused, or it is where the Widget was (or the
- * size it had), or the Layout may not be changed. It is checked again against `editable`, which
+ * where there is nothing to save: the place is refused, or it is where the Widget was, or the Layout may not be changed. It is checked again against `editable`, which
  * is the Layout as it is now (another tab may have changed it since the pick-up), by
- * `moveWidget` or `resizeWidget`, so what is saved is what that operation allows.
+ * `moveWidget`, so what is saved is what that operation allows.
  */
-export function drop(session: Session, editable: Editable): Layout | null {
-  if (session.kind === 'resize') return dropResize(session, editable)
+export function drop(session: MoveSession, editable: Editable): Layout | null {
   const { col, row } = session.place
   if (col === session.origin.col && row === session.origin.row) return null
   const result = moveWidget(editable, session.id, { col, row })
@@ -306,43 +144,18 @@ export function drop(session: Session, editable: Editable): Layout | null {
 }
 
 /**
- * The size is the one `move` already kept between the Widget's smallest and largest, so
- * `resizeWidget`, which refuses a size outside them and never clamps, is given one it allows
- * and has only the neighbours and the Grid to check.
- */
-function dropResize(session: ResizeSession, editable: Editable): Layout | null {
-  if (!session.valid) return null
-  const { col, h, row, w } = session.place
-  if (
-    col === session.origin.col &&
-    row === session.origin.row &&
-    w === session.origin.w &&
-    h === session.origin.h
-  )
-    return null
-  const result = placeWidget(editable, session.id, session.place)
-  if (!result.ok || result.layout === editable.layout) return null
-  return result.layout
-}
-
-/**
  * Why a key's step did not go all the way, when it did not:
  *
  * - `edge`: the Grid ends there.
- * - `largest` / `smallest`: the Widget is as big or as small as its definition allows.
- * - `unresizable`: it is of a type this version does not know, which has no sizes to resize between.
  */
-export type KeyLimit = 'edge' | 'largest' | 'smallest' | 'unresizable'
+export type KeyLimit = 'edge'
 
 /**
  * A Widget picked up from the keyboard, from the pick-up to the put-down. It is a value, as
  * `Session` is: every step gives the next, and none changes the one it was given or the Layout.
  *
- * It is the pointer's machine driven in whole cells: a step is the pointer moving by one cell,
- * handed to `move` as a move or as a resize, so the clamping to the Grid and to the Widget's
- * sizes, and the refusal over a neighbour, are the same code. What differs is that one pick-up
- * can be both, so `place` holds the place and the size together, from `origin`, where the Widget
- * was drawn at the pick-up and goes back to.
+ * A step moves the Widget by one cell. `place` holds the whole place and size from `origin`,
+ * where the Widget was drawn at the pick-up and goes back to.
  */
 export type KeySession = {
   /** The Widget's definition, which its sizes are read from; null for a type not known. */
@@ -368,7 +181,7 @@ export type Step = { cols: number; rows: number }
 /**
  * Picks up the Widget with this id from the keyboard, where it is drawn. Nothing where the Layout
  * may not be changed, or there is no such Widget, or it has no place to be drawn. A Widget of a
- * type this version does not know can be picked up, and moved, but not resized.
+ * type this version does not know can be picked up, and moved.
  */
 export function pickUpKeys({ layout, readOnly }: Editable, id: string): KeySession | null {
   if (readOnly) return null
@@ -408,50 +221,9 @@ export function nudge(session: KeySession, step: Step): KeySession {
 }
 
 /**
- * Makes it `step` cells bigger (smaller where the step is negative), from its top left corner:
- * the pointer pulling the south-east grip by that much. Kept between its smallest and largest and
- * on the Grid, and `limit` says which stopped it when it did not go all the way.
- */
-export function stretch(session: KeySession, step: Step): KeySession {
-  const { definition, place } = session
-  if (!definition) return { ...session, limit: 'unresizable' }
-  const pulled: ResizeSession = {
-    definition,
-    grab: { col: 0, row: 0 },
-    grip: 'se',
-    id: session.id,
-    kind: 'resize',
-    options: session.options ?? {},
-    origin: place,
-    others: session.others,
-    place,
-    rejectLimits: false,
-    size: { h: place.h, w: place.w },
-    valid: true,
-  }
-  const resized = move(pulled, {
-    col: place.col - 1 + place.w + step.cols,
-    row: place.row - 1 + place.h + step.rows,
-  })
-  const { largest } = definition.sizes
-  const smallest = smallestSize(definition.sizes, pulled.options)
-  const wanted = { h: place.h + step.rows, w: place.w + step.cols }
-  const same = resized.place.w === place.w && resized.place.h === place.h
-  const limit: KeyLimit | null = !same
-    ? null
-    : wanted.w > largest.w || wanted.h > largest.h
-      ? 'largest'
-      : wanted.w < smallest.w || wanted.h < smallest.h
-        ? 'smallest'
-        : 'edge'
-  return { ...session, limit, place: resized.place, valid: resized.valid }
-}
-
-/**
  * Puts the Widget down where `session` has it. The next Layout, to save in one write, or null
- * where there is nothing to save: the place is refused, or it is where the Widget was at the
- * size it had, or the Layout may not be changed. As for the pointer it is checked again against
- * `editable`, the Layout as it is now, by `placeWidget`.
+ * where there is nothing to save: the place is refused, or it is where the Widget was, or the Layout may not be changed. As for the pointer it is checked
+ * again against `editable`, the Layout as it is now, by `moveWidget`.
  */
 export function dropKeys(session: KeySession, editable: Editable): Layout | null {
   if (!session.valid) return null
@@ -464,7 +236,18 @@ export function dropKeys(session: KeySession, editable: Editable): Layout | null
   ) {
     return null
   }
-  const result = placeWidget(editable, session.id, place)
-  if (!result.ok || result.layout === editable.layout) return null
-  return result.layout
+  const at = { col: place.col, row: place.row }
+  if (place.w === origin.w && place.h === origin.h) {
+    const moved = moveWidget(editable, session.id, at)
+    return moved.ok && moved.layout !== editable.layout ? moved.layout : null
+  }
+  // A new size is checked and saved with the new place in one step: the old size may not fit
+  // where the new one does.
+  const size = (['S', 'M', 'L'] as const).find((candidate: WidgetSize) => {
+    const cells = session.definition?.sizes[candidate]
+    return cells?.w === place.w && cells.h === place.h
+  })
+  if (!size) return null
+  const resized = setWidgetSize(editable, session.id, size, at)
+  return resized.ok && resized.layout !== editable.layout ? resized.layout : null
 }

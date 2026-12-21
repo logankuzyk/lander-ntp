@@ -1,4 +1,4 @@
-import { type Cells, type DefinitionOf, smallestSize } from '@/widgetSystem/definition'
+import type { Cells, DefinitionOf } from '@/widgetSystem/definition'
 
 import type { KnownWidget, Layout, UnknownWidget } from './types'
 
@@ -84,42 +84,15 @@ export function nearestFreeTo(size: Cells, taken: readonly Rect[], near: Rect): 
 export const nearestFreeToMiddle = (size: Cells, taken: readonly Rect[]): Rect | null =>
   nearestFreeTo(size, taken, MIDDLE)
 
-/** `size` kept between the Widget's smallest and largest, one side at a time. */
-export function clampSize<O>(definition: DefinitionOf<O>, size: Cells, options?: O): Cells {
-  const { largest } = definition.sizes
-  const smallest = smallestSize(definition.sizes, options as O)
-  return {
-    h: Math.min(Math.max(size.h, smallest.h), largest.h),
-    w: Math.min(Math.max(size.w, smallest.w), largest.w),
-  }
-}
-
-/** The sizes from `starting` down to `smallest`, the one covering most cells first. */
-function sizesDownTo(starting: Cells, smallest: Cells): Cells[] {
-  const sizes: Cells[] = []
-  for (let w = starting.w; w >= smallest.w; w--) {
-    for (let h = starting.h; h >= smallest.h; h--) sizes.push({ h, w })
-  }
-  // The sort is stable: of two sizes covering as much, the wider comes first (it was pushed first).
-  return sizes.sort((a, b) => b.w * b.h - a.w * a.h)
-}
-
-/**
- * Where a new Widget with these options goes, given the cells already `taken`: its starting size
- * in the free place nearest the middle, else the next smaller size that fits, down to its
- * smallest, else null.
- */
+/** Where a new Widget goes, trying Medium then Small in the free place nearest the middle. */
 export function fitNew<O>(
   definition: DefinitionOf<O>,
   options: O,
   taken: readonly Rect[],
 ): Rect | null {
-  const starting = clampSize(definition, definition.sizes.starting(options), options)
-  for (const size of sizesDownTo(starting, smallestSize(definition.sizes, options))) {
-    const place = nearestFreeToMiddle(size, taken)
-    if (place) return place
-  }
-  return null
+  return (
+    nearestFreeToMiddle(definition.sizes.M, taken) ?? nearestFreeToMiddle(definition.sizes.S, taken)
+  )
 }
 
 /** Reading order: row by row from the top, then left to right, then by id. */
@@ -146,7 +119,7 @@ function readingOrder(a: Drawable, b: Drawable): number {
  *
  * - A stored size is kept as it is: it is not clamped to the Widget's smallest and largest, so a
  *   Clock stored at 12 by 8 is drawn at 12 by 8. LR-15 keeps what is stored. The limits apply
- *   when a size is chosen (`clampSize`, `resizeWidget`), not to what is already there.
+ *   when a size is chosen.
  *
  * The result does not depend on the order the Widgets are stored in.
  */

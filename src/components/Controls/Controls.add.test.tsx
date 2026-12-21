@@ -351,9 +351,7 @@ describe('Controls, a Widget with no room', () => {
     expect(screen.queryByRole('menu')).not.toBeNull()
   })
 
-  it('leaves the other item available when only that one has no room', () => {
-    // Only columns 9 and 10 of rows 5 and 6 are left: room for a Weather (2 by 2) and not for a
-    // Clock (3 by 2 at the least).
+  it('allows the Weather when its Small size has room', () => {
     const layout = storedLayout(
       clock('clock0aa', 1, 1, 8),
       clock('clock0bb', 9, 1, 4),

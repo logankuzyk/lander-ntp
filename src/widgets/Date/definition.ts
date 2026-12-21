@@ -44,11 +44,7 @@ export const dateDefinition: WidgetDefinition<DateOptions> = {
     },
     { control: 'switch', default: false, id: 'weekNumbers', label: 'Week numbers' },
   ],
-  sizes: {
-    largest: { h: 6, w: 6 },
-    smallest: { h: 1, w: 2 },
-    starting: () => ({ h: 2, w: 2 }),
-  },
+  sizes: { L: { h: 4, w: 4 }, M: { h: 2, w: 2 }, S: { h: 1, w: 2 } },
   type: 'date',
   View: DateView,
 }

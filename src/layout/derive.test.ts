@@ -134,7 +134,7 @@ describe('deriveLayout, the Weather', () => {
   const shown = (count: number): Settings['weather']['fields'] =>
     DEFAULT_SETTINGS.weather.fields.map((field, i) => ({ ...field, shown: i < count }))
 
-  it('starts at 1 by 1 with zero or one line, and 2 by 2 with more lines', () => {
+  it('uses the v0.2.3 Weather size: 1 by 1 for at most one line, else 2 by 2', () => {
     for (const count of [0, 1, 2, 3, 4, 5]) {
       const { placed } = knownAt(deriveLayout(withWeather({ fields: shown(count) }, on)), 1)
 
@@ -166,10 +166,12 @@ describe('deriveLayout, the Weather', () => {
   })
 
   it('does not overlap the Clock, with or without seconds', () => {
-    const layout = deriveLayout(withClock({ showSeconds: true }, on))
+    const layout = deriveLayout(
+      withClock({ showSeconds: true }, withWeather({ fields: shown(2) }, on)),
+    )
 
-    expect(knownAt(layout, 0).placed).toMatchObject({ col: 4, row: 4, w: 6 })
-    expect(knownAt(layout, 1).placed).toMatchObject({ col: 12, row: 1, w: 1 })
+    expect(knownAt(layout, 0).placed).toMatchObject({ col: 4, h: 2, row: 4, w: 6 })
+    expect(knownAt(layout, 1).placed).toMatchObject({ col: 11, h: 2, row: 1, w: 2 })
   })
 
   it('gets defaults for settings from before the Weather: they have no weather block', async () => {

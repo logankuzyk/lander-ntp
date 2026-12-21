@@ -459,7 +459,7 @@ describe('Grid in edit mode', () => {
     expect(screen.getByText('Needs a newer version of Lander')).toBeTruthy()
   })
 
-  it('lets a person remove an unknown Widget, but has no options or resize handle for it', () => {
+  it('lets a person remove an unknown Widget, but has no options for it', () => {
     const remove = vi.fn()
     const layout = layoutOf(stored('future01', 'future-widget', [1, 3, 3, 4]))
     render(
@@ -479,7 +479,6 @@ describe('Grid in edit mode', () => {
     expect(
       screen.queryByRole('button', { name: 'Unknown widget, future-widget options' }),
     ).toBeNull()
-    expect(document.querySelector('.widget-box__grip[data-grip="se"]')).toBeNull()
 
     fireEvent.click(screen.getByRole('button', { name: 'Remove Unknown widget, future-widget' }))
 
@@ -496,7 +495,7 @@ describe('Grid in edit mode', () => {
 
     edit()
     expect(status.textContent).toBe(
-      'Editing widgets. Tab moves between widgets. Enter picks one up; the arrow keys move it, Shift with the arrows resizes it, Enter puts it down, Escape puts it back.',
+      'Editing widgets. Tab moves between widgets. Enter picks one up; arrow keys move it, plus and minus change its size, Enter puts it down, Escape puts it back.',
     )
 
     fireEvent.click(screen.getByText('leave'))
@@ -532,7 +531,7 @@ describe('Grid in edit mode', () => {
     edit()
 
     expect(status.textContent).toBe(
-      'Editing widgets. Tab moves between widgets. Enter picks one up; the arrow keys move it, Shift with the arrows resizes it, Enter puts it down, Escape puts it back. Update Lander to change this.',
+      'Editing widgets. Tab moves between widgets. Enter picks one up; arrow keys move it, plus and minus change its size, Enter puts it down, Escape puts it back. Update Lander to change this.',
     )
   })
 

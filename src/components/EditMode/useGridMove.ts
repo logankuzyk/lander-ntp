@@ -1,21 +1,11 @@
 import type { JSX, RefObject } from 'preact'
-import { useCallback, useEffect, useRef, useState } from 'preact/hooks'
+import { useCallback, useEffect, useRef } from 'preact/hooks'
 
-import type { Grip } from '@/components/EditMode/grips'
 import { useEditMode } from '@/components/EditMode/useEditMode'
 import { COLS, drawnRects, type Rect, ROWS } from '@/layout/geometry'
 import type { Layout } from '@/layout/types'
 
-import {
-  drop,
-  follow,
-  type GridBox,
-  move,
-  pickUp,
-  pickUpResize,
-  type Session,
-  toCells,
-} from './moveSession'
+import { drop, follow, type GridBox, type MoveSession, pickUp, toCells } from './moveSession'
 
 /** How far the pointer goes, in pixels, before a press is a drag: less is a click that wobbled. */
 const MOUSE_DISTANCE = 4
@@ -32,14 +22,11 @@ const OWN_PRESS = 'button:not(.widget-setup), a, input, select, textarea, [conte
 
 const REDUCED_MOTION = '(prefers-reduced-motion: reduce)'
 
-const GRIP = '.widget-box__grip'
-
 /** Where a dragged Widget would land, for the outline: drawn in the Grid's cells. */
 export type Ghost = { place: Rect; valid: boolean }
 
 /**
- * A pointer that went down on a Widget (a move) or on a grip (a resize), from its press to
- * its release. Which it is was decided by where the press fell, and does not change after.
+ * A pointer press on a Widget, from its press to its release.
  */
 type Press = {
   /** The Widget's box. */
@@ -48,7 +35,7 @@ type Press = {
   cancelled: boolean
   pointerId: number
   pointerType: string
-  session: Session
+  session: MoveSession
   /** Whether the pointer has gone far enough for this to be a drag. */
   started: boolean
   x: number
@@ -65,43 +52,21 @@ type Options = {
 /** Round to a hundredth of a pixel, so a sum of fractions of cells does not print as noise. */
 const px = (value: number) => Math.round(value * 100) / 100
 
-/** If touch hit areas overlap on a small Widget, use the grip closest to the press. */
-function nearestGrip(box: HTMLElement, x: number, y: number, fallback: HTMLElement): Grip | null {
-  const grips = [...box.querySelectorAll<HTMLElement>(GRIP)]
-  let nearest: { distance: number; grip: Grip } | null = null
-  let measured = false
-  for (const element of grips) {
-    const grip = element.dataset.grip as Grip | undefined
-    if (!grip) continue
-    const rect = element.getBoundingClientRect()
-    if (rect.width === 0 && rect.height === 0) {
-      continue
-    }
-    measured = true
-    const distance = Math.hypot(x - (rect.left + rect.width / 2), y - (rect.top + rect.height / 2))
-    if (!nearest || distance < nearest.distance) nearest = { distance, grip }
-  }
-  return nearest?.grip ?? (!measured ? (fallback.dataset.grip as Grip) : null)
-}
-
 /**
- * Moving a Widget by dragging it and resizing it by dragging one of its eight grips, the pointer's
- * side of `moveSession`: the Grid (on its element, with `handlers`) hears the presses, moves and
- * releases of its Widgets' boxes, and works out the rest in cells. A press on a grip is a resize
- * and any other press is a move; one never turns into the other.
+ * Moving a Widget by dragging it, the pointer's side of `moveSession`: the Grid (on its element,
+ * with `handlers`) hears the presses, moves and releases of its Widgets' boxes, and works out the
+ * rest in cells.
  *
  * - A press that goes far enough takes the pointer for the Widget's box and starts a drag. A move
  *   shows the Widget itself in the cell it would be put down in, by a `transform` set on the box
  *   and not through a render, so a move redraws nothing else. It does not stay under the pointer:
  *   it goes to the cell nearest where the pointer has it, and glides there (see the CSS). It never
  *   goes where it may not be put down: past another Widget it slides along it or stays where it
- *   was, so where it is is where a release puts it, and there is no outline. A resize sets the
- *   box's `width`, `height` and position, keeping the side opposite the grip fixed, and `ghost` is
- *   the cells it will be, for the Grid to draw.
+ *   was, so where it is is where a release puts it, and there is no outline.
  * - Under reduced motion (watched live, so a change in the middle of a drag counts) the Widget
- *   jumps from cell to cell, and a resize from size to size, instead of gliding or following.
- * - Release saves once, with `commit`, if the place is not where the Widget was (or the size it
- *   had). Anything else puts the Widget back without a word: a refused size, Escape, a pointer the
+ *   jumps from cell to cell instead of gliding.
+ * - Release saves once, with `commit`, if the place is not where the Widget was. Anything else puts the Widget back without a word:
+ *   Escape, a pointer the
  *   browser cancelled or took away, edit mode ending, the Widget going from the Layout.
  * - It saves nothing on a Layout that may not be changed, and drags nothing.
  * - The click a browser sends after a drag is swallowed once, so a Widget's own button, pressed to
@@ -110,7 +75,6 @@ function nearestGrip(box: HTMLElement, x: number, y: number, fallback: HTMLEleme
 export function useGridMove({ commit, grid, layout }: Options) {
   const { canChange, editing } = useEditMode()
   const movable = commit !== undefined && editing && canChange
-  const [ghost, setGhost] = useState<Ghost | null>(null)
 
   const press = useRef<Press | null>(null)
   // The listeners on the document for as long as there is a press: aborted when it ends.
@@ -138,10 +102,7 @@ export function useGridMove({ commit, grid, layout }: Options) {
   /** Puts the box back as the Layout has it, with no outline. Leaves `press` for its release. */
   const putBack = useCallback((held: Press) => {
     held.box.style.transform = ''
-    held.box.style.width = ''
-    held.box.style.height = ''
-    held.box.classList.remove('widget-box--moving', 'widget-box--resizing')
-    setGhost(null)
+    held.box.classList.remove('widget-box--moving')
   }, [])
 
   /** The press is over: nothing more is listened for. */
@@ -193,38 +154,12 @@ export function useGridMove({ commit, grid, layout }: Options) {
     if (!drawnRects(layout).some(({ widget }) => widget.placed.id === held.session.id)) cancel()
   }, [layout, cancel])
 
-  /**
-   * Shows the session. A resize is the Widget at the size the pointer has it, with the outline of
-   * the whole cells it will be. A move is the Widget itself in the cell it would be put down in
-   * (the script only ever takes it to a cell it may be put down in), with no outline: the CSS
-   * glides it from cell to cell, and not under reduced motion, when it jumps.
-   */
-  const show = (held: Press, session: Session, gridBox: GridBox) => {
-    // Cells are not square: the Grid's own width and height are what a column and a row are.
+  /** Shows the dragged Widget at the Grid cell where it would land. */
+  const show = (held: Press, session: MoveSession, gridBox: GridBox) => {
     const cell = { height: gridBox.height / ROWS, width: gridBox.width / COLS }
-    if (session.kind === 'move') {
-      const x = px((session.place.col - session.origin.col) * cell.width)
-      const y = px((session.place.row - session.origin.row) * cell.height)
-      held.box.style.transform = `translate(${x}px, ${y}px)`
-      return
-    }
-    // Under reduced motion it is the whole cells it would be, and does not follow.
-    const size = reduced.current ? session.place : session.size
-    held.box.style.width = `${px(size.w * cell.width)}px`
-    held.box.style.height = `${px(size.h * cell.height)}px`
-    const x = session.grip.includes('w') ? (session.origin.w - size.w) * cell.width : 0
-    const y = session.grip.includes('n') ? (session.origin.h - size.h) * cell.height : 0
-    held.box.style.transform = x === 0 && y === 0 ? '' : `translate(${px(x)}px, ${px(y)}px)`
-    const { place, valid } = session
-    setGhost((was) =>
-      was?.valid === valid &&
-      was.place.col === place.col &&
-      was.place.row === place.row &&
-      was.place.w === place.w &&
-      was.place.h === place.h
-        ? was
-        : { place, valid },
-    )
+    const x = px((session.place.col - session.origin.col) * cell.width)
+    const y = px((session.place.row - session.origin.row) * cell.height)
+    held.box.style.transform = `translate(${x}px, ${y}px)`
   }
 
   const onPointerDown = (event: JSX.TargetedPointerEvent<HTMLElement>) => {
@@ -245,10 +180,7 @@ export function useGridMove({ commit, grid, layout }: Options) {
       grid.current.getBoundingClientRect(),
     )
     if (!pointer) return
-    const editable = { layout: latest.current, readOnly: !changeable.current }
-    const handle = target.closest<HTMLElement>(GRIP)
-    const grip = handle ? nearestGrip(box, event.clientX, event.clientY, handle) : null
-    const session = grip ? pickUpResize(editable, id, pointer, grip) : pickUp(editable, id, pointer)
+    const session = pickUp({ layout: latest.current, readOnly: !changeable.current }, id, pointer)
     if (!session) return
     press.current = {
       box,
@@ -290,15 +222,12 @@ export function useGridMove({ commit, grid, layout }: Options) {
       } catch {
         // The pointer is gone already (a touch lifted): its release has nothing to drop.
       }
-      held.box.classList.add(
-        held.session.kind === 'resize' ? 'widget-box--resizing' : 'widget-box--moving',
-      )
+      held.box.classList.add('widget-box--moving')
     }
     const gridBox = grid.current.getBoundingClientRect()
     const pointer = toCells({ x: event.clientX, y: event.clientY }, gridBox)
     if (!pointer) return
-    held.session =
-      held.session.kind === 'move' ? follow(held.session, pointer) : move(held.session, pointer)
+    held.session = follow(held.session, pointer)
     show(held, held.session, gridBox)
   }
 
@@ -350,7 +279,7 @@ export function useGridMove({ commit, grid, layout }: Options) {
   }
 
   return {
-    ghost,
+    ghost: null,
     handlers: {
       onContextMenu,
       onLostPointerCapture,
