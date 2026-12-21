@@ -131,6 +131,23 @@ describe('useStorageItem, saving', () => {
     expect(page.shown()).toBe('2')
   })
 
+  it("doesn't show an older late echo when the latest write's echo arrived first", async () => {
+    const { deliverEcho, item, settlers } = fakeItem(0, 'late')
+    const page = mount(item)
+    await waitFor(() => expect(page.shown()).toBe('0'))
+
+    page.update(1)
+    page.update(2)
+    await act(async () => settlers[0]?.resolve())
+    await act(async () => settlers[1]?.resolve())
+    await waitFor(() => expect(page.shown()).toBe('2'))
+
+    act(() => deliverEcho(1))
+    expect(page.shown()).toBe('2')
+    act(() => deliverEcho(0))
+    expect(page.shown()).toBe('2')
+  })
+
   it('shows a real external change that matches a superseded write after rereading storage', async () => {
     const { commit, item, settlers } = fakeItem()
     const page = mount(item)
@@ -144,6 +161,57 @@ describe('useStorageItem, saving', () => {
 
     act(() => commit(1))
     await waitFor(() => expect(page.shown()).toBe('1'))
+  })
+
+  it('does not let the initial read replace a value after a late write echo', async () => {
+    const base = fakeItem(0, 'late')
+    let releaseInitialRead = (_value: number) => {}
+    const initialRead = new Promise<number>((resolve) => (releaseInitialRead = resolve))
+    let firstRead = true
+    const item: StorageItemLike<number> = {
+      ...base.item,
+      getValue: () => {
+        if (firstRead) {
+          firstRead = false
+          return initialRead
+        }
+        return base.item.getValue()
+      },
+    }
+    const page = mount(item)
+
+    page.update(1)
+    page.update(2)
+    await act(async () => base.settlers[0]?.resolve())
+    await act(async () => base.settlers[1]?.resolve())
+    act(() => base.deliverEcho(0))
+
+    act(() => releaseInitialRead(0))
+    await tick()
+    expect(page.shown()).toBe('2')
+  })
+
+  it('does not let a held late-echo reread replace a newer update', async () => {
+    const { deliverEcho, heldReadStarted, holdReads, item, settlers } = fakeItem(0, 'late')
+    const page = mount(item)
+    await waitFor(() => expect(page.shown()).toBe('0'))
+
+    page.update(1)
+    page.update(2)
+    await act(async () => settlers[0]?.resolve())
+    await act(async () => settlers[1]?.resolve())
+    await waitFor(() => expect(page.shown()).toBe('2'))
+
+    const release = holdReads()
+    act(() => deliverEcho(0))
+    await waitFor(() => expect(heldReadStarted()).toBe(true))
+    page.update(3)
+    await waitFor(() => expect(settlers).toHaveLength(3))
+    await act(async () => settlers[2]?.resolve())
+    act(() => release(2))
+    await tick()
+
+    expect(page.shown()).toBe('3')
   })
 
   it('sets the state at once and writes twenty quick updates as two writes, the last with the final value', async () => {

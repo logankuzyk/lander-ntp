@@ -166,7 +166,8 @@ export function useStorageItem<T>(
           }).catch(() => {})
           return
         }
-        entry.lateWriteValues = []
+        // Keep the old values even after the latest echo: storage events can arrive out of
+        // order. A late value gets reconciled by rereading storage above.
       }
       changed = true
       entry.watchRevision += 1
