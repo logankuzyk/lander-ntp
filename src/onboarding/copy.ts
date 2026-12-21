@@ -66,7 +66,7 @@ export const COPY = {
   // Its own line above the Wordmark in the welcome dialog; 30rem maximum.
   'welcome.heading-prefix': 'Welcome to ',
   // Welcome dialog's first action; button width follows its label.
-  'welcome.skip': 'Not now',
+  'welcome.skip': 'No thanks',
   // Welcome dialog's second action; button width follows its label.
   'welcome.tour': 'Show me around',
 } as const
