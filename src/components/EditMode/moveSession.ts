@@ -1,5 +1,5 @@
 import { collides, COLS, drawnRects, type Rect, ROWS } from '@/layout/geometry'
-import { type Editable, moveWidget, placeWidget } from '@/layout/ops'
+import { type Editable, moveWidget } from '@/layout/ops'
 import type { Layout } from '@/layout/types'
 import type { AnyWidgetDefinition } from '@/widgetSystem/registry'
 
@@ -11,8 +11,8 @@ import type { AnyWidgetDefinition } from '@/widgetSystem/registry'
 export type Point = { col: number; row: number }
 
 /**
- * What a Widget being moved and a Widget being resized have in common: which Widget, where it
- * was and what the others take, and where it would end up if dropped now.
+ * What a Widget being moved needs: which Widget, where it was and what the others take, and where
+ * it would end up if dropped now.
  */
 type Held = {
   /** How far into the Widget the pointer was when it was picked up, in cells. */
@@ -88,11 +88,6 @@ export function pickUp(
  *
  * - A move: the Widget follows it (`at`), kept on the Grid, and `place` is the cell it snaps to:
  *   the nearest one, so it lands where it is nearest to being.
- * - A resize: the side under the selected grip follows the pointer and the opposite side stays
- *   put. `size` is
- *   the size under the pointer and `place` the whole cells it snaps to (the nearest). Both are
- *   drawn within the Grid and size limits, and refused if the pointer asks to go beyond them.
- *
  * Over another Widget it is refused (`valid` is false), and `place` still says where it would
  * go, so that the outline can be drawn there in red.
  */
@@ -135,10 +130,9 @@ function moveTo(session: MoveSession, pointer: Point): MoveSession {
 
 /**
  * Puts the Widget down where `session` has it. The next Layout, to save in one write, or null
- * where there is nothing to save: the place is refused, or it is where the Widget was (or the
- * size it had), or the Layout may not be changed. It is checked again against `editable`, which
+ * where there is nothing to save: the place is refused, or it is where the Widget was, or the Layout may not be changed. It is checked again against `editable`, which
  * is the Layout as it is now (another tab may have changed it since the pick-up), by
- * `moveWidget` or `resizeWidget`, so what is saved is what that operation allows.
+ * `moveWidget`, so what is saved is what that operation allows.
  */
 export function drop(session: MoveSession, editable: Editable): Layout | null {
   const { col, row } = session.place
@@ -152,8 +146,6 @@ export function drop(session: MoveSession, editable: Editable): Layout | null {
  * Why a key's step did not go all the way, when it did not:
  *
  * - `edge`: the Grid ends there.
- * - `largest` / `smallest`: the Widget is as big or as small as its definition allows.
- * - `unresizable`: it is of a type this version does not know, which has no sizes to resize between.
  */
 export type KeyLimit = 'edge'
 
@@ -161,11 +153,8 @@ export type KeyLimit = 'edge'
  * A Widget picked up from the keyboard, from the pick-up to the put-down. It is a value, as
  * `Session` is: every step gives the next, and none changes the one it was given or the Layout.
  *
- * It is the pointer's machine driven in whole cells: a step is the pointer moving by one cell,
- * handed to `move` as a move or as a resize, so the clamping to the Grid and to the Widget's
- * sizes, and the refusal over a neighbour, are the same code. What differs is that one pick-up
- * can be both, so `place` holds the place and the size together, from `origin`, where the Widget
- * was drawn at the pick-up and goes back to.
+ * A step moves the Widget by one cell. `place` holds the whole place and size from `origin`,
+ * where the Widget was drawn at the pick-up and goes back to.
  */
 export type KeySession = {
   /** The Widget's definition, which its sizes are read from; null for a type not known. */
@@ -191,7 +180,7 @@ export type Step = { cols: number; rows: number }
 /**
  * Picks up the Widget with this id from the keyboard, where it is drawn. Nothing where the Layout
  * may not be changed, or there is no such Widget, or it has no place to be drawn. A Widget of a
- * type this version does not know can be picked up, and moved, but not resized.
+ * type this version does not know can be picked up, and moved.
  */
 export function pickUpKeys({ layout, readOnly }: Editable, id: string): KeySession | null {
   if (readOnly) return null
@@ -232,9 +221,8 @@ export function nudge(session: KeySession, step: Step): KeySession {
 
 /**
  * Puts the Widget down where `session` has it. The next Layout, to save in one write, or null
- * where there is nothing to save: the place is refused, or it is where the Widget was at the
- * size it had, or the Layout may not be changed. As for the pointer it is checked again against
- * `editable`, the Layout as it is now, by `placeWidget`.
+ * where there is nothing to save: the place is refused, or it is where the Widget was, or the Layout may not be changed. As for the pointer it is checked
+ * again against `editable`, the Layout as it is now, by `moveWidget`.
  */
 export function dropKeys(session: KeySession, editable: Editable): Layout | null {
   if (!session.valid) return null
@@ -247,7 +235,7 @@ export function dropKeys(session: KeySession, editable: Editable): Layout | null
   ) {
     return null
   }
-  const result = placeWidget(editable, session.id, place)
+  const result = moveWidget(editable, session.id, { col: place.col, row: place.row })
   if (!result.ok || result.layout === editable.layout) return null
   return result.layout
 }

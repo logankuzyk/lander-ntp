@@ -318,6 +318,17 @@ export const PAGE_SEEDS = {
   },
   /** A new install, past the welcome: the Add menu has the Clock and the Weather to offer. */
   addMenuOpen: { onboarding: { dismissed: SEEN_NEWS, welcomed: true } },
+  /** The Weather's Small size fits in the corner; its Medium and the Clock's Small do not. */
+  addMenuSmallFits: {
+    layout: {
+      v: 1,
+      widgets: [
+        { ...clockAt('clock0aa', 1, 1, 4), h: 5, w: 12 },
+        { ...clockAt('clock0bb', 1, 6, 4), h: 3, w: 10 },
+      ],
+    },
+    onboarding: { dismissed: SEEN_NEWS, welcomed: true },
+  },
   /** Weather off but set up for Victoria; the first Weather added starts from that. */
   addMenuWaitingOptions: {
     onboarding: { dismissed: SEEN_NEWS, welcomed: true },

@@ -44,13 +44,12 @@ const ARROWS: Record<string, { cols: number; rows: number }> = {
 const hasShortcutModifier = (event: KeyboardEvent) => event.altKey || event.ctrlKey || event.metaKey
 
 /**
- * Moving and resizing a Widget from the keyboard, the keys' side of `moveSession` (the pointer's
- * is `useGridMove`). The Grid hears the keys of all its boxes, so a box has nothing of it in it.
+ * Moving a Widget from the keyboard, the keys' side of `moveSession` (the pointer's is
+ * `useGridMove`). The Grid hears the keys of all its boxes, so a box has nothing of it in it.
  *
  * - On a Widget's frame (the box itself, not a button inside it) Enter or Space picks it up. Its
  *   options, if open, close. Focus stays on the frame throughout.
- * - Arrows then move it one cell; Shift and the arrows make it one cell bigger or smaller, from
- *   its top left corner, between its smallest and largest size. It can be taken over a neighbour,
+ * - Arrows then move it one cell. It can be taken over a neighbour,
  *   where the outline goes red and it cannot be put down, so that it can be walked past one.
  * - Enter or Space puts it down: one `commit`, none for any step before it. Escape puts it back.
  *   So does focus leaving the frame (Tab, a click), a pointer pressed anywhere on the Grid (the

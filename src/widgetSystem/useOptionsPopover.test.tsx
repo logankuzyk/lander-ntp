@@ -180,6 +180,19 @@ describe('OptionsPopoverProvider', () => {
       expect(commit).not.toHaveBeenCalled()
     })
 
+    it('keeps the Size control disabled before the stored Layout has arrived', () => {
+      const commit = vi.fn()
+      render(harness({ commit, loaded: false }))
+      press('open')
+
+      const size = screen.getByRole('combobox', { name: 'Size' }) as HTMLButtonElement
+      expect(size.disabled).toBe(true)
+      fireEvent.click(size)
+
+      expect(screen.queryByRole('option', { name: 'Small' })).toBeNull()
+      expect(commit).not.toHaveBeenCalled()
+    })
+
     it('commits nothing while the Layout may not be changed', () => {
       const commit = vi.fn()
       render(harness({ canChange: false, commit }))

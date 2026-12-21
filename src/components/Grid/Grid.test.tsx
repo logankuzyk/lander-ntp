@@ -459,7 +459,7 @@ describe('Grid in edit mode', () => {
     expect(screen.getByText('Needs a newer version of Lander')).toBeTruthy()
   })
 
-  it('lets a person remove an unknown Widget, but has no options or resize handle for it', () => {
+  it('lets a person remove an unknown Widget, but has no options for it', () => {
     const remove = vi.fn()
     const layout = layoutOf(stored('future01', 'future-widget', [1, 3, 3, 4]))
     render(
@@ -479,7 +479,6 @@ describe('Grid in edit mode', () => {
     expect(
       screen.queryByRole('button', { name: 'Unknown widget, future-widget options' }),
     ).toBeNull()
-    expect(document.querySelector('.widget-box__grip[data-grip="se"]')).toBeNull()
 
     fireEvent.click(screen.getByRole('button', { name: 'Remove Unknown widget, future-widget' }))
 

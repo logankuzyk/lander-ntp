@@ -116,24 +116,9 @@ export const DraggingReducedMotion: Story = {
  */
 
 /**
- * The Clock pulled exactly to its smallest size, 3 by 2: the outline remains allowed.
- */
-
-/**
- * The Clock pulled over the Weather beside it: the outline is red and dashed, because the size
- * is refused. Letting go would put the Clock back at the size it had, with no error and nothing
- * saved.
- */
-
-/**
- * Resizing with the system asking for reduced motion: the Clock does not follow the pointer, it
- * is the whole cells it will have. It is held a little off the cell, so following would show.
- */
-
-/**
  * The Clock picked up from the keyboard (Enter on its frame): lifted above the others, with an
- * outline of where it would be put down, which is where it is. Arrow keys move it, Shift and the
- * arrows resize it, Enter puts it down and Escape puts it back. A screen reader hears "Clock
+ * outline of where it would be put down, which is where it is. Arrow keys move it, Enter puts it
+ * down and Escape puts it back. A screen reader hears "Clock
  * picked up at column 5, row 4" and the keys. Nothing is saved until it is put down.
  */
 export const KeyboardPickedUp: Story = {
@@ -159,17 +144,6 @@ export const KeyboardMoved: Story = {
     await holdKeys(canvasElement, 'Clock', [...arrows('Right', 2), ...arrows('Down', 1)])
   },
 }
-
-/**
- * The Clock picked up and made two columns wider and a row taller with Shift and the arrow keys:
- * 6 by 3 from column 3, row 3. It lays itself out in the size it will be as each key is pressed.
- */
-
-/**
- * Shift and the right arrow pressed more times than the Clock has room for: it stops at its
- * largest width, 8 columns, and says "Largest size". Shift and the left arrow stops it at its
- * smallest, 3 columns, the same way.
- */
 
 /**
  * The Clock walked with the arrow keys over the Weather in the top right corner: the outline is

@@ -6,7 +6,6 @@ import { defaultOptions } from '@/widgetSystem/options'
 
 import { checkLayout } from './check'
 import {
-  clampSize,
   collides,
   COLS,
   drawnRects,
@@ -155,12 +154,14 @@ describe('fitNew', () => {
     expect(fitNew(clockDefinition, options, [rect(8, 4, 1, 2)])).toEqual(rect(2, 3, 6, 3))
   })
 
-  it('adds nothing when medium does not fit, even if small would', () => {
+  it('uses the Small size nearest the middle when Medium does not fit', () => {
     // Free: columns 5 to 7 of rows 6 to 8 only, 3 wide.
     const taken = [rect(1, 1, 12, 5), rect(1, 6, 4, 3), rect(8, 6, 5, 3)]
-    expect(fitNew(clockDefinition, options, taken)).toBeNull()
+    expect(fitNew(clockDefinition, options, taken)).toEqual(rect(5, 6, 3, 2))
     // Options do not change the declared sizes.
-    expect(fitNew(clockDefinition, { ...options, showSeconds: true }, taken)).toEqual(null)
+    expect(fitNew(clockDefinition, { ...options, showSeconds: true }, taken)).toEqual(
+      rect(5, 6, 3, 2),
+    )
   })
 
   it('finds nothing when not even the smallest fits', () => {
@@ -172,19 +173,6 @@ describe('fitNew', () => {
     expect(
       fitNew(weatherDefinition, defaultOptions(weatherDefinition), [rect(1, 1, 12, 8)]),
     ).toBeNull()
-  })
-})
-
-describe('clampSize', () => {
-  it.each([
-    ['inside snaps to the nearest declared area', { h: 3, w: 5 }, { h: 3, w: 6 }],
-    ['the smallest is left alone', { h: 2, w: 3 }, { h: 2, w: 3 }],
-    ['the largest is left alone', { h: 4, w: 8 }, { h: 4, w: 8 }],
-    ['below both is raised to the smallest', { h: 1, w: 1 }, { h: 2, w: 3 }],
-    ['above both is lowered to the largest', { h: 20, w: 20 }, { h: 4, w: 8 }],
-    ['snaps to the declared size with nearest area', { h: 9, w: 2 }, { h: 3, w: 6 }],
-  ])("a Clock's size %s", (_name, size, expected) => {
-    expect(clampSize(clockDefinition, size)).toEqual(expected)
   })
 })
 
@@ -299,7 +287,7 @@ describe('drawnRects', () => {
 
   it('keeps the size a Widget is stored at, over its largest or under its smallest', () => {
     // A Clock's sizes run from 3 by 2 to 8 by 4. LR-15 keeps what is stored, so these are drawn
-    // as stored; limits apply to a resize (see `clampSize`), not to what is already there.
+    // as stored; size limits apply only when a declared size is chosen.
     const big = layoutOf(clock('big', 1, 1, { h: 8, w: 12 }))
     const tiny = layoutOf(clock('tiny', 2, 2, { h: 1, w: 1 }))
 

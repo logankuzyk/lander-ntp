@@ -100,7 +100,7 @@ afterEach(() => {
   vi.unstubAllGlobals()
 })
 
-describe('App, moving and changing size from the keyboard', () => {
+describe('App, moving from the keyboard', () => {
   it('writes sync:layout once for a pick-up, moves and a put-down, and nothing else', async () => {
     await drawn()
     const settingsBefore = await stored('settings')
@@ -113,7 +113,6 @@ describe('App, moving and changing size from the keyboard', () => {
     for (let i = 0; i < 10; i++) key(clock, i % 2 === 0 ? 'ArrowDown' : 'ArrowUp')
     key(clock, 'ArrowLeft')
     key(clock, 'ArrowLeft')
-    key(clock, '+')
     await settled()
     expect(set).not.toHaveBeenCalled()
 
@@ -121,12 +120,12 @@ describe('App, moving and changing size from the keyboard', () => {
     await settled()
 
     expect(writtenKeys(set)).toEqual(['layout'])
-    // It really did move and change size: a write of an unchanged Layout would prove nothing.
-    expect(await inStorage('clock0aa')).toMatchObject({ col: 3, h: 3, row: 4, w: 6 })
+    // It really did move: a write of an unchanged Layout would prove nothing.
+    expect(await inStorage('clock0aa')).toMatchObject({ col: 3, h: 2, row: 4, w: 4 })
     expect(await inStorage('weather1')).toMatchObject({ col: 11, h: 2, row: 1, w: 2 })
     expect(await stored('settings')).toEqual(settingsBefore)
     expect(await stored('onboarding')).toEqual(onboardingBefore)
-    expect(box('clock').style.gridColumn).toBe('3 / span 6')
+    expect(box('clock').style.gridColumn).toBe('3 / span 4')
     expect(document.activeElement).toBe(box('clock'))
   })
 

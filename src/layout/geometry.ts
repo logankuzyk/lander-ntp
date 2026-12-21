@@ -1,4 +1,4 @@
-import { type Cells, type DefinitionOf } from '@/widgetSystem/definition'
+import type { Cells, DefinitionOf } from '@/widgetSystem/definition'
 
 import type { KnownWidget, Layout, UnknownWidget } from './types'
 
@@ -84,28 +84,15 @@ export function nearestFreeTo(size: Cells, taken: readonly Rect[], near: Rect): 
 export const nearestFreeToMiddle = (size: Cells, taken: readonly Rect[]): Rect | null =>
   nearestFreeTo(size, taken, MIDDLE)
 
-/** `size` kept between the Widget's smallest and largest, one side at a time. */
-export function clampSize<O>(definition: DefinitionOf<O>, size: Cells, _options?: O): Cells {
-  return Object.values(definition.sizes).reduce((best, next) => {
-    const distance = Math.abs(next.w * next.h - size.w * size.h)
-    const bestDistance = Math.abs(best.w * best.h - size.w * size.h)
-    return distance < bestDistance ||
-      (distance === bestDistance && next.w * next.h < best.w * best.h)
-      ? next
-      : best
-  })
-}
-
-/**
- * Where a new Widget goes, at its medium size in the free place nearest the middle, or null.
- */
+/** Where a new Widget goes, trying Medium then Small in the free place nearest the middle. */
 export function fitNew<O>(
   definition: DefinitionOf<O>,
   options: O,
   taken: readonly Rect[],
 ): Rect | null {
-  const starting = definition.sizes.M
-  return nearestFreeToMiddle(starting, taken)
+  return (
+    nearestFreeToMiddle(definition.sizes.M, taken) ?? nearestFreeToMiddle(definition.sizes.S, taken)
+  )
 }
 
 /** Reading order: row by row from the top, then left to right, then by id. */
@@ -132,7 +119,7 @@ function readingOrder(a: Drawable, b: Drawable): number {
  *
  * - A stored size is kept as it is: it is not clamped to the Widget's smallest and largest, so a
  *   Clock stored at 12 by 8 is drawn at 12 by 8. LR-15 keeps what is stored. The limits apply
- *   when a size is chosen (`clampSize`, `resizeWidget`), not to what is already there.
+ *   when a size is chosen.
  *
  * The result does not depend on the order the Widgets are stored in.
  */

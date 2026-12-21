@@ -48,7 +48,8 @@ const ITEM = '[role="menuitem"]'
  * a click to pick, and Escape to close it, ahead of the popover and of edit mode. The menu's
  * state is the caller's (`open`), so that the A key can open it.
  *
- * A pick is `addWidget`: the Widget's medium size in the free place nearest the middle, using the
+ * A pick is `addWidget`: the Widget's Medium size, or Small when Medium has no free place, in the
+ * free place nearest the middle, using the
  * options an update kept for its type if any are waiting. The
  * whole Layout is committed in one save. The new Widget's frame then takes focus (a new Weather
  * shows its setup button; nothing opens by itself), and a polite live region says what was

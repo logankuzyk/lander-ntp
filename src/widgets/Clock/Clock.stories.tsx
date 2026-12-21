@@ -43,7 +43,7 @@ export const Smallest: Story = {
   parameters: { box: centred(smallest) },
 }
 
-/** Where a new Clock lands: 4 by 2, in the middle. The page's own Clock until it is resized. */
+/** Where a new Clock lands: 4 by 2, in the middle. The page's own Clock until its size changes. */
 export const Starting: Story = {}
 
 /** The most room a Clock may have, with seconds and the date. */

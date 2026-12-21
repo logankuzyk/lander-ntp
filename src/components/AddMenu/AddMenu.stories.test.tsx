@@ -96,6 +96,20 @@ describe('the Add menu stories', () => {
     expect(fetchSpy).not.toHaveBeenCalled()
   })
 
+  it('SmallFits leaves Weather available when only its Small size fits', async () => {
+    await seed('SmallFits')
+    render(<App />)
+
+    const menu = await openMenu()
+    const clock = within(menu).getByRole('menuitem', { name: /^Clock/ })
+    const weather = within(menu).getByRole('menuitem', { name: /^Weather/ })
+
+    expect(clock.getAttribute('aria-disabled')).toBe('true')
+    expect(clock.textContent).toContain('There is no room for a Clock.')
+    expect(weather.getAttribute('aria-disabled')).toBeNull()
+    expect(fetchSpy).not.toHaveBeenCalled()
+  })
+
   it('AtLimit seeds eight Widgets, so every item is unavailable under the Widget limit line', async () => {
     await seed('AtLimit')
     const { container } = render(<App />)

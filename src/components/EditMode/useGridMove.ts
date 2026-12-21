@@ -26,8 +26,7 @@ const REDUCED_MOTION = '(prefers-reduced-motion: reduce)'
 export type Ghost = { place: Rect; valid: boolean }
 
 /**
- * A pointer that went down on a Widget (a move) or on a grip (a resize), from its press to
- * its release. Which it is was decided by where the press fell, and does not change after.
+ * A pointer press on a Widget, from its press to its release.
  */
 type Press = {
   /** The Widget's box. */
@@ -54,23 +53,20 @@ type Options = {
 const px = (value: number) => Math.round(value * 100) / 100
 
 /**
- * Moving a Widget by dragging it and resizing it by dragging one of its eight grips, the pointer's
- * side of `moveSession`: the Grid (on its element, with `handlers`) hears the presses, moves and
- * releases of its Widgets' boxes, and works out the rest in cells. A press on a grip is a resize
- * and any other press is a move; one never turns into the other.
+ * Moving a Widget by dragging it, the pointer's side of `moveSession`: the Grid (on its element,
+ * with `handlers`) hears the presses, moves and releases of its Widgets' boxes, and works out the
+ * rest in cells.
  *
  * - A press that goes far enough takes the pointer for the Widget's box and starts a drag. A move
  *   shows the Widget itself in the cell it would be put down in, by a `transform` set on the box
  *   and not through a render, so a move redraws nothing else. It does not stay under the pointer:
  *   it goes to the cell nearest where the pointer has it, and glides there (see the CSS). It never
  *   goes where it may not be put down: past another Widget it slides along it or stays where it
- *   was, so where it is is where a release puts it, and there is no outline. A resize sets the
- *   box's `width`, `height` and position, keeping the side opposite the grip fixed, and `ghost` is
- *   the cells it will be, for the Grid to draw.
+ *   was, so where it is is where a release puts it, and there is no outline.
  * - Under reduced motion (watched live, so a change in the middle of a drag counts) the Widget
- *   jumps from cell to cell, and a resize from size to size, instead of gliding or following.
- * - Release saves once, with `commit`, if the place is not where the Widget was (or the size it
- *   had). Anything else puts the Widget back without a word: a refused size, Escape, a pointer the
+ *   jumps from cell to cell instead of gliding.
+ * - Release saves once, with `commit`, if the place is not where the Widget was. Anything else puts the Widget back without a word:
+ *   Escape, a pointer the
  *   browser cancelled or took away, edit mode ending, the Widget going from the Layout.
  * - It saves nothing on a Layout that may not be changed, and drags nothing.
  * - The click a browser sends after a drag is swallowed once, so a Widget's own button, pressed to

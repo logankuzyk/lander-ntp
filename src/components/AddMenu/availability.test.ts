@@ -26,7 +26,7 @@ describe('the Add menu availability', () => {
     })
   })
 
-  it('gives an item its no-room reason when its medium size cannot be placed', () => {
+  it('gives an item its no-room reason when neither Medium nor Small can be placed', () => {
     const layout = checkLayout({
       v: 1,
       widgets: [

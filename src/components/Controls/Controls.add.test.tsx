@@ -351,8 +351,7 @@ describe('Controls, a Widget with no room', () => {
     expect(screen.queryByRole('menu')).not.toBeNull()
   })
 
-  it('leaves the Weather unavailable when only its small size has room', () => {
-    // Only columns 9 and 10 of rows 5 and 6 are left: there is room for Weather S, but not M.
+  it('allows the Weather when its Small size has room', () => {
     const layout = storedLayout(
       clock('clock0aa', 1, 1, 8),
       clock('clock0bb', 9, 1, 4),
@@ -364,7 +363,7 @@ describe('Controls, a Widget with no room', () => {
     openMenu()
 
     expect(item(/Clock/).getAttribute('aria-disabled')).toBe('true')
-    expect(item(/Weather/).getAttribute('aria-disabled')).toBe('true')
+    expect(item(/Weather/).getAttribute('aria-disabled')).toBeNull()
   })
 
   it('reads the reason once: in the item, not again as a description of it', () => {

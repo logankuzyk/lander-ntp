@@ -73,7 +73,7 @@ function Dots() {
  * the pointer for all its boxes, so a box has nothing of it in it. A dragged Widget is drawn in
  * the cell it would be put down in, which is as far as it may go. The Layout is saved once, with `commit`,
  * when it is put down. A focused frame can
- * also be picked up with Enter or Space, moved with the arrow keys and resized with plus or minus,
+ * also be picked up with Enter or Space, moved with the arrow keys and changed among three sizes with plus or minus,
  * and put down with Enter or back with Escape (see `useGridKeys`). Nothing else here saves anything.
  */
 export function Grid({ commit, layout, page }: GridProps) {
