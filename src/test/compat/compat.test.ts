@@ -6,20 +6,11 @@ import { fakeBrowser } from 'wxt/testing/fake-browser'
 import { DEFAULT_BACKGROUND } from '@/backdrop/storage'
 import { useBackground } from '@/backdrop/useBackground'
 import { useFavourites } from '@/backdrop/useFavourites'
-import {
-  drop,
-  dropKeys,
-  move,
-  nudge,
-  pickUp,
-  pickUpKeys,
-  pickUpResize,
-  stretch,
-} from '@/components/EditMode/moveSession'
+import { drop, dropKeys, move, nudge, pickUp, pickUpKeys } from '@/components/EditMode/moveSession'
 import { checkLayout } from '@/layout/check'
 import { deriveLayout } from '@/layout/derive'
 import { EXAMPLE_LAYOUT_JSON, exampleLayout } from '@/layout/fixtures'
-import { addWidget, removeWidget, restoreWidget, setOptions } from '@/layout/ops'
+import { addWidget, removeWidget, restoreWidget, setOptions, setWidgetSize } from '@/layout/ops'
 import { layoutItem } from '@/layout/storage'
 import type { Layout } from '@/layout/types'
 import { useLayout } from '@/layout/useLayout'
@@ -31,7 +22,6 @@ import { type Onboarding, onboardingItem } from '@/onboarding/storage'
 import { recordSeen } from '@/onboarding/useSeen'
 import { MANIFEST_CACHE_SHAPE, manifestCache, photoState } from '@/photos/storage'
 import { usePhotoRotation } from '@/photos/usePhotoRotation'
-import { deleteIcon, saveIcon } from '@/quickDial/iconStorage'
 import { DEFAULT_SETTINGS, type Settings } from '@/settings/schema'
 import { settingsItem } from '@/settings/storage'
 import { useStorageItem } from '@/settings/useStorageItem'
@@ -39,7 +29,7 @@ import { createWriteQueue } from '@/storage/writeQueue'
 import { makeManifest, makePhoto } from '@/test/fixtures'
 import { weatherDefinition } from '@/widgets/Weather/definition'
 import type { DefinitionOf } from '@/widgetSystem/definition'
-import { writeOptions } from '@/widgetSystem/options'
+import { defaultOptions, writeOptions } from '@/widgetSystem/options'
 
 import { asV023, asV030, saveLikeV023, saveLikeV030 } from './compat'
 
@@ -73,15 +63,6 @@ const PHASE_3_LAYOUT = {
       row: 4,
       type: 'bookmarks',
       w: 4,
-    },
-    {
-      col: 6,
-      h: 3,
-      id: 'dial',
-      options: { icon: 'abcdefgh', label: 'Example', newTab: false, url: 'https://example.com' },
-      row: 4,
-      type: 'quick-dial',
-      w: 5,
     },
   ],
 }
@@ -121,36 +102,6 @@ const V030_LAYOUT_WRITES: {
       return asV030(await fakeBrowser.storage.sync.get(null))
     },
   },
-  {
-    name: 'add and configure a Quick dial through the page commit; v0.3.0 keeps it byte for byte',
-    write: async () => {
-      await fakeBrowser.storage.sync.clear()
-      await settingsItem.setValue(SEED)
-      const page = {} as ReturnType<typeof useLayout>
-      function Probe() {
-        Object.assign(page, useLayout(SEED))
-        return null
-      }
-      render(h(Probe, {}))
-      await waitFor(() => expect(page.loaded).toBe(true))
-      const added = addWidget({ layout: page.layout, readOnly: page.readOnly }, 'quick-dial')
-      if (!added.ok) throw new Error(`could not add Quick dial: ${added.reason}`)
-      const configured = setOptions({ layout: added.layout, readOnly: false }, added.id, {
-        icon: 'abcdefgh',
-        label: 'Example',
-        newTab: false,
-        url: 'https://example.com/',
-      })
-      if (!configured.ok) throw new Error(`could not configure Quick dial: ${configured.reason}`)
-      await act(async () => {
-        await page.commit(configured.layout)
-      })
-      await waitFor(async () =>
-        expect(await fakeBrowser.storage.sync.get('layout')).toHaveProperty('layout'),
-      )
-      return asV030(await fakeBrowser.storage.sync.get(null))
-    },
-  },
 ]
 
 /** Every new synced item write goes through the page hook and leaves the released settings alone. */
@@ -173,26 +124,6 @@ const PHASE_3_SYNC_ITEM_WRITES = [
           favouritesOnly: true,
         }),
       )
-    },
-  },
-  {
-    key: 'icon:',
-    name: 'save a Quick dial icon item; frozen readers leave Layout and settings alone',
-    write: async () => {
-      const id = await saveIcon('data:image/webp;base64,YQ==')
-      return `icon:${id}`
-    },
-  },
-  {
-    expectedPresent: false,
-    key: 'icon:abcdefgh',
-    name: 'delete a Quick dial icon through its guarded path; frozen readers leave it removed',
-    write: async () => {
-      await fakeBrowser.storage.sync.set({
-        'icon:abcdefgh': { data: 'data:image/webp;base64,YQ==', v: 1 },
-      })
-      await deleteIcon('abcdefgh')
-      return 'icon:abcdefgh'
     },
   },
   {
@@ -223,27 +154,16 @@ describe('the frozen v0.3.0 reader', () => {
     const after = write ? await write() : await saveLikeV030(rawSync!, change!)
 
     if (write) {
-      const added = after.raw.layout.widgets.find((widget) =>
-        ['analog-clock', 'quick-dial'].includes((widget as { type?: string }).type ?? ''),
+      const added = after.raw.layout.widgets.find(
+        (widget) => (widget as { type?: string }).type === 'analog-clock',
       ) as { type?: string } | undefined
-      if (added?.type === 'quick-dial') {
-        expect(added).toMatchObject({
-          options: {
-            icon: 'abcdefgh',
-            label: 'Example',
-            newTab: false,
-            url: 'https://example.com/',
-          },
-        })
-      } else {
-        expect(added).toMatchObject({
-          options: { face: 'minimal', showDate: false, showSeconds: true },
-        })
-      }
+      expect(added).toMatchObject({
+        options: { face: 'minimal', showDate: false, showSeconds: true },
+      })
       expect(after.layout.widgets.filter((widget) => widget.kind === 'unknown')).toHaveLength(1)
       expect(after.raw.settings).toEqual(SEED)
     } else {
-      expect(after.layout.widgets.filter((widget) => widget.kind === 'unknown')).toHaveLength(4)
+      expect(after.layout.widgets.filter((widget) => widget.kind === 'unknown')).toHaveLength(3)
       expect(JSON.stringify(after.raw.layout.widgets.slice(1))).toBe(
         JSON.stringify(PHASE_3_LAYOUT.widgets.slice(1)),
       )
@@ -251,7 +171,7 @@ describe('the frozen v0.3.0 reader', () => {
     }
   })
 
-  it.each(PHASE_3_SYNC_ITEM_WRITES)('$name', async ({ expectedPresent = true, key, write }) => {
+  it.each(PHASE_3_SYNC_ITEM_WRITES)('$name', async ({ key, write }) => {
     await fakeBrowser.storage.sync.clear()
     await settingsItem.setValue(SEED)
     const settingsBefore = JSON.stringify((await fakeBrowser.storage.sync.get('settings')).settings)
@@ -262,7 +182,7 @@ describe('the frozen v0.3.0 reader', () => {
     const present = Object.keys(stored).some(
       (itemKey) => itemKey === writtenKey || itemKey.startsWith(writtenKey),
     )
-    expect(present).toBe(expectedPresent)
+    expect(present).toBe(true)
     expect(JSON.stringify(stored.settings)).toBe(settingsBefore)
     expect((await asV023(stored)).settings).toEqual(stored.settings)
     const frozen = await asV030(stored)
@@ -274,13 +194,13 @@ describe('the frozen v0.3.0 reader', () => {
       Object.keys(afterFrozenReads).some(
         (itemKey) => itemKey === writtenKey || itemKey.startsWith(writtenKey),
       ),
-    ).toBe(expectedPresent)
+    ).toBe(true)
   })
 
   it('keeps unknown Widget types when removing a different Widget', async () => {
     const after = await saveLikeV030({ layout: PHASE_3_LAYOUT }, { id: 'clock', kind: 'remove' })
 
-    expect(after.layout.widgets.filter((widget) => widget.kind === 'unknown')).toHaveLength(4)
+    expect(after.layout.widgets.filter((widget) => widget.kind === 'unknown')).toHaveLength(3)
     expect(JSON.stringify(after.raw.layout.widgets)).toBe(
       JSON.stringify(PHASE_3_LAYOUT.widgets.slice(1)),
     )
@@ -311,7 +231,7 @@ describe('the frozen v0.3.0 reader', () => {
     const v030 = await asV030(rawSync)
     const v023 = await asV023(rawSync)
 
-    expect(v030.layout.widgets.filter((widget) => widget.kind === 'unknown')).toHaveLength(4)
+    expect(v030.layout.widgets.filter((widget) => widget.kind === 'unknown')).toHaveLength(3)
     expect(v023.fellBack).toBe(false)
     expect(v023.settings).toEqual(rawSync.settings)
     expect(v023.onboarding).toEqual(rawSync.onboarding)
@@ -421,10 +341,14 @@ const changeLayout = (change: (layout: Layout) => Layout) => async () => {
 }
 
 /** Commits a Layout through the same hook the page uses. */
-async function commitThroughPage(next: Layout, type: string): Promise<void> {
+async function commitThroughPage(
+  next: Layout,
+  type: string,
+  settings: Settings = DEFAULT_SETTINGS,
+): Promise<void> {
   const page = {} as ReturnType<typeof useLayout>
   function Probe() {
-    Object.assign(page, useLayout(DEFAULT_SETTINGS))
+    Object.assign(page, useLayout(settings))
     return null
   }
   const { unmount } = render(h(Probe, {}))
@@ -441,6 +365,45 @@ async function commitThroughPage(next: Layout, type: string): Promise<void> {
     ).toBe(true)
   })
   unmount()
+}
+
+/** Changes a Widget size, then commits it through useLayout for the frozen-reader table. */
+const sizeWidgetThroughPage = async () => {
+  await fakeBrowser.storage.sync.clear()
+  await settingsItem.setValue(SEED)
+  await onboardingItem.setValue(SEED_ONBOARDING)
+  const layout = await storeExampleLayout()
+  const clock = clockOf(layout)
+  const changed = setWidgetSize({ layout, readOnly: false }, clock.id, 'L')
+  if (!changed.ok || changed.layout === layout) throw new Error('the Clock size did not change')
+  await commitThroughPage(changed.layout, 'clock')
+}
+
+/** Changes a picked-up Clock's size, puts it down, and commits through the page's Layout hook. */
+const putDownResizedFromKeyboardThroughPage = async () => {
+  await fakeBrowser.storage.sync.clear()
+  await settingsItem.setValue(SEED)
+  await onboardingItem.setValue(SEED_ONBOARDING)
+  const layout = await storeExampleLayout()
+  const original = pickUpKeys({ layout, readOnly: false }, clockOf(layout).id)
+  if (!original) throw new Error('the Clock could not be picked up')
+  const resized = setWidgetSize({ layout, readOnly: false }, original.id, 'S')
+  if (!resized.ok) throw new Error(`the size change was refused: ${resized.reason}`)
+  const clock = clockOf(resized.layout)
+  const session = {
+    ...original,
+    place: { ...original.place, h: clock.h, w: clock.w },
+  }
+  const next = dropKeys(session, { layout, readOnly: false })
+  if (!next) throw new Error('the put-down after resizing was refused')
+  await commitThroughPage(next, 'clock')
+  const saved = await layoutItem.getValue()
+  const placed = saved?.widgets.find(
+    (widget) => widget.kind === 'known' && widget.placed.id === original.id,
+  )
+  if (placed?.kind !== 'known' || placed.placed.w !== clock.w || placed.placed.h !== clock.h) {
+    throw new Error('the resized Clock was not saved')
+  }
 }
 
 const PHASE_3_WRITES = [
@@ -505,6 +468,7 @@ const PHASE_3_WRITES = [
   },
   {
     expectedChangedKeys: ['background'],
+    expectedOnboarding: undefined,
     expectedOptions: undefined,
     expectedSettings: undefined,
     expectedType: undefined,
@@ -537,6 +501,7 @@ const PHASE_3_WRITES = [
   },
   {
     expectedChangedKeys: ['layout'],
+    expectedOnboarding: undefined,
     expectedOptions: { format: 'short', monthGrid: true, showYear: false, weekNumbers: false },
     expectedSettings: undefined,
     expectedType: 'date',
@@ -554,6 +519,7 @@ const PHASE_3_WRITES = [
   },
   {
     expectedChangedKeys: ['layout'],
+    expectedOnboarding: undefined,
     expectedOptions: { folder: 'bar', openInNewTab: false, showFolderName: true },
     expectedSettings: undefined,
     expectedType: 'bookmarks',
@@ -570,78 +536,102 @@ const PHASE_3_WRITES = [
     },
   },
   {
-    expectedChangedKeys: ['layout'],
-    expectedOptions: {
-      colour: '#123456',
-      icon: null,
-      label: 'Example',
-      newTab: false,
-      showIcon: true,
-      url: 'https://example.com/',
+    expectedChangedKeys: ['onboarding'],
+    expectedOnboarding: {
+      dismissed: [...SEED_ONBOARDING.dismissed, 'widgets-and-backgrounds'],
+      welcomed: SEED_ONBOARDING.welcomed,
     },
-    expectedType: 'quick-dial',
-    name: 'choose a Quick dial colour through its page commit path; v0.2.3 settings stay byte-equal',
-    write: () => writeQuickDialOptions({ colour: '#123456' }),
+    expectedOptions: undefined,
+    expectedType: undefined,
+    name: 'dismiss the Widgets and backgrounds note through onboarding; the frozen readers keep every field and id',
+    write: async () => {
+      await settingsItem.setValue(SEED)
+      await onboardingItem.setValue(SEED_ONBOARDING)
+      const before = await fakeBrowser.storage.sync.get(null)
+      const note = NEWS.find(({ id }) => id === 'widgets-and-backgrounds')
+      if (!note) throw new Error('the news has the Widgets and backgrounds update note')
+      await changeOnboarding((record) => dismissNews(record, note.id))()
+      return { after: await fakeBrowser.storage.sync.get(null), before }
+    },
+  },
+  {
+    expectedChangedKeys: ['onboarding'],
+    expectedOnboarding: {
+      dismissed: [...SEED_ONBOARDING.dismissed, 'date', 'analog-clock', 'bookmarks'],
+      welcomed: SEED_ONBOARDING.welcomed,
+    },
+    expectedOptions: undefined,
+    expectedType: undefined,
+    name: 'open Add and record the three new Widget marks as ids only; frozen readers keep the record',
+    write: async () => {
+      await settingsItem.setValue(SEED)
+      await onboardingItem.setValue(SEED_ONBOARDING)
+      const before = await fakeBrowser.storage.sync.get(null)
+      await recordSeen(MARKS.filter((id) => ['analog-clock', 'bookmarks', 'date'].includes(id)))
+      return { after: await fakeBrowser.storage.sync.get(null), before }
+    },
   },
   {
     expectedChangedKeys: ['layout'],
-    expectedOptions: {
-      colour: '#ffffff',
-      icon: null,
-      label: 'Example',
-      newTab: false,
-      showIcon: false,
-      url: 'https://example.com/',
+    expectedOptions: defaultOptions(weatherDefinition),
+    expectedSettings: undefined,
+    expectedType: 'weather',
+    expectedUnknowns: 0,
+    name: 'adding a default Weather writes its new medium size through the page commit path',
+    write: async () => {
+      await settingsItem.setValue(SEED)
+      await onboardingItem.setValue(SEED_ONBOARDING)
+      const layout = checkLayout({ v: 1, widgets: [] })
+      await layoutItem.setValue(layout)
+      const added = addWidget({ layout, readOnly: false }, 'weather')
+      if (!added.ok) throw new Error(`the add was refused: ${added.reason}`)
+      const weather = added.layout.widgets.find(
+        (widget) => widget.kind === 'known' && widget.placed.id === added.id,
+      )
+      expect(weather?.kind === 'known' && weather.placed).toMatchObject({ h: 2, w: 2 })
+      const before = await fakeBrowser.storage.sync.get(null)
+      await commitThroughPage(added.layout, 'weather')
+      return { after: await fakeBrowser.storage.sync.get(null), before }
     },
-    expectedType: 'quick-dial',
-    name: 'turn off a Quick dial icon through its page commit path; v0.2.3 settings stay byte-equal',
-    write: () => writeQuickDialOptions({ showIcon: false }),
   },
   {
-    expectedChangedKeys: ['icon:abcdefgh', 'layout'],
-    expectedOptions: {
-      colour: '#ffffff',
-      icon: null,
-      label: 'Example',
-      newTab: false,
-      showIcon: true,
-      url: 'https://example.com/',
+    expectedChangedKeys: ['layout'],
+    expectedOptions: { ...defaultOptions(weatherDefinition), place: VICTORIA },
+    expectedSettings: undefined,
+    expectedType: 'weather',
+    expectedUnknowns: 0,
+    name: 'committing a derived 0.2.3 Weather preserves its 1 by 1 starting size',
+    write: async () => {
+      await fakeBrowser.storage.sync.clear()
+      const settings = {
+        ...SEED,
+        weather: { ...DEFAULT_SETTINGS.weather, enabled: true, place: VICTORIA },
+      }
+      await settingsItem.setValue(settings)
+      await onboardingItem.setValue(SEED_ONBOARDING)
+      const before = await fakeBrowser.storage.sync.get(null)
+      const derived = deriveLayout(settings)
+      await commitThroughPage(derived, 'weather', settings)
+      const after = await fakeBrowser.storage.sync.get(null)
+      const storedWeather = (
+        after.layout as { widgets: { h: number; type: string; w: number }[] }
+      ).widgets.find((widget) => widget.type === 'weather')
+      expect(storedWeather).toMatchObject({ h: 1, w: 1 })
+      return { after, before }
     },
-    expectedType: 'quick-dial',
-    name: 'remove a Quick dial icon through its page commit path; v0.2.3 settings stay byte-equal',
-    write: () => writeQuickDialOptions({ icon: null }, true),
   },
 ]
 
-async function writeQuickDialOptions(changes: Record<string, unknown>, removeStoredIcon = false) {
-  await settingsItem.setValue(SEED)
-  await onboardingItem.setValue(SEED_ONBOARDING)
-  if (removeStoredIcon)
-    await fakeBrowser.storage.sync.set({
-      'icon:abcdefgh': { data: 'data:image/webp;base64,YQ==', v: 1 },
-    })
-  const layout = await storeExampleLayout()
-  const added = addWidget({ layout, readOnly: false }, 'quick-dial')
-  if (!added.ok) throw new Error(`could not add Quick dial: ${added.reason}`)
-  const configured = setOptions({ layout: added.layout, readOnly: false }, added.id, {
-    colour: '#ffffff',
-    icon: removeStoredIcon ? 'abcdefgh' : null,
-    label: 'Example',
-    newTab: false,
-    showIcon: true,
-    url: 'https://example.com/',
-    ...changes,
-  })
-  if (!configured.ok) throw new Error(`could not configure Quick dial: ${configured.reason}`)
-  const before = await fakeBrowser.storage.sync.get(null)
-  await commitThroughPage(configured.layout, 'quick-dial')
-  if (removeStoredIcon) await deleteIcon('abcdefgh')
-  return { after: await fakeBrowser.storage.sync.get(null), before }
-}
-
 describe('phase 3 synced writes', () => {
   it.each(PHASE_3_WRITES)('$name', async (row) => {
-    const { expectedChangedKeys, expectedOptions, expectedSettings, expectedType, write } = row
+    const {
+      expectedChangedKeys,
+      expectedOnboarding,
+      expectedOptions,
+      expectedSettings,
+      expectedType,
+      write,
+    } = row
     const { after: rawSync, before } = await write()
 
     const changedKeys = [...new Set([...Object.keys(before), ...Object.keys(rawSync)])]
@@ -650,22 +640,25 @@ describe('phase 3 synced writes', () => {
     expect(changedKeys).toEqual(expectedChangedKeys)
     if (expectedSettings) expect(rawSync.settings).toEqual(expectedSettings)
     else expect(rawSync.settings).toEqual(before.settings)
-    expect(rawSync.onboarding).toEqual(before.onboarding)
-    const { fellBack, onboarding, settings } = await asV023(rawSync)
+    expect(rawSync.onboarding).toEqual(expectedOnboarding ?? before.onboarding)
+    const { fellBack, settings } = await asV023(rawSync)
     expect(fellBack).toBe(false)
     expect(settings).toEqual(rawSync.settings)
-    expect(onboarding).toEqual(rawSync.onboarding)
-    if (expectedChangedKeys.includes('background')) {
+    expect((await asV023(rawSync)).onboarding).toEqual(expectedOnboarding ?? before.onboarding)
+    expect((await asV030(rawSync)).onboarding).toEqual(expectedOnboarding ?? before.onboarding)
+    if (expectedChangedKeys.some((key) => key === 'background')) {
       expect(rawSync.background).toMatchObject({ colour: '#123456', kind: 'colour', v: 1 })
       expect((await asV030(rawSync)).raw.background).toEqual(rawSync.background)
     }
-    if (expectedChangedKeys.includes('layout')) {
+    if (expectedChangedKeys.some((key) => key === 'layout')) {
       expect(rawSync.layout).toMatchObject({
         v: 1,
         widgets: expect.arrayContaining([expect.objectContaining({ type: expectedType })]),
       })
       const v030 = await asV030(rawSync)
-      expect(v030.layout.widgets.filter((widget) => widget.kind === 'unknown')).toHaveLength(1)
+      expect(v030.layout.widgets.filter((widget) => widget.kind === 'unknown')).toHaveLength(
+        ('expectedUnknowns' in row ? row.expectedUnknowns : undefined) ?? 1,
+      )
       expect(
         v030.raw.layout.widgets.find(
           (widget) => (widget as { type?: string }).type === expectedType,
@@ -679,7 +672,6 @@ describe('phase 3 synced writes', () => {
 })
 
 const LEFT = { cols: -1, rows: 0 }
-const RIGHT = { cols: 1, rows: 0 }
 const DOWN = { cols: 0, rows: 1 }
 
 /** The Clock of the example Layout. */
@@ -693,19 +685,16 @@ function clockOf(layout: Layout) {
 
 /**
  * What a person does at the keyboard, with the real session the page uses: picks the Clock up,
- * presses these keys (an arrow moves it, Shift and an arrow resizes it), and puts it down. The
+ * presses arrow keys to move it, and puts it down. The
  * Layout the put-down hands to `commit`.
  */
 function putDownFromKeyboard(
   layout: Layout,
-  keys: { by: { cols: number; rows: number }; resize?: boolean }[],
+  keys: { by: { cols: number; rows: number } }[],
 ): Layout {
   const held = pickUpKeys({ layout, readOnly: false }, clockOf(layout).id)
   if (!held) throw new Error('the Clock could not be picked up')
-  const moved = keys.reduce(
-    (session, { by, resize }) => (resize ? stretch : nudge)(session, by),
-    held,
-  )
+  const moved = keys.reduce((session, { by }) => nudge(session, by), held)
   const next = dropKeys(moved, { layout, readOnly: false })
   if (!next) throw new Error('the put-down was refused')
   return next
@@ -1050,33 +1039,8 @@ const PHASE_2_WRITES: PhaseTwoWrite[] = [
   },
   {
     layoutOnly: true,
-    name: 'resize a Widget by its handle (W22: one drop, sync:layout alone, nothing in sync:settings)',
-    write: changeLayout((layout) => {
-      // The Clock, held by its handle at the bottom right corner, a column and a row bigger.
-      const clock = layout.widgets.find(
-        (widget) => widget.kind === 'known' && widget.placed.type === 'clock',
-      )
-      if (clock?.kind !== 'known') throw new Error('the example Layout has a Clock')
-      const { col, h, id, row, w } = clock.placed
-      const held = pickUpResize({ layout, readOnly: false }, id, {
-        col: col - 1 + w,
-        row: row - 1 + h,
-      })
-      if (!held) throw new Error('the Clock’s handle could not be picked up')
-      const next = drop(move(held, { col: col - 1 + w + 1, row: row - 1 + h + 1 }), {
-        layout,
-        readOnly: false,
-      })
-      if (!next) throw new Error('the drop was refused')
-      // It did change size: a row that saved a Layout nothing had changed in would prove nothing.
-      const after = next.widgets.find(
-        (widget) => widget.kind === 'known' && widget.placed.id === id,
-      )
-      if (after?.kind !== 'known' || after.placed.w !== w + 1 || after.placed.h !== h + 1) {
-        throw new Error('the drop did not change the Clock’s size')
-      }
-      return next
-    }),
+    name: 'change a Widget size through the page Layout commit (sync:layout alone)',
+    write: sizeWidgetThroughPage,
   },
   {
     layoutOnly: true,
@@ -1094,19 +1058,8 @@ const PHASE_2_WRITES: PhaseTwoWrite[] = [
   },
   {
     layoutOnly: true,
-    name: 'resize a Widget from the keyboard (W23: pick up, Shift and arrows, put down is one write to sync:layout alone)',
-    write: changeLayout((layout) => {
-      const next = putDownFromKeyboard(layout, [
-        { by: RIGHT, resize: true },
-        { by: DOWN, resize: true },
-      ])
-      const after = clockOf(next)
-      const before = clockOf(layout)
-      if (after.w !== before.w + 1 || after.h !== before.h + 1 || after.col !== before.col) {
-        throw new Error('the put-down did not resize the Clock')
-      }
-      return next
-    }),
+    name: 'put down a Widget after changing its size while picked up: sync:layout alone',
+    write: putDownResizedFromKeyboardThroughPage,
   },
   {
     name: 'the shared 24-hour switch in a popover, after a first Layout write: clock.hour12 only',
@@ -1135,11 +1088,11 @@ const PHASE_2_WRITES: PhaseTwoWrite[] = [
     })),
   },
   {
-    name: 'see the Add menu marks (all unseen IDs gained in one onboarding write)',
+    name: 'see the Add menu marks (all unseen new Widget IDs gained in one onboarding write)',
     onboardingOnly: true,
-    seenIds: MARKS.filter((id) => id === 'clock' || id === 'weather-widget'),
+    seenIds: MARKS.filter((id) => ['analog-clock', 'bookmarks', 'date'].includes(id)),
     write: async () => {
-      await recordSeen(MARKS.filter((id) => id === 'clock' || id === 'weather-widget'))
+      await recordSeen(MARKS.filter((id) => ['analog-clock', 'bookmarks', 'date'].includes(id)))
     },
   },
   {
@@ -1282,82 +1235,6 @@ describe('a drop’s write (W21)', () => {
     expect(stored.onboarding).toEqual(SEED_ONBOARDING)
     const moved = (stored.layout as { widgets: { col: number; id: string; row: number }[] }).widgets
     expect(moved.find((widget) => widget.id === id)).toMatchObject({ col: col - 1, row: row + 1 })
-    const { fellBack, settings } = await asV023(stored)
-    expect(fellBack).toBe(false)
-    expect(settings).toEqual(stored.settings)
-  })
-})
-
-describe('a resize’s write (W22)', () => {
-  it('stores the resized Layout and leaves sync:settings and sync:onboarding byte-equal, readable by v0.2.3', async () => {
-    await settingsItem.setValue(SEED)
-    await onboardingItem.setValue(SEED_ONBOARDING)
-    const before = await storeExampleLayout()
-    const clock = before.widgets.find(
-      (widget) => widget.kind === 'known' && widget.placed.type === 'clock',
-    )
-    if (clock?.kind !== 'known') throw new Error('the example Layout has a Clock')
-    const { col, h, id, row, w } = clock.placed
-    const held = pickUpResize({ layout: before, readOnly: false }, id, {
-      col: col - 1 + w,
-      row: row - 1 + h,
-    })
-    if (!held) throw new Error('the Clock’s handle could not be picked up')
-    const next = drop(move(held, { col: col - 1 + w + 1, row: row - 1 + h + 1 }), {
-      layout: before,
-      readOnly: false,
-    })
-    if (!next) throw new Error('the drop was refused')
-
-    await layoutItem.setValue(next)
-    const stored = await fakeBrowser.storage.sync.get(null)
-
-    expect(stored.settings).toEqual(SEED)
-    expect(stored.onboarding).toEqual(SEED_ONBOARDING)
-    const resized = (
-      stored.layout as { widgets: { col: number; h: number; id: string; row: number; w: number }[] }
-    ).widgets
-    // The size changed and the place did not.
-    expect(resized.find((widget) => widget.id === id)).toMatchObject({
-      col,
-      h: h + 1,
-      row,
-      w: w + 1,
-    })
-    const { fellBack, settings } = await asV023(stored)
-    expect(fellBack).toBe(false)
-    expect(settings).toEqual(stored.settings)
-  })
-})
-
-describe('a keyboard put-down’s write (W23)', () => {
-  it('stores a Widget moved and resized in one pick-up, leaves sync:settings and sync:onboarding byte-equal, readable by v0.2.3', async () => {
-    await settingsItem.setValue(SEED)
-    await onboardingItem.setValue(SEED_ONBOARDING)
-    const before = await storeExampleLayout()
-    const { col, h, id, row, w } = clockOf(before)
-    const next = putDownFromKeyboard(before, [
-      { by: LEFT },
-      { by: RIGHT, resize: true },
-      { by: DOWN },
-      { by: DOWN, resize: true },
-    ])
-
-    await layoutItem.setValue(next)
-    const stored = await fakeBrowser.storage.sync.get(null)
-
-    expect(stored.settings).toEqual(SEED)
-    expect(stored.onboarding).toEqual(SEED_ONBOARDING)
-    const placed = (
-      stored.layout as { widgets: { col: number; h: number; id: string; row: number; w: number }[] }
-    ).widgets
-    // Both the place and the size changed, and in one write.
-    expect(placed.find((widget) => widget.id === id)).toMatchObject({
-      col: col - 1,
-      h: h + 1,
-      row: row + 1,
-      w: w + 1,
-    })
     const { fellBack, settings } = await asV023(stored)
     expect(fellBack).toBe(false)
     expect(settings).toEqual(stored.settings)

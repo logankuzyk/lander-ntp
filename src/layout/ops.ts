@@ -1,16 +1,18 @@
-import type { Cells } from '@/widgetSystem/definition'
+import { cellsForSize, type WidgetSize } from '@/widgetSystem/definition'
 import { defaultOptions, readOptions } from '@/widgetSystem/options'
 import { widgetDefinition } from '@/widgetSystem/registry'
 
 import { layoutWidget, type Registry } from './check'
 import {
   collides,
+  COLS,
   type Drawable,
   drawnRects,
   fitNew,
   isOnGrid,
   nearestFreeTo,
   type Rect,
+  ROWS,
 } from './geometry'
 import { newId } from './id'
 import { canAdd, WIDGET_LIMIT } from './limit'
@@ -45,7 +47,7 @@ export type Editable = { layout: Layout; readOnly: boolean }
 
 /**
  * A change that was allowed: the Layout as it is after it. The one it came from is untouched.
- * When a move or resize leaves the Widget as it is, `layout` is the very Layout it was given
+ * When a change leaves the Widget as it is, `layout` is the very Layout it was given
  * (the same object), so a caller can tell there is nothing to save.
  */
 export type Changed = { layout: Layout; ok: true }
@@ -123,8 +125,8 @@ function takeWaiting(
 }
 
 /**
- * Adds a Widget of `type` at its starting size in the free place nearest the middle, or at the
- * next smaller size that fits, down to its smallest. Any number of one type may be added.
+ * Adds a Widget of `type` at its Medium size, or Small when Medium has no free place, in the free
+ * place nearest the middle. Any number of one type may be added.
  *
  * It starts from the options an update kept for its type, if any are waiting, and takes them out
  * of `waiting` in the same Layout; every later one starts from the defaults. It is refused with
@@ -212,81 +214,38 @@ export function moveWidget(
   return { layout: replace(layout, widget, next), ok: true }
 }
 
-/**
- * Gives a Widget a new size, keeping its top left cell (where it is drawn, if that is not where
- * it is stored). The size must be whole cells between the Widget's smallest and largest, and
- * fit on the Grid clear of the others. A Widget of a type this version does not know cannot be
- * resized: it has no sizes. The Layout is settled first (see `settle`). Resizing to the size it
- * already has, where it is stored and drawn, gives back the Layout it was given. A size it is
- * stored at, outside its smallest and largest, is kept until it is resized: a caller that
- * resizes by dragging clamps with `clampSize` first.
- */
-export function resizeWidget(
+/** Gives a Widget one of its declared sizes, sliding its top left corner back onto the Grid. */
+export function setWidgetSize(
   { layout: given, readOnly }: Editable,
   id: string,
-  size: Cells,
+  size: WidgetSize,
+  at?: Pick<Rect, 'col' | 'row'>,
 ): Changed | Refused {
   if (readOnly) return refused('read only')
   const layout = settle(given)
   const widget = find(layout, id)
   if (!widget) return refused('not found')
   if (widget.kind === 'unknown') return refused('unknown type')
-
-  const { largest, smallest } = widget.definition.sizes
-  if (size.w < smallest.w || size.h < smallest.h) return refused('too small')
-  if (size.w > largest.w || size.h > largest.h) return refused('too large')
   const current = drawnPlace(layout, widget)
   if (!current) return refused('no room')
 
-  const place = { col: current.col, h: size.h, row: current.row, w: size.w }
-  const reason = checkPlace(layout, widget, place)
-  if (reason) return refused(reason)
-  // The size it already has, as stored and as drawn: nothing to save.
-  const before = find(given, id)
-  if (before && sameCells(before.placed, place) && sameCells(current, place)) {
-    return { layout: given, ok: true }
-  }
-
-  const next = { ...widget, placed: { ...widget.placed, ...place } }
-  return { layout: replace(layout, widget, next), ok: true }
-}
-
-/**
- * Moves and resizes a Widget in one change: its new place is `to`, whole cells wholly on the Grid
- * and clear of the others as they are drawn. It is what putting down a Widget picked up from the
- * keyboard needs, as that can have been moved and resized before it is put down, and the place it
- * ends in can be allowed where neither the move nor the resize alone would be. The rules are
- * those of `moveWidget` and `resizeWidget`: a new size must be between the Widget's smallest and
- * largest (a size it is stored at is kept while only moved), and a Widget of a type this version
- * does not know can be moved but has no new size. The Layout is settled first (see `settle`).
- * Placing a Widget where it is stored and drawn gives back the Layout it was given.
- */
-export function placeWidget(
-  { layout: given, readOnly }: Editable,
-  id: string,
-  to: Rect,
-): Changed | Refused {
-  if (readOnly) return refused('read only')
-  const layout = settle(given)
-  const widget = find(layout, id)
-  if (!widget) return refused('not found')
-  const current = drawnPlace(layout, widget)
-  if (!current) return refused('no room')
-
-  if (to.w !== current.w || to.h !== current.h) {
-    if (widget.kind === 'unknown') return refused('unknown type')
-    const { largest, smallest } = widget.definition.sizes
-    if (to.w < smallest.w || to.h < smallest.h) return refused('too small')
-    if (to.w > largest.w || to.h > largest.h) return refused('too large')
-  }
-  const place = { col: to.col, h: to.h, row: to.row, w: to.w }
+  const cells = cellsForSize(widget.definition.sizes, size)
+  // A place given is taken as it is (a keyboard put-down chose it at this size); otherwise the
+  // Widget grows from where it is and slides back onto the Grid.
+  const place = at
+    ? { col: at.col, h: cells.h, row: at.row, w: cells.w }
+    : {
+        col: Math.min(current.col, COLS - cells.w + 1),
+        h: cells.h,
+        row: Math.min(current.row, ROWS - cells.h + 1),
+        w: cells.w,
+      }
   const reason = checkPlace(layout, widget, place)
   if (reason) return refused(reason)
   const before = find(given, id)
   if (before && sameCells(before.placed, place) && sameCells(current, place)) {
     return { layout: given, ok: true }
   }
-
   const next = { ...widget, placed: { ...widget.placed, ...place } }
   return { layout: replace(layout, widget, next), ok: true }
 }

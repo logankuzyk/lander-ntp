@@ -26,7 +26,7 @@ const definition: WidgetDefinition<Record<string, unknown>> = {
       ],
     },
   ],
-  sizes: { largest: { h: 1, w: 1 }, smallest: { h: 1, w: 1 }, starting: () => ({ h: 1, w: 1 }) },
+  sizes: { L: { h: 1, w: 1 }, M: { h: 1, w: 1 }, S: { h: 1, w: 1 } },
   type: 'example',
   View: () => null,
 }

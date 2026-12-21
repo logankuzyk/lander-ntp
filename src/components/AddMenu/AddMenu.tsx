@@ -48,8 +48,9 @@ const ITEM = '[role="menuitem"]'
  * a click to pick, and Escape to close it, ahead of the popover and of edit mode. The menu's
  * state is the caller's (`open`), so that the A key can open it.
  *
- * A pick is `addWidget`: the Widget's starting size in the free place nearest the middle, or a
- * smaller size that fits, using the options an update kept for its type if any are waiting. The
+ * A pick is `addWidget`: the Widget's Medium size, or Small when Medium has no free place, in the
+ * free place nearest the middle, using the
+ * options an update kept for its type if any are waiting. The
  * whole Layout is committed in one save. The new Widget's frame then takes focus (a new Weather
  * shows its setup button; nothing opens by itself), and a polite live region says what was
  * added. An item with no room stays focusable but is unavailable, with the reason beside it, so
@@ -92,7 +93,7 @@ export function AddMenu({
       return
     }
     let active = true
-    const ids = MARKS.filter((id) => id === 'clock' || id === 'weather-widget')
+    const ids = MARKS.filter((id) => ['analog-clock', 'bookmarks', 'date'].includes(id))
     void onboardingItem.getValue().then(async (record) => {
       if (!active || !record) return
       const unseen = ids.filter((id) => !record.dismissed.includes(id))
@@ -250,7 +251,7 @@ export function AddMenu({
             {WIDGETS.map(({ name, type, unavailable }) => (
               <MenuItem
                 key={type}
-                marked={newMarks.has(type === 'weather' ? 'weather-widget' : type)}
+                marked={newMarks.has(type)}
                 name={name}
                 onPick={() => pick(type, name)}
                 state={itemState(editable, type, name, note, unavailable?.() ?? null)}

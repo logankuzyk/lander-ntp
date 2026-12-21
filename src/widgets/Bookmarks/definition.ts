@@ -93,11 +93,8 @@ export function createBookmarksDefinition(
       { control: 'switch', default: true, id: 'showFolderName', label: 'Show the folder name' },
       { control: 'switch', default: false, id: 'openInNewTab', label: 'Open in a new tab' },
     ],
-    sizes: {
-      largest: { h: 8, w: 6 },
-      smallest: { h: 2, w: 2 },
-      starting: () => ({ h: 3, w: 2 }),
-    },
+    // Even sizes centre the bookmark tiles on the Grid and keep each tile square.
+    sizes: { L: { h: 4, w: 4 }, M: { h: 4, w: 2 }, S: { h: 2, w: 2 } },
     source: { kind: 'watched', source: bookmarksSource(port) },
     summary: ({ folder: value }) => {
       if (value === BAR) return 'Bookmarks bar'

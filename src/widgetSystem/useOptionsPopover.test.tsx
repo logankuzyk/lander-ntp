@@ -130,6 +130,20 @@ const isOpen = () => screen.queryByRole('dialog') !== null
 
 describe('OptionsPopoverProvider', () => {
   describe('what a change commits', () => {
+    it('commits one declared size for a legacy-sized Widget', () => {
+      const commit = vi.fn()
+      render(harness({ commit }))
+      press('open')
+
+      fireEvent.click(screen.getByRole('combobox', { name: 'Size' }))
+      fireEvent.click(screen.getByRole('option', { name: 'Small' }))
+
+      expect(commit).toHaveBeenCalledTimes(1)
+      const [next] = commit.mock.calls[0] as [Layout]
+      const [widget] = next.widgets
+      expect(widget?.kind === 'known' && widget.placed).toMatchObject({ h: 2, w: 2 })
+    })
+
     it('commits the Layout with the change made, once', () => {
       const commit = vi.fn()
       render(harness({ commit }))
@@ -163,6 +177,19 @@ describe('OptionsPopoverProvider', () => {
 
       press('date')
 
+      expect(commit).not.toHaveBeenCalled()
+    })
+
+    it('keeps the Size control disabled before the stored Layout has arrived', () => {
+      const commit = vi.fn()
+      render(harness({ commit, loaded: false }))
+      press('open')
+
+      const size = screen.getByRole('combobox', { name: 'Size' }) as HTMLButtonElement
+      expect(size.disabled).toBe(true)
+      fireEvent.click(size)
+
+      expect(screen.queryByRole('option', { name: 'Small' })).toBeNull()
       expect(commit).not.toHaveBeenCalled()
     })
 

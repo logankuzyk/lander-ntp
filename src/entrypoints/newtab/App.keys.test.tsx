@@ -10,7 +10,7 @@ import { weatherSource } from '@/weather/weatherSource'
 
 import { App } from './App'
 
-// The page, moved and resized from the keyboard, against the fake browser's storage: what a
+// The page, moved from the keyboard, against the fake browser's storage: what a
 // put-down writes, and where, what the first key does to the rest of the page, and what it does to
 // the options popover. happy-dom measures nothing, so the Grid is said to be 1200 by 800 pixels.
 const GRID = { height: 800, left: 0, top: 0, width: 1200 }
@@ -100,7 +100,7 @@ afterEach(() => {
   vi.unstubAllGlobals()
 })
 
-describe('App, moving and resizing from the keyboard', () => {
+describe('App, moving from the keyboard', () => {
   it('writes sync:layout once for a pick-up, moves and a put-down, and nothing else', async () => {
     await drawn()
     const settingsBefore = await stored('settings')
@@ -113,8 +113,6 @@ describe('App, moving and resizing from the keyboard', () => {
     for (let i = 0; i < 10; i++) key(clock, i % 2 === 0 ? 'ArrowDown' : 'ArrowUp')
     key(clock, 'ArrowLeft')
     key(clock, 'ArrowLeft')
-    key(clock, 'ArrowRight', { shiftKey: true })
-    key(clock, 'ArrowDown', { shiftKey: true })
     await settled()
     expect(set).not.toHaveBeenCalled()
 
@@ -122,12 +120,12 @@ describe('App, moving and resizing from the keyboard', () => {
     await settled()
 
     expect(writtenKeys(set)).toEqual(['layout'])
-    // It really did move and change size: a write of an unchanged Layout would prove nothing.
-    expect(await inStorage('clock0aa')).toMatchObject({ col: 3, h: 3, row: 4, w: 5 })
+    // It really did move: a write of an unchanged Layout would prove nothing.
+    expect(await inStorage('clock0aa')).toMatchObject({ col: 3, h: 2, row: 4, w: 4 })
     expect(await inStorage('weather1')).toMatchObject({ col: 11, h: 2, row: 1, w: 2 })
     expect(await stored('settings')).toEqual(settingsBefore)
     expect(await stored('onboarding')).toEqual(onboardingBefore)
-    expect(box('clock').style.gridColumn).toBe('3 / span 5')
+    expect(box('clock').style.gridColumn).toBe('3 / span 4')
     expect(document.activeElement).toBe(box('clock'))
   })
 
@@ -154,6 +152,26 @@ describe('App, moving and resizing from the keyboard', () => {
       w: 4,
     })
     expect(await stored('settings')).toEqual(settingsBefore)
+  })
+
+  it('writes a size changed while picked up once with its new place', async () => {
+    await drawn()
+    const settingsBefore = await stored('settings')
+    const onboardingBefore = await stored('onboarding')
+    const set = vi.spyOn(fakeBrowser.storage.sync, 'set')
+    const clock = box('clock')
+    clock.focus()
+
+    key(clock, 'Enter')
+    key(clock, '+')
+    key(clock, 'ArrowRight')
+    key(clock, 'Enter')
+    await settled()
+
+    expect(writtenKeys(set)).toEqual(['layout'])
+    expect(await inStorage('clock0aa')).toMatchObject({ col: 6, h: 2, row: 4, w: 6 })
+    expect(await stored('settings')).toEqual(settingsBefore)
+    expect(await stored('onboarding')).toEqual(onboardingBefore)
   })
 
   it('writes nothing for Escape, a refused place, a put-down where it began, or Tab away', async () => {
@@ -219,6 +237,8 @@ describe('App, moving and resizing from the keyboard', () => {
     key(clock, 'Enter')
     key(clock, 'Escape')
     expect(screen.getByRole('button', { name: 'Done' })).toBeTruthy()
+    key(clock, 'Escape')
+    expect(clock.dataset.selected).toBe('false')
     key(clock, 'Escape')
     expect(screen.getByRole('button', { name: 'Edit' })).toBeTruthy()
   })
@@ -325,29 +345,6 @@ describe('App, a drag with the mouse while a Widget is picked up from the keyboa
     expect(writtenKeys(set)).toEqual(['layout'])
     expect(await inStorage('clock0aa')).toMatchObject({ col: 4, row: 3 })
   })
-
-  it('writes the handle’s resize once, and the keyboard session is gone', async () => {
-    await drawn()
-    const set = vi.spyOn(fakeBrowser.storage.sync, 'set')
-    const clock = box('clock')
-    clock.focus()
-    key(clock, 'Enter')
-    key(clock, 'ArrowRight', { shiftKey: true })
-    const handle = clock.querySelector<HTMLElement>('.widget-box__resize')!
-
-    press(handle, 790, 490)
-    drag(handle, 890, 590)
-    release(handle, 890, 590)
-    await settled()
-
-    expect(writtenKeys(set)).toEqual(['layout'])
-    expect(await inStorage('clock0aa')).toMatchObject({ col: 5, h: 3, row: 4, w: 5 })
-    expect(box('clock').classList.contains('widget-box--held')).toBe(false)
-    key(box('clock'), 'Enter')
-    key(box('clock'), 'Enter')
-    await settled()
-    expect(writtenKeys(set)).toEqual(['layout'])
-  })
 })
 
 describe('App, the Widget’s own keys while it is picked up', () => {
@@ -394,5 +391,46 @@ describe('App, the keys on a Widget’s own buttons', () => {
     options.focus()
     key(options, 'Enter')
     expect(box('clock').classList.contains('widget-box--held')).toBe(false)
+  })
+
+  it('leaves + typed on an Options button to the button instead of resizing its Widget', async () => {
+    await drawn()
+    fireEvent.click(box('clock'))
+    const options = screen.getByRole('button', { name: 'Clock options' })
+    options.focus()
+    const event = new KeyboardEvent('keydown', { bubbles: true, cancelable: true, key: '+' })
+
+    options.dispatchEvent(event)
+
+    expect(event.defaultPrevented).toBe(false)
+    expect(box('clock').style.gridColumn).toBe('5 / span 4')
+  })
+
+  it('says when the selected Widget is already at its largest size', async () => {
+    await drawn()
+    fireEvent.click(box('clock'))
+    box('clock').focus()
+    key(box('clock'), '+')
+    await waitFor(() => expect(box('clock').style.gridColumn).toBe('5 / span 6'))
+    key(box('clock'), '+')
+    await waitFor(() => expect(box('clock').style.gridColumn).toBe('5 / span 6'))
+    key(box('clock'), '+')
+
+    await waitFor(() => expect(said()).toBe('Largest size.'))
+  })
+
+  it('says when another Widget leaves no room for the next size', async () => {
+    await drawn({
+      v: 1,
+      widgets: [
+        { ...LAYOUT.widgets[0], col: 1, row: 1 },
+        { ...LAYOUT.widgets[1], col: 5, row: 1 },
+      ],
+    })
+    fireEvent.click(box('clock'))
+    box('clock').focus()
+    key(box('clock'), '+')
+
+    await waitFor(() => expect(said()).toBe('No room next to another Widget.'))
   })
 })

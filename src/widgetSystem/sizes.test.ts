@@ -1,60 +1,28 @@
 import { describe, expect, it } from 'vitest'
 
-import { clockDefinition } from '@/widgets/Clock/definition'
-import { weatherDefinition } from '@/widgets/Weather/definition'
-
-import { defaultOptions } from './options'
 import { WIDGETS } from './registry'
 
 describe('the sizes the Widgets declare', () => {
-  it('start a Clock at 4 by 2, or 6 by 2 with seconds (LR-16)', () => {
-    const base = defaultOptions(clockDefinition)
-
-    expect(clockDefinition.sizes.starting({ ...base, showSeconds: false })).toEqual({ h: 2, w: 4 })
-    expect(clockDefinition.sizes.starting({ ...base, showSeconds: true })).toEqual({ h: 2, w: 6 })
+  it.each([
+    ['clock', { L: { h: 2, w: 6 }, M: { h: 2, w: 4 }, S: { h: 2, w: 2 } }],
+    ['analog-clock', { L: { h: 4, w: 4 }, M: { h: 2, w: 2 }, S: { h: 1, w: 1 } }],
+    ['date', { L: { h: 4, w: 4 }, M: { h: 2, w: 4 }, S: { h: 2, w: 2 } }],
+    ['weather', { L: { h: 2, w: 4 }, M: { h: 2, w: 2 }, S: { h: 1, w: 1 } }],
+    ['bookmarks', { L: { h: 4, w: 4 }, M: { h: 4, w: 2 }, S: { h: 2, w: 2 } }],
+  ])('declares exactly S, M and L for %s', (type, sizes) => {
+    expect(WIDGETS.find((widget) => widget.type === type)?.sizes).toEqual(sizes)
   })
 
-  it('start a Weather at 2 by 2 whatever it shows, and let it be no smaller (LR-9, owner answer 1)', () => {
-    const options = defaultOptions(weatherDefinition)
-    const allShown = { ...options, fields: options.fields.map((f) => ({ ...f, shown: true })) }
-    const noneShown = { ...options, fields: options.fields.map((f) => ({ ...f, shown: false })) }
-
-    for (const given of [options, allShown, noneShown]) {
-      expect(weatherDefinition.sizes.starting(given)).toEqual({ h: 2, w: 2 })
-    }
-    expect(weatherDefinition.sizes.smallest).toEqual({ h: 2, w: 2 })
-  })
-
-  it('give the Clock the smallest and largest that were measured for it (LR-86)', () => {
-    expect(clockDefinition.sizes.smallest).toEqual({ h: 2, w: 3 })
-    expect(clockDefinition.sizes.largest).toEqual({ h: 4, w: 8 })
-  })
-
-  it('give the Weather the largest that was measured for it (LR-87): 4 by 3', () => {
-    // Measured in Storybook in all four fonts at six window sizes (see the pull request). Its
-    // type is as big as fits across and down, and what it draws is almost as wide as it is tall,
-    // so at 1440 by 900 and below the three rows decide and a fourth column only adds room
-    // around it. On a narrow, tall window the width decides, and the fourth column is what lets
-    // it grow. More rows would only make it larger than the window has room for.
-    expect(weatherDefinition.sizes.largest).toEqual({ h: 3, w: 4 })
-  })
-})
-
-describe('every Widget in the registry', () => {
   it.each(WIDGETS.map((definition) => [definition.type, definition] as const))(
-    'starts %s between its smallest and largest size, and both fit on the Grid',
+    'keeps every declared size on the Grid for %s',
     (_type, definition) => {
-      const { largest, smallest } = definition.sizes
-      const starting = definition.sizes.starting(defaultOptions(definition))
-
-      expect(smallest.w).toBeGreaterThanOrEqual(1)
-      expect(smallest.h).toBeGreaterThanOrEqual(1)
-      expect(starting.w).toBeGreaterThanOrEqual(smallest.w)
-      expect(starting.h).toBeGreaterThanOrEqual(smallest.h)
-      expect(starting.w).toBeLessThanOrEqual(largest.w)
-      expect(starting.h).toBeLessThanOrEqual(largest.h)
-      expect(largest.w).toBeLessThanOrEqual(12)
-      expect(largest.h).toBeLessThanOrEqual(8)
+      expect(Object.keys(definition.sizes).sort()).toEqual(['L', 'M', 'S'])
+      for (const { h, w } of Object.values(definition.sizes)) {
+        expect(w).toBeGreaterThanOrEqual(1)
+        expect(h).toBeGreaterThanOrEqual(1)
+        expect(w).toBeLessThanOrEqual(12)
+        expect(h).toBeLessThanOrEqual(8)
+      }
     },
   )
 })

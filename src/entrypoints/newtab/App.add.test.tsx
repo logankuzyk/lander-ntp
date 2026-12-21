@@ -91,8 +91,7 @@ describe('App, adding a Widget from the Add menu', () => {
     add('Weather')
     await settled()
 
-    // The Clock (with seconds) is on rows 4 and 5, so the nearest free 2 by 2 is the one above,
-    // in the middle columns: of the two equally near, the upper is taken.
+    // The Clock's derived v0.2.3 size is on rows 4 to 5, so Weather's medium size lands above it.
     const box = await newestBox()
     expect(box.dataset.widget).toBe('weather')
     expect([box.style.gridColumn, box.style.gridRow]).toEqual(['6 / span 2', '2 / span 2'])
@@ -124,6 +123,25 @@ describe('App, adding a Widget from the Add menu', () => {
     const box = await newestBox()
     expect(box.dataset.widget).toBe('clock')
     expect(document.activeElement).toBe(box)
+  })
+
+  it('lets Escape close the Add menu before clearing the selected Widget', async () => {
+    await drawn(v023({ clock: true, weather: true }))
+    edit()
+    const clock = screen.getByRole('group', { name: 'Clock' })
+    fireEvent.click(clock)
+    fireEvent.click(screen.getByRole('button', { name: 'Add' }))
+    const menu = screen.getByRole('menu')
+    const firstItem = within(menu).getAllByRole('menuitem')[0]!
+
+    fireEvent.keyDown(firstItem, { key: 'Escape' })
+    expect(screen.queryByRole('menu')).toBeNull()
+    expect(clock.dataset.selected).toBe('true')
+    expect(screen.getByRole('button', { name: 'Done' })).toBeTruthy()
+
+    fireEvent.keyDown(document.body, { key: 'Escape' })
+    expect(clock.dataset.selected).toBe('false')
+    expect(screen.getByRole('button', { name: 'Done' })).toBeTruthy()
   })
 
   it('writes sync:layout once, and nothing else', async () => {
@@ -307,7 +325,7 @@ describe('App, adding back what an update from v0.2.3 left off', () => {
     const layout = (await stored('layout')) as Stored
     expect(layout.widgets.map(({ type }) => type)).toEqual(['clock', 'weather'])
     expect(layout.waiting).toBeUndefined()
-    expect(layout.widgets[0]).toMatchObject({ col: 4, row: 4, type: 'clock', w: 6 })
+    expect(layout.widgets[0]).toMatchObject({ col: 5, h: 2, row: 4, type: 'clock', w: 4 })
     expect(await stored('settings')).toEqual(settingsBefore)
     expect(document.querySelectorAll('.widget-box')).toHaveLength(2)
   })

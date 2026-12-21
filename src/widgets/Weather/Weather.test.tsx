@@ -164,14 +164,58 @@ describe('Weather', () => {
 })
 
 describe('the Weather at its smallest size', () => {
-  it('draws all five lines, with nothing hidden by markup, so the box only has to be big enough', () => {
-    const { smallest } = weatherDefinition.sizes
+  it.each([
+    ['smallest', weatherDefinition.sizes.S, 1],
+    ['starting', weatherDefinition.sizes.M, 5],
+    ['largest', weatherDefinition.sizes.L, 5],
+  ] as const)('shows only lines that fit at the %s size', (_name, cells, lineCount) => {
     const options = defaultOptions(weatherDefinition)
+    const fields = options.fields.map((field) => ({ ...field, shown: true }))
     const { View } = weatherDefinition
     const { container } = render(
-      <Box name="Weather" rect={{ col: 11, row: 1, ...smallest }} widget="weather">
+      <View
+        cells={cells}
+        context="Victoria"
+        options={{ ...options, fields }}
+        page={{ hour12: false }}
+        reading={READING}
+      />,
+    )
+
+    const lines = [...container.querySelectorAll('.weather__details li')]
+    expect(lines).toHaveLength(lineCount)
+    expect(lines[0]?.textContent).toBe('H 16° · L 9°')
+  })
+
+  it('shows the next enabled detail when the sun line is unavailable', () => {
+    const options = defaultOptions(weatherDefinition)
+    const fields = options.fields.map((field) => ({
+      ...field,
+      shown: field.id === 'sun' || field.id === 'condition',
+    }))
+    const polarReading = { ...READING, sunrise: '2026-06-21T00:00', sunset: '2026-06-21T00:00' }
+    const { View } = weatherDefinition
+    const { container } = render(
+      <View
+        cells={weatherDefinition.sizes.S}
+        context="Victoria"
+        options={{ ...options, fields }}
+        page={{ hour12: false }}
+        reading={polarReading}
+      />,
+    )
+
+    expect(container.querySelector('.weather__details')?.textContent).toBe('Light rain')
+  })
+
+  it('draws all five lines at the largest size, with nothing hidden by markup', () => {
+    const options = defaultOptions(weatherDefinition)
+    const largest = weatherDefinition.sizes.L
+    const { View } = weatherDefinition
+    const { container } = render(
+      <Box name="Weather" rect={{ col: 9, row: 1, ...largest }} widget="weather">
         <View
-          cells={smallest}
+          cells={largest}
           context="Victoria"
           options={{ ...options, fields: options.fields.map((f) => ({ ...f, shown: true })) }}
           page={{ hour12: false }}

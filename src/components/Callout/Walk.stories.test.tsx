@@ -2,6 +2,7 @@ import { act, fireEvent, render, screen, waitFor } from '@testing-library/preact
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
 import { AddMenuControlProvider } from '@/components/AddMenu/useAddMenuControl'
+import { COPY } from '@/onboarding/copy'
 import { onboardingItem } from '@/onboarding/storage'
 
 import * as stories from './Walk.stories'
@@ -26,13 +27,13 @@ async function open(name: StoryName) {
       <Component />
     </AddMenuControlProvider>,
   )
-  fireEvent.click(await screen.findByRole('button', { name: 'Show me' }))
+  fireEvent.click(await screen.findByRole('button', { name: COPY['news.show-me'] }))
   await act(async () => {})
   return container
 }
 
 async function advance() {
-  fireEvent.click(await screen.findByRole('button', { name: 'Next' }))
+  fireEvent.click(await screen.findByRole('button', { name: COPY['tour.next'] }))
   await act(async () => {})
 }
 
@@ -45,14 +46,14 @@ afterEach(async () => {
 describe('the update note walk stories', () => {
   it('shows the first stop', async () => {
     await open('FirstStop')
-    expect(screen.getByRole('note').textContent).toContain('First stop')
+    expect(screen.getByRole('note').textContent).toContain(COPY['tour-edit.title'])
   })
 
   it('opens the Add menu and keeps the Next action available', async () => {
     await open('WithMenuOpen')
     await advance()
     expect(await screen.findByRole('button', { name: 'Clock' })).toBeTruthy()
-    expect(screen.getByRole('button', { name: 'Next' })).toBeTruthy()
+    expect(screen.getByRole('button', { name: COPY['tour.next'] })).toBeTruthy()
   })
 
   it('opens photo details without closing the note or taking focus', async () => {
@@ -60,7 +61,7 @@ describe('the update note walk stories', () => {
     await advance()
     await advance()
     expect(await screen.findByRole('dialog', { name: 'Photo details' })).toBeTruthy()
-    const next = screen.getByRole('button', { name: 'Next' })
+    const next = screen.getByRole('button', { name: COPY['tour.next'] })
     expect(document.activeElement).toBe(next)
     fireEvent.pointerDown(next)
     await waitFor(() => expect(screen.getByRole('note')).toBeTruthy())

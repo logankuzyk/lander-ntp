@@ -74,17 +74,11 @@ describe('the Clock definition', () => {
     expect(clockDefinition.credit).toBeUndefined()
   })
 
-  it('starts at least at its smallest size and at most at its largest, whatever its options', () => {
-    const { largest, smallest, starting } = clockDefinition.sizes
-    for (const showDate of [false, true]) {
-      for (const showSeconds of [false, true]) {
-        const size = starting({ showDate, showSeconds })
-
-        expect(size.w).toBeGreaterThanOrEqual(smallest.w)
-        expect(size.h).toBeGreaterThanOrEqual(smallest.h)
-        expect(size.w).toBeLessThanOrEqual(largest.w)
-        expect(size.h).toBeLessThanOrEqual(largest.h)
-      }
-    }
+  it('declares exactly three fixed sizes, with the medium size as its starting size', () => {
+    expect(clockDefinition.sizes).toEqual({
+      L: { h: 2, w: 6 },
+      M: { h: 2, w: 4 },
+      S: { h: 2, w: 2 },
+    })
   })
 })

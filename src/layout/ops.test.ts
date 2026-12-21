@@ -11,10 +11,10 @@ import {
   moveWidget,
   type Refusal,
   removeWidget,
-  resizeWidget,
   restoreWidget,
   setOptions,
   settle,
+  setWidgetSize,
 } from './ops'
 import type { Layout, PlacedWidget } from './types'
 
@@ -70,7 +70,7 @@ const placedOf = (layout: Layout, id: string): PlacedWidget => {
 }
 
 describe('addWidget', () => {
-  it('puts a new Clock at the middle of an empty Grid at its starting size, with default options', () => {
+  it('puts a new Clock at the middle of an empty Grid at its medium size, with default options', () => {
     const result = addWidget(editable(layoutOf()), 'clock')
 
     expect(result.ok).toBe(true)
@@ -168,7 +168,7 @@ describe('addWidget', () => {
     expect(result).toEqual({ ok: false, reason: 'no room' })
   })
 
-  it('shrinks a Clock to fit before refusing it', () => {
+  it('adds a Clock at Small when Medium cannot fit', () => {
     // Rows 1 to 5 taken, and the corners of rows 6 to 8: only columns 5 to 7 are free.
     const crowded = layoutOf(
       clock('top', 1, 1, { h: 5, w: 12 }),
@@ -178,12 +178,9 @@ describe('addWidget', () => {
 
     const result = addWidget(editable(crowded), 'clock')
 
-    expect(placedOf(accepted(result), result.ok ? result.id : '')).toMatchObject({
-      col: 5,
-      h: 2,
-      row: 6,
-      w: 3,
-    })
+    expect(result.ok).toBe(true)
+    if (result.ok)
+      expect(placedOf(result.layout, result.id)).toMatchObject({ col: 6, h: 2, row: 6, w: 2 })
   })
 
   it('refuses a type this version does not know', () => {
@@ -243,9 +240,9 @@ describe('addWidget', () => {
       const next = accepted(addWidget(editable(before), 'clock'))
 
       expect(next.waiting).toEqual({ weather: waitingWeather })
-      // Seconds start a Clock at 6 by 2: the size follows the options it starts from.
+      // A new Clock uses its medium size, whatever its options.
       expect(next.widgets[0]).toMatchObject({
-        placed: { col: 4, h: 2, options: waitingClock, row: 4, w: 6 },
+        placed: { col: 5, h: 2, options: waitingClock, row: 4, w: 4 },
       })
     })
 
@@ -273,6 +270,98 @@ describe('addWidget', () => {
       expect(addWidget(editable(before), 'weather')).toEqual({ ok: false, reason: 'no room' })
       expect(before.waiting).toEqual({ weather: waitingWeather })
     })
+  })
+})
+
+describe('setWidgetSize', () => {
+  it('refuses an unknown Widget type', () => {
+    const layout = checkLayout({
+      v: 1,
+      widgets: [{ col: 1, h: 1, id: 'future01', options: {}, row: 1, type: 'future-widget', w: 1 }],
+    })
+
+    expect(setWidgetSize(editable(layout), 'future01', 'S')).toEqual({
+      ok: false,
+      reason: 'unknown type',
+    })
+  })
+
+  it('refuses an id that is not in the Layout', () => {
+    expect(setWidgetSize(editable(layoutOf(clock('clock0001', 5, 4))), 'missing1', 'L')).toEqual({
+      ok: false,
+      reason: 'not found',
+    })
+  })
+
+  it('refuses a Widget with no drawn place', () => {
+    const layout = layoutOf(
+      { col: 1, h: 8, id: 'future01', options: {}, row: 1, type: 'future-widget', w: 12 },
+      clock('clock0001', 5, 4),
+    )
+
+    expect(setWidgetSize(editable(layout), 'clock0001', 'L')).toEqual({
+      ok: false,
+      reason: 'no room',
+    })
+  })
+
+  it('takes a place it is given as it is, and still refuses one over another Widget', () => {
+    const layout = layoutOf(clock('clock0001', 5, 4), weather('wthr0001', 8, 2))
+
+    expect(
+      placedOf(
+        accepted(setWidgetSize(editable(layout), 'clock0001', 'S', { col: 5, row: 3 })),
+        'clock0001',
+      ),
+    ).toMatchObject({ col: 5, h: 2, row: 3, w: 2 })
+    expect(refusal(setWidgetSize(editable(layout), 'clock0001', 'M', { col: 5, row: 3 }))).not.toBe(
+      'accepted',
+    )
+  })
+
+  it('refuses to change a Widget in a read-only Layout', () => {
+    const layout = layoutOf(clock('clock0001', 5, 4))
+
+    expect(setWidgetSize({ layout, readOnly: true }, 'clock0001', 'L')).toEqual({
+      ok: false,
+      reason: 'read only',
+    })
+  })
+
+  it('grows from the top left, sliding left and up to stay on the Grid', () => {
+    const layout = layoutOf(clock('clock0001', 9, 6))
+
+    const result = setWidgetSize(editable(layout), 'clock0001', 'L')
+
+    expect(result.ok).toBe(true)
+    expect(placedOf(accepted(result), 'clock0001')).toMatchObject({ col: 7, h: 2, row: 6, w: 6 })
+  })
+
+  it('refuses a size that overlaps a neighbour after sliding', () => {
+    const layout = layoutOf(clock('clock0001', 5, 4), weather('wthr0001', 10, 4))
+
+    expect(setWidgetSize(editable(layout), 'clock0001', 'L')).toEqual({
+      ok: false,
+      reason: 'overlap',
+    })
+  })
+
+  it('refuses overlap after sliding a larger size back from the right edge', () => {
+    const layout = layoutOf(clock('clock0001', 9, 6), weather('wthr0001', 7, 6, { h: 2, w: 2 }))
+
+    expect(setWidgetSize(editable(layout), 'clock0001', 'L')).toEqual({
+      ok: false,
+      reason: 'overlap',
+    })
+  })
+
+  it('snaps a stored size to the closest declared area, preferring the smaller on a tie', () => {
+    const layout = layoutOf(clock('clock0001', 5, 4, { h: 2, w: 4 }))
+
+    const result = setWidgetSize(editable(layout), 'clock0001', 'M')
+
+    expect(result.ok).toBe(true)
+    expect(placedOf(accepted(result), 'clock0001')).toMatchObject({ col: 5, h: 2, row: 4, w: 4 })
   })
 })
 
@@ -500,82 +589,6 @@ describe('moveWidget', () => {
     expect(refusal(moveWidget({ layout, readOnly: true }, 'b', { col: 1, row: 7 }))).toBe(
       'read only',
     )
-  })
-})
-
-describe('resizeWidget', () => {
-  const layout = layoutOf(clock('a', 5, 4), weather('b', 11, 1))
-
-  it('changes the size, keeping the place and everything else', () => {
-    const next = accepted(resizeWidget(editable(layout), 'a', { h: 3, w: 6 }))
-
-    expect(placedOf(next, 'a')).toEqual(clock('a', 5, 4, { h: 3, w: 6 }))
-    expect(placedOf(next, 'b')).toEqual(weather('b', 11, 1))
-  })
-
-  it('allows exactly the smallest and the largest, and touching', () => {
-    expect(
-      placedOf(accepted(resizeWidget(editable(layout), 'a', { h: 2, w: 3 })), 'a'),
-    ).toMatchObject({ h: 2, w: 3 })
-    expect(
-      placedOf(accepted(resizeWidget(editable(layout), 'a', { h: 4, w: 6 })), 'a'),
-    ).toMatchObject({ h: 4, w: 6 })
-    // Weather at columns 11 and 12 may grow only downwards: 2 to 4 columns would leave the Grid.
-    expect(
-      placedOf(accepted(resizeWidget(editable(layout), 'b', { h: 3, w: 2 })), 'b'),
-    ).toMatchObject({ h: 3, w: 2 })
-  })
-
-  it.each([
-    ['one column under the smallest', { h: 2, w: 2 }, 'too small'],
-    ['one row under the smallest', { h: 1, w: 4 }, 'too small'],
-    ['one column over the largest', { h: 2, w: 9 }, 'too large'],
-    ['one row over the largest', { h: 5, w: 4 }, 'too large'],
-    ['under on one side and over on the other', { h: 9, w: 1 }, 'too small'],
-  ])('refuses a Clock %s', (_name, size, reason) => {
-    expect(refusal(resizeWidget(editable(layout), 'a', size))).toBe(reason)
-  })
-
-  it('refuses a size that runs off the Grid, and one onto a neighbour', () => {
-    expect(refusal(resizeWidget(editable(layout), 'b', { h: 2, w: 3 }))).toBe('outside')
-    expect(refusal(resizeWidget(editable(layoutOf(clock('a', 5, 7))), 'a', { h: 3, w: 4 }))).toBe(
-      'outside',
-    )
-    const beside = layoutOf(clock('a', 1, 1), clock('b', 5, 1))
-    expect(refusal(resizeWidget(editable(beside), 'a', { h: 2, w: 5 }))).toBe('overlap')
-    expect(refusal(resizeWidget(editable(beside), 'a', { h: 2, w: 4 }))).toBe('accepted')
-  })
-
-  it('refuses a size that is not whole cells', () => {
-    expect(refusal(resizeWidget(editable(layout), 'a', { h: 2, w: 4.5 }))).toBe('outside')
-  })
-
-  it('resizes from where a Widget is drawn, which is then the place that is stored', () => {
-    const odd = layoutOf(clock('off', 10, 4), clock('mid', 5, 4))
-    // "off" is drawn at column 5, row 2.
-    const next = accepted(resizeWidget(editable(odd), 'off', { h: 2, w: 5 }))
-
-    expect(placedOf(next, 'off')).toMatchObject({ col: 5, h: 2, row: 2, w: 5 })
-  })
-
-  it('does not resize a Widget of a type this version does not know', () => {
-    const future = { col: 1, h: 1, id: 'fut', options: {}, row: 1, type: 'future-widget', w: 2 }
-    expect(refusal(resizeWidget(editable(layoutOf(future)), 'fut', { h: 2, w: 2 }))).toBe(
-      'unknown type',
-    )
-  })
-
-  it('refuses a Widget that is not there, has no place, or a Layout that is read-only', () => {
-    const lost = layoutOf(clock('all', 1, 1, { h: 8, w: 12 }), weather('lost', 3, 3))
-    expect(refusal(resizeWidget(editable(layout), 'nope', { h: 2, w: 4 }))).toBe('not found')
-    expect(refusal(resizeWidget(editable(lost), 'lost', { h: 2, w: 2 }))).toBe('no room')
-    expect(refusal(resizeWidget({ layout, readOnly: true }, 'a', { h: 2, w: 4 }))).toBe('read only')
-  })
-
-  it('does not change the Layout it was given', () => {
-    const snapshot = JSON.stringify(stored(layout))
-    resizeWidget(editable(layout), 'a', { h: 3, w: 6 })
-    expect(JSON.stringify(stored(layout))).toBe(snapshot)
   })
 })
 
@@ -987,21 +1000,6 @@ describe('a Widget drawn away from its stored place is stored where it is drawn'
     expect(storedById(moved).a).toEqual({ col: 1, h: 2, row: 7, w: 4 })
   })
 
-  it('when "a" is resized', () => {
-    const resized = accepted(resizeWidget(editable(probe()), 'a', { h: 2, w: 3 }))
-
-    expect(storedById(resized).b).toEqual(B_DRAWN)
-    expect(drawnById(resized).b).toEqual(B_DRAWN)
-  })
-
-  it('when "b" itself is moved or resized', () => {
-    const moved = accepted(moveWidget(editable(probe()), 'b', { col: 1, row: 1 }))
-    expect(storedById(moved).b).toEqual({ col: 1, h: 2, row: 1, w: 4 })
-
-    const resized = accepted(resizeWidget(editable(probe()), 'b', { h: 2, w: 5 }))
-    expect(storedById(resized).b).toEqual({ col: 5, h: 2, row: 2, w: 5 })
-  })
-
   it('and every Widget is drawn where it was drawn before the change', () => {
     const before = probe()
     const added = accepted(addWidget(editable(before), 'weather'))
@@ -1019,34 +1017,12 @@ describe('a change that changes nothing', () => {
     expect(result.ok && result.layout).toBe(layout)
   })
 
-  it('gives back the same Layout when a Widget is resized to the size it is', () => {
-    const result = resizeWidget(editable(layout), 'a', { h: 2, w: 4 })
-
-    expect(result.ok && result.layout).toBe(layout)
-  })
-
   it('does so even when other Widgets are drawn away from their stored places', () => {
     const odd = layoutOf(clock('a', 5, 4), clock('b', 5, 4), weather('c', 11, 1))
 
     const result = moveWidget(editable(odd), 'c', { col: 11, row: 1 })
 
     expect(result.ok && result.layout).toBe(odd)
-  })
-
-  it('is still a change for a Widget drawn away from its stored place', () => {
-    const odd = layoutOf(clock('a', 5, 4), clock('b', 5, 4))
-
-    // "b" is stored at 5, 4 but drawn at 5, 2: resizing it to its own size writes where it is.
-    const result = resizeWidget(editable(odd), 'b', { h: 2, w: 4 })
-
-    expect(result.ok && result.layout).not.toBe(odd)
-    expect(result.ok && storedById(result.layout).b).toEqual({ col: 5, h: 2, row: 2, w: 4 })
-  })
-
-  it('is a new Layout for a move to a different place', () => {
-    const result = moveWidget(editable(layout), 'a', { col: 5, row: 5 })
-
-    expect(result.ok && result.layout).not.toBe(layout)
   })
 })
 

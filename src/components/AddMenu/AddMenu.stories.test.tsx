@@ -46,12 +46,22 @@ describe('the Add menu stories', () => {
 
     const menu = await openMenu()
 
-    await waitFor(() => expect(menu.querySelectorAll('.new-mark')).toHaveLength(2))
+    await waitFor(() => expect(menu.querySelectorAll('.new-mark')).toHaveLength(3))
+    expect(
+      within(menu).getByRole('menuitem', { name: 'Weather' }).querySelector('.new-mark'),
+    ).toBeNull()
+    expect(
+      within(menu).getByRole('menuitem', { name: 'Clock' }).querySelector('.new-mark'),
+    ).toBeNull()
     await waitFor(async () =>
-      expect((await onboardingItem.getValue())?.dismissed).toEqual(['clock', 'weather-widget']),
+      expect((await onboardingItem.getValue())?.dismissed).toEqual([
+        'date',
+        'analog-clock',
+        'bookmarks',
+      ]),
     )
     expect(write).toHaveBeenCalledTimes(1)
-    expect(menu.querySelectorAll('.new-mark')).toHaveLength(2)
+    expect(menu.querySelectorAll('.new-mark')).toHaveLength(3)
 
     fireEvent.click(screen.getByRole('button', { name: 'Add' }))
     fireEvent.click(screen.getByRole('button', { name: 'Add' }))
@@ -83,6 +93,20 @@ describe('the Add menu stories', () => {
       expect(item.getAttribute('aria-disabled')).toBe('true')
       expect(item.textContent).toContain(`There is no room for ${article} ${name}.`)
     }
+    expect(fetchSpy).not.toHaveBeenCalled()
+  })
+
+  it('SmallFits leaves Weather available when only its Small size fits', async () => {
+    await seed('SmallFits')
+    render(<App />)
+
+    const menu = await openMenu()
+    const clock = within(menu).getByRole('menuitem', { name: /^Clock/ })
+    const weather = within(menu).getByRole('menuitem', { name: /^Weather/ })
+
+    expect(clock.getAttribute('aria-disabled')).toBe('true')
+    expect(clock.textContent).toContain('There is no room for a Clock.')
+    expect(weather.getAttribute('aria-disabled')).toBeNull()
     expect(fetchSpy).not.toHaveBeenCalled()
   })
 

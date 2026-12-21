@@ -165,7 +165,7 @@ describe('Grid', () => {
     )
     expect(boxes(grid)).toEqual([
       // Reading order: the Weather's row is above the Clock's.
-      ['weather', '11 / span 2', '1 / span 2'],
+      ['weather', '12 / span 1', '1 / span 1'],
       ['clock', '5 / span 4', '4 / span 2'],
     ])
   })
@@ -173,7 +173,7 @@ describe('Grid', () => {
   it('draws the Weather alone when the Clock is off, and nothing when both are', () => {
     const weatherOnly = settingsWith({ clock: { enabled: false }, weather: { enabled: true } })
     expect(boxes(drawnGrid(deriveLayout(weatherOnly)))).toEqual([
-      ['weather', '11 / span 2', '1 / span 2'],
+      ['weather', '12 / span 1', '1 / span 1'],
     ])
     const neither = settingsWith({ clock: { enabled: false } })
     const empty = drawnGrid(deriveLayout(neither))
@@ -459,7 +459,7 @@ describe('Grid in edit mode', () => {
     expect(screen.getByText('Needs a newer version of Lander')).toBeTruthy()
   })
 
-  it('lets a person remove an unknown Widget, but has no options or resize handle for it', () => {
+  it('lets a person remove an unknown Widget, but has no options for it', () => {
     const remove = vi.fn()
     const layout = layoutOf(stored('future01', 'future-widget', [1, 3, 3, 4]))
     render(
@@ -479,7 +479,6 @@ describe('Grid in edit mode', () => {
     expect(
       screen.queryByRole('button', { name: 'Unknown widget, future-widget options' }),
     ).toBeNull()
-    expect(document.querySelector('.widget-box__resize')).toBeNull()
 
     fireEvent.click(screen.getByRole('button', { name: 'Remove Unknown widget, future-widget' }))
 
@@ -495,7 +494,9 @@ describe('Grid in edit mode', () => {
     expect(status.classList.contains('visually-hidden')).toBe(true)
 
     edit()
-    expect(status.textContent).toBe('Editing widgets. Tab moves between widgets.')
+    expect(status.textContent).toBe(
+      'Editing widgets. Tab moves between widgets. Enter picks one up; arrow keys move it, plus and minus change its size, Enter puts it down, Escape puts it back.',
+    )
 
     fireEvent.click(screen.getByText('leave'))
     expect(status.textContent).toBe('')
@@ -530,7 +531,7 @@ describe('Grid in edit mode', () => {
     edit()
 
     expect(status.textContent).toBe(
-      'Editing widgets. Tab moves between widgets. Update Lander to change this.',
+      'Editing widgets. Tab moves between widgets. Enter picks one up; arrow keys move it, plus and minus change its size, Enter puts it down, Escape puts it back. Update Lander to change this.',
     )
   })
 
@@ -593,15 +594,21 @@ describe('the Grid styles', () => {
     expect(rule('.grid--editing .widget-box')).toMatch(/position:\s*relative/)
   })
 
-  it('rings a focused frame in page ink with a dark line outside it', () => {
-    const focused = rule('.grid--editing .widget-box:focus-visible')
+  it('distinguishes a focused unselected frame from a selected frame', () => {
+    const focused = rule(".grid--editing .widget-box:focus-visible:not([data-selected='true'])")
     expect(focused).toMatch(/outline:\s*2px solid var\(--page-fg\)/)
     expect(focused).toMatch(/box-shadow:\s*0 0 0 1px rgb\(0 0 0 \/ 60%\)/)
+    expect(rule(".grid--editing .widget-box[data-selected='true']")).toContain(
+      'outline: 3px solid var(--page-fg)',
+    )
   })
 
   it('uses the page ink for the edit mode dot grid and frame', () => {
     expect(rule('.grid__dots circle')).toContain('fill: var(--page-fg)')
-    expect(rule('.grid--editing .widget-box')).toContain('outline: 1px solid var(--page-fg)')
+    expect(rule('.grid--editing .widget-box')).toContain('outline: none')
+    expect(rule(".grid--editing .widget-box[data-selected='true']")).toContain(
+      'outline: 3px solid var(--page-fg)',
+    )
   })
 
   it('keeps a long credit clear of the buttons on a narrow window', () => {

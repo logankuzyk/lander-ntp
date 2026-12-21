@@ -63,6 +63,15 @@ export const NoRoom: Story = {
   },
 }
 
+/** Only the Weather's Small size fits, so Clock is unavailable and Weather can be added. */
+export const SmallFits: Story = {
+  beforeEach: () => seedPage(PAGE_SEEDS.addMenuSmallFits),
+  play: async ({ canvasElement }) => {
+    const canvas = await startEditing(canvasElement)
+    await openAddMenu(canvas)
+  },
+}
+
 /**
  * Eight Widgets, the Widget limit, with room on the Grid: the menu opens, and every item is
  * unavailable, with the line beside its title saying why. No count is shown before this.

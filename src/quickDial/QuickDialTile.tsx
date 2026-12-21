@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'preact/hooks'
+import { useState } from 'preact/hooks'
 
 import { readableInk } from '@/backdrop/readableInk'
 import { useEditMode } from '@/components/EditMode/useEditMode'
@@ -13,7 +13,6 @@ export type QuickDialTileProps = {
   rel?: string
   showIcon?: boolean
   title?: string
-  uploadedIcon?: string | null
   url: string
 }
 
@@ -25,18 +24,15 @@ export function QuickDialTile({
   rel = 'noreferrer',
   showIcon = true,
   title,
-  uploadedIcon,
   url,
 }: QuickDialTileProps) {
   const { editing } = useEditMode()
   const tidy = tidyUrl(url)
   const host = tidy ? new URL(tidy).hostname : ''
-  const [failed, setFailed] = useState(false)
-  const [uploadedFailed, setUploadedFailed] = useState(false)
-  useEffect(() => {
-    setFailed(false)
-    setUploadedFailed(false)
-  }, [tidy, uploadedIcon])
+  const siteSrc = host && showIcon ? iconUrl(host) : ''
+  // Failure is remembered per address, so a new site gets a fresh try with no effect to reset it.
+  const [failedSrc, setFailedSrc] = useState<string | null>(null)
+  const failed = failedSrc === siteSrc
   const text = label.trim() || host
   const stopInEdit = (event: Event) => {
     if (editing) event.preventDefault()
@@ -62,11 +58,13 @@ export function QuickDialTile({
           {host && !failed ? (
             <img
               alt=""
-              onError={() =>
-                uploadedIcon && !uploadedFailed ? setUploadedFailed(true) : setFailed(true)
-              }
+              onError={() => setFailedSrc(siteSrc)}
+              ref={(image) => {
+                // An image that failed before this ran never fires `error` again.
+                if (image?.complete && image.naturalWidth === 0) setFailedSrc(siteSrc)
+              }}
               referrerPolicy="no-referrer"
-              src={uploadedIcon && !uploadedFailed ? uploadedIcon : iconUrl(host)}
+              src={siteSrc}
             />
           ) : (
             <span aria-hidden="true">{host.charAt(0).toUpperCase()}</span>

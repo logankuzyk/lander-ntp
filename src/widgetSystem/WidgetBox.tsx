@@ -2,7 +2,7 @@ import type { ComponentChildren } from 'preact'
 import { useEffect, useRef, useState } from 'preact/hooks'
 
 import { useEditMode } from '@/components/EditMode/useEditMode'
-import type { Rect } from '@/layout/geometry'
+import { COLS, type Rect, ROWS } from '@/layout/geometry'
 
 import type {
   Cells,
@@ -34,11 +34,13 @@ type WidgetBoxProps<O, R, C> = {
   held?: HeldState
   /** The id it is stored under, which its Options button opens its options by. */
   id?: string
+  onFocus?: () => void
   /** What is stored for this Widget, which may be missing or wrong; the definition reads it. */
   options: unknown
   page: PageValues
   /** The cells the Widget is drawn in: as the Grid says, not as stored. */
   rect: Rect
+  selected?: boolean
 }
 
 /** O on its own: not a held key, and not with a modifier (those are the browser's). */
@@ -72,8 +74,7 @@ const isRemoveKey = (event: KeyboardEvent) =>
  * its top left, which opens the Widget's options in a popover beside it (see
  * `OptionsPopoverProvider`), and so does O pressed on the frame. A box with an id or a stored
  * place id also has a remove button at its top right, which takes it out of the Layout (see
- * `useRemovalController`), as does Delete pressed on the frame. At its bottom right is the resize handle, which the Grid hears
- * (see `useGridMove`); the box itself has nothing of a drag in it.
+ * `useRemovalController`), as does Delete pressed on the frame. The Grid hears the drag on the box (see `useGridMove`).
  */
 export function Box({
   children,
@@ -81,10 +82,12 @@ export function Box({
   id,
   label,
   name,
+  onFocus,
   optionsLabel,
   placedId,
   rect,
   removeLabel,
+  selected = false,
   widget,
 }: {
   children?: ComponentChildren
@@ -99,6 +102,7 @@ export function Box({
   label?: string | null
   /** What people call it, such as "Clock" or "Weather, Victoria": read out, and drawn in edit mode. */
   name: string
+  onFocus?: () => void
   /**
    * What the Options button is called: "Weather options", the Widget's type and not its summary,
    * as the button is read inside the box's group, which has the full name. By default the box's.
@@ -109,9 +113,10 @@ export function Box({
   rect: Rect
   /** What the remove button is called, on the same terms as `optionsLabel`: "Remove Weather". */
   removeLabel?: string
+  selected?: boolean
   widget: string
 }) {
-  const { canChange, editing } = useEditMode()
+  const { editing } = useEditMode()
   const options = useOptionsPopover()
   const removal = useRemoval()
   const optionsId = editing && options.available ? id : undefined
@@ -119,12 +124,12 @@ export function Box({
   // Only a Widget with an id has sizes to resize between (a type this version does not know has
   // none), and only where the Layout may be changed. Whether it can be pressed is the Grid's say
   // (`grid--movable`), which also needs somewhere to save the result.
-  const resizable = editing && canChange && id !== undefined
   // Spread rather than written out: only while editing is the box a tab stop, and where O opens
   // the Widget's options and Delete removes it (on the frame or its own buttons: a key typed
   // into anything else is that thing's).
   const frame = editing
     ? {
+        onFocus,
         onKeyDown:
           optionsId === undefined && removeId === undefined
             ? undefined
@@ -149,9 +154,14 @@ export function Box({
     <div
       aria-label={name}
       class={held ? 'widget-box widget-box--held' : 'widget-box'}
+      data-at-bottom={rect.row + rect.h - 1 === ROWS ? 'true' : undefined}
+      data-at-left={rect.col === 1 ? 'true' : undefined}
+      data-at-right={rect.col + rect.w - 1 === COLS ? 'true' : undefined}
+      data-at-top={rect.row === 1 ? 'true' : undefined}
       // What a callout points at (see onboarding/target): a Widget by its type.
       data-callout-target={`widget:${widget}`}
       data-refused={held === 'refused' ? 'true' : undefined}
+      data-selected={String(selected)}
       data-widget={widget}
       data-widget-id={id ?? placedId}
       role="group"
@@ -215,25 +225,6 @@ export function Box({
             <path d="M6 6l12 12M18 6L6 18" />
           </svg>
         </button>
-      )}
-      {resizable && (
-        // Not a button: it is for a pointer, which the Grid hears (see useGridMove), and Tab has
-        // enough stops. The keyboard resizes a Widget that is picked up.
-        <span aria-hidden="true" class="widget-box__resize" title="Drag to resize">
-          <svg
-            aria-hidden="true"
-            fill="none"
-            height="14"
-            stroke="currentColor"
-            stroke-linecap="round"
-            stroke-linejoin="round"
-            stroke-width="2"
-            viewBox="0 0 24 24"
-            width="14"
-          >
-            <path d="M20 10L10 20M20 16l-4 4" />
-          </svg>
-        </span>
       )}
       {editing && label !== null && (
         <span aria-hidden="true" class="widget-box__name">
@@ -432,18 +423,22 @@ export function WidgetBox<O, R, C>({
   definition,
   held,
   id,
+  onFocus,
   options,
   page,
   rect,
+  selected,
 }: WidgetBoxProps<O, R, C>) {
   return (
     <Box
       held={held}
       id={id}
       name={accessibleName(definition, readOptions(definition, options))}
+      onFocus={onFocus}
       optionsLabel={`${definition.name} options`}
       rect={rect}
       removeLabel={`Remove ${definition.name}`}
+      selected={selected}
       widget={definition.type}
     >
       <Contents

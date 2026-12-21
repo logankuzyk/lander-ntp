@@ -3,8 +3,9 @@ import { useEffect, useLayoutEffect, useRef } from 'preact/hooks'
 import { READ_ONLY_UPDATE_NOTE } from '@/components/EditMode/copy'
 import { CloseIcon } from '@/components/Popover/CloseIcon'
 import { usePopover } from '@/components/Popover/usePopover'
+import { Choice } from '@/widgetSystem/controls/Choice'
 
-import type { PageValueName, PageValues } from './definition'
+import type { Cells, PageValueName, PageValues, WidgetSize } from './definition'
 import { focusBox } from './focusBox'
 import { OptionsForm } from './OptionsForm'
 import { placeBeside } from './placeBeside'
@@ -13,6 +14,7 @@ import type { AnyWidgetDefinition } from './registry'
 type OptionsPopoverProps = {
   /** The Widget's box on the page, which the popover sits beside and gives focus back to. */
   box: () => HTMLElement | null
+  cells?: Cells
   definition: AnyWidgetDefinition
   /** Shows the options and changes none: for a Layout that may not be changed. */
   disabled?: boolean
@@ -27,6 +29,7 @@ type OptionsPopoverProps = {
   onChange: (options: Record<string, unknown>) => Promise<unknown> | void
   onClose: () => void
   onPageValueChange: <N extends PageValueName>(name: N, value: PageValues[N]) => void
+  onSizeChange?: (size: WidgetSize) => void
   /** What is stored for the Widget. */
   options: unknown
   page: PageValues
@@ -34,6 +37,9 @@ type OptionsPopoverProps = {
   pageValuesDisabled?: boolean
   /** Shows the reason the Widget's options cannot be changed. */
   readOnly?: boolean
+  size?: WidgetSize
+  sizeCurrentLabel?: string
+  sizeDisabledReasons?: Partial<Record<WidgetSize, string>>
 }
 
 /**
@@ -49,6 +55,7 @@ type OptionsPopoverProps = {
  */
 export function OptionsPopover({
   box,
+  cells,
   definition,
   disabled = false,
   focusOption,
@@ -56,10 +63,14 @@ export function OptionsPopover({
   onChange,
   onClose,
   onPageValueChange,
+  onSizeChange,
   options,
   page,
   pageValuesDisabled = disabled,
   readOnly = false,
+  size,
+  sizeCurrentLabel,
+  sizeDisabledReasons,
 }: OptionsPopoverProps) {
   const title = `${name} options`
   // Focus goes back to the Widget's setup button if it is still there (it opened this, or there
@@ -135,6 +146,7 @@ export function OptionsPopover({
           <p class="settings__note options-popover__readonly">{READ_ONLY_UPDATE_NOTE}</p>
         )}
         <OptionsForm
+          cells={cells}
           definition={definition}
           disabled={disabled}
           focusOption={focusOption ?? definition.options[0]?.id}
@@ -144,6 +156,21 @@ export function OptionsPopover({
           page={page}
           pageValuesDisabled={pageValuesDisabled}
         />
+        {onSizeChange && (
+          <Choice<string>
+            choices={[
+              { label: 'Small', value: 'S' },
+              { label: 'Medium', value: 'M' },
+              { label: 'Large', value: 'L' },
+            ]}
+            disabled={disabled}
+            disabledReasons={sizeDisabledReasons}
+            label="Size"
+            onChange={(value) => onSizeChange(value as WidgetSize)}
+            value={size ?? ''}
+            valueLabel={() => sizeCurrentLabel}
+          />
+        )}
       </div>
     </aside>
   )

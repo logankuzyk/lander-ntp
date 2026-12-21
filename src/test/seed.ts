@@ -6,7 +6,7 @@ import { checkLayout } from '@/layout/check'
 import { COLS, type Rect } from '@/layout/geometry'
 import { layoutItem } from '@/layout/storage'
 import type { StoredLayout } from '@/layout/types'
-import { NEWS } from '@/onboarding/callouts'
+import { MARKS, NEWS } from '@/onboarding/callouts'
 import type { Onboarding } from '@/onboarding/storage'
 import { onboardingItem, pendingItem } from '@/onboarding/storage'
 import { MANIFEST_CACHE_SHAPE, manifestCache, photoState } from '@/photos/storage'
@@ -113,6 +113,7 @@ export async function seedPage({
 
 /** What an install that has seen all the news has dismissed, as `recordInstall` writes it. */
 const SEEN_NEWS = NEWS.map(({ id }) => id)
+const SEEN_ON_INSTALL = [...SEEN_NEWS, ...MARKS]
 
 /** Weather on for Victoria in degrees Celsius, as an update from 0.2.x leaves the settings. */
 const GRID_WEATHER_SETTINGS: Settings = {
@@ -230,15 +231,6 @@ const EVERY_WIDGETS: StoredLayout = {
       w: 2,
     },
     weatherAt('weather1', 4, 5),
-    {
-      col: 8,
-      h: 1,
-      id: 'quickdial1',
-      options: { icon: null, label: '', newTab: false, url: '' },
-      row: 5,
-      type: 'quick-dial',
-      w: 1,
-    },
   ],
 }
 
@@ -246,6 +238,7 @@ const EVERY_WIDGETS_AT_LIMIT: StoredLayout = {
   v: 1,
   widgets: [
     ...EVERY_WIDGETS.widgets,
+    clockAt('clock2aa', 6, 3, 4),
     {
       col: 6,
       h: 2,
@@ -325,6 +318,17 @@ export const PAGE_SEEDS = {
   },
   /** A new install, past the welcome: the Add menu has the Clock and the Weather to offer. */
   addMenuOpen: { onboarding: { dismissed: SEEN_NEWS, welcomed: true } },
+  /** Only a single cell remains, so only the Weather's 1 by 1 Small size fits. */
+  addMenuSmallFits: {
+    layout: {
+      v: 1,
+      widgets: [
+        { ...clockAt('clock0aa', 1, 1, 4), h: 5, w: 12 },
+        { ...clockAt('clock0bb', 1, 6, 4), h: 3, w: 11 },
+      ],
+    },
+    onboarding: { dismissed: SEEN_NEWS, welcomed: true },
+  },
   /** Weather off but set up for Victoria; the first Weather added starts from that. */
   addMenuWaitingOptions: {
     onboarding: { dismissed: SEEN_NEWS, welcomed: true },
@@ -499,7 +503,7 @@ export const PAGE_SEEDS = {
     },
   },
   /** The first tab after installing: the welcome, over the photo. */
-  newInstall: { pending: { dismissed: SEEN_NEWS, welcomed: false } },
+  newInstall: { pending: { dismissed: SEEN_ON_INSTALL, welcomed: false } },
   /**
    * A Clock in the middle and a Weather with room on its right, both stored: the options
    * popover opens to the right of either.
@@ -518,13 +522,13 @@ export const PAGE_SEEDS = {
    * setup button. A new install on its defaults has the Clock alone (`newInstall`).
    */
   tourClockAndWeather: {
-    pending: { dismissed: SEEN_NEWS, welcomed: false },
+    pending: { dismissed: SEEN_ON_INSTALL, welcomed: false },
     settings: GRID_WEATHER_SETTINGS,
     weather: makeWeather({ temperature: 13.4 }),
   },
   /** The first tab after installing, with both off: the welcome over an empty Grid. */
   tourEmptyGrid: {
-    pending: { dismissed: SEEN_NEWS, welcomed: false },
+    pending: { dismissed: SEEN_ON_INSTALL, welcomed: false },
     settings: { ...DEFAULT_SETTINGS, clock: { ...DEFAULT_SETTINGS.clock, enabled: false } },
   },
   /**
@@ -532,7 +536,7 @@ export const PAGE_SEEDS = {
    * setup button is on the page, so the tour has a stop for it.
    */
   tourWeatherWaiting: {
-    pending: { dismissed: SEEN_NEWS, welcomed: false },
+    pending: { dismissed: SEEN_ON_INSTALL, welcomed: false },
     settings: {
       ...DEFAULT_SETTINGS,
       clock: { ...DEFAULT_SETTINGS.clock, enabled: false },
@@ -565,10 +569,12 @@ export type WeatherBoxSize = 'largest' | 'smallest' | 'starting'
  * The cells a Weather is drawn in at one of its sizes, from the Grid's top right corner, where
  * an update puts it. Worked out from its definition, so the stories follow its sizes.
  */
-export function weatherBoxRect(size: WeatherBoxSize): Rect {
+export function weatherBoxRect(
+  size: WeatherBoxSize,
+  _options = defaultOptions(weatherDefinition),
+): Rect {
   const { sizes } = weatherDefinition
-  const { h, w } =
-    size === 'starting' ? sizes.starting(defaultOptions(weatherDefinition)) : sizes[size]
+  const { h, w } = size === 'starting' ? sizes.M : size === 'smallest' ? sizes.S : sizes.L
   return { col: COLS + 1 - w, h, row: 1, w }
 }
 

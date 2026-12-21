@@ -19,17 +19,14 @@ const sameCells = (a: Rect, b: Rect) =>
 
 /** Said when a Widget is picked up: where it is and the keys that act on it. */
 export function pickedUp(name: string, session: KeySession): string {
-  const keys = 'Arrow keys move it, Enter puts it down, Escape puts it back.'
-  const resize = session.definition ? ' Shift with the arrow keys resizes it.' : ''
-  return `${name} picked up at ${where(session.place)}. ${keys}${resize}`
+  const size = session.definition ? ' Plus and minus change its size.' : ''
+  return `${name} picked up at ${where(session.place)}. Arrow keys move it, Enter puts it down, Escape puts it back.${size}`
 }
 
 /** What stopped a step short, in a few words, or nothing where it went through. */
 function note(session: KeySession): string {
   const parts: string[] = []
   if (session.limit === 'edge') parts.push('Edge of the grid.')
-  if (session.limit === 'largest') parts.push('Largest size.')
-  if (session.limit === 'smallest') parts.push('Smallest size.')
   if (!session.valid) parts.push('Another widget is there.')
   return parts.length === 0 ? '' : ` ${parts.join(' ')}`
 }
@@ -39,14 +36,9 @@ export function moved(session: KeySession): string {
   return `Column ${session.place.col}, row ${session.place.row}.${note(session)}`
 }
 
-/** Said after Shift and an arrow key resized it: the size it is now. */
+/** Said after a size key changed it: the size it is now. */
 export function resized(session: KeySession): string {
   return `${sizeOf(session.place)}.${note(session)}`
-}
-
-/** Said when a Widget cannot be resized (a type this version does not know). */
-export function cannotResize(name: string): string {
-  return `${name} can't be resized.`
 }
 
 /** Said when Enter is pressed on a place that is refused: it stays up. */

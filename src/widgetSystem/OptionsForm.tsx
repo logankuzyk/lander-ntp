@@ -2,16 +2,14 @@ import type { ComponentChildren } from 'preact'
 import { useCallback, useEffect, useId, useLayoutEffect, useMemo, useRef } from 'preact/hooks'
 
 import { ColourPicker } from '@/components/ColourPicker/ColourPicker'
-import { siteIconUrl as defaultSiteIconUrl } from '@/quickDial/siteIconUrl'
-import { tidyUrl } from '@/quickDial/tidyUrl'
 
 import { Choice } from './controls/Choice'
-import { IconControl } from './controls/IconControl'
 import { OrderedListControl } from './controls/OrderedListControl'
 import { PickFromList } from './controls/PickFromList'
 import { PlaceControl } from './controls/PlaceControl'
 import { Switch } from './controls/Switch'
 import type {
+  Cells,
   ListEntry,
   OptionDescription,
   PageValueName,
@@ -129,6 +127,8 @@ function NeedGate({ children, definition, option, options }: NeedGateProps) {
 }
 
 type OptionsFormProps = {
+  /** The current cells of the Widget, for options limited by the box it occupies. */
+  cells?: Cells
   definition: AnyWidgetDefinition
   /**
    * Draws each Widget option as it is and passes no change on, not even one a control was waiting
@@ -140,8 +140,6 @@ type OptionsFormProps = {
    * take focus on, such as the place search for a Weather that has no place.
    */
   focusOption?: string
-  /** Injectable site icon address, so stories never make a request. */
-  iconUrl?: (host: string) => string
   /** The Widget's whole options, with the change made: one call, and so one save, per change. */
   onChange: (options: Record<string, unknown>) => Promise<unknown> | void
   /** A page-wide value changed. It is the page's, so it does not go through `onChange`. */
@@ -166,10 +164,10 @@ type OptionsFormProps = {
  * `onPageValueChange`, with a line saying it applies to the whole page.
  */
 export function OptionsForm({
+  cells,
   definition,
   disabled = false,
   focusOption,
-  iconUrl = defaultSiteIconUrl,
   onChange,
   onPageValueChange,
   options,
@@ -243,30 +241,31 @@ export function OptionsForm({
             value={read[option.id] as string}
           />
         )
-      case 'icon':
-        return (
-          <IconControl
-            disabled={off}
-            onChange={(value) => change({ [option.id]: value })}
-            siteIcon={
-              typeof read.url === 'string' && tidyUrl(read.url)
-                ? iconUrl(new URL(tidyUrl(read.url)!).hostname)
-                : ''
-            }
-            value={read[option.id] as string | null}
-          />
-        )
       case 'orderedList': {
         const heading = `${headings}-${option.id}`
+        const entries = read[option.id] as ListEntry[]
+        const disabledItems =
+          definition.type === 'weather' &&
+          cells?.w === 1 &&
+          cells.h === 1 &&
+          entries.some(({ shown }) => shown)
+            ? entries
+                .filter(({ shown }) => !shown)
+                .map(({ id }) => ({
+                  id,
+                  reason: 'Make the Weather larger to show more lines.',
+                }))
+            : undefined
         return (
           <>
             <h3 id={heading}>{option.label}</h3>
             <OrderedListControl
               disabled={off}
+              disabledItems={disabledItems}
               items={option.items}
               labelledBy={heading}
               onChange={(value) => change({ [option.id]: value })}
-              value={read[option.id] as ListEntry[]}
+              value={entries}
             />
           </>
         )

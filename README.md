@@ -1,10 +1,14 @@
 # lander-ntp
 
-A minimal new tab page showing photography from [logankuzyk.com](https://logankuzyk.com), with a Grid of Widgets you choose, such as a clock or the weather, photo details, and a gallery in settings for picking a photo or a tag to cycle through. Use Edit mode to add, move, resize, and remove Widgets. Explore the page and its Widgets in Storybook.
+A minimal new tab page showing photography from [logankuzyk.com](https://logankuzyk.com), with a Grid of Widgets you choose, such as a clock or the weather, photo details, and a gallery in settings for picking a photo or a tag to cycle through. Use Edit mode to add, move, change the size of and remove Widgets. Explore the page and its Widgets in Storybook.
 
 The Grid can hold Date, Analog clock, Bookmarks, and Quick dial Widgets. The Background tab lets you choose a photo or a colour, and you can mark photos as favourites for cycling or view them in the gallery.
 
 Built with [WXT](https://wxt.dev) and Preact for Chrome, Firefox and Edge.
+
+## Keyboard editing
+
+In Edit mode, Tab moves between Widgets. Enter picks up the focused Widget; the arrow keys move it, and + and - change its size. Enter puts it down, and Escape puts it back.
 
 ## Install
 

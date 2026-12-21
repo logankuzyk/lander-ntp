@@ -3,6 +3,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { browser } from 'wxt/browser'
 
 import { App } from '@/entrypoints/newtab/App'
+import { COPY } from '@/onboarding/copy'
 import { MANIFEST_CACHE_SHAPE, manifestCache } from '@/photos/storage'
 
 import { STORY_PHOTOS } from './fixtures'
@@ -63,7 +64,7 @@ describe('the page stories', () => {
       const { container } = render(<App />)
       if (editing) fireEvent.click(await screen.findByRole('button', { name: 'Edit' }))
 
-      const expectedCount = name === 'everyWidgetAtTheLimit' ? 8 : 6
+      const expectedCount = name === 'everyWidgetAtTheLimit' ? 8 : 5
       await waitFor(() =>
         expect(container.querySelectorAll('.widget-box')).toHaveLength(expectedCount),
       )
@@ -71,16 +72,7 @@ describe('the page stories', () => {
         [...container.querySelectorAll<HTMLElement>('.widget-box')].map(
           (box) => box.dataset.widget,
         ),
-      ).toEqual(
-        expect.arrayContaining([
-          'clock',
-          'date',
-          'analog-clock',
-          'bookmarks',
-          'weather',
-          'quick-dial',
-        ]),
-      )
+      ).toEqual(expect.arrayContaining(['clock', 'date', 'analog-clock', 'bookmarks', 'weather']))
       expect((await screen.findByRole('region', { name: 'Weather' })).textContent).toContain('13°')
       if (colour)
         expect(container.querySelector('.background')?.getAttribute('style')).toContain(colour)
@@ -100,7 +92,9 @@ describe('the page stories', () => {
     await seedPage(PAGE_SEEDS.newInstall)
     render(<App />)
 
-    expect(await screen.findByRole('dialog', { name: 'Welcome to Lander' })).toBeTruthy()
+    expect(
+      await screen.findByRole('dialog', { name: `${COPY['welcome.heading-prefix']}Lander` }),
+    ).toBeTruthy()
     await expectFirstStoryPhoto()
     expect(fetchSpy).not.toHaveBeenCalled()
   })
@@ -173,10 +167,12 @@ describe('the tour stories’ seeds', () => {
     await seedPage(PAGE_SEEDS.tourClockAndWeather)
     const { container } = render(<App />)
 
-    expect(await screen.findByRole('dialog', { name: 'Welcome to Lander' })).toBeTruthy()
+    expect(
+      await screen.findByRole('dialog', { name: `${COPY['welcome.heading-prefix']}Lander` }),
+    ).toBeTruthy()
     expect((await screen.findByRole('region', { name: 'Weather' })).textContent).toContain('13°')
     expect(widgets(container)).toEqual([
-      ['weather', '11 / span 2', '1 / span 2'],
+      ['weather', '12 / span 1', '1 / span 1'],
       ['clock', '5 / span 4', '4 / span 2'],
     ])
     expect(fetchSpy).not.toHaveBeenCalled()
@@ -186,11 +182,13 @@ describe('the tour stories’ seeds', () => {
     await seedPage(PAGE_SEEDS.tourWeatherWaiting)
     const { container } = render(<App />)
 
-    expect(await screen.findByRole('dialog', { name: 'Welcome to Lander' })).toBeTruthy()
+    expect(
+      await screen.findByRole('dialog', { name: `${COPY['welcome.heading-prefix']}Lander` }),
+    ).toBeTruthy()
     await waitFor(() =>
       expect(container.querySelector('[data-callout-target="setup"]')).not.toBeNull(),
     )
-    expect(widgets(container)).toEqual([['weather', '11 / span 2', '1 / span 2']])
+    expect(widgets(container)).toEqual([['weather', '12 / span 1', '1 / span 1']])
     expect(fetchSpy).not.toHaveBeenCalled()
   })
 
@@ -198,7 +196,9 @@ describe('the tour stories’ seeds', () => {
     await seedPage(PAGE_SEEDS.tourEmptyGrid)
     const { container } = render(<App />)
 
-    expect(await screen.findByRole('dialog', { name: 'Welcome to Lander' })).toBeTruthy()
+    expect(
+      await screen.findByRole('dialog', { name: `${COPY['welcome.heading-prefix']}Lander` }),
+    ).toBeTruthy()
     await waitFor(() => expect(container.querySelector('.grid')).not.toBeNull())
     expect(widgets(container)).toEqual([])
   })
@@ -230,7 +230,7 @@ describe('the Grid stories', () => {
     const weather = await screen.findByRole('region', { name: 'Weather' })
     expect(weather.textContent).toContain('13°')
     expect(boxes(container)).toEqual([
-      ['weather', '11 / span 2', '1 / span 2'],
+      ['weather', '12 / span 1', '1 / span 1'],
       ['clock', '5 / span 4', '4 / span 2'],
     ])
     expect(fetchSpy).not.toHaveBeenCalled()

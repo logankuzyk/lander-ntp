@@ -103,7 +103,7 @@ describe('Controls, the Add menu', () => {
       within(menu())
         .getAllByRole('menuitem')
         .map((el) => el.textContent),
-    ).toEqual(['Clock', 'Date', 'Analog clock', 'Bookmarks', 'Weather', 'Quick dial'])
+    ).toEqual(['Clock', 'Date', 'Analog clock', 'Bookmarks', 'Weather'])
     expect(document.activeElement).toBe(item('Clock'))
     // Each is something a callout can point at.
     expect(item('Clock').getAttribute('data-callout-target')).toBe('menu:clock')
@@ -111,7 +111,6 @@ describe('Controls, the Add menu', () => {
     expect(item('Analog clock').getAttribute('data-callout-target')).toBe('menu:analog-clock')
     expect(item('Bookmarks').getAttribute('data-callout-target')).toBe('menu:bookmarks')
     expect(item('Weather').getAttribute('data-callout-target')).toBe('menu:weather')
-    expect(item('Quick dial').getAttribute('data-callout-target')).toBe('menu:quick-dial')
   })
 
   it('opens with the A key in edit mode, and not outside it', () => {
@@ -184,15 +183,13 @@ describe('Controls, the Add menu', () => {
     fireEvent.keyDown(item('Bookmarks'), { key: 'ArrowDown' })
     expect(document.activeElement).toBe(item('Weather'))
     fireEvent.keyDown(item('Weather'), { key: 'ArrowDown' })
-    expect(document.activeElement).toBe(item('Quick dial'))
-    fireEvent.keyDown(item('Quick dial'), { key: 'ArrowDown' })
     expect(document.activeElement).toBe(item('Clock'))
     fireEvent.keyDown(item('Clock'), { key: 'ArrowUp' })
-    expect(document.activeElement).toBe(item('Quick dial'))
-    fireEvent.keyDown(item('Quick dial'), { key: 'Home' })
+    expect(document.activeElement).toBe(item('Weather'))
+    fireEvent.keyDown(item('Weather'), { key: 'Home' })
     expect(document.activeElement).toBe(item('Clock'))
     fireEvent.keyDown(item('Clock'), { key: 'End' })
-    expect(document.activeElement).toBe(item('Quick dial'))
+    expect(document.activeElement).toBe(item('Weather'))
   })
 
   it('does not change the photo, or anything else, from the arrow keys inside it', () => {
@@ -354,13 +351,12 @@ describe('Controls, a Widget with no room', () => {
     expect(screen.queryByRole('menu')).not.toBeNull()
   })
 
-  it('leaves the other item available when only that one has no room', () => {
-    // Only columns 9 and 10 of rows 5 and 6 are left: room for a Weather (2 by 2) and not for a
-    // Clock (3 by 2 at the least).
+  it('allows the Weather when its Small size has room', () => {
     const layout = storedLayout(
       clock('clock0aa', 1, 1, 8),
       clock('clock0bb', 9, 1, 4),
       clock('clock0cc', 1, 5, 8),
+      clock('clock0ff', 9, 5, 1, 1),
       clock('clock0dd', 11, 5, 2),
       clock('clock0ee', 9, 7, 2, 2),
     )

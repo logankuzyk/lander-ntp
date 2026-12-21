@@ -4,7 +4,7 @@ import { checkLayout, storedLayout } from '@/layout/check'
 import { COLS, drawnRects, ROWS } from '@/layout/geometry'
 import type { Layout } from '@/layout/types'
 
-import { drop, move, type MoveSession, pickUp, toCells } from './moveSession'
+import { drop, follow, move, type MoveSession, pickUp, toCells } from './moveSession'
 
 const clock = (id: string, col: number, row: number, w = 4, h = 2) => ({
   col,
@@ -298,5 +298,43 @@ describe('moveSession, the pointer in cells', () => {
 
   it('has no cells to count on a Grid with no size', () => {
     expect(toCells({ x: 5, y: 5 }, { height: 0, left: 0, top: 0, width: 0 })).toBeNull()
+  })
+})
+
+describe('moveSession, following the pointer in whole cells', () => {
+  // The Clock at columns 5 to 8, rows 4 and 5, with the Weather over its top left at columns 5
+  // and 6, rows 2 and 3.
+  const layout = layoutOf(clock('clock0001', 5, 4), weather('wthr0001', 5, 2))
+
+  it('goes to the nearest cell where that is free', () => {
+    const session = follow(held(layout, 'clock0001'), { col: 1.6, row: 3.2 })
+    expect(session.place).toEqual({ col: 3, h: 2, row: 4, w: 4 })
+    expect(session.valid).toBe(true)
+  })
+
+  it('never goes where it may not be put down: it stays at the cell it last had', () => {
+    const first = follow(held(layout, 'clock0001'), { col: 4, row: 0 })
+    // Straight up the column, into the Weather: nowhere nearer in its own row or column.
+    expect(first.place).toEqual({ col: 5, h: 2, row: 4, w: 4 })
+    expect(first.valid).toBe(true)
+    expect(drop(first, editable(layout))).toBeNull()
+  })
+
+  it('slides along what is in the way, to the free cell nearest the one wanted', () => {
+    const session = follow(held(layout, 'clock0001'), { col: 8, row: 1 })
+    // Wanted: column 9, row 2, which is free: it goes there.
+    expect(session.place).toEqual({ col: 9, h: 2, row: 2, w: 4 })
+    const blocked = follow(held(layout, 'clock0001'), { col: 5, row: 1 })
+    // Wanted: column 6, row 2, on the Weather. Its own row is free where its column is not.
+    expect(blocked.place).toEqual({ col: 6, h: 2, row: 4, w: 4 })
+    expect(blocked.valid).toBe(true)
+  })
+
+  it('is a cell that a drop puts it in', () => {
+    const session = follow(held(layout, 'clock0001'), { col: 1.2, row: 3 })
+    const next = drop(session, editable(layout))
+    expect(next).not.toBeNull()
+    const rect = drawnRects(next!).find(({ widget }) => widget.placed.id === 'clock0001')?.rect
+    expect(rect).toEqual(session.place)
   })
 })

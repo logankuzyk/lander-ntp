@@ -6,7 +6,6 @@ import { defaultOptions } from '@/widgetSystem/options'
 
 import { checkLayout } from './check'
 import {
-  clampSize,
   collides,
   COLS,
   drawnRects,
@@ -120,71 +119,60 @@ describe('nearestFreeToMiddle', () => {
   })
 })
 
-describe('placing by LR-16', () => {
+describe('placing Widgets at their declared sizes', () => {
   const clockOptions = defaultOptions(clockDefinition)
   const weatherOptions = defaultOptions(weatherDefinition)
 
-  it('puts the Clock at the exact centre: columns 5 to 8, or 4 to 9 with seconds, from row 4', () => {
+  it('starts the Clock at its medium size at the centre, independent of options', () => {
     expect(fitNew(clockDefinition, clockOptions, [])).toEqual(rect(5, 4, 4, 2))
     expect(fitNew(clockDefinition, { ...clockOptions, showSeconds: true }, [])).toEqual(
-      rect(4, 4, 6, 2),
+      rect(5, 4, 4, 2),
     )
   })
 
-  it('has the update paths fit: a Weather in columns 11 and 12 touches neither Clock', () => {
-    const clocks = [rect(5, 4, 4, 2), rect(4, 4, 6, 2)]
-    const weathers = [rect(11, 1, 2, 1), rect(11, 1, 2, 2)]
+  it('has the update paths fit: a medium Weather at the right touches the Clock', () => {
+    const clocks = [rect(4, 4, 6, 3)]
+    const weathers = [rect(10, 1, 3, 2)]
     for (const place of [...clocks, ...weathers]) expect(isOnGrid(place)).toBe(true)
     for (const clock of clocks) {
       for (const weather of weathers) expect(collides(clock, weather)).toBe(false)
     }
   })
 
-  it('puts a Weather added to the default page in the free place nearest the middle', () => {
-    expect(fitNew(weatherDefinition, weatherOptions, [rect(5, 4, 4, 2)])).toEqual(rect(6, 2, 2, 2))
+  it('puts a default Weather at its medium size in the free place nearest the middle', () => {
+    expect(fitNew(weatherDefinition, weatherOptions, [rect(5, 4, 4, 2)])).toMatchObject({
+      h: 2,
+      w: 2,
+    })
   })
 })
 
 describe('fitNew', () => {
   const options = defaultOptions(clockDefinition)
 
-  it('tries the starting size first, even where a smaller one would sit nearer the middle', () => {
-    // The 3 wide place in columns 5 to 7 is nearer the middle, but 4 wide fits in columns 4 to 7.
+  it('tries the medium size first, even where a smaller one would sit nearer the middle', () => {
     expect(fitNew(clockDefinition, options, [rect(8, 4, 1, 2)])).toEqual(rect(4, 4, 4, 2))
   })
 
-  it('shrinks to fit: the largest smaller size that fits, down to the smallest', () => {
-    // Free: columns 5 to 7 of rows 6 to 8 only, 3 wide.
+  it('uses the Small size nearest the middle when Medium does not fit', () => {
+    // Free: columns 5 to 7 of rows 6 to 8 only; the 4-wide Medium cannot fit.
     const taken = [rect(1, 1, 12, 5), rect(1, 6, 4, 3), rect(8, 6, 5, 3)]
-    expect(fitNew(clockDefinition, options, taken)).toEqual(rect(5, 6, 3, 2))
-    // The same with seconds, which start at 6 by 2: 5 by 2 and 4 by 2 do not fit either.
+    expect(fitNew(clockDefinition, options, taken)).toEqual(rect(6, 6, 2, 2))
+    // Options do not change the declared sizes.
     expect(fitNew(clockDefinition, { ...options, showSeconds: true }, taken)).toEqual(
-      rect(5, 6, 3, 2),
+      rect(6, 6, 2, 2),
     )
   })
 
   it('finds nothing when not even the smallest fits', () => {
-    // A gap two columns wide: the Clock's smallest is 3 by 2.
+    // Only one cell remains, too small for the Clock.
     expect(
-      fitNew(clockDefinition, options, [rect(1, 1, 12, 5), rect(1, 6, 5, 3), rect(8, 6, 5, 3)]),
+      fitNew(clockDefinition, options, [rect(1, 1, 12, 5), rect(1, 6, 5, 3), rect(7, 6, 6, 3)]),
     ).toBeNull()
-    // The Weather cannot go below 2 by 2: one free row is not enough.
+    // The Weather's small size is 1 by 1, so leave no free cell.
     expect(
-      fitNew(weatherDefinition, defaultOptions(weatherDefinition), [rect(1, 1, 12, 7)]),
+      fitNew(weatherDefinition, defaultOptions(weatherDefinition), [rect(1, 1, 12, 8)]),
     ).toBeNull()
-  })
-})
-
-describe('clampSize', () => {
-  it.each([
-    ['inside is left alone', { h: 3, w: 5 }, { h: 3, w: 5 }],
-    ['the smallest is left alone', { h: 2, w: 3 }, { h: 2, w: 3 }],
-    ['the largest is left alone', { h: 4, w: 8 }, { h: 4, w: 8 }],
-    ['below both is raised to the smallest', { h: 1, w: 1 }, { h: 2, w: 3 }],
-    ['above both is lowered to the largest', { h: 20, w: 20 }, { h: 4, w: 8 }],
-    ['is clamped one side at a time', { h: 9, w: 2 }, { h: 4, w: 3 }],
-  ])("a Clock's size %s", (_name, size, expected) => {
-    expect(clampSize(clockDefinition, size)).toEqual(expected)
   })
 })
 
@@ -299,7 +287,7 @@ describe('drawnRects', () => {
 
   it('keeps the size a Widget is stored at, over its largest or under its smallest', () => {
     // A Clock's sizes run from 3 by 2 to 8 by 4. LR-15 keeps what is stored, so these are drawn
-    // as stored; limits apply to a resize (see `clampSize`), not to what is already there.
+    // as stored; size limits apply only when a declared size is chosen.
     const big = layoutOf(clock('big', 1, 1, { h: 8, w: 12 }))
     const tiny = layoutOf(clock('tiny', 2, 2, { h: 1, w: 1 }))
 

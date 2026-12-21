@@ -5,6 +5,7 @@ import { fakeBrowser } from 'wxt/testing/fake-browser'
 import { favouritesItem } from '@/backdrop/favourites'
 import { backgroundItem, DEFAULT_BACKGROUND } from '@/backdrop/storage'
 import { layoutItem } from '@/layout/storage'
+import { COPY } from '@/onboarding/copy'
 import { onboardingItem } from '@/onboarding/storage'
 import { MANIFEST_CACHE_SHAPE, manifestCache, photoState } from '@/photos/storage'
 import { DEFAULT_SETTINGS } from '@/settings/schema'
@@ -472,9 +473,11 @@ describe('App', () => {
       await onboardingItem.setValue({ dismissed: ['weather'], welcomed: false })
       render(<App />)
 
-      expect(await screen.findByRole('dialog', { name: 'Welcome to Lander' })).toBeTruthy()
+      expect(
+        await screen.findByRole('dialog', { name: `${COPY['welcome.heading-prefix']}Lander` }),
+      ).toBeTruthy()
 
-      fireEvent.click(screen.getByRole('button', { name: 'Skip' }))
+      fireEvent.click(screen.getByRole('button', { name: COPY['welcome.skip'] }))
 
       await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull())
       expect(screen.queryByRole('note')).toBeNull()
@@ -489,13 +492,15 @@ describe('App', () => {
         .mockImplementation(() => new DOMRect(1100, 834, 40, 40))
       render(<App />)
 
-      fireEvent.click(await screen.findByRole('button', { name: 'Show me around' }))
+      fireEvent.click(await screen.findByRole('button', { name: COPY['welcome.tour'] }))
 
       const note = await screen.findByRole('note')
       drawn.mockRestore()
-      expect(screen.queryByRole('dialog', { name: 'Welcome to Lander' })).toBeNull()
-      expect(note.textContent).toContain('Edit your page')
-      expect(note.textContent).toContain('1 of 7')
+      expect(
+        screen.queryByRole('dialog', { name: `${COPY['welcome.heading-prefix']}Lander` }),
+      ).toBeNull()
+      expect(note.textContent).toContain(COPY['tour-edit.title'])
+      expect(note.textContent).toContain('1 of 3')
       // The settings come at the end of the tour, and the tour is not offered again from the gear.
       expect(screen.queryByRole('dialog', { name: 'Settings' })).toBeNull()
       expect((await onboardingItem.getValue())?.welcomed).toBe(true)
@@ -638,7 +643,7 @@ describe('App, on the Grid', () => {
 
     await drawn(container)
     expect(boxes(container)).toEqual([
-      ['weather', '11 / span 2', '1 / span 2'],
+      ['weather', '12 / span 1', '1 / span 1'],
       ['clock', '5 / span 4', '4 / span 2'],
     ])
   })
@@ -1021,7 +1026,7 @@ describe('App, when a change cannot be saved', () => {
     vi.spyOn(onboardingItem, 'setValue').mockRejectedValue(new Error('quota'))
     render(<App />)
 
-    fireEvent.click(await screen.findByRole('button', { name: 'Skip' }))
+    fireEvent.click(await screen.findByRole('button', { name: COPY['welcome.skip'] }))
 
     await waitFor(() => expect(said()).toContain(SAVE_FAILED))
   })
@@ -1075,7 +1080,6 @@ describe('App, when the Layout is from a newer version', () => {
     const done = screen.getByRole('button', { name: 'Done' })
     expect(done.parentElement?.textContent).toContain(UPDATE_TO_CHANGE)
     expect(container.querySelector('.grid--movable')).toBeNull()
-    expect(container.querySelector('.widget-box__resize')).toBeNull()
     expect(container.querySelector('.widget-box__remove')).toBeNull()
 
     fireEvent.click(await screen.findByRole('button', { name: 'Add' }))

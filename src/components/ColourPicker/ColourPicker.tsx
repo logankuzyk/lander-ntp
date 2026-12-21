@@ -11,7 +11,7 @@ type ColourPickerProps = {
   value: string
 }
 
-/** The shared preset, custom and hex colour picker used by the Background and Quick dial. */
+/** The shared preset, custom and hex colour picker used by the Background. */
 export function ColourPicker({
   disabled = false,
   label,

@@ -35,7 +35,7 @@ const weatherOptions = ({ weather }: Settings): WeatherOptions =>
   })
 
 /**
- * A Widget at the size its definition starts it at, in the row given. `column` says where its
+ * A Widget at its frozen v0.2.3 size, in the row given. `column` says where its
  * left edge goes from its width, because the Clock centres and the Weather sits at the right.
  */
 function place<O>(
@@ -45,7 +45,16 @@ function place<O>(
   row: number,
   column: (width: number) => number,
 ): LayoutWidget {
-  const { h, w } = definition.sizes.starting(options)
+  // These are the sizes v0.2.3 drew; the derived Layout remains frozen for compatibility.
+  const w =
+    definition.type === 'clock'
+      ? (options as ClockOptions).showSeconds
+        ? 6
+        : 4
+      : (options as WeatherOptions).fields.filter((field) => field.shown).length <= 1
+        ? 1
+        : 2
+  const h = definition.type === 'clock' ? 2 : w
   const placed: PlacedWidget = {
     col: column(w),
     h,
@@ -64,9 +73,9 @@ function place<O>(
  *
  * - A Clock when `clock.enabled`, centred on rows 4 and 5, with its date and seconds: 4 by 2, or
  *   6 by 2 with seconds, as the Clock's definition starts it.
- * - A Weather when `weather.enabled`, whatever its reading, in the top right (columns 11 and
- *   12, rows 1 and 2), with its place, units, lines and whether it follows the device. Its size
- *   is its definition's (2 by 2 for everyone; owner answer 1 on LR-19 over LR-16's 2 by 1).
+ * - A Weather when `weather.enabled`, in the top right, 1 by 1 with zero or one shown line, else
+ *   2 by 2, with its place, units, lines and whether it follows the device. These sizes are
+ *   frozen from v0.2.3.
  * - A type not placed has its options kept, as waiting, for the first one added.
  *
  * Pure, and it writes nothing: the first change to the Layout stores all of this, and until

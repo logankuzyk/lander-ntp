@@ -12,6 +12,7 @@ import { CloseIcon } from '@/components/Popover/CloseIcon'
 import { useGrowOnScroll } from '@/components/Popover/useGrowOnScroll'
 import { usePopover } from '@/components/Popover/usePopover'
 import type { SettingsStop } from '@/onboarding/callouts'
+import { COPY } from '@/onboarding/copy'
 import { NewMark } from '@/onboarding/NewMark'
 import { useSeen } from '@/onboarding/useSeen'
 import { poolFor } from '@/photos/pool'
@@ -428,12 +429,12 @@ export function SettingsPanel({
           action={
             nextStop
               ? {
-                  label: 'Next',
+                  label: COPY['tour.next'],
                   onClick: () => {
                     if (latestSection.current === section) show(nextStop.section)
                   },
                 }
-              : { label: 'Done', onClick: endTour }
+              : { label: COPY['tour.done'], onClick: endTour }
           }
           body={stop.body}
           class="callout--tour"

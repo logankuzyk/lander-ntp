@@ -149,15 +149,11 @@ describe('App, dragging a Widget', () => {
     expect(await stored('settings')).toEqual(settingsBefore)
   })
 
-  it('writes nothing for a refused drop, an Escape, or a press that did not move', async () => {
+  it('writes nothing for an Escape, or a press that did not move', async () => {
     await drawn()
     const set = vi.spyOn(fakeBrowser.storage.sync, 'set')
     const clock = box('clock')
 
-    // Onto the Weather.
-    press(clock, 450, 350)
-    drag(clock, 1150, 50)
-    release(clock, 1150, 50)
     // Escape.
     press(clock, 450, 350)
     drag(clock, 250, 350)
@@ -274,6 +270,8 @@ describe('App, dragging with the options popover open', () => {
     release(clock, 250, 350)
 
     // Then edit mode.
+    fireEvent.keyDown(document.body, { key: 'Escape' })
+    expect(screen.getByRole('button', { name: 'Done' })).toBeTruthy()
     fireEvent.keyDown(document.body, { key: 'Escape' })
     expect(screen.getByRole('button', { name: 'Edit' })).toBeTruthy()
   })

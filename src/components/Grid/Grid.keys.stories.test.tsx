@@ -79,31 +79,12 @@ describe('the Grid keyboard stories', () => {
     restore()
   })
 
-  it('KeyboardResizing holds the Clock three columns wide and a row taller', async () => {
-    const { restore, set } = await runStory(stories.KeyboardResizing as unknown as KeyStory)
-
-    await waitFor(() => expect(ghost()?.style.gridColumn).toBe('3 / span 6'))
-    expect(ghost()?.style.gridRow).toBe('3 / span 3')
-    expect(clockBox()?.style.gridColumn).toBe('3 / span 6')
-    expect(said()).toBe('6 columns by 3 rows.')
-    expect(set).not.toHaveBeenCalled()
-    restore()
-  })
-
-  it('KeyboardResizeStopsAtLimits keeps the Clock at its largest width, and says so', async () => {
-    const { restore } = await runStory(stories.KeyboardResizeStopsAtLimits as unknown as KeyStory)
-
-    await waitFor(() => expect(ghost()?.style.gridColumn).toBe('3 / span 8'))
-    expect(said()).toBe('8 columns by 2 rows. Largest size.')
-    restore()
-  })
-
   it('KeyboardRefused holds the Clock over the Weather: the outline is refused, and it says so', async () => {
     const { restore, set } = await runStory(stories.KeyboardRefused as unknown as KeyStory)
 
     await waitFor(() => expect(ghost()?.dataset.valid).toBe('false'))
-    expect(ghost()?.style.gridColumn).toBe('8 / span 4')
-    expect(said()).toBe('Column 8, row 1. Another widget is there.')
+    expect(ghost()?.style.gridColumn).toBe('9 / span 4')
+    expect(said()).toBe('Column 9, row 1. Another widget is there.')
     expect(set).not.toHaveBeenCalled()
     restore()
   })

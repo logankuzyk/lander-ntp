@@ -49,6 +49,31 @@ describe('Date Widget', () => {
     expect(container.textContent).toBe('Saturday, October 18, 2025')
   })
 
+  it('fits a one-line date using the estimated width of its displayed text', () => {
+    const { container } = render(
+      <Date cells={cells(2, 1)} {...options} format="long" locale="en-US" showYear />,
+    )
+
+    expect(container.querySelector('.date--line')?.getAttribute('style')).toBe(
+      '--date-em-width: 18.2;',
+    )
+  })
+
+  it('allows for full-width glyphs in localized one-line dates', () => {
+    const { container } = render(
+      <Date cells={cells(2, 1)} {...options} format="long" locale="ja-JP" showYear />,
+    )
+    const line = container.querySelector<HTMLElement>('.date--line')!
+    const glyphs = Array.from(line.textContent ?? '')
+    const wideGlyphs = glyphs.filter((glyph) =>
+      /\p{Script=Han}|\p{Script=Hiragana}|\p{Script=Katakana}/u.test(glyph),
+    )
+    const emWidth = Number(line.style.getPropertyValue('--date-em-width'))
+
+    expect(wideGlyphs.length).toBeGreaterThan(0)
+    expect(emWidth).toBeGreaterThan(glyphs.length * 0.7)
+  })
+
   it('shows or hides the year in the month grid heading', () => {
     const { container, rerender } = render(
       <Date cells={cells(3, 3)} {...options} format="long" locale="en-US" showYear />,
@@ -73,7 +98,7 @@ describe('Date Widget', () => {
     rerender(<Date cells={cells(3, 3)} {...options} format="long" locale="en-US" />)
     expect(container.querySelector('.date__month')?.textContent).toBe('October')
     expect([...container.querySelectorAll('.date__weekday')].map((day) => day.textContent)).toEqual(
-      ['Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday', 'Sunday'],
+      ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'],
     )
   })
 
@@ -119,7 +144,9 @@ describe('Date Widget', () => {
     expect(container.querySelector('.date__week-day span')?.textContent).toBe('M')
 
     rerender(<Date cells={cells(5, 1)} {...options} format="long" locale="en-US" />)
-    expect(container.querySelector('.date__week-day span')?.textContent).toBe('Monday')
+    expect(
+      [...container.querySelectorAll('.date__week-day span')].map((day) => day.textContent),
+    ).toEqual(['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'])
   })
 
   it('shows the ISO week number and marks today in the month grid', () => {

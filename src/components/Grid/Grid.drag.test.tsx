@@ -168,48 +168,63 @@ describe('Grid, dragging a Widget in edit mode', () => {
     expect(document.querySelector('.grid__ghost')).toBeNull()
   })
 
-  it('shows where the Widget will land while it is dragged, and takes it away on release', () => {
+  it('draws the Widget itself in the cell it will land in, with no outline, until release', () => {
     const { box } = setup()
     const clockBox = box('clock')
     press(clockBox, 450, 350)
     drag(clockBox, 250, 350)
 
     expect(clockBox.classList.contains('widget-box--moving')).toBe(true)
-    const ghost = document.querySelector<HTMLElement>('.grid__ghost')
-    expect(ghost?.style.gridColumn).toBe('3 / span 4')
-    expect(ghost?.style.gridRow).toBe('4 / span 2')
-    expect(ghost?.dataset.valid).toBe('true')
-    expect(ghost?.getAttribute('aria-hidden')).toBe('true')
+    // Two columns left: where a release would put it.
+    expect(clockBox.style.transform).toBe('translate(-200px, 0px)')
+    expect(document.querySelector('.grid__ghost')).toBeNull()
 
     release(clockBox, 250, 350)
-    expect(document.querySelector('.grid__ghost')).toBeNull()
+    expect(clockBox.style.transform).toBe('')
     expect(clockBox.classList.contains('widget-box--moving')).toBe(false)
   })
 
-  it('has the Widget follow the pointer exactly, not cell by cell', () => {
+  it('has the Widget go to the nearest cell, not follow the pointer exactly', () => {
     const { box } = setup()
     const clockBox = box('clock')
     press(clockBox, 450, 350)
+    // 80 px left and 12 down is under a cell down and nearly one across: one cell left.
     drag(clockBox, 370, 362)
-    expect(clockBox.style.transform).toBe('translate(-80px, 12px)')
-    release(clockBox, 370, 362)
+    expect(clockBox.style.transform).toBe('translate(-100px, 0px)')
+    drag(clockBox, 330, 362)
+    expect(clockBox.style.transform).toBe('translate(-100px, 0px)')
+    drag(clockBox, 299, 362)
+    expect(clockBox.style.transform).toBe('translate(-200px, 0px)')
+    release(clockBox, 299, 362)
     expect(clockBox.style.transform).toBe('')
   })
 
-  it('draws the outline refused over another Widget, and a drop there saves nothing', () => {
+  it('slides the Widget along another Widget instead of over it', () => {
     const { box, commit } = setup()
     const clockBox = box('clock')
     press(clockBox, 450, 350)
-    // Up and over to the Weather's cells at the top right.
+    // Up and over to the Weather's cells at the top right: the Clock cannot go there, so it goes
+    // as far right as it can in its own rows.
     drag(clockBox, 1150, 50)
-    expect(document.querySelector<HTMLElement>('.grid__ghost')?.dataset.valid).toBe('false')
+    expect(clockBox.style.transform).toBe('translate(400px, 0px)')
+    expect(document.querySelector('.grid__ghost')).toBeNull()
 
     release(clockBox, 1150, 50)
+    const [next] = commit.mock.calls[0] as [Layout]
+    expect(placeOf(next, 'clock0001')).toEqual({ col: 9, row: 4 })
+    expect(placeOf(next, 'wthr0001')).toEqual({ col: 11, row: 1 })
+  })
+
+  it('keeps the Widget where it last could be when there is nowhere nearer to go', () => {
+    const { box, commit } = setup(layoutOf(clock('clock0001', 5, 4), weather('wthr0001', 5, 2)))
+    const clockBox = box('clock')
+    press(clockBox, 450, 350)
+    // Straight up, into the Weather above it.
+    drag(clockBox, 450, 50)
+    expect(clockBox.style.transform).toBe('translate(0px, 0px)')
+    release(clockBox, 450, 50)
     expect(commit).not.toHaveBeenCalled()
-    // Back where it was: not moved, no outline, no error shown.
-    expect(clockBox.style.transform).toBe('')
     expect(clockBox.style.gridColumn).toBe('5 / span 4')
-    expect(document.querySelector('.grid__ghost')).toBeNull()
     expect(screen.queryByRole('alert')).toBeNull()
   })
 
@@ -266,7 +281,7 @@ describe('Grid, dragging a Widget in edit mode', () => {
     press(time, 450, 350)
     drag(time, 250, 350)
     fireEvent.lostPointerCapture(time, { ...MOUSE })
-    expect(document.querySelector('.grid__ghost')).not.toBeNull()
+    expect(clockBox.classList.contains('widget-box--moving')).toBe(true)
     release(clockBox, 250, 350)
     expect(commit).toHaveBeenCalledTimes(1)
   })
@@ -320,20 +335,22 @@ describe('Grid, dragging a Widget in edit mode', () => {
     expect(boxOf('clock').style.gridColumn).toBe('2 / span 4')
     expect(boxOf('clock').style.transform).toBe('')
 
-    // The Weather onto the Clock's new cells is refused: the Grid knows where the Clock is now.
+    // The Weather onto the Clock's new cells does not go there: the Grid knows where the Clock is
+    // now, and the Weather slides along it, to row 1 of the column it was taken to.
     press(boxOf('weather'), 1150, 50)
     drag(boxOf('weather'), 350, 350)
-    expect(document.querySelector<HTMLElement>('.grid__ghost')?.dataset.valid).toBe('false')
     release(boxOf('weather'), 350, 350)
-    expect(saved).toHaveLength(1)
+    expect(saved).toHaveLength(2)
+    expect(placeOf(saved[1]!, 'wthr0001')).toEqual({ col: 3, row: 1 })
+    expect(placeOf(saved[1]!, 'clock0001')).toEqual({ col: 2, row: 4 })
 
-    // And onto the Clock's old cells is not (columns 5 to 6 would touch; 7 and 8 are free).
-    press(boxOf('weather'), 1150, 50)
+    // And onto the Clock's old cells it does (columns 5 to 6 would touch; 8 and 9 are free).
+    press(boxOf('weather'), 250, 50)
     drag(boxOf('weather'), 750, 350)
     release(boxOf('weather'), 750, 350)
-    expect(saved).toHaveLength(2)
-    expect(placeOf(saved[1]!, 'wthr0001')).toEqual({ col: 7, row: 4 })
-    expect(placeOf(saved[1]!, 'clock0001')).toEqual({ col: 2, row: 4 })
+    expect(saved).toHaveLength(3)
+    expect(placeOf(saved[2]!, 'wthr0001')).toEqual({ col: 8, row: 4 })
+    expect(placeOf(saved[2]!, 'clock0001')).toEqual({ col: 2, row: 4 })
   })
 })
 
@@ -438,7 +455,9 @@ describe('Grid, Escape during a drag', () => {
     expect(commit).not.toHaveBeenCalled()
     expect(document.querySelector('.grid__ghost')).toBeNull()
 
-    // The next Escape, with nothing in the air, leaves edit mode as it always did.
+    // The next Escape clears selection; one more leaves edit mode.
+    fireEvent.keyDown(document.body, { key: 'Escape' })
+    expect(clockBox.dataset.selected).toBe('false')
     fireEvent.keyDown(document.body, { key: 'Escape' })
     expect(screen.getByRole('button', { name: 'Edit' })).toBeTruthy()
   })
@@ -450,7 +469,8 @@ describe('Grid, Escape during a drag', () => {
     drag(clockBox, 250, 350)
     release(clockBox, 250, 350)
     fireEvent.keyDown(document.body, { key: 'Escape' })
-    // Nothing is held, so Escape leaves edit mode, as it did before there was a drag.
+    expect(screen.getByRole('button', { name: 'Done' })).toBeTruthy()
+    fireEvent.keyDown(document.body, { key: 'Escape' })
     expect(screen.getByRole('button', { name: 'Edit' })).toBeTruthy()
   })
 })
@@ -481,7 +501,7 @@ describe('Grid, a drag that the page changes under', () => {
     const clockBox = view.container.querySelector<HTMLElement>('.widget-box[data-widget="clock"]')!
     press(clockBox, 450, 350)
     drag(clockBox, 250, 350)
-    expect(document.querySelector('.grid__ghost')).not.toBeNull()
+    expect(clockBox.classList.contains('widget-box--moving')).toBe(true)
 
     view.rerender(
       <EditModeProvider>
@@ -489,7 +509,8 @@ describe('Grid, a drag that the page changes under', () => {
         <Grid commit={commit} layout={layoutOf(weather('wthr0001', 11, 1))} page={PAGE} />
       </EditModeProvider>,
     )
-    expect(document.querySelector('.grid__ghost')).toBeNull()
+    expect(clockBox.classList.contains('widget-box--moving')).toBe(false)
+    expect(clockBox.style.transform).toBe('')
   })
 
   it('saves nothing for a drop onto where another tab put a Widget meanwhile', () => {
@@ -536,18 +557,15 @@ describe('Grid, with reduced motion', () => {
     expect(commit).toHaveBeenCalledTimes(1)
   })
 
-  it('is watched live: a change of mind in the middle of a drag changes how it moves', () => {
+  it("draws a move in whole cells with or without it: the gliding is the stylesheet's", () => {
     const { box } = setup()
     const clockBox = box('clock')
     press(clockBox, 450, 350)
     drag(clockBox, 370, 362)
-    expect(clockBox.style.transform).toBe('translate(-80px, 12px)')
+    expect(clockBox.style.transform).toBe('translate(-100px, 0px)')
     act(() => reduced.set(true))
     drag(clockBox, 372, 362)
     expect(clockBox.style.transform).toBe('translate(-100px, 0px)')
-    act(() => reduced.set(false))
-    drag(clockBox, 374, 362)
-    expect(clockBox.style.transform).toBe('translate(-76px, 12px)')
   })
 })
 
@@ -575,7 +593,6 @@ describe('Grid, a press that leaves the Grid', () => {
     // The Bottom bar: the pointer is on the page, not on the Grid.
     drag(document.body, 450, 850)
     expect(moving(clockBox)).toBe(true)
-    expect(document.querySelector('.grid__ghost')).not.toBeNull()
     release(document.body, 450, 850)
     expect(commit).toHaveBeenCalledTimes(1)
   })
@@ -731,7 +748,6 @@ describe('Grid, which Widgets and cells it drags', () => {
     // One column right and one row down.
     drag(clockBox, 550, 380)
     expect(clockBox.style.transform).toBe('translate(100px, 80px)')
-    expect(document.querySelector<HTMLElement>('.grid__ghost')?.style.gridRow).toBe('5 / span 2')
     release(clockBox, 550, 380)
     const [next] = commit.mock.calls[0] as [Layout]
     expect(placeOf(next, 'clock0001')).toEqual({ col: 6, row: 5 })
@@ -771,7 +787,10 @@ describe('the styles of a drag', () => {
     expect(rule('.widget-box.widget-box--moving')).toMatch(/z-index:\s*[1-9]/)
   })
 
-  it('has no transition on the Widget being moved, which follows the pointer', () => {
-    expect(rule('.widget-box.widget-box--moving')).not.toMatch(/transition/)
+  it('glides the Widget being moved from cell to cell, and not under reduced motion', () => {
+    expect(rule('.widget-box.widget-box--moving')).toMatch(/transition:\s*transform\s+\d+ms/)
+    expect(css).toMatch(
+      /@media \(prefers-reduced-motion: reduce\) {\s*\.widget-box\.widget-box--moving {\s*transition:\s*none/,
+    )
   })
 })
