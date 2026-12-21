@@ -3,64 +3,70 @@ export const placeholder = (key: string) => `[[WRITE ${key}]]`
 
 export const COPY = {
   // Close control on every callout, including tour and update notes; icon button has fixed size.
-  'callout.dismiss': placeholder('callout.dismiss'),
+  'callout.dismiss': 'Dismiss',
   // Update walk, inside Settings on the Background section; 16rem maximum.
-  'news-background.body': placeholder('news-background.body'),
+  'news-background.body': 'Photos is now Background. Pick a solid colour instead of a photo.',
   // Update walk, inside Settings on the Background section; 16rem maximum.
-  'news-background.title': placeholder('news-background.title'),
+  'news-background.title': 'Solid colour backgrounds',
   // Update note at the Edit button, shown once to existing installs; 16rem maximum.
-  'news-layout.body': placeholder('news-layout.body'),
+  'news-layout.body':
+    'Move, resize and add widgets in edit mode. Clock and Weather options are on the widgets now.',
 
   // Update note at the Edit button, shown once to existing installs; 16rem maximum.
-  'news-layout.title': placeholder('news-layout.title'),
+  'news-layout.title': 'Your page’s layout is now fully customizable',
   // Update walk, beside Edit with photo details open; 16rem maximum.
-  'news-photo-details.body': placeholder('news-photo-details.body'),
+  'news-photo-details.body':
+    'Open photo details to see the camera settings and location of each photo.',
   // Update walk, beside Edit after the update note's action; 16rem maximum.
-  'news-photo-details.title': placeholder('news-photo-details.title'),
+  'news-photo-details.title': 'Photo details',
   // Update walk, beside the photo-details heart; 16rem maximum.
-  'news-photo-heart.body': placeholder('news-photo-heart.body'),
+  'news-photo-heart.body':
+    'Tap the heart to favourite a photo. Turn on Favourites only in Background to cycle just those.',
   // Update walk, beside the photo-details heart; 16rem maximum.
-  'news-photo-heart.title': placeholder('news-photo-heart.title'),
+  'news-photo-heart.title': 'Favourite photos',
   // Update walk, beside the first Add menu item; 16rem maximum.
-  'news-widgets-add.body': placeholder('news-widgets-add.body'),
+  'news-widgets-add.body': 'Date, Analog clock and Bookmarks. Add one wherever it fits.',
   // Update walk, beside the first Add menu item; 16rem maximum.
-  'news-widgets-add.title': placeholder('news-widgets-add.title'),
+  'news-widgets-add.title': 'Three new widgets',
   // Update note at Edit about Widgets and Background; shown once; 16rem maximum.
-  'news-widgets.body': placeholder('news-widgets.body'),
+  'news-widgets.body':
+    'Added Date, Analog clock and Bookmarks widgets, and solid colour backgrounds. Save favourite photos with the heart.',
 
   // Update note at Edit about the new Widgets; shown once; 16rem maximum.
-  'news-widgets.title': placeholder('news-widgets.title'),
+  'news-widgets.title': 'New widgets and backgrounds',
   // Action on a one-step update note; button-sized.
-  'news.got-it': placeholder('news.got-it'),
+  'news.got-it': 'Got it',
   // Action on an update note with a walk; button-sized.
-  'news.show-me': placeholder('news.show-me'),
+  'news.show-me': 'Show me',
   // New install and update walk, beside the first Add menu item; 16rem maximum.
-  'tour-add.body': placeholder('tour-add.body'),
+  'tour-add.body': 'Here you can choose a widget to add.',
   // Appended to the Add stop when a Widget has a Need and shows its Setup button; 16rem maximum.
-  'tour-add.setup': placeholder('tour-add.setup'),
+  'tour-add.setup': 'A widget will indicate if it requires additional setup.',
   // New install tour, beside the first Add menu item while Edit mode is on; 16rem maximum.
-  'tour-add.title': placeholder('tour-add.title'),
+  'tour-add.title': 'Add a widget',
   // New install and update walk, beside Edit before Edit mode begins; 16rem maximum.
-  'tour-edit.body': placeholder('tour-edit.body'),
+  'tour-edit.body': 'Press Edit to move, resize, add and remove widgets.',
   // New install tour only when Layout cannot be changed; beside Edit; 16rem maximum.
-  'tour-edit.read-only-body': placeholder('tour-edit.read-only-body'),
+  'tour-edit.read-only-body':
+    'Your layout was saved by a newer version of Lander, maybe on another device. Update Lander to edit it here.',
   // New install tour, beside Edit before Edit mode begins; callout width is 16rem maximum.
-  'tour-edit.title': placeholder('tour-edit.title'),
+  'tour-edit.title': 'Edit your page',
   // New install and update walk, inside Settings on the Background section; 16rem maximum.
-  'tour-photos.body': placeholder('tour-photos.body'),
+  'tour-photos.body':
+    'Pick a photo or a solid colour, or choose tags to cycle through and how often the photo changes.',
   // New install tour, inside Settings on the Background section; 16rem maximum.
-  'tour-photos.title': placeholder('tour-photos.title'),
+  'tour-photos.title': 'Background',
   // Final action on the Background tour stop inside Settings; button-sized.
-  'tour.done': placeholder('tour.done'),
+  'tour.done': 'Done',
 
   // Action on each non-final tour stop, beside its target or inside Settings; button-sized.
-  'tour.next': placeholder('tour.next'),
+  'tour.next': 'Next',
   // Welcome dialog on a new install; body spans the centered dialog (max-width 30rem).
-  'welcome.body': placeholder('welcome.body'),
+  'welcome.body': 'Customize the background and widgets.',
   // Visually hidden before the Wordmark in the welcome dialog; no visible width limit.
-  'welcome.heading-prefix': placeholder('welcome.heading-prefix'),
+  'welcome.heading-prefix': 'Welcome to ',
   // Welcome dialog's first action; button width follows its label.
-  'welcome.skip': placeholder('welcome.skip'),
+  'welcome.skip': 'Skip',
   // Welcome dialog's second action; button width follows its label.
-  'welcome.tour': placeholder('welcome.tour'),
+  'welcome.tour': 'Show me around',
 } as const
