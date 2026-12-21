@@ -965,16 +965,12 @@ body {
 
 .date--line {
   display: block;
-  width: max-content;
-  max-width: 100cqw;
-  font-size: clamp(0.85rem, min(28cqw, 45cqh), 3rem);
+  width: 100%;
+  font-size: min(calc(100cqw / var(--date-em-width)), calc(100cqh / 1.2));
   font-weight: 500;
   line-height: 1.15;
   text-align: center;
-}
-
-.date--long {
-  font-size: clamp(0.75rem, min(24cqw, 40cqh), 2.5rem);
+  white-space: nowrap;
 }
 
 .date--card {
@@ -982,7 +978,7 @@ body {
   justify-items: center;
   align-content: center;
   gap: 0.02em;
-  font-size: clamp(0.85rem, min(24cqw, 22cqh), 3rem);
+  font-size: min(calc(100cqw / 8), calc(100cqh / 4.5));
   line-height: 1.05;
 }
 
@@ -1005,7 +1001,7 @@ body {
   grid-template-columns: repeat(7, minmax(0, 1fr));
   align-items: center;
   width: 100%;
-  font-size: clamp(0.75rem, min(13cqw, 35cqh), 2rem);
+  font-size: min(calc(100cqw / 12.6), calc(100cqb / 4));
   text-align: center;
 }
 
@@ -1021,7 +1017,7 @@ body {
 }
 
 .date--week.date--long .date__week-day span {
-  font-size: clamp(0.5rem, 7cqw, 1.5rem);
+  font-size: 0.8em;
   white-space: nowrap;
 }
 
@@ -1049,7 +1045,7 @@ body {
   align-content: center;
   gap: 0.6em;
   width: 100%;
-  font-size: clamp(0.65rem, min(14cqw, 8cqh), 1.8rem);
+  font-size: min(calc(100cqw / 15), calc(100cqh / 15.6));
 }
 
 .date__month {
@@ -1059,12 +1055,12 @@ body {
 }
 
 .date--grid.date--long .date__month {
-  font-size: clamp(0.65rem, 7cqw, 1.15em);
+  font-size: 1em;
   white-space: nowrap;
 }
 
 .date--grid.date--long .date__weekday {
-  font-size: clamp(0.4rem, 5cqw, 1rem);
+  font-size: 0.7em;
   white-space: nowrap;
 }
 
