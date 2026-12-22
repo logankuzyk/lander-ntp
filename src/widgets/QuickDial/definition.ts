@@ -1,7 +1,7 @@
 import { h } from 'preact'
 
-import { deleteIcon } from '@/quickDial/iconStorage'
 import { tidyUrl } from '@/quickDial/tidyUrl'
+import { releaseIcon } from '@/quickDial/unusedIcons'
 import { useIcon } from '@/quickDial/useIcon'
 import type { WidgetDefinition, WidgetViewProps } from '@/widgetSystem/definition'
 import type { Need } from '@/widgetSystem/needs'
@@ -43,7 +43,7 @@ export const quickDialDefinition: WidgetDefinition<QuickDialOptions> = {
   name: 'Quick dial',
   needs: [site],
   onDiscard: (options) => {
-    if (typeof options.icon === 'string') void deleteIcon(options.icon)
+    if (typeof options.icon === 'string') void releaseIcon(options.icon).catch(() => {})
   },
   options: [
     { control: 'text', default: '', id: 'url', label: 'Site', placeholder: 'example.com' },

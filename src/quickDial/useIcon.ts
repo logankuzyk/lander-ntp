@@ -12,8 +12,15 @@ export function useIcon(id: string | null): string | null | undefined {
   useEffect(() => {
     if (!item) return
     let active = true
-    void item.read().then(({ value }) => active && setRead({ data: value.data || null, item }))
-    const unwatch = item.watch((value) => active && setRead({ data: value?.data || null, item }))
+    // A change can land before the first read resolves; the read is older, so it loses.
+    let changed = false
+    void item
+      .read()
+      .then(({ value }) => active && !changed && setRead({ data: value.data || null, item }))
+    const unwatch = item.watch((value) => {
+      changed = true
+      if (active) setRead({ data: value?.data || null, item })
+    })
     return () => {
       active = false
       unwatch()
