@@ -83,6 +83,29 @@ export const Scrolls: Story = {
   globals: { viewport: { isRotated: false, value: 'short1366' } },
 }
 
+/** Quick dials next to each other in the middle column are a row. */
+export const QuickDialRow: Story = { beforeEach: seeded(PAGE_SEEDS.slotsQuickDialRow) }
+
+/** Ten of them on a phone, where the row wraps: it is read as text is, from its top line. */
+export const QuickDialRowWraps: Story = {
+  beforeEach: seeded(PAGE_SEEDS.slotsQuickDialRowWraps),
+  globals: { viewport: { isRotated: false, value: 'phone390' } },
+}
+export const QuickDialRowOfTen: Story = {
+  beforeEach: seeded(PAGE_SEEDS.slotsQuickDialRowWraps),
+}
+
+/** Down the sides each is a line of its own, with its icon on the outside. */
+export const QuickDialSides: Story = { beforeEach: seeded(PAGE_SEEDS.slotsQuickDialSides) }
+
+/** A row in edit mode: each frame, name and pair of buttons is clear of the next. */
+export const EditingQuickDialRow: Story = {
+  beforeEach: seeded(PAGE_SEEDS.slotsQuickDialRow),
+  play: async ({ canvasElement }) => {
+    await startEditing(canvasElement)
+  },
+}
+
 /**
  * Edit mode, entered by pressing Edit as a person would (it is page state, so nothing is
  * seeded for it): a frame with its name on each Widget.

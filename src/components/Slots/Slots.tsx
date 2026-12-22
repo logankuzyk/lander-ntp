@@ -4,7 +4,7 @@ import { READ_ONLY_UPDATE_NOTE } from '@/components/EditMode/copy'
 import { useEditMode } from '@/components/EditMode/useEditMode'
 import { arrange, type ArrangeInput, type ArrangeItem, PAGE_MARGIN } from '@/layout/arrange'
 import { type Layout, type PlacedWidget, type Slot, SLOTS } from '@/layout/slots'
-import { drawable } from '@/layout/slots/readingOrder'
+import { asSeen, drawable } from '@/layout/slots/readingOrder'
 import type { PageValues } from '@/widgetSystem/definition'
 import { unknownWidgetName } from '@/widgetSystem/name'
 import { Box, WidgetBox } from '@/widgetSystem/WidgetBox'
@@ -231,9 +231,7 @@ export function Slots({ commit, layout, onMeasure, page }: SlotsProps) {
             </div>
           )}
           {SLOTS.flatMap((slot) => {
-            const stack = stackOf(layout, slot)
-            // A bottom Slot's first Widget is on the bottom edge.
-            return (slot.startsWith('bottom-') ? stack.reverse() : stack).map((widget) => {
+            return asSeen(slot, stackOf(layout, slot)).map((widget) => {
               const { placed } = widget
               return (
                 <div class="slots__item" data-slot-item={placed.id} key={placed.id}>

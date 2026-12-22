@@ -44,19 +44,19 @@ describe('bottom Slot order', () => {
     expect(second!.box.y + second!.box.height + STACK_GAP).toBeCloseTo(first!.box.y)
   })
 
-  it('puts the first wrapped Quick dial line nearest the bottom edge', () => {
+  it('puts the last line of a row of Quick dials that wraps on the bottom edge', () => {
     const result = arrange({
       page: page(390, 600),
       stacks: { 'bottom-centre': Array.from({ length: 8 }, () => item(80, 50, true)) },
     })
     const stack = result.stacks['bottom-centre']!
-    const [first, second, third, fourth] = stack.items
+    const [first, second, , fourth] = stack.items
 
     expect(first!.box.y).toBe(second!.box.y)
-    expect(third!.box.y).toBe(first!.box.y)
-    expect(fourth!.box.y).toBeLessThan(first!.box.y)
     expect(first!.box.x).toBeLessThan(second!.box.x)
-    expect(first!.box.y + first!.box.height).toBeCloseTo(stack.box.y + stack.box.height)
+    expect(fourth!.box.y).toBeGreaterThan(first!.box.y)
+    const { height, y } = stack.items.at(-1)!.box
+    expect(y + height).toBeCloseTo(stack.box.y + stack.box.height)
   })
 })
 
@@ -363,6 +363,32 @@ describe('Quick dial wrapping', () => {
       ).size
     expect(lines(328)).toBe(1)
     expect(lines(327)).toBe(2)
+  })
+
+  it('has the first line of a row that wraps at its top, in a bottom Slot too, over what is on the edge', () => {
+    const { items } = arrange({
+      page: page(327, 900),
+      stacks: {
+        'bottom-centre': [
+          item(100, 50),
+          item(80, 40, true),
+          item(80, 40, true),
+          item(80, 40, true),
+          item(100, 60),
+        ],
+      },
+    }).stacks['bottom-centre']
+    const [edge, first, second, third, over] = items.map(({ box }) => box)
+    expect(first!.y).toBe(second!.y)
+    expect(first!.x).toBeLessThan(second!.x)
+    // Down the page: what is over the row, its two lines, and what is on the edge.
+    const tops = [over!, first!, third!, edge!].map(({ y }) => y)
+    expect(tops).toEqual([
+      900 - 16 - 50 - 24 - 40 - 24 - 40 - 24 - 60,
+      900 - 16 - 50 - 24 - 40 - 24 - 40,
+      900 - 16 - 50 - 24 - 40,
+      900 - 16 - 50,
+    ])
   })
 
   it('wraps around a 500-pixel neighbour without shrinking the row', () => {

@@ -29,6 +29,7 @@ import { type Onboarding, onboardingItem } from '@/onboarding/storage'
 import { recordSeen } from '@/onboarding/useSeen'
 import { MANIFEST_CACHE_SHAPE, manifestCache, photoState } from '@/photos/storage'
 import { usePhotoRotation } from '@/photos/usePhotoRotation'
+import { deleteIcon, saveIcon } from '@/quickDial/iconStorage'
 import { DEFAULT_SETTINGS, type Settings } from '@/settings/schema'
 import { settingsItem } from '@/settings/storage'
 import { useStorageItem } from '@/settings/useStorageItem'
@@ -41,7 +42,29 @@ import { writeOptions } from '@/widgetSystem/options'
 import { asV023, saveLikeV023 } from './compat'
 
 /** Every new synced item write goes through the page hook and leaves the released settings alone. */
-const PHASE_3_SYNC_ITEM_WRITES = [
+const PHASE_3_SYNC_ITEM_WRITES: {
+  /** For a write that takes the item away. */
+  isGone?: boolean
+  key: string
+  name: string
+  write: () => Promise<string | void>
+}[] = [
+  {
+    key: 'icon:',
+    name: 'save an uploaded Quick dial icon as an item of its own',
+    write: async () => `icon:${await saveIcon('data:image/webp;base64,YQ==')}`,
+  },
+  {
+    isGone: true,
+    key: 'icon:abcdefgh',
+    name: 'delete a Quick dial icon nothing refers to any more',
+    write: async () => {
+      await fakeBrowser.storage.sync.set({
+        'icon:abcdefgh': { data: 'data:image/webp;base64,YQ==', v: 1 },
+      })
+      await deleteIcon('abcdefgh')
+    },
+  },
   {
     key: 'background',
     name: 'save Background only through its page commit path',
@@ -86,7 +109,7 @@ const PHASE_3_SYNC_ITEM_WRITES = [
 ]
 
 describe('phase 3 synced item writes', () => {
-  it.each(PHASE_3_SYNC_ITEM_WRITES)('$name', async ({ key, write }) => {
+  it.each(PHASE_3_SYNC_ITEM_WRITES)('$name', async ({ isGone = false, key, write }) => {
     await fakeBrowser.storage.sync.clear()
     await settingsItem.setValue(SEED)
     const settingsBefore = JSON.stringify((await fakeBrowser.storage.sync.get('settings')).settings)
@@ -97,7 +120,7 @@ describe('phase 3 synced item writes', () => {
     const present = Object.keys(stored).some(
       (itemKey) => itemKey === writtenKey || itemKey.startsWith(writtenKey),
     )
-    expect(present).toBe(true)
+    expect(present).toBe(!isGone)
     expect(JSON.stringify(stored.settings)).toBe(settingsBefore)
     expect((await asV023(stored)).settings).toEqual(stored.settings)
   })
@@ -909,6 +932,21 @@ const SLOT_LAYOUT_WRITES = [
   },
   { change: (layout: Layout) => setWidgetSize({ layout }, clockOf(layout).id, 'L'), name: 'size' },
   { change: (layout: Layout) => add({ layout }, 'date', () => true), name: 'add' },
+  {
+    change: (layout: Layout) => {
+      const added = add({ layout }, 'quick-dial', () => true)
+      if (!added.ok) throw new Error(added.reason)
+      return setOptions({ layout: added.layout }, added.id, {
+        colour: '#123456',
+        icon: 'abcdefgh',
+        label: 'Example',
+        newTab: true,
+        showIcon: true,
+        url: 'https://example.com/',
+      })
+    },
+    name: 'add a Quick dial and choose its site, icon and colour',
+  },
   { change: (layout: Layout) => removeWidget({ layout }, clockOf(layout).id), name: 'remove' },
   {
     change: (layout: Layout) =>

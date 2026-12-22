@@ -1,38 +1,41 @@
-import { useState } from 'preact/hooks'
-
 import { readableInk } from '@/backdrop/readableInk'
 import { useEditMode } from '@/components/EditMode/useEditMode'
 import { siteIconUrl } from '@/quickDial/siteIconUrl'
 import { tidyUrl } from '@/quickDial/tidyUrl'
+import { useFirstImage } from '@/quickDial/useFirstImage'
 
 export type QuickDialTileProps = {
   colour?: string
   iconUrl?: (host: string) => string
+  /** An uploaded icon is on its way from storage: nothing is drawn, or asked of the site, for it. */
+  isIconLoading?: boolean
   label: string
   newTab: boolean
   rel?: string
   showIcon?: boolean
   title?: string
+  uploadedIcon?: string | null
   url: string
 }
 
 export function QuickDialTile({
   colour = '#ffffff',
   iconUrl = siteIconUrl,
+  isIconLoading = false,
   label,
   newTab,
   rel = 'noreferrer',
   showIcon = true,
   title,
+  uploadedIcon,
   url,
 }: QuickDialTileProps) {
   const { editing } = useEditMode()
   const tidy = tidyUrl(url)
   const host = tidy ? new URL(tidy).hostname : ''
-  const siteSrc = host && showIcon ? iconUrl(host) : ''
-  // Failure is remembered per address, so a new site gets a fresh try with no effect to reset it.
-  const [failedSrc, setFailedSrc] = useState<string | null>(null)
-  const failed = failedSrc === siteSrc
+  // The icon that was uploaded, else the site's own, else a letter.
+  const sources = showIcon && !isIconLoading ? [uploadedIcon, host && iconUrl(host)] : []
+  const { failed, image, src } = useFirstImage(sources)
   const text = label.trim() || host
   const stopInEdit = (event: Event) => {
     if (editing) event.preventDefault()
@@ -55,19 +58,10 @@ export function QuickDialTile({
           class="quick-dial__icon"
           style={failed ? { backgroundColor: colour, color: readableInk(colour) } : undefined}
         >
-          {host && !failed ? (
-            <img
-              alt=""
-              onError={() => setFailedSrc(siteSrc)}
-              ref={(image) => {
-                // An image that failed before this ran never fires `error` again.
-                if (image?.complete && image.naturalWidth === 0) setFailedSrc(siteSrc)
-              }}
-              referrerPolicy="no-referrer"
-              src={siteSrc}
-            />
+          {src ? (
+            <img alt="" key={src} {...image} referrerPolicy="no-referrer" />
           ) : (
-            <span aria-hidden="true">{host.charAt(0).toUpperCase()}</span>
+            !isIconLoading && <span aria-hidden="true">{host.charAt(0).toUpperCase()}</span>
           )}
         </span>
       )}

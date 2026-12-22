@@ -73,7 +73,7 @@ describe('the page stories', () => {
       const { container } = render(<App />)
       if (editing) fireEvent.click(await screen.findByRole('button', { name: 'Edit' }))
 
-      const expectedCount = name === 'everyWidgetAtTheLimit' ? 8 : 5
+      const expectedCount = name === 'everyWidgetAtTheLimit' ? 8 : 6
       await waitFor(() =>
         expect(container.querySelectorAll('.widget-box')).toHaveLength(expectedCount),
       )
@@ -81,7 +81,16 @@ describe('the page stories', () => {
         [...container.querySelectorAll<HTMLElement>('.widget-box')].map(
           (box) => box.dataset.widget,
         ),
-      ).toEqual(expect.arrayContaining(['clock', 'date', 'analog-clock', 'bookmarks', 'weather']))
+      ).toEqual(
+        expect.arrayContaining([
+          'clock',
+          'date',
+          'analog-clock',
+          'bookmarks',
+          'weather',
+          'quick-dial',
+        ]),
+      )
       expect((await screen.findByRole('region', { name: 'Weather' })).textContent).toContain('13°')
       if (colour)
         expect(container.querySelector('.background')?.getAttribute('style')).toContain(colour)

@@ -49,6 +49,12 @@ export type TextOption = OptionBase & {
   placeholder?: string
 }
 
+/** The id of an icon a person uploaded (see `quickDial/iconStorage`), null until they do. */
+export type IconOption = OptionBase & {
+  control: 'icon'
+  default: string | null
+}
+
 /** A six digit colour chosen with the shared Background colour picker. */
 export type ColourOption = OptionBase & {
   control: 'colour'
@@ -137,6 +143,7 @@ export type PageValueOption = OptionBase & {
 export type OptionDescription =
   | ChoiceOption
   | ColourOption
+  | IconOption
   | MultiPickOption
   | OrderedListOption
   | PageValueOption
@@ -238,6 +245,11 @@ export type WidgetDefinition<O, R = undefined, C = undefined> = {
    * all are, it draws nothing. Defined once, not rebuilt on each render.
    */
   needs?: readonly Need<O>[]
+  /**
+   * Called once a removed Widget can no longer be put back, with its options, to clear away what it
+   * kept outside the Layout.
+   */
+  onDiscard?: (options: Record<string, unknown>) => void
   options: readonly OptionDescription[]
   /** The three sizes it may have on the Grid. */
   sizes: WidgetSizes

@@ -327,21 +327,11 @@ body {
 }
 
 .bookmarks__item .quick-dial {
-  flex-direction: row;
-  justify-content: start;
-  gap: 0.6em;
-  width: auto;
   height: 1.75em;
   font-size: inherit;
 }
 
-/* The icons line up on the outside, as the words do on the left. */
-.widget-box[data-slot$='right'] .bookmarks__item .quick-dial {
-  flex-direction: row-reverse;
-}
-
 .bookmarks__item .quick-dial__icon {
-  flex: none;
   width: 1.2em;
   height: 1.2em;
 }
@@ -1265,6 +1255,72 @@ body {
   padding-top: calc((var(--popover-control) - var(--popover-line)) / 2);
 }
 
+.settings__row--icon {
+  align-items: flex-start;
+}
+
+.icon-editor {
+  position: relative;
+  display: grid;
+  justify-items: end;
+  gap: var(--popover-gap);
+  text-align: right;
+}
+
+.icon-editor__preview {
+  display: grid;
+  place-items: center;
+  width: 3rem;
+  height: 3rem;
+  border-radius: 0.5rem;
+  background: rgb(255 255 255 / 12%);
+  font-size: 1.25rem;
+  font-weight: 600;
+  object-fit: contain;
+}
+
+/* Over the preview, when the pointer is on it or a key has got to them. */
+.icon-editor__actions {
+  position: absolute;
+  top: 0;
+  right: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.125rem;
+  width: 3rem;
+  height: 3rem;
+  border-radius: 0.5rem;
+  background: rgb(0 0 0 / 45%);
+  opacity: 0;
+  transition: opacity 120ms ease;
+}
+
+.icon-editor:hover .icon-editor__actions,
+.icon-editor:focus-within .icon-editor__actions {
+  opacity: 1;
+}
+
+/* A finger has no hover to find them by. */
+@media (hover: none) {
+  .icon-editor__actions {
+    opacity: 1;
+  }
+}
+
+.icon-editor__button {
+  display: grid;
+  place-items: center;
+  width: 1.375rem;
+  height: 1.375rem;
+  padding: 0;
+  border: 0;
+  border-radius: 50%;
+  background: #fff;
+  color: #111;
+  cursor: pointer;
+}
+
 .settings__error {
   margin: 0;
   color: #a12b2b;
@@ -1392,7 +1448,7 @@ button.widget-list__row:hover {
   margin-left: auto;
 }
 
-.widget-list__button {
+.settings__button {
   height: var(--popover-control);
   padding: 0 0.625rem;
   border: 1px solid rgb(255 255 255 / 20%);
@@ -1403,12 +1459,12 @@ button.widget-list__row:hover {
   cursor: pointer;
 }
 
-.widget-list__button:hover {
+.settings__button:hover {
   background: rgb(255 255 255 / 18%);
 }
 
-.widget-list__button:disabled,
-.widget-list__button[aria-disabled='true'] {
+.settings__button:disabled,
+.settings__button[aria-disabled='true'] {
   background: rgb(255 255 255 / 5%);
   cursor: default;
   opacity: 0.55;
@@ -1549,24 +1605,30 @@ button.widget-list__row:hover {
   pointer-events: none;
 }
 
+/*
+ * A site: at the sides of the page its icon and then its label, and in the middle column a tile with
+ * the label under it, as neighbouring ones are in a row there. A bookmark is one too (see .bookmarks).
+ */
 .quick-dial {
   display: flex;
-  flex-direction: column;
   align-items: center;
-  justify-content: center;
-  gap: 0.18em;
-  width: 100%;
-  height: 100%;
+  gap: 0.6em;
   color: inherit;
+  font-size: calc(1rem * var(--widget-size));
+  line-height: 1.25;
   text-decoration: none;
-  font-size: min(18cqw, 18cqh);
+}
+
+/* The icons line up on the outside, as the words do on the left. */
+.widget-box[data-slot$='right'] .quick-dial {
+  flex-direction: row-reverse;
 }
 
 .quick-dial__icon {
   display: grid;
-  flex: 0 0 1.7em;
-  width: 1.7em;
-  height: 1.7em;
+  flex: none;
+  width: 1.75em;
+  height: 1.75em;
   overflow: hidden;
   place-items: center;
   border-radius: 0.35em;
@@ -1581,17 +1643,41 @@ button.widget-list__row:hover {
 }
 
 .quick-dial__label {
-  max-width: 100%;
+  max-width: 12em;
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
 }
 
-@container (min-aspect-ratio: 3 / 2) {
-  .quick-dial {
-    flex-direction: row;
-    gap: 0.45em;
-  }
+/* It says what it is already, and in a row there is no room under a tile for its frame to. */
+.widget-box[data-widget='quick-dial'] .widget-box__name {
+  display: none;
+}
+
+.widget-box[data-widget='quick-dial'][data-slot$='centre'] .quick-dial {
+  flex-direction: column;
+  gap: 0.5em;
+  font-size: calc(0.875rem * var(--widget-size));
+}
+
+.widget-box[data-widget='quick-dial'][data-slot$='centre'] .quick-dial__icon {
+  width: 4em;
+  height: 4em;
+  border-radius: 0.9em;
+  background: rgb(0 0 0 / 30%);
+}
+
+.widget-box[data-widget='quick-dial'][data-slot$='centre'] .quick-dial__icon img {
+  width: 2.25em;
+  height: 2.25em;
+}
+
+.widget-box[data-widget='quick-dial'][data-slot$='centre'] .quick-dial__icon > span {
+  font-size: 1.75em;
+}
+
+.widget-box[data-widget='quick-dial'][data-slot$='centre'] .quick-dial__label {
+  max-width: 6.5em;
 }
 
 .settings__note a {
