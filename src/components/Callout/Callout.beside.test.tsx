@@ -202,6 +202,20 @@ describe('a callout beside its target', () => {
       expect(note()).toBeNull()
     })
 
+    it('goes with the target when the page it is on scrolls', () => {
+      const target = addTarget('widget:clock', [600, 200, 800, 400])
+      draw('widget:clock')
+      const before = Number.parseFloat(note()!.style.top)
+
+      drawAt(target, [600, 160, 800, 360])
+      act(() => {
+        // What scrolls is something in the page, and a scroll is not heard above it.
+        document.body.dispatchEvent(new Event('scroll'))
+      })
+
+      expect(Number.parseFloat(note()!.style.top)).toBe(before - 40)
+    })
+
     it('goes when the target is made invisible but still takes room', () => {
       const target = addTarget('widget:clock', [600, 200, 800, 400])
       draw('widget:clock')

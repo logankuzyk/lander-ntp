@@ -112,12 +112,16 @@ export function OptionsPopover({
   useEffect(() => {
     const again = () => placing.current()
     window.addEventListener('resize', again)
+    // On the way down, as scrolling is not heard further up: a page that scrolls takes the Widget
+    // with it.
+    window.addEventListener('scroll', again, true)
     const watcher = typeof ResizeObserver === 'undefined' ? null : new ResizeObserver(again)
     // The form, not the body that scrolls it: the form's size is the contents', whatever room it has.
     const contents = form.current?.firstElementChild
     if (contents) watcher?.observe(contents)
     return () => {
       window.removeEventListener('resize', again)
+      window.removeEventListener('scroll', again, true)
       watcher?.disconnect()
     }
   }, [])
