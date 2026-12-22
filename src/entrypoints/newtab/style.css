@@ -1348,6 +1348,11 @@ body {
   opacity: 0.75;
 }
 
+.permissions__row > span,
+.permissions__row button {
+  justify-self: end;
+}
+
 .permissions__row button {
   grid-column: 2;
 }
