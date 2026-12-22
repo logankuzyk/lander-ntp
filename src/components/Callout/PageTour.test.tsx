@@ -103,6 +103,70 @@ const title = () => screen.getByRole('note').querySelector('strong')?.textConten
 const next = () =>
   fireEvent.click(within(screen.getByRole('note')).getByRole('button', { name: COPY['tour.next'] }))
 
+describe('a stray press during the tour', () => {
+  it('asks before a primary press away from the note and its target can act', async () => {
+    renderTour()
+    await act(async () => {})
+
+    const press = new Event('pointerdown', { bubbles: true, cancelable: true }) as PointerEvent
+    Object.defineProperty(press, 'button', { value: 0 })
+    fireEvent(document.body, press)
+
+    expect(press.defaultPrevented).toBe(true)
+    expect(screen.getByRole('dialog', { name: 'Leave the tour?' })).toBeTruthy()
+    expect(title()).toBe('First')
+    expect(onEnd).not.toHaveBeenCalled()
+  })
+})
+
+describe('the stray press warning', () => {
+  it('leaves a right press and a press on the current target alone', async () => {
+    renderTour()
+    await act(async () => {})
+
+    const right = new Event('pointerdown', { bubbles: true, cancelable: true }) as PointerEvent
+    Object.defineProperty(right, 'button', { value: 2 })
+    fireEvent(document.body, right)
+    const target = screen.getByRole('button', { name: 'Edit' })
+    fireEvent.pointerDown(target, { button: 0 })
+
+    expect(right.defaultPrevented).toBe(false)
+    expect(screen.queryByRole('dialog', { name: 'Leave the tour?' })).toBeNull()
+    expect(title()).toBe('First')
+  })
+
+  it('leaves when Leave tour is chosen and puts focus on Edit', async () => {
+    renderTour()
+    await act(async () => {})
+    const press = new Event('pointerdown', { bubbles: true, cancelable: true }) as PointerEvent
+    Object.defineProperty(press, 'button', { value: 0 })
+    fireEvent(document.body, press)
+    fireEvent.click(screen.getByRole('button', { name: COPY['tour-leave.leave'] }))
+
+    expect(onEnd).toHaveBeenCalledOnce()
+    expect(document.activeElement).toBe(screen.getByRole('button', { name: 'Edit' }))
+  })
+
+  it('puts focus on Keep going and Escape returns to the same stop', async () => {
+    renderTour()
+    await act(async () => {})
+    const press = new Event('pointerdown', { bubbles: true, cancelable: true }) as PointerEvent
+    Object.defineProperty(press, 'button', { value: 0 })
+    fireEvent(document.body, press)
+
+    const dialog = screen.getByRole('dialog', { name: 'Leave the tour?' })
+    expect(document.activeElement).toBe(
+      within(dialog).getByRole('button', { name: COPY['tour-leave.stay'] }),
+    )
+    fireEvent(dialog, new Event('cancel', { cancelable: true }))
+    await act(async () => {})
+
+    expect(screen.queryByRole('dialog', { name: 'Leave the tour?' })).toBeNull()
+    expect(title()).toBe('First')
+    expect(onEnd).not.toHaveBeenCalled()
+  })
+})
+
 describe('focus when the tour starts', () => {
   it('goes to the Next button when it was dropped to the page', async () => {
     renderTour()

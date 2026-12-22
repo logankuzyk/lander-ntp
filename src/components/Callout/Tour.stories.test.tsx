@@ -132,6 +132,36 @@ describe('the tour stories', () => {
     expect(screen.getByRole('button', { name: 'Edit' })).toBeTruthy()
   })
 
+  it.each(['StrayPressAtEdit', 'StrayPressAtAdd', 'StrayPressAtBackground'] as const)(
+    '%s shows the warning without ending its stop',
+    async (name) => {
+      await seed(name)
+      render(<App />)
+      const stop =
+        name === 'StrayPressAtAdd'
+          ? COPY['tour-add.title']
+          : name === 'StrayPressAtBackground'
+            ? COPY['tour-photos.title']
+            : COPY['tour-edit.title']
+      await takeTour(stop)
+
+      const press = new Event('pointerdown', { bubbles: true, cancelable: true }) as PointerEvent
+      Object.defineProperty(press, 'button', { value: 0 })
+      fireEvent(document.body, press)
+
+      expect(press.defaultPrevented).toBe(true)
+      expect(screen.getByRole('dialog', { name: 'Leave the tour?' })).toBeTruthy()
+      expect(screen.getByRole('note').textContent).toContain(stop)
+      if (name === 'StrayPressAtAdd') {
+        expect(screen.getByRole('menu', { name: 'Add a widget' })).toBeTruthy()
+      }
+      if (name === 'StrayPressAtBackground') {
+        expect(screen.getByRole('dialog', { name: 'Settings' })).toBeTruthy()
+      }
+      expect(fetchSpy).not.toHaveBeenCalled()
+    },
+  )
+
   it('has a story for every stop of the tour', () => {
     expect(Object.keys(stories).filter((name) => name !== 'default')).toEqual(
       expect.arrayContaining(['Welcome', 'Edit', 'AddStop', 'BackgroundStop']),

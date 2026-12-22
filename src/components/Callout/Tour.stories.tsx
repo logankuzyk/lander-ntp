@@ -73,6 +73,46 @@ export const BackgroundStop: Story = {
   },
 }
 
+/** The Edit stop stays open behind the warning after a stray page press. */
+export const StrayPressAtEdit: Story = {
+  beforeEach: newInstall,
+  play: async ({ canvasElement }) => {
+    await takeTour(canvasElement)
+    await userEvent.click(canvasElement)
+    await expect(
+      within(canvasElement).getByRole('dialog', { name: 'Leave the tour?' }),
+    ).toBeTruthy()
+    await expect(within(canvasElement).getByText(COPY['tour-edit.title'])).toBeTruthy()
+  },
+}
+
+/** The Add menu stays open behind the warning after a stray page press. */
+export const StrayPressAtAdd: Story = {
+  beforeEach: newInstall,
+  play: async ({ canvasElement }) => {
+    const canvas = await takeTour(canvasElement, COPY['tour-add.title'])
+    await userEvent.click(canvasElement)
+    await expect(
+      within(canvasElement).getByRole('dialog', { name: 'Leave the tour?' }),
+    ).toBeTruthy()
+    await expect(canvas.getByRole('menu', { name: 'Add a widget' })).toBeTruthy()
+  },
+}
+
+/** The Settings panel stays open behind the warning on the Background stop. */
+export const StrayPressAtBackground: Story = {
+  beforeEach: newInstall,
+  play: async ({ canvasElement }) => {
+    const canvas = await takeTour(canvasElement, COPY['tour-photos.title'])
+    await userEvent.click(canvasElement)
+    await expect(
+      within(canvasElement).getByRole('dialog', { name: 'Leave the tour?' }),
+    ).toBeTruthy()
+    await expect(canvas.getByRole('dialog', { name: 'Settings' })).toBeTruthy()
+    await expect(canvas.getByRole('note').textContent).toContain(COPY['tour-photos.title'])
+  },
+}
+
 /** The welcome skipped: no tour, and none is offered again. */
 export const SkippedWelcome: Story = {
   beforeEach: newInstall,

@@ -690,6 +690,38 @@ describe('SettingsPanel', () => {
       expect(screen.queryByRole('note')).toBeNull()
     })
 
+    it('asks before a primary press outside the panel can close it during a carried tour', async () => {
+      const onClose = vi.fn()
+      render(
+        <SettingsPanel
+          currentId="a"
+          onChange={vi.fn()}
+          onClose={onClose}
+          photos={PHOTOS}
+          settings={settings}
+          tour={TOUR}
+          tourProgress={{ before: 2, total: 4 }}
+        />,
+      )
+      const press = new Event('pointerdown', { bubbles: true, cancelable: true }) as PointerEvent
+      Object.defineProperty(press, 'button', { value: 0 })
+      fireEvent(document.body, press)
+
+      expect(press.defaultPrevented).toBe(true)
+      expect(screen.getByRole('dialog', { name: 'Leave the tour?' })).toBeTruthy()
+      expect(screen.getByRole('note').textContent).toContain('Font stop')
+      expect(screen.getByRole('dialog', { name: 'Settings' })).toBeTruthy()
+      expect(onClose).not.toHaveBeenCalled()
+
+      fireEvent.click(screen.getByRole('button', { name: COPY['tour-leave.leave'] }))
+
+      await waitFor(() => {
+        expect(screen.queryByRole('dialog', { name: 'Leave the tour?' })).toBeNull()
+        expect(screen.queryByRole('note')).toBeNull()
+      })
+      expect(screen.getByRole('dialog', { name: 'Settings' })).toBeTruthy()
+    })
+
     it('starts on the first stop and its section', () => {
       renderTour()
 
