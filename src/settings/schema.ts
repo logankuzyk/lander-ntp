@@ -1,4 +1,5 @@
 import type { PhotoSettings } from '@/photos/rotation'
+import { localeUsesFahrenheit } from '@/widgets/Weather/units'
 
 import type { FontId } from './fonts'
 
@@ -24,6 +25,8 @@ export type Settings = {
 
 /** A place picked in settings. Only what the forecast request and the widget need. */
 export type Place = {
+  /** ISO 3166 country code from the place lookup, when the service returns one. */
+  countryCode?: string | null
   latitude: number
   longitude: number
   /** As shown in the widget, e.g. "Victoria". */
@@ -54,18 +57,6 @@ export type WeatherSettings = {
 /** Whether this browser's locale writes times as 12-hour. */
 const localeUsesHour12 = (): boolean =>
   new Intl.DateTimeFormat(undefined, { hour: 'numeric' }).resolvedOptions().hour12 ?? false
-
-/** The few regions that use Fahrenheit day to day. */
-const FAHRENHEIT_REGIONS = ['US', 'BS', 'BZ', 'KY', 'LR', 'PW', 'FM', 'MH']
-
-const localeUsesFahrenheit = (): boolean => {
-  try {
-    const region = new Intl.Locale(navigator.language).maximize().region
-    return region !== undefined && FAHRENHEIT_REGIONS.includes(region)
-  } catch {
-    return false
-  }
-}
 
 export const DEFAULT_SETTINGS: Settings = {
   clock: {

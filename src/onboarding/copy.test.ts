@@ -15,6 +15,7 @@ const KEYS = [
   'welcome.tour',
   'tour-edit.title',
   'tour-edit.body',
+  'tour-edit.chrome-bar',
   'tour-edit.read-only-body',
   'tour-add.title',
   'tour-add.body',
