@@ -1,18 +1,19 @@
 # lander-ntp
 
-A minimal new tab page showing photography from [logankuzyk.com](https://logankuzyk.com), with a Grid of Widgets you choose, photo details, and a gallery. Use Edit mode to add, move, resize and remove Widgets. Choose a photo or solid colour in Background, and mark photos as favourites for cycling or to view in the gallery.
+A minimal new tab page showing photography from [logankuzyk.com](https://logankuzyk.com), with Widgets you choose, photo details, and a gallery. Choose a photo or solid colour in Background, and mark photos as favourites for cycling or to view in the gallery.
 
-The Grid holds Clock, Date, Analog clock, Bookmarks and Weather Widgets. Each Widget has Small, Medium and Large sizes, chosen in its Options or with `-` and `+` in Edit mode. New Widgets start at Medium. The Grid is 12 by 8 cells.
+Widgets sit in nine Slots: the corners, the sides, the top and bottom, and the centre of the page. In Edit mode, drag them between Slots, add new ones, and remove them. The Widgets section of Settings does the same from a list. Widgets in one Slot stack; when a window is too small for them they shrink together, and then the page scrolls. You can have up to eight.
 
-| Widget       | Small | Medium | Large |
-| ------------ | ----- | ------ | ----- |
-| Clock        | 2 × 2 | 4 × 2  | 6 × 2 |
-| Analog clock | 1 × 1 | 2 × 2  | 4 × 4 |
-| Date         | 2 × 2 | 4 × 2  | 4 × 4 |
-| Weather      | 1 × 1 | 2 × 2  | 4 × 2 |
-| Bookmarks    | 2 × 2 | 2 × 4  | 4 × 4 |
+| Widget       | What it shows                                                                          |
+| ------------ | -------------------------------------------------------------------------------------- |
+| Clock        | The time, with seconds and the date if you like. Biggest in the centre.                |
+| Analog clock | A dial with one of three faces.                                                        |
+| Date         | A line, a day card, this week or this month.                                           |
+| Weather      | The temperature now, and as many other lines as you turn on.                           |
+| Bookmarks    | A folder of bookmarks as a list: 8, 16 or all of them.                                 |
+| Quick dial   | One site, with its icon or one you upload. Neighbours in the middle column form a row. |
 
-Sizes are Grid cells, written width × height.
+Each Widget is Small, Medium or Large, which scales its type and icons. New Widgets start at Medium.
 
 Bookmarks shows a folder from this device's browser bookmarks. Choosing a folder requests the optional bookmarks permission; the selected folder is part of the synced Layout, but permission is per device.
 
@@ -20,7 +21,7 @@ Built with [WXT](https://wxt.dev) and Preact for Chrome, Firefox and Edge.
 
 ## Keyboard editing
 
-In Edit mode, Tab moves between Widgets. Enter picks up the focused Widget; the arrow keys move it, and + and - change its size. Enter puts it down, and Escape puts it back.
+In Edit mode, Tab moves between Widgets. Enter picks up the focused Widget and the arrow keys move it: up and down through every place in its column, left and right to the next column. Enter puts it down, and Escape puts it back. O opens a Widget's options, and Delete removes it.
 
 ## Install
 
