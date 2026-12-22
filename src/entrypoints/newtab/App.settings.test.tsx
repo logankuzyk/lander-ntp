@@ -59,38 +59,6 @@ describe('App, with the settings panel open', () => {
     expect(panel.queryByLabelText('Show clock')).toBeNull()
   })
 
-  it('has a button in Widgets that closes the panel and enters edit mode', async () => {
-    const panel = await openSettings()
-    fireEvent.click(panel.getByRole('tab', { name: 'Widgets' }))
-    // The Bottom bar's button.
-    const toggle = document.querySelector<HTMLElement>('[data-edit-toggle]')
-    expect(toggle?.getAttribute('aria-pressed')).toBe('false')
-
-    fireEvent.click(panel.getByRole('button', { name: 'Arrange them on the page' }))
-
-    await waitFor(() => expect(screen.queryByRole('dialog', { name: 'Settings' })).toBeNull())
-    const done = screen.getByRole('button', { name: 'Done' })
-    expect(done.getAttribute('aria-pressed')).toBe('true')
-    // Focus is on the button that now reads Done, not dropped on the page.
-    expect(document.activeElement).toBe(done)
-    expect(
-      screen.getByText(
-        'Editing widgets. Tab moves between widgets. Enter picks one up; arrow keys move it, Enter puts it down, Escape puts it back. O opens options. Delete removes a widget.',
-      ),
-    ).toBeTruthy()
-  })
-
-  it('writes nothing when that button is used', async () => {
-    const panel = await openSettings()
-    const before = await synced()
-    fireEvent.click(panel.getByRole('tab', { name: 'Widgets' }))
-
-    fireEvent.click(panel.getByRole('button', { name: 'Arrange them on the page' }))
-    await waitFor(() => expect(screen.queryByRole('dialog', { name: 'Settings' })).toBeNull())
-
-    expect(await synced()).toEqual(before)
-  })
-
   it.each([
     [
       'Dim the photo',

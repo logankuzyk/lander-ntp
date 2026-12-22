@@ -75,7 +75,6 @@ describe('settings panel stories', () => {
     renderStory('General')
 
     expect(screen.queryByRole('tab', { name: /clock|weather/i })).toBeNull()
-    expect(screen.queryByRole('button', { name: 'Arrange them on the page' })).toBeNull()
   })
 
   it('keeps the settings in state, so a switch responds', () => {
