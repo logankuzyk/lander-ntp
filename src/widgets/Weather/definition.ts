@@ -118,6 +118,15 @@ const LABELS: Record<WeatherField, string> = {
 
 export const weatherDefinition: WidgetDefinition<WeatherOptions, Reading, PlaceName> = {
   credit: { href: 'https://open-meteo.com/', text: 'Weather data by Open-Meteo.com' },
+  details: ({ followDevice, place, unit }) => {
+    if (!followDevice && !place) return 'No place chosen'
+    // Where the device is is not known from the options, and nor is the unit used there.
+    const degrees =
+      followDevice && unit === 'automatic'
+        ? []
+        : [effectiveUnit(unit, place) === 'fahrenheit' ? '°F' : '°C']
+    return [followDevice ? CURRENT_LOCATION : place?.name, ...degrees].join(', ')
+  },
   // Loading and switched off say what the shared words do.
   messages: { failed: "Can't reach the forecast" },
   name: 'Weather',

@@ -118,7 +118,7 @@ describe('Slots, moving a Widget from the keyboard', () => {
     draw(layoutOf(['a', 'middle-left']))
     pickUp('a')
     press('ArrowRight')
-    expect(said()).toBe('Middle.')
+    expect(said()).toBe('Centre.')
     press('ArrowRight')
     expect(said()).toBe('Middle right.')
     expect(at('a')[0]).toBe(1220)

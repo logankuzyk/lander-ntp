@@ -217,6 +217,11 @@ export type WidgetDefinition<O, R = undefined, C = undefined> = {
   /** A line at the foot of its options, such as who its data is from. */
   credit?: Credit
   /**
+   * What is chosen for it, in a few words, for its row in the settings: "Victoria, °C". As
+   * `summary`, from the options alone. Without it the row has the summary.
+   */
+  details?: (options: O) => string | undefined
+  /**
    * The words for the box's loading, failed and switched-off states, for a Widget with a
    * source. See `StateMessages`.
    */

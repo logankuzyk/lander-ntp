@@ -10,19 +10,22 @@ export type AnalogClockOptions = {
   showSeconds: boolean
 }
 
+const FACES = [
+  { label: 'Minimal', value: 'minimal' },
+  { label: 'Ticks', value: 'ticks' },
+  { label: 'Numerals', value: 'numerals' },
+] as const
+
 function AnalogClockView({ options, page }: WidgetViewProps<AnalogClockOptions>) {
   return h(AnalogClock, { ...options, hour12: page.hour12 })
 }
 
 export const analogClockDefinition: WidgetDefinition<AnalogClockOptions> = {
+  details: ({ face }) => FACES.find(({ value }) => value === face)?.label,
   name: 'Analog clock',
   options: [
     {
-      choices: [
-        { label: 'Minimal', value: 'minimal' },
-        { label: 'Ticks', value: 'ticks' },
-        { label: 'Numerals', value: 'numerals' },
-      ],
+      choices: FACES,
       control: 'choice',
       default: 'minimal',
       id: 'face',
