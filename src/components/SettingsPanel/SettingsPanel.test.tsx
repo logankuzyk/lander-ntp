@@ -114,6 +114,33 @@ describe('SettingsPanel', () => {
     expect(screen.getByText('Storage')).toBeTruthy()
   })
 
+  it('explains a refused Bookmarks grant and clears the explanation on retry', async () => {
+    let answerRetry: (granted: boolean) => void = () => {}
+    const request = vi
+      .spyOn(browser.permissions, 'request')
+      .mockResolvedValueOnce(false as never)
+      .mockImplementationOnce(
+        () =>
+          new Promise((resolve) => {
+            answerRetry = resolve
+          }),
+      )
+    renderPanel({ initialSection: 'permissions' })
+
+    const button = await screen.findByRole('button', { name: 'Grant Bookmarks' })
+    fireEvent.click(button)
+
+    const refusal = await screen.findByText('Access was denied. Press to try again.')
+    expect(button.getAttribute('aria-describedby')).toBe(refusal.id)
+    expect(within(button.closest('li')!).getByText('Not granted')).toBeTruthy()
+
+    fireEvent.click(button)
+    expect(request).toHaveBeenCalledTimes(2)
+    expect(screen.queryByText('Access was denied. Press to try again.')).toBeNull()
+    expect(button.hasAttribute('aria-describedby')).toBe(false)
+    await act(async () => answerRetry(false))
+  })
+
   it('lets the user grant and revoke Bookmarks access from Permissions', async () => {
     await fakeBrowser.storage.sync.clear()
     let granted = false
@@ -210,6 +237,24 @@ describe('SettingsPanel', () => {
 
     expect(remove).toHaveBeenCalledWith({ data_collection: ['locationInfo'] })
     expect(await within(row).findByRole('button', { name: 'Grant Weather place' })).toBeTruthy()
+  })
+
+  it('updates Weather place when Firefox consent is removed outside the page', async () => {
+    vi.stubEnv('BROWSER', 'firefox')
+    const events = permissionEvents()
+    let granted = true
+    vi.spyOn(browser.permissions, 'contains').mockImplementation(
+      async (details) => JSON.stringify(details).includes('locationInfo') && granted,
+    )
+    renderPanel({ initialSection: 'permissions' })
+    const row = screen.getByText('Weather place').closest('li')!
+    await within(row).findByRole('button', { name: 'Revoke Weather place' })
+
+    granted = false
+    act(() => events.fire('onRemoved'))
+
+    expect(await within(row).findByRole('button', { name: 'Grant Weather place' })).toBeTruthy()
+    expect(within(row).getByText('Not granted')).toBeTruthy()
   })
 
   it('keeps the Firefox permission state after a rejected action and clears refusal on retry', async () => {

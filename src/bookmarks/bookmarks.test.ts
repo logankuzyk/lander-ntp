@@ -150,6 +150,23 @@ describe('bookmarksSource', () => {
     expect(bookmarks).not.toHaveBeenCalled()
   })
 
+  it.each([true, false])(
+    'returns the browser removal result %s from the Bookmarks port',
+    async (removed) => {
+      const event = { addListener: vi.fn(), removeListener: vi.fn() }
+      const remove = vi.fn(async () => removed)
+      const port = createBookmarksPort({
+        bookmarks: () => {
+          throw new Error('Removing permission must not read bookmarks')
+        },
+        permissions: { onAdded: event, onRemoved: event, remove },
+      })
+
+      await expect(port.remove()).resolves.toBe(removed)
+      expect(remove).toHaveBeenCalledWith({ permissions: ['bookmarks'] })
+    },
+  )
+
   it.each([
     [
       'a role-marked bar',
@@ -187,6 +204,21 @@ describe('bookmarksSource', () => {
     for (let index = 0; index < 50; index += 1) port.change()
     await vi.advanceTimersByTimeAsync(100)
     expect(changed).toHaveBeenCalledTimes(2)
+  })
+
+  it('tells a Source watcher when removing access makes its permission Need unmet', async () => {
+    vi.useFakeTimers()
+    const port = createFakeBookmarksPort({ granted: true })
+    const source = bookmarksSource(port)
+    const changed = vi.fn()
+    const unwatch = source.watch(changed)
+
+    await port.remove()
+    await vi.advanceTimersByTimeAsync(100)
+
+    expect(changed).toHaveBeenCalledTimes(1)
+    await expect(source.read({ folder: 'bar' })).resolves.toMatchObject({ name: 'permission' })
+    unwatch()
   })
 
   it('reports unsupported browsers without granting or reading bookmarks', async () => {
