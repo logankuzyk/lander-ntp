@@ -3,6 +3,30 @@ import { describe, expect, it } from 'vitest'
 import { fromCells, storedLayout } from './index'
 
 describe('fromCells', () => {
+  it('treats an unversioned cell Layout as version 1 and converts its Widget', () => {
+    const converted = storedLayout(
+      fromCells({
+        widgets: [
+          {
+            col: 5,
+            h: 2,
+            id: 'clock000',
+            options: { showDate: true },
+            row: 4,
+            type: 'clock',
+            w: 4,
+          },
+        ],
+      }),
+    )
+    expect(converted.widgets[0]).toMatchObject({
+      id: 'clock000',
+      options: { showDate: true },
+      slot: 'middle-centre',
+      type: 'clock',
+    })
+  })
+
   it.each([
     ['x at first third goes right', 4, 3, 'middle-centre'],
     ['x at second third goes right', 8, 3, 'middle-right'],

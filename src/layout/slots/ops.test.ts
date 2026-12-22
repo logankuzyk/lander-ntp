@@ -97,6 +97,31 @@ describe('Slot operations', () => {
     })
   })
 
+  it('stores Small and Large sizes and leaves Medium out', () => {
+    const layout = checkLayout({
+      v: 2,
+      widgets: [{ id: 'clock000', options: {}, slot: 'middle-centre', type: 'clock' }],
+    })
+    const small = setSize({ layout }, 'clock000', 'S')
+    expect(small.ok && storedLayout(small.layout).widgets[0]).toHaveProperty('size', 'S')
+    if (!small.ok) return
+    const large = setSize({ layout: small.layout }, 'clock000', 'L')
+    expect(large.ok && storedLayout(large.layout).widgets[0]).toHaveProperty('size', 'L')
+    if (!large.ok) return
+    const medium = setSize({ layout: large.layout }, 'clock000', 'M')
+    expect(medium.ok && storedLayout(medium.layout).widgets[0]).not.toHaveProperty('size')
+  })
+
+  it('leaves the Layout unchanged when the removed Widget id has reappeared', () => {
+    const widget = { id: 'clock000', options: {}, slot: 'middle-centre' as const, type: 'clock' }
+    const source = checkLayout({ v: 2, widgets: [widget] })
+    const taken = remove({ layout: source }, widget.id)
+    if (!taken.ok) return
+    const synced = checkLayout({ v: 2, widgets: [widget] })
+    const restored = restore({ layout: synced }, taken.removed, room)
+    expect(restored.ok && restored.layout).toBe(synced)
+  })
+
   it('keeps bottom Slot order on add, move and restore', () => {
     const empty = checkLayout({ v: 2, widgets: [] })
     const registry = (type: string) => (type === 'quick-dial' ? clockDefinition : undefined)

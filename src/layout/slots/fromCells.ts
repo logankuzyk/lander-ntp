@@ -40,7 +40,8 @@ function converted(widget: unknown): Record<string, unknown> | null {
 /** Converts the phase 3 cell Layout to Slots. Cell centres on a third boundary go right/down. */
 export function fromCells(raw: unknown): Layout {
   if (!isLayoutReadable(raw)) return checkLayout(raw)
-  if (!isRecord(raw) || raw.v !== 1 || !Array.isArray(raw.widgets)) return checkLayout(raw)
+  if (!isRecord(raw) || (raw.v !== undefined && raw.v !== 1) || !Array.isArray(raw.widgets))
+    return checkLayout(raw)
   const originalWidgets = raw.widgets as unknown[]
   const valid = originalWidgets.map(converted)
   const positioned = valid.flatMap((widget, index) =>
