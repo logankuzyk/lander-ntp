@@ -156,7 +156,7 @@ describe('Slots, moving a Widget from the keyboard', () => {
     draw(layoutOf(['a', 'middle-centre'], ['b', 'top-left'], ['c', 'top-right']))
     pickUp('a')
     press('ArrowLeft')
-    expect(said()).toBe('Middle. No room further that way.')
+    expect(said()).toBe('Centre. No room further that way.')
     expect(frameOf('a').dataset.slot).toBe('middle-centre')
   })
 
