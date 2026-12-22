@@ -16,17 +16,20 @@ const clockDigits = (slot: Slot) =>
 
 export const SCALE = { L: 1.33, M: 1, S: 0.75 } as const
 
-/** The Date as it was measured, with the longest words its options allow. */
+/**
+ * The Date as it was measured, with the longest words its options allow in English and in the widest
+ * of the fonts (Geist Mono).
+ */
 function dateSize({ format, look, showYear }: Record<string, unknown>): Size {
   switch (look) {
     case 'card':
-      return { height: 124, width: 140 }
+      return { height: 124, width: 150 }
     case 'month':
       return { height: 248, width: 252 }
     case 'week':
       return { height: 62, width: 312 }
     default:
-      return { height: 38, width: (format === 'long' ? 390 : 190) + (showYear ? 90 : 0) }
+      return { height: 38, width: (format === 'long' ? 445 : 215) + (showYear ? 116 : 0) }
   }
 }
 

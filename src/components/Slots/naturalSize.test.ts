@@ -49,6 +49,12 @@ describe('naturalSize', () => {
     expect(size({ look: 'week' }).width).toBeGreaterThan(size({ look: 'month' }).width)
     expect(size({ format: 'long' }).width).toBeGreaterThan(size({}).width)
     expect(size({ showYear: true }).width).toBeGreaterThan(size({}).width)
+    // As wide as it is in Geist Mono: a character is 0.6 of its 32 pixels.
+    const mono = (text: string) => text.length * 0.6 * 32
+    expect(size({}).width).toBeGreaterThan(mono('Wed, Sep 30'))
+    expect(size({ format: 'long', showYear: true }).width).toBeGreaterThan(
+      mono('Wednesday, September 30, 2026'),
+    )
   })
 
   it('has a Clock as wide as its digits, which follow the window up to 144 pixels', () => {
