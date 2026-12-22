@@ -67,13 +67,45 @@ describe('Select', () => {
     expect(unavailable.getAttribute('aria-disabled')).toBe('true')
     expect((unavailable as HTMLButtonElement).disabled).toBe(true)
     fireEvent.click(unavailable)
-    const apple = screen.getByRole('option', { name: 'Apple' })
+    const plum = screen.getByRole('option', { name: 'Plum' })
     fireEvent.keyDown(screen.getByRole('listbox'), { key: 'ArrowDown' })
-    expect(document.activeElement).toBe(apple)
+    expect(document.activeElement).toBe(plum)
     fireEvent.keyDown(screen.getByRole('listbox'), { key: 'Enter' })
 
     expect(onChange).not.toHaveBeenCalled()
     expect(screen.getByRole('listbox')).toBeTruthy()
+  })
+
+  it('goes past an unavailable option with the keys, first and last too', () => {
+    render(
+      <>
+        <span id="fruit">Fruit</span>
+        <Select
+          labelId="fruit"
+          onChange={() => {}}
+          options={[
+            ['kiwi', 'Kiwi', undefined, 'gone'],
+            ['apple', 'Apple'],
+            ['pear', 'Pear', undefined, 'gone'],
+            ['plum', 'Plum'],
+            ['lime', 'Lime', undefined, 'gone'],
+          ]}
+          value="apple"
+        />
+      </>,
+    )
+    fireEvent.click(screen.getByRole('combobox', { name: 'Fruit' }))
+    const press = (key: string) => {
+      fireEvent.keyDown(document.activeElement!, { key })
+      return document.activeElement?.textContent
+    }
+    expect(['ArrowDown', 'ArrowDown', 'ArrowUp', 'End', 'Home'].map(press)).toEqual([
+      'Plum',
+      'Plum',
+      'Apple',
+      'Plum',
+      'Apple',
+    ])
   })
 
   it('shows the value, and opens a menu of options with it marked', () => {

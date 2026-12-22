@@ -3,7 +3,8 @@ import { useCallback, useEffect, useId, useLayoutEffect, useRef, useState } from
 
 import { usePlacement } from './usePlacement'
 
-const OPTION = '[role="option"]'
+/** Not one that cannot be chosen: it takes no focus, so the keys go past it. */
+const OPTION = '[role="option"]:not(:disabled)'
 
 type DropdownProps = {
   /** The menu's contents. `close` shuts it and puts focus back on the field. */

@@ -35,6 +35,9 @@ export type WidgetsSectionProps = {
   roomToMove: (layout: Layout, id: string) => CanTake
 }
 
+/** How long after a save has been answered the page may still draw what came of it. */
+const SETTLE_MS = 100
+
 /** What in a row had focus when it moved, to give it back. */
 type Part = 'down' | 'position' | 'up'
 
@@ -89,13 +92,15 @@ export function WidgetsSection({
   const [said, setSaid] = useState('')
 
   // A row that moves is moved in the document, or is a new one under another heading, and focus does
-  // not go with it. It is given back once the Layout has been drawn as it is now.
+  // not go with it. It is given back once the Layout has been drawn as it is now, and once more if
+  // the save is then refused, which puts the row back.
   const list = useRef<HTMLDivElement>(null)
-  const refocus = useRef<{ from: Layout; id: string; part: Part } | null>(null)
+  const refocus = useRef<{ id: string; isSettled: boolean; part: Part } | null>(null)
   useLayoutEffect(() => {
     const wanted = refocus.current
-    if (!wanted || wanted.from === layout) return
-    refocus.current = null
+    if (!wanted) return
+    if (wanted.isSettled) refocus.current = null
+    if (document.activeElement !== document.body) return
     const row = [...(list.current?.querySelectorAll<HTMLElement>('[data-widget-row]') ?? [])].find(
       ({ dataset }) => dataset.widgetRow === wanted.id,
     )
@@ -103,8 +108,17 @@ export function WidgetsSection({
   }, [layout])
 
   const moveTo = (id: string, place: Place, part: Part) => {
-    if (!changePlace(id, place, () => roomToMove(layout, id)(place.slot, place.index))) return
-    refocus.current = { from: layout, id, part }
+    const saving = changePlace(id, place, () => roomToMove(layout, id)(place.slot, place.index))
+    if (!saving) return
+    const wanted = { id, isSettled: false, part }
+    refocus.current = wanted
+    void saving.then(() => {
+      // The Layout it leaves is drawn next, if it is not already.
+      wanted.isSettled = true
+      setTimeout(() => {
+        if (refocus.current === wanted) refocus.current = null
+      }, SETTLE_MS)
+    })
     setSaid(moved({ slot: place.slot, ...fromTop(layout, id, place) }))
   }
 

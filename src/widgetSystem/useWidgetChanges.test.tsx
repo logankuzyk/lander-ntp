@@ -53,6 +53,16 @@ describe('useWidgetChanges', () => {
     expect(saved()).toEqual([])
   })
 
+  it('moves a Widget where there is room, and says so when it stays where it is', async () => {
+    const { changes, saved } = setUp()
+    const place = { index: 0, slot: 'top-right' as const }
+    expect(changes().changePlace('a', place, () => false)).toBeNull()
+    expect(changes().changePlace('a', { ...place, slot: 'top-left' }, () => true)).toBeNull()
+    expect(saved()).toEqual([])
+    expect(await changes().changePlace('a', place, () => true)).toBe(true)
+    expect(saved()).toHaveLength(1)
+  })
+
   it.each([
     ['a save that a later one replaced', 'superseded', true],
     ['a save that was refused', 'rejected', false],
