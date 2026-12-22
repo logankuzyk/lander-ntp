@@ -344,9 +344,9 @@ describe('Slots, dragging a Widget', () => {
   })
 
   describe('a move with no button down, which is a release that has not been heard of', () => {
-    const drag = () => {
+    const drag = (...others: Placed[]) => {
       vi.useFakeTimers()
-      const page = draw(layoutOf(['a', 'top-left']))
+      const page = draw(layoutOf(['a', 'top-left'], ...others))
       const clicked = vi.fn()
       const button = itemOf('a').appendChild(document.createElement('button'))
       button.addEventListener('click', clicked)
@@ -414,6 +414,27 @@ describe('Slots, dragging a Widget', () => {
       pointer(button, 'pointerup', [1300, 40])
       button.click()
       expect(clicked).toHaveBeenCalledTimes(1)
+    })
+
+    it('does not end the next press, which can come while it waits', () => {
+      const { commit } = drag()
+      letGo(['lostpointercapture'])
+      wait(50)
+      pointer(itemOf('a'), 'pointerdown', [1300, 40])
+      expect(order(commit.mock.calls[0]?.[0])).toEqual(['a@top-right'])
+      wait(500)
+      pointer(itemOf('a'), 'pointermove', [50, 700])
+      expect(area('target')).toEqual([6])
+    })
+
+    it('does not land where there is no room any more by then', () => {
+      HEIGHTS.tall = 500
+      const { commit } = drag(['tall', 'bottom-right'])
+      expect(area('full')).not.toContain(2)
+      letGo(['pointermove'])
+      HEIGHTS.tall = 780
+      wait(150)
+      expect(commit).not.toHaveBeenCalled()
     })
   })
 

@@ -285,7 +285,8 @@ export function useSlotDrag({
     const held = press.current
     if (held && !held.cancelled && held.pointerId !== event.pointerId) return
     // The same pointer pressing again: the release of the last was missed. It is over.
-    if (held) cancel()
+    if (waiting.current !== undefined) missed()
+    else if (held) cancel()
     if (target.closest(OWN_PRESS)) return
     const item = target.closest<HTMLElement>('[data-slot-item]')
     const id = item?.dataset.slotItem
@@ -368,8 +369,14 @@ export function useSlotDrag({
     window.addEventListener('keydown', stop, true)
   }
 
-  /** Lands the Widget where it is shown, and saves that if it is somewhere else. */
-  const drop = (held: Press) => {
+  /**
+   * Lands the Widget in the gap that is shown, and saves that if it is somewhere else. It is worked
+   * out again only if the pointer `hasMoved` since, or there is no room there any more: what there is
+   * room for may have changed while the pointer was still.
+   */
+  const drop = (held: Press, hasMoved = false) => {
+    const gap = placeOf(held.next, held.id)
+    if (hasMoved || !gap || !roomFor(latest.current, held.from)(gap.slot, gap.index)) follow(held)
     land(held, held.next)
     if (held.next !== latest.current) commit?.(held.next)
   }
@@ -381,12 +388,16 @@ export function useSlotDrag({
   const awaitRelease = () => {
     if (waiting.current !== undefined) return
     waiting.current = setTimeout(() => {
-      const held = press.current
-      endPress()
-      if (!held?.started) return
-      swallowClick(true)
-      if (!held.cancelled) live.current.drop(held)
+      if (press.current?.started) swallowClick(true)
+      live.current.missed()
     }, MISSED_MS)
+  }
+
+  /** The release that was waited for did not come: the press is over. */
+  const missed = () => {
+    const held = press.current
+    endPress()
+    if (held?.started && !held.cancelled) drop(held)
   }
 
   const onPointerUp = (event: PointerEvent) => {
@@ -398,16 +409,10 @@ export function useSlotDrag({
     if (!held.started && !isHeld && !isWobble) return
     swallowClick()
     if (held.cancelled || !held.started) return
-    // Into the gap that is shown. Worked out again only if the pointer has moved since, or there is
-    // no room there any more: what there is room for may have changed while the pointer was still.
-    const gap = placeOf(held.next, held.id)
-    const isShown = event.clientX === held.x && event.clientY === held.y
-    if (!isShown || !gap || !roomFor(latest.current, held.from)(gap.slot, gap.index)) {
-      held.x = event.clientX
-      held.y = event.clientY
-      follow(held)
-    }
-    drop(held)
+    const hasMoved = event.clientX !== held.x || event.clientY !== held.y
+    held.x = event.clientX
+    held.y = event.clientY
+    drop(held, hasMoved)
   }
 
   // The browser took the pointer for something else (a touch became a scroll): there is no
@@ -421,7 +426,7 @@ export function useSlotDrag({
   // What the document's listeners call: the latest render's, which close over nothing but refs.
   const calls = {
     carryOn,
-    drop,
+    missed,
     move: onPointerMove,
     scrollAlong,
     stop: onPointerCancel,
