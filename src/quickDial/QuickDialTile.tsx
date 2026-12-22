@@ -1,9 +1,8 @@
-import { useState } from 'preact/hooks'
-
 import { readableInk } from '@/backdrop/readableInk'
 import { useEditMode } from '@/components/EditMode/useEditMode'
 import { siteIconUrl } from '@/quickDial/siteIconUrl'
 import { tidyUrl } from '@/quickDial/tidyUrl'
+import { useFirstImage } from '@/quickDial/useFirstImage'
 
 export type QuickDialTileProps = {
   colour?: string
@@ -36,13 +35,7 @@ export function QuickDialTile({
   const host = tidy ? new URL(tidy).hostname : ''
   // The icon that was uploaded, else the site's own, else a letter.
   const sources = showIcon && !isIconLoading ? [uploadedIcon, host && iconUrl(host)] : []
-  // Failure is remembered per address, so a new site gets a fresh try with no effect to reset it.
-  const [failedSrcs, setFailedSrcs] = useState<readonly string[]>([])
-  const src = sources.find((source) => source && !failedSrcs.includes(source))
-  const failed = sources.some(Boolean) && !src
-  const fail = () => {
-    if (src) setFailedSrcs((was) => (was.includes(src) ? was : [...was, src]))
-  }
+  const { failed, image, src } = useFirstImage(sources)
   const text = label.trim() || host
   const stopInEdit = (event: Event) => {
     if (editing) event.preventDefault()
@@ -66,18 +59,7 @@ export function QuickDialTile({
           style={failed ? { backgroundColor: colour, color: readableInk(colour) } : undefined}
         >
           {src ? (
-            <img
-              alt=""
-              // Its own element for each address, or the second would keep the first's failure.
-              key={src}
-              onError={fail}
-              ref={(image) => {
-                // An image that failed before this ran never fires `error` again.
-                if (image?.complete && image.naturalWidth === 0) fail()
-              }}
-              referrerPolicy="no-referrer"
-              src={src}
-            />
+            <img alt="" key={src} {...image} referrerPolicy="no-referrer" />
           ) : (
             !isIconLoading && <span aria-hidden="true">{host.charAt(0).toUpperCase()}</span>
           )}

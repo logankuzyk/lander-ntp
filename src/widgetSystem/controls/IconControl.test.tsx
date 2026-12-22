@@ -11,11 +11,14 @@ vi.mock('@/quickDial/icon', async (importOriginal) => {
 
 import { IconControl } from './IconControl'
 
-beforeEach(async () => fakeBrowser.storage.sync.clear())
+beforeEach(async () => {
+  await fakeBrowser.storage.sync.clear()
+  vi.spyOn(HTMLImageElement.prototype, 'complete', 'get').mockReturnValue(false)
+})
 
 describe('Quick dial icon control', () => {
   it.each(['rejected', 'refused'])(
-    'keeps the old synced icon and removes the new one when the Layout save is %s',
+    'keeps the old synced icon when the Layout save is %s, and the new one for a later save',
     async (saveResult) => {
       await iconItem('oldicon1').setValue({ data: 'data:image/webp;base64,Yg==', v: 1 })
       const onChange = vi.fn(async () => saveResult)
@@ -37,7 +40,11 @@ describe('Quick dial icon control', () => {
 
       const stored = await fakeBrowser.storage.sync.get(null)
       expect(onChange).toHaveBeenCalledWith(expect.stringMatching(/^[a-z\d]{8}$/))
-      expect(stored).toEqual({ 'icon:oldicon1': { data: 'data:image/webp;base64,Yg==', v: 1 } })
+      const [[id]] = onChange.mock.calls as unknown as [[string]]
+      expect(stored).toEqual({
+        [`icon:${id}`]: { data: 'data:image/webp;base64,YQ==', v: 1 },
+        'icon:oldicon1': { data: 'data:image/webp;base64,Yg==', v: 1 },
+      })
     },
   )
 
@@ -74,6 +81,26 @@ describe('Quick dial icon control', () => {
       expect(await hasIcon(id), id).toBe(isKept)
       unmount()
     }
+  })
+
+  it('goes on to the site’s icon and then its letter when a picture cannot be drawn', async () => {
+    await iconItem('oldicon1').setValue({ data: 'data:image/webp;base64,Yg==', v: 1 })
+    const { container } = render(
+      <IconControl
+        disabled={false}
+        letter="E"
+        onChange={() => {}}
+        siteIcon="/site.ico"
+        value="oldicon1"
+      />,
+    )
+    const image = () => container.querySelector('img')
+    await waitFor(() => expect(image()?.getAttribute('src')).toBe('data:image/webp;base64,Yg=='))
+    fireEvent.error(image()!)
+    expect(image()?.getAttribute('src')).toBe('/site.ico')
+    fireEvent.error(image()!)
+    expect(image()).toBeNull()
+    expect(container.querySelector('.icon-editor__preview')?.textContent).toBe('E')
   })
 
   it('does not ask the site for its icon while the uploaded one is read', async () => {
