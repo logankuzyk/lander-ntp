@@ -12,10 +12,12 @@ import { useEditMode } from '@/components/EditMode/useEditMode'
 import { CloseIcon } from '@/components/Popover/CloseIcon'
 import { useGrowOnScroll } from '@/components/Popover/useGrowOnScroll'
 import { usePopover } from '@/components/Popover/usePopover'
+import { Welcome } from '@/components/Welcome/Welcome'
 import type { SettingsStop } from '@/onboarding/callouts'
 import { COPY } from '@/onboarding/copy'
 import { NewMark } from '@/onboarding/NewMark'
 import { useSeen } from '@/onboarding/useSeen'
+import { useStrayPress } from '@/onboarding/useStrayPress'
 import { poolFor } from '@/photos/pool'
 import { FREQUENCIES, type Frequency, type PhotoSettings } from '@/photos/rotation'
 import type { Photo } from '@/photos/schema'
@@ -336,6 +338,8 @@ type SettingsPanelProps = {
   settings: Settings
   /** Stops to walk through, one note beside the panel at a time; see onboarding/callouts. */
   tour?: readonly SettingsStop[]
+  /** As for `PageTour`: whether a stray press asks before ending the tour. */
+  tourAsks?: boolean
   /**
    * Where the tour is on the page before it comes here: the stops already shown, and how many
    * there are in all, so that the first stop here reads "6 of 7" and not "1 of 2". Without it
@@ -365,6 +369,7 @@ export function SettingsPanel({
   saveOutcome,
   settings,
   tour = [],
+  tourAsks = true,
   tourProgress,
 }: SettingsPanelProps) {
   const known = useKnownTags(settings, photos)
@@ -379,7 +384,25 @@ export function SettingsPanel({
   const [section, setSection] = useState<SectionId>(tour[0]?.section ?? initialSection)
   // Where the tour has got to; null when there is none, or once it is over.
   const [step, setStep] = useState<number | null>(tour.length > 0 ? 0 : null)
+  const [asking, setAsking] = useState(false)
+  const leaveAnswer = useRef<'leave' | 'stay' | null>(null)
   const stop = step === null ? undefined : tour[step]
+  useEffect(() => {
+    if (asking || !leaveAnswer.current) return
+    const choice = leaveAnswer.current
+    leaveAnswer.current = null
+    if (choice === 'stay') {
+      document.querySelector<HTMLElement>('.settings .callout__action')?.focus()
+    } else {
+      close.current?.focus()
+      setStep(null)
+    }
+  }, [asking, close])
+  useStrayPress(
+    tourAsks && carryingOn && stop !== undefined,
+    () => container.current,
+    () => setAsking(true),
+  )
   const resetGrowth = useGrowOnScroll(container, body)
   useEffect(() => {
     if (carryingOn) container.current?.querySelector<HTMLElement>('.callout__action')?.focus()
@@ -403,7 +426,7 @@ export function SettingsPanel({
   // The tour ends with Done, or Dismiss: focus was on the note's button, which goes, so it goes to
   // the panel's Close button and not the page behind it.
   const endTour = () => {
-    if (document.activeElement?.closest('.callout')) close.current?.focus()
+    if (document.activeElement?.closest('.callout, .welcome')) close.current?.focus()
     setStep(null)
   }
 
@@ -548,6 +571,20 @@ export function SettingsPanel({
           {section === 'general' && <EditPointer onClose={onClose} />}
         </div>
       </div>
+      {asking && (
+        <Welcome
+          tourLeave={{
+            onLeave: () => {
+              leaveAnswer.current = 'leave'
+              setAsking(false)
+            },
+            onStay: () => {
+              leaveAnswer.current = 'stay'
+              setAsking(false)
+            },
+          }}
+        />
+      )}
     </aside>
   )
 }

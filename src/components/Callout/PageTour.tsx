@@ -2,12 +2,14 @@ import { useEffect, useLayoutEffect, useRef, useState } from 'preact/hooks'
 
 import { useAddMenuControl } from '@/components/AddMenu/useAddMenuControl'
 import { useEditMode } from '@/components/EditMode/useEditMode'
+import { Welcome } from '@/components/Welcome/Welcome'
 import type { Layout } from '@/layout/types'
 import { type PageState, TOUR, type TourStop } from '@/onboarding/callouts'
 import { COPY } from '@/onboarding/copy'
 import { pageFacts } from '@/onboarding/pageFacts'
 import { findTarget } from '@/onboarding/target'
 import { planTour, type TourPlan } from '@/onboarding/tour'
+import { useStrayPress } from '@/onboarding/useStrayPress'
 
 import { Callout } from './Callout'
 
@@ -19,6 +21,8 @@ import { Callout } from './Callout'
 export const MISSING_MS = 1_500
 
 type PageTourProps = {
+  /** Whether a stray press asks before ending it: the new install's tour, and not an update's walk. */
+  asks?: boolean
   closeInfo?: () => void
   /** The Layout, for placing a note again when it moves a widget. */
   layout: Layout
@@ -47,6 +51,7 @@ type PageTourProps = {
  * Drawn inside the edit mode provider and the Add menu's, as `PageNews` is.
  */
 export function PageTour({
+  asks = true,
   closeInfo,
   layout,
   onEnd,
@@ -59,6 +64,8 @@ export function PageTour({
   // Worked out once the page has drawn, from what it has: see `pageFacts`.
   const [plan, setPlan] = useState<TourPlan | null>(null)
   const [index, setIndex] = useState(0)
+  const [asking, setAsking] = useState(false)
+  const leaveAnswer = useRef<'leave' | 'stay' | null>(null)
   // Whether it was the tour that put the page in edit mode, and whether it has been seen on.
   const entered = useRef(false)
   const sawEditing = useRef(false)
@@ -168,6 +175,25 @@ export function PageTour({
   }, [editing, index, plan])
 
   const stop = plan?.page[index]
+  useEffect(() => {
+    if (asking || !leaveAnswer.current) return
+    const choice = leaveAnswer.current
+    leaveAnswer.current = null
+    if (choice === 'stay') {
+      document.querySelector<HTMLElement>('.callout--beside .callout__action')?.focus()
+    } else {
+      document.querySelector<HTMLElement>('[data-edit-toggle]')?.focus()
+      latest.current.onEnd()
+    }
+  }, [asking])
+  useStrayPress(
+    asks && !!stop,
+    () => {
+      const target = stop ? findTarget(stop.target) : null
+      return target?.closest('.add-menu') ?? target
+    },
+    () => setAsking(true),
+  )
 
   // A stop whose target never comes is skipped. Asked again whenever the page changes under it,
   // so a target that arrives in time keeps its stop.
@@ -184,21 +210,38 @@ export function PageTour({
 
   const dismiss = () => {
     // Focus was on the note's button, which is about to go: to the Edit button, not the page.
-    if (document.activeElement?.closest('.callout')) {
+    if (document.activeElement?.closest('.callout, .welcome')) {
       document.querySelector<HTMLElement>('[data-edit-toggle]')?.focus()
     }
     latest.current.onEnd()
   }
 
   return (
-    <Callout
-      action={{ label: COPY['tour.next'], onClick: () => go(index + 1) }}
-      body={stop.body}
-      layout={layout}
-      onDismiss={dismiss}
-      progress={`${stop.number} of ${plan.total}`}
-      target={stop.target}
-      title={stop.title}
-    />
+    <>
+      <Callout
+        action={{ label: COPY['tour.next'], onClick: () => go(index + 1) }}
+        body={stop.body}
+        layout={layout}
+        onDismiss={dismiss}
+        onEscape={dismiss}
+        progress={`${stop.number} of ${plan.total}`}
+        target={stop.target}
+        title={stop.title}
+      />
+      {asking && (
+        <Welcome
+          tourLeave={{
+            onLeave: () => {
+              leaveAnswer.current = 'leave'
+              setAsking(false)
+            },
+            onStay: () => {
+              leaveAnswer.current = 'stay'
+              setAsking(false)
+            },
+          }}
+        />
+      )}
+    </>
   )
 }

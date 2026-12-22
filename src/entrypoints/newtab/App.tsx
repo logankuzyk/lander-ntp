@@ -337,6 +337,8 @@ export function App() {
               saveOutcome={saveOutcome}
               settings={settings}
               tour={entry.tour ? (entry.tour.stops ?? SETTINGS_TOUR) : undefined}
+              // An update's walk brings its own stops.
+              tourAsks={!(entry.tour && entry.tour.stops)}
               tourProgress={entry.tour || undefined}
             />
           )}

@@ -18,6 +18,8 @@ type CalloutProps = {
    */
   layout?: Layout
   onDismiss: () => void
+  /** Escape on this note, when the Walk gives it a direct end action. */
+  onEscape?: () => void
   /** Where this is in a run of them, e.g. "2 of 4". */
   progress?: string
   /**
@@ -45,6 +47,7 @@ export function Callout({
   class: placement,
   layout,
   onDismiss,
+  onEscape,
   progress,
   target,
   title,
@@ -69,6 +72,12 @@ export function Callout({
           aria-label={COPY['callout.dismiss']}
           class="popover__close"
           onClick={() => leave(onDismiss)}
+          onKeyDown={(event) => {
+            if (event.key !== 'Escape' || !onEscape) return
+            event.preventDefault()
+            event.stopPropagation()
+            onEscape()
+          }}
           type="button"
         >
           <CloseIcon />
@@ -77,7 +86,17 @@ export function Callout({
       <p>{body}</p>
       <div class="callout__footer">
         {progress && <span class="callout__progress">{progress}</span>}
-        <button class="callout__action" onClick={() => leave(action.onClick)} type="button">
+        <button
+          class="callout__action"
+          onClick={() => leave(action.onClick)}
+          onKeyDown={(event) => {
+            if (event.key !== 'Escape' || !onEscape) return
+            event.preventDefault()
+            event.stopPropagation()
+            onEscape()
+          }}
+          type="button"
+        >
           {action.label}
         </button>
       </div>

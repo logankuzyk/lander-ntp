@@ -51,6 +51,12 @@ export const COPY = {
     'Your layout was saved by a newer version of Lander, maybe on another device. Update Lander to edit it here.',
   // New install tour, beside Edit before Edit mode begins; callout width is 16rem maximum.
   'tour-edit.title': 'Edit your page',
+  // Ask before a stray press during the new-install tour ends it; centered modal.
+  'tour-leave.body': "Leave the tour? It won't be shown again.",
+  // End the new-install tour after a stray press; second button.
+  'tour-leave.leave': 'Leave tour',
+  // Keep the new-install tour open after a stray press; first, default-focused button.
+  'tour-leave.stay': 'Keep going',
   // New install and update walk, inside Settings on the Background section; 16rem maximum.
   'tour-photos.body':
     'Pick a photo or a solid colour, or choose tags to cycle through and how often the photo changes.',
@@ -58,7 +64,6 @@ export const COPY = {
   'tour-photos.title': 'Background',
   // Final action on the Background tour stop inside Settings; button-sized.
   'tour.done': 'Done',
-
   // Action on each non-final tour stop, beside its target or inside Settings; button-sized.
   'tour.next': 'Next',
   // Welcome dialog on a new install; body spans the centered dialog (max-width 30rem).

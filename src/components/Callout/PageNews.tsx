@@ -48,6 +48,7 @@ export function PageNews({
   if (walking && news.walk) {
     return (
       <PageTour
+        asks={false}
         closeInfo={closeInfo}
         layout={layout}
         onEnd={finish}

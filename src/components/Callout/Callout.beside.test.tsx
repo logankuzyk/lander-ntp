@@ -684,4 +684,40 @@ describe('a callout with no target', () => {
     expect(placed().style.left).toBe('')
     expect(counted).not.toHaveBeenCalled()
   })
+
+  it('calls onEscape, preventing default and stopping propagation, only for Escape', () => {
+    const onEscape = vi.fn()
+    const parentKeyDown = vi.fn()
+    const { container } = render(<Callout {...props} class="callout--tour" onEscape={onEscape} />)
+    container.addEventListener('keydown', parentKeyDown)
+
+    const action = screen.getByRole('button', { name: COPY['tour.next'] })
+    const dismiss = screen.getByRole('button', { name: COPY['callout.dismiss'] })
+
+    const other = new KeyboardEvent('keydown', { bubbles: true, cancelable: true, key: 'a' })
+    fireEvent(action, other)
+    expect(onEscape).not.toHaveBeenCalled()
+    expect(other.defaultPrevented).toBe(false)
+    expect(parentKeyDown).toHaveBeenCalledTimes(1)
+
+    const actionEsc = new KeyboardEvent('keydown', {
+      bubbles: true,
+      cancelable: true,
+      key: 'Escape',
+    })
+    fireEvent(action, actionEsc)
+    expect(onEscape).toHaveBeenCalledTimes(1)
+    expect(actionEsc.defaultPrevented).toBe(true)
+    expect(parentKeyDown).toHaveBeenCalledTimes(1)
+
+    const dismissEsc = new KeyboardEvent('keydown', {
+      bubbles: true,
+      cancelable: true,
+      key: 'Escape',
+    })
+    fireEvent(dismiss, dismissEsc)
+    expect(onEscape).toHaveBeenCalledTimes(2)
+    expect(dismissEsc.defaultPrevented).toBe(true)
+    expect(parentKeyDown).toHaveBeenCalledTimes(1)
+  })
 })

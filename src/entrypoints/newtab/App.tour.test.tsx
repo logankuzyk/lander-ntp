@@ -52,6 +52,31 @@ const note = () => screen.getByRole('note')
 const title = () => note().querySelector('strong')?.textContent
 const progress = () => note().querySelector('.callout__progress')?.textContent
 const press = (name: string) => fireEvent.click(within(note()).getByRole('button', { name }))
+const dispatchMouseEvent = (target: Element, type: string, button: number, buttons = 0) => {
+  const init = { bubbles: true, button, buttons, cancelable: true }
+  const event =
+    type.startsWith('pointer') && typeof PointerEvent === 'function'
+      ? new PointerEvent(type, { ...init, pointerType: 'mouse' })
+      : new MouseEvent(type, { ...init, detail: type === 'click' ? 1 : 0 })
+  target.dispatchEvent(event)
+  return event
+}
+
+const otherMousePress = (target: Element, button: 1 | 2) => {
+  dispatchMouseEvent(target, 'pointerdown', button, button === 1 ? 4 : 2)
+  dispatchMouseEvent(target, 'mousedown', button, button === 1 ? 4 : 2)
+  dispatchMouseEvent(target, 'pointerup', button)
+  dispatchMouseEvent(target, 'mouseup', button)
+  if (button === 2) dispatchMouseEvent(target, 'contextmenu', button)
+  dispatchMouseEvent(target, 'auxclick', button)
+}
+const mousePress = (target: Element, button = 0) => {
+  dispatchMouseEvent(target, 'pointerdown', button, 1)
+  dispatchMouseEvent(target, 'mousedown', button, 1)
+  dispatchMouseEvent(target, 'pointerup', button)
+  dispatchMouseEvent(target, 'mouseup', button)
+  fireEvent.click(target, { button, detail: 1 })
+}
 // The Bottom bar's button reads Done in edit mode. The settings panel's last stop has a Done of its
 // own, so it is not counted.
 const editing = () =>
@@ -180,6 +205,123 @@ describe('the guided tour, from the welcome of a new install', () => {
     expect(title()).toBe(COPY['tour-photos.title'])
     expect(addMenu()).toBeNull()
     expect(editing()).toBe(false)
+  })
+
+  it.each([2, 1] as const)('leaves the Add stop alone on a button %i press', async (button) => {
+    await startTour()
+    await nextUntil(COPY['tour-add.title'])
+    otherMousePress(document.body, button)
+    await act(async () => {})
+
+    expect(title()).toBe(COPY['tour-add.title'])
+    expect(addMenu()).not.toBeNull()
+    expect(screen.queryByRole('dialog', { name: 'Leave the tour?' })).toBeNull()
+    expect(editing()).toBe(true)
+  })
+
+  it('keeps the Add stop open when pressing another item, the title or the menu area', async () => {
+    await startTour()
+    await nextUntil(COPY['tour-add.title'])
+    const menu = addMenu()!
+    const titleEl = document.querySelector('.add-menu__title')!
+    const weather = within(menu).getByRole('menuitem', { name: 'Weather' })
+
+    for (const target of [titleEl, menu, weather]) {
+      const event = dispatchMouseEvent(target, 'pointerdown', 0, 1)
+      await act(async () => {})
+      expect(event.defaultPrevented).toBe(false)
+      expect(screen.queryByRole('dialog', { name: 'Leave the tour?' })).toBeNull()
+      expect(addMenu()).not.toBeNull()
+      expect(title()).toBe(COPY['tour-add.title'])
+    }
+  })
+
+  it.each([2, 1] as const)(
+    'leaves the Background stop alone on a button %i press',
+    async (button) => {
+      await startTour()
+      await nextUntil(COPY['tour-photos.title'])
+      const settings = screen.getByRole('dialog', { name: 'Settings' })
+      otherMousePress(document.body, button)
+      await act(async () => {})
+
+      expect(title()).toBe(COPY['tour-photos.title'])
+      expect(screen.getByRole('dialog', { name: 'Settings' })).toBe(settings)
+      expect(screen.queryByRole('dialog', { name: 'Leave the tour?' })).toBeNull()
+    },
+  )
+
+  it.each([COPY['tour-edit.title'], COPY['tour-add.title'], COPY['tour-photos.title']])(
+    'keeps the %s stop when the warning itself is pressed',
+    async (stop) => {
+      await startTour()
+      if (stop !== COPY['tour-edit.title']) await nextUntil(stop)
+      mousePress(document.body)
+      const warning = await screen.findByRole('dialog', { name: 'Leave the tour?' })
+
+      mousePress(warning)
+      await act(async () => {})
+
+      expect(screen.getByRole('dialog', { name: 'Leave the tour?' })).toBe(warning)
+      expect(title()).toBe(stop)
+      if (stop === COPY['tour-add.title']) expect(addMenu()).not.toBeNull()
+      if (stop === COPY['tour-photos.title']) {
+        expect(screen.getByRole('dialog', { name: 'Settings' })).toBeTruthy()
+      }
+    },
+  )
+
+  it('treats Escape on the Background warning as Keep going', async () => {
+    await startTour()
+    await nextUntil(COPY['tour-photos.title'])
+    const settings = screen.getByRole('dialog', { name: 'Settings' })
+    mousePress(document.body)
+    const warning = await screen.findByRole('dialog', { name: 'Leave the tour?' })
+    const stay = within(warning).getByRole('button', { name: COPY['tour-leave.stay'] })
+
+    fireEvent.keyDown(stay, { key: 'Escape' })
+    expect(screen.getByRole('dialog', { name: 'Settings' })).toBe(settings)
+    const cancel = new Event('cancel', { cancelable: true })
+    fireEvent(warning, cancel)
+
+    expect(cancel.defaultPrevented).toBe(true)
+    expect(screen.queryByRole('dialog', { name: 'Leave the tour?' })).toBeNull()
+    expect(screen.getByRole('dialog', { name: 'Settings' })).toBe(settings)
+    expect(title()).toBe(COPY['tour-photos.title'])
+  })
+
+  it('keeps the Add menu when Keep going is pressed in the warning', async () => {
+    await startTour()
+    await nextUntil(COPY['tour-add.title'])
+    mousePress(document.body)
+    const dialog = await screen.findByRole('dialog', { name: 'Leave the tour?' })
+    expect(addMenu()).not.toBeNull()
+
+    mousePress(within(dialog).getByRole('button', { name: COPY['tour-leave.stay'] }))
+
+    expect(addMenu()).not.toBeNull()
+    expect(title()).toBe(COPY['tour-add.title'])
+    expect(screen.queryByRole('dialog', { name: 'Leave the tour?' })).toBeNull()
+    expect(editing()).toBe(true)
+  })
+
+  it('keeps the Add menu when the warning takes focus from one of its items', async () => {
+    await startTour()
+    await nextUntil(COPY['tour-add.title'])
+    within(addMenu()!).getByRole('menuitem', { name: 'Weather' }).focus()
+
+    mousePress(document.body)
+    const dialog = await screen.findByRole('dialog', { name: 'Leave the tour?' })
+    const stay = within(dialog).getByRole('button', { name: COPY['tour-leave.stay'] })
+    expect(document.activeElement).toBe(stay)
+    expect(addMenu()).not.toBeNull()
+
+    fireEvent.click(stay)
+    await waitFor(() =>
+      expect(screen.queryByRole('dialog', { name: 'Leave the tour?' })).toBeNull(),
+    )
+    expect(title()).toBe(COPY['tour-add.title'])
+    expect(addMenu()).not.toBeNull()
   })
 
   it('keeps its note and the Add menu when the note is pressed with a pointer on the Add stop', async () => {
@@ -320,6 +462,19 @@ describe('the guided tour, from the welcome of a new install', () => {
 
     expect(editing()).toBe(true)
     expect(screen.queryByRole('note')).toBeNull()
+  })
+
+  it('ends when Escape is pressed on Next at the Edit stop', async () => {
+    await startTour()
+    const next = within(note()).getByRole('button', { name: COPY['tour.next'] })
+    next.focus()
+
+    fireEvent.keyDown(next, { key: 'Escape' })
+    await act(async () => {})
+
+    expect(screen.queryByRole('note')).toBeNull()
+    expect(editing()).toBe(false)
+    expect(screen.queryByRole('dialog', { name: 'Settings' })).toBeNull()
   })
 
   it('ends when Escape leaves edit mode, with the Add menu shut', async () => {
