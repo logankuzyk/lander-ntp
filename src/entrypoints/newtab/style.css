@@ -819,20 +819,21 @@ body {
 
 /* Date: each look has its own type size, and is as big as what is in it. */
 .date {
+  /* Of its text, but for what is always regular: the days of a month and the day card's numeral. */
+  --date-weight: 500;
   text-shadow: var(--text-shadow);
   font-variant-numeric: lining-nums tabular-nums;
 }
 
-/* Without Bold. Ahead of the weights each look gives its parts. */
-.date.date--regular,
-.date.date--regular * {
-  font-weight: 400;
+/* Without Bold. */
+.date--regular {
+  --date-weight: 400;
 }
 
 .date--line {
   display: block;
   font-size: calc(2rem * var(--widget-size));
-  font-weight: 500;
+  font-weight: var(--date-weight);
   line-height: 1.15;
   white-space: nowrap;
 }
@@ -848,7 +849,7 @@ body {
 .date__card-weekday,
 .date__card-month {
   font-size: 0.55em;
-  font-weight: 500;
+  font-weight: var(--date-weight);
   opacity: 0.9;
 }
 
@@ -901,7 +902,7 @@ body {
   place-items: center;
   width: 1.8em;
   aspect-ratio: 1;
-  font-weight: 500;
+  font-weight: var(--date-weight);
 }
 
 .date--grid {
@@ -912,7 +913,7 @@ body {
 
 .date__month {
   font-size: 1.15em;
-  font-weight: 500;
+  font-weight: var(--date-weight);
 }
 
 .date__calendar {

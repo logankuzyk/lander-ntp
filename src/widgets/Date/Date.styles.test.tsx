@@ -14,6 +14,15 @@ describe('Date styles', () => {
     },
   )
 
+  it.each([
+    '.date--line',
+    '.date__card-weekday,\n.date__card-month',
+    '.date__week-day strong,\n.date__week-of-year > span:last-child',
+    '.date__month',
+  ])('gives %s the weight that Bold sets', (selector) => {
+    expect(rule(selector)).toContain('font-weight: var(--date-weight)')
+  })
+
   it('keeps the line on one line', () => {
     expect(rule('.date--line')).toContain('white-space: nowrap')
   })
