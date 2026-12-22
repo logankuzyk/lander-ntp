@@ -167,6 +167,18 @@ describe('bookmarksSource', () => {
     },
   )
 
+  it('reports that permission was not removed when the browser has no removal API', async () => {
+    const event = { addListener: vi.fn(), removeListener: vi.fn() }
+    const port = createBookmarksPort({
+      bookmarks: () => {
+        throw new Error('Removing permission must not read bookmarks')
+      },
+      permissions: { onAdded: event, onRemoved: event },
+    })
+
+    await expect(port.remove()).resolves.toBe(false)
+  })
+
   it.each([
     [
       'a role-marked bar',

@@ -48,6 +48,7 @@ type Props = Parameters<typeof SettingsPanel>[0]
 function Stateful({ onBackgroundChange, onChange, settings: initial, ...props }: Props) {
   const [settings, setSettings] = useState(initial)
   const [background, setBackground] = useState(props.background ?? DEFAULT_BACKGROUND)
+  const [permissionsBookmarks] = useState(createFakeBookmarksPort)
   // Follow the Controls panel when it hands over new settings.
   useEffect(() => setSettings(initial), [initial])
 
@@ -63,6 +64,10 @@ function Stateful({ onBackgroundChange, onChange, settings: initial, ...props }:
         setSettings(next)
         onChange(next)
       }}
+      permissionsBookmarks={props.permissionsBookmarks ?? permissionsBookmarks}
+      permissionsConsentState={props.permissionsConsentState ?? false}
+      permissionsFirefox={props.permissionsFirefox ?? false}
+      permissionsLocationState={props.permissionsLocationState ?? 'prompt'}
       settings={settings}
     />
   )

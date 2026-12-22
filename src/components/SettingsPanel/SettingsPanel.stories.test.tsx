@@ -17,6 +17,18 @@ const renderStory = (name: StoryName) => {
 const selectedTab = () => screen.getByRole('tab', { selected: true }).textContent
 
 describe('settings panel stories', () => {
+  it.each(['PhotosCycling', 'General'] as const)(
+    'opens Permissions in %s using fake permission access',
+    async (name) => {
+      renderStory(name)
+
+      fireEvent.click(screen.getByRole('tab', { name: 'Permissions' }))
+
+      expect(await screen.findByRole('button', { name: 'Grant Bookmarks' })).toBeTruthy()
+      expect(screen.getByRole('button', { name: 'Grant Location' })).toBeTruthy()
+    },
+  )
+
   it.each([
     ['Photo', 'Background'],
     ['Colour', 'Background'],
