@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 
-import { arrange, type ArrangeInput, MIN_SCALE, PAGE_MARGIN, STACK_GAP } from './arrange'
+import { arrange, type ArrangeInput, fits, MIN_SCALE, PAGE_MARGIN, STACK_GAP } from './arrange'
 
 const oneTallTopStack = (): ArrangeInput => ({
   page: { height: 200, width: 400 },
@@ -147,7 +147,6 @@ describe('Quick dial rows and small pages', () => {
 
 describe('fits', () => {
   it('refuses changes that require further shrinking or scrolling', async () => {
-    const { fits } = await import('./arrange')
     const stacks = { 'top-left': [item(80, 120)] }
 
     expect(fits(stacks, page(400, 220), { index: 1, item: item(80, 100), slot: 'top-left' })).toBe(
@@ -159,7 +158,6 @@ describe('fits', () => {
   })
 
   it('accepts a move within a full Slot when it does not change the stack', async () => {
-    const { fits } = await import('./arrange')
     const stacks = { 'top-left': [item(80, 100), item(80, 100)] }
 
     expect(
@@ -175,8 +173,6 @@ describe('fits', () => {
 
 describe('fits edge cases', () => {
   it('refuses a change that increases horizontal scrolling while both scales stay at the minimum', async () => {
-    const { fits } = await import('./arrange')
-
     expect(
       fits({ 'middle-centre': [item(700, 80)] }, page(400, 500), {
         index: 1,
@@ -187,8 +183,6 @@ describe('fits edge cases', () => {
   })
 
   it('refuses more vertical scrolling below the minimum scale', async () => {
-    const { fits } = await import('./arrange')
-
     expect(
       fits({ 'top-left': [item(80, 400)] }, page(400, 220), {
         index: 1,
@@ -199,8 +193,6 @@ describe('fits edge cases', () => {
   })
 
   it('refuses a change that lowers a row scale even when another row already sets the content width', async () => {
-    const { fits } = await import('./arrange')
-
     expect(
       fits({ 'bottom-centre': [item(1200, 30)], 'top-centre': [item(1000, 30)] }, page(400, 500), {
         index: 1,
@@ -211,8 +203,6 @@ describe('fits edge cases', () => {
   })
 
   it('honours index zero when placing a Quick dial before a normal Widget', async () => {
-    const { fits } = await import('./arrange')
-
     expect(
       fits(
         {
@@ -226,7 +216,6 @@ describe('fits edge cases', () => {
   })
 
   it('accepts a same-size Quick dial reorder within the row-scale tolerance', async () => {
-    const { fits } = await import('./arrange')
     const stacks = {
       'middle-centre': [item(100.3, 20, true), item(100.1, 20, true), item(100.2, 20, true)],
     }
@@ -250,8 +239,6 @@ describe('fits edge cases', () => {
   })
 
   it('treats a negative insertion index as the beginning when that changes dial wrapping', async () => {
-    const { fits } = await import('./arrange')
-
     expect(
       fits(
         {
@@ -262,6 +249,51 @@ describe('fits edge cases', () => {
         { index: -1, item: item(120, 200, true), slot: 'bottom-centre' },
       ),
     ).toBe(false)
+  })
+})
+
+describe('stacks that share neither a column nor a row', () => {
+  const overlap = (a: { height: number; width: number; x: number; y: number }, b: typeof a) =>
+    a.x < b.x + b.width && b.x < a.x + a.width && a.y < b.y + b.height && b.y < a.y + a.height
+
+  it('leaves them alone while they do not meet', () => {
+    const { columns, rows } = arrange({
+      page: page(1440, 900),
+      stacks: { 'middle-centre': [item(400, 150)], 'top-left': [item(232, 700)] },
+    })
+    expect([columns.left, columns.centre, rows.top, rows.middle]).toEqual([1, 1, 1, 1])
+  })
+
+  it('shrinks both, as little as it can, where a tall one at the side meets a wide one in the middle', () => {
+    const { columns, content, rows, stacks } = arrange({
+      page: page(600, 900),
+      stacks: { 'middle-centre': [item(200, 100)], 'top-left': [item(232, 500)] },
+    })
+    // Side by side they need 232 and half of 200 in half of the 560 there is, less a gap.
+    const beside = (280 - STACK_GAP) / 332
+    expect([rows.top, rows.middle]).toEqual([expect.closeTo(beside), expect.closeTo(beside)])
+    expect([columns.left, columns.centre]).toEqual([1, 1])
+    expect(content).toEqual({ height: 900, width: 600 })
+    expect(overlap(stacks['top-left'].box, stacks['middle-centre'].box)).toBe(false)
+  })
+
+  it('makes the page longer when they cannot be side by side even at the smallest scale', () => {
+    const { content, stacks } = arrange({
+      page: page(390, 400),
+      stacks: { 'middle-centre': [item(200, 100)], 'top-left': [item(232, 408)] },
+    })
+    expect(content.width).toBe(390)
+    expect(content.height).toBeGreaterThan(400)
+    const [side, middle] = [stacks['top-left'].box, stacks['middle-centre'].box]
+    expect(middle.y - (side.y + side.height)).toBeCloseTo(STACK_GAP)
+  })
+
+  it('has no room for a Widget that would meet one in another row and column', () => {
+    const stacks = { 'top-left': [item(232, 500)] }
+    const change = (width: number) =>
+      fits(stacks, page(600, 900), { index: 0, item: item(width, 100), slot: 'middle-centre' })
+    expect(change(40)).toBe(true)
+    expect(change(200)).toBe(false)
   })
 })
 
@@ -318,6 +350,19 @@ describe('Quick dial wrapping', () => {
 
     expect(new Set(dials.map(({ box }) => box.y)).size).toBe(1)
     expect(result.stacks['bottom-centre']!.box.width).toBe(8 * 80 + 7 * STACK_GAP)
+  })
+
+  it('keeps a line that is exactly as wide as the room there is, and wraps one that is not', () => {
+    // Three dials and two gaps are 288, which a page of 328 has between its margins.
+    const lines = (width: number) =>
+      new Set(
+        arrange({
+          page: page(width, 900),
+          stacks: { 'top-centre': [item(80, 40, true), item(80, 40, true), item(80, 40, true)] },
+        }).stacks['top-centre'].items.map(({ box }) => box.y),
+      ).size
+    expect(lines(328)).toBe(1)
+    expect(lines(327)).toBe(2)
   })
 
   it('wraps around a 500-pixel neighbour without shrinking the row', () => {
@@ -458,11 +503,6 @@ describe('arranged boxes', () => {
         for (let second = first + 1; second < drawn.length; second++) {
           const a = drawn[first]!
           const b = drawn[second]!
-          if (
-            a.name.split('-')[0] !== b.name.split('-')[0] &&
-            a.name.split('-')[1] !== b.name.split('-')[1]
-          )
-            continue
           const horizontalGap = Math.max(a.x - (b.x + b.width), b.x - (a.x + a.width))
           const verticalGap = Math.max(a.y - (b.y + b.height), b.y - (a.y + a.height))
           expect(
