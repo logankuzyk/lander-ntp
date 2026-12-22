@@ -149,34 +149,6 @@ export type WidgetSizes = { L: Cells; M: Cells; S: Cells }
 /** The size choice a Widget may have. */
 export type WidgetSize = keyof WidgetSizes
 
-/** The declared size nearest to the rectangle currently drawn, measured by cell area. */
-export function nearestSize(sizes: WidgetSizes, current: Cells): WidgetSize {
-  const area = current.w * current.h
-  return (['S', 'M', 'L'] as const).reduce((best, size) => {
-    const cells = sizes[size]
-    const bestCells = sizes[best]
-    const distance = Math.abs(cells.w * cells.h - area)
-    const bestDistance = Math.abs(bestCells.w * bestCells.h - area)
-    return distance < bestDistance ||
-      (distance === bestDistance && cells.w * cells.h < bestCells.w * bestCells.h)
-      ? size
-      : best
-  }, 'S')
-}
-
-/** The size a new Widget starts at. */
-export const STARTING_SIZE: WidgetSize = 'M'
-
-/** The cells for one of a Widget's three sizes. */
-export function cellsForSize(sizes: WidgetSizes, size: WidgetSize): Cells {
-  return sizes[size]
-}
-
-/** The least of a Widget's three sizes. */
-export function smallestSize(sizes: WidgetSizes, _options?: unknown): Cells {
-  return sizes.S
-}
-
 /**
  * What a View is given. A Widget with a source also gets the `reading` the source loaded and
  * the `context` its `useQuery` carried along; for one without, both are undefined.

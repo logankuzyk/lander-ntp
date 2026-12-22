@@ -43,39 +43,6 @@ function Tags({ initial = [] as string[] }) {
 }
 
 describe('Select', () => {
-  it('announces an unavailable option as disabled and prevents choosing it', () => {
-    const onChange = vi.fn()
-    render(
-      <>
-        <span id="fruit">Fruit</span>
-        <Select
-          labelId="fruit"
-          onChange={onChange}
-          options={[
-            [...FRUIT[0]],
-            ['pear', 'Pear', undefined, 'Not on this device'],
-            ...FRUIT.slice(2),
-          ]}
-          value="apple"
-        />
-      </>,
-    )
-    const field = screen.getByRole('combobox', { name: 'Fruit' })
-    fireEvent.click(field)
-    const unavailable = screen.getByRole('option', { name: 'Pear — Not on this device' })
-
-    expect(unavailable.getAttribute('aria-disabled')).toBe('true')
-    expect((unavailable as HTMLButtonElement).disabled).toBe(true)
-    fireEvent.click(unavailable)
-    const apple = screen.getByRole('option', { name: 'Apple' })
-    fireEvent.keyDown(screen.getByRole('listbox'), { key: 'ArrowDown' })
-    expect(document.activeElement).toBe(apple)
-    fireEvent.keyDown(screen.getByRole('listbox'), { key: 'Enter' })
-
-    expect(onChange).not.toHaveBeenCalled()
-    expect(screen.getByRole('listbox')).toBeTruthy()
-  })
-
   it('shows the value, and opens a menu of options with it marked', () => {
     const { field } = renderSelect()
 

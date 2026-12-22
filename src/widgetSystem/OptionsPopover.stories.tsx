@@ -1,4 +1,5 @@
 import type { Meta, StoryObj } from '@storybook/preact-vite'
+import { expect, userEvent, waitFor } from 'storybook/test'
 
 import { App } from '@/entrypoints/newtab/App'
 import { add } from '@/layout/slots'
@@ -41,6 +42,21 @@ export const ClockBeside: Story = {
   play: async ({ canvasElement }) => {
     const canvas = await startEditing(canvasElement)
     await openOptions(canvas, 'Clock')
+  },
+}
+
+/** The Clock made Large from its options, which stay open beside it as it grows. */
+export const PickLarge: Story = {
+  beforeEach: async () => {
+    await seedPage(PAGE_SEEDS.slotsUpdatedClockAndWeather)
+    return sendNothing()
+  },
+  play: async ({ canvasElement }) => {
+    const canvas = await startEditing(canvasElement)
+    await openOptions(canvas, 'Clock')
+    await userEvent.click(canvas.getByRole('combobox', { name: 'Size' }))
+    await userEvent.click(await canvas.findByRole('option', { name: 'Large' }))
+    await waitFor(() => expect(canvas.getByRole('group', { name: 'Clock' }).dataset.size).toBe('L'))
   },
 }
 

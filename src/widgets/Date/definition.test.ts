@@ -1,7 +1,6 @@
 import { describe, expect, it } from 'vitest'
 
-import { smallestSize } from '@/widgetSystem/definition'
-import { defaultOptions, readOptions } from '@/widgetSystem/options'
+import { readOptions } from '@/widgetSystem/options'
 
 import { dateDefinition } from './definition'
 
@@ -15,9 +14,8 @@ describe('Date definition', () => {
   })
 
   it('starts within its smallest and largest sizes and exposes all five options', () => {
-    const options = defaultOptions(dateDefinition)
     const { h, w } = dateDefinition.sizes.M
-    const smallest = smallestSize(dateDefinition.sizes, options)
+    const smallest = dateDefinition.sizes.S
     expect(w).toBeGreaterThanOrEqual(smallest.w)
     expect(h).toBeGreaterThanOrEqual(smallest.h)
     expect(w).toBeLessThanOrEqual(dateDefinition.sizes.L.w)

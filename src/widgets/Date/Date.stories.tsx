@@ -1,6 +1,5 @@
 import type { Meta, StoryObj } from '@storybook/preact-vite'
 
-import { smallestSize } from '@/widgetSystem/definition'
 import { defaultOptions } from '@/widgetSystem/options'
 
 import { withBox } from '../../../.storybook/withBox'
@@ -10,7 +9,7 @@ import { dateDefinition } from './definition'
 
 const largest = dateDefinition.sizes.L
 const starting = dateDefinition.sizes.M
-const smallest = smallestSize(dateDefinition.sizes, defaultOptions(dateDefinition))
+const smallest = dateDefinition.sizes.S
 const centred = (cells: { h: number; w: number }) => ({
   size: cells === smallest ? 'S' : cells === largest ? 'L' : 'M',
   slot: 'middle-centre',

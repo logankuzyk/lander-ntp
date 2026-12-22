@@ -13,6 +13,7 @@ const OPENS: Record<StoryName, string> = {
   Date: 'Date',
   NarrowWindow: 'Weather',
   NewerLayout: 'Clock',
+  PickLarge: 'Clock',
   ShortWindow: 'Weather',
   WeatherBeside: 'Weather',
   WeatherFlipped: 'Weather',

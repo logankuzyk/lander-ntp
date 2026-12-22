@@ -9,7 +9,7 @@ type SelectProps<T extends string> = {
   labelId: string
   onChange: (value: T) => void
   onOpen?: () => void
-  options: readonly (readonly [T, string, number?, string?])[]
+  options: readonly (readonly [T, string, number?])[]
   value: T
   valueLabel?: (value: T) => string | undefined
 }
@@ -32,12 +32,10 @@ export function Select<T extends string>({
       {(close) => (
         <>
           {emptyContent}
-          {options.map(([id, text, depth, reason]) => (
+          {options.map(([id, text, depth]) => (
             <button
-              aria-disabled={reason ? 'true' : undefined}
               aria-selected={id === value}
               class="dropdown__option"
-              disabled={Boolean(reason)}
               key={id}
               onClick={() => {
                 if (id !== value) onChange(id)
@@ -48,7 +46,7 @@ export function Select<T extends string>({
               tabIndex={-1}
               type="button"
             >
-              {reason ? `${text} — ${reason}` : text}
+              {text}
               {id === value && (
                 <svg
                   aria-hidden="true"
