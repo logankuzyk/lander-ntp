@@ -1261,8 +1261,13 @@ body {
   padding-top: calc((var(--popover-control) - var(--popover-line)) / 2);
 }
 
+/* The words are level with the middle of the preview, whatever is said under it. */
 .settings__row--icon {
   align-items: flex-start;
+}
+
+.settings__row--icon > span {
+  line-height: 3rem;
 }
 
 .icon-editor {
@@ -1353,16 +1358,11 @@ body {
   opacity: 0.55;
 }
 
-/* The button to edit mode and then the list, a block apart as sections are. */
 .settings__widgets {
   display: flex;
   flex-direction: column;
   align-items: stretch;
   gap: var(--popover-block);
-}
-
-.settings__widgets > .settings__link {
-  align-self: start;
 }
 
 .settings__widgets section + section {
@@ -1600,10 +1600,11 @@ button.widget-list__row:hover {
   display: grid;
   background: conic-gradient(#e63946, #f4a261, #a8dadc, #457b9d, #a855f7, #e63946);
   color: #fff;
-  font-size: 1.35rem;
-  font-weight: 500;
   place-items: center;
-  text-shadow: 0 1px 3px #000;
+}
+
+.background-swatch__custom svg {
+  filter: drop-shadow(0 1px 2px rgb(0 0 0 / 80%));
 }
 
 .background-colour-picker {

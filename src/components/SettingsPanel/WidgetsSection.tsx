@@ -50,29 +50,6 @@ const SETTLE_MS = 100
 type Part = 'down' | 'position' | 'up'
 
 /**
- * The Bottom bar's Edit button from here: it closes the panel and enters edit mode. It changes no
- * setting, so it works on a Layout that cannot be changed too, as the Bottom bar's does.
- */
-export function ArrangeButton({ onClose }: { onClose: () => void }) {
-  const { enter } = useEditMode()
-
-  return (
-    <button
-      class="settings__link"
-      onClick={() => {
-        enter()
-        // The panel is about to go, with focus in it; the page's button reads Done now.
-        document.querySelector<HTMLElement>('[data-edit-toggle]')?.focus()
-        onClose()
-      }}
-      type="button"
-    >
-      Arrange them on the page
-    </button>
-  )
-}
-
-/**
  * The Widgets on the page, Slot by Slot as the eye goes over them. Each row opens to the form its
  * popover has, one at a time, with where it is on the page and Remove, and a change is saved as it
  * is made there. At the foot, Add offers what the Add menu does, and opens the new Widget's row.

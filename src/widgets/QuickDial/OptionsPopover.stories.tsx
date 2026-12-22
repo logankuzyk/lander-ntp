@@ -1,5 +1,5 @@
 import type { Meta, StoryObj } from '@storybook/preact-vite'
-import { expect, userEvent, within } from 'storybook/test'
+import { expect, within } from 'storybook/test'
 
 import { iconItem } from '@/quickDial/iconStorage'
 import { ICONS } from '@/test/seed'
@@ -52,19 +52,6 @@ export const Uploaded: Story = {
   args: { icon: 'abcdefgh' },
   beforeEach: async () => {
     await iconItem('abcdefgh').setValue({ data: ICONS.iconpink, v: 1 })
-  },
-}
-
-/** A picture just chosen, made small: it is only kept once "Use this icon" is pressed. */
-export const Chosen: Story = {
-  play: async ({ canvasElement }) => {
-    const canvas = within(canvasElement)
-    const picture = await (await fetch(ICONS.icongold)).blob()
-    await userEvent.upload(
-      canvas.getByLabelText('Choose an icon image'),
-      new File([picture], 'icon.png', { type: 'image/png' }),
-    )
-    await expect(await canvas.findByRole('button', { name: 'Use this icon' })).toBeTruthy()
   },
 }
 

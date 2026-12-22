@@ -28,7 +28,7 @@ import { Switch } from '@/widgetSystem/controls/Switch'
 
 import { Gallery } from './Gallery'
 import { PermissionsSection, type PermissionState } from './PermissionsSection'
-import { ArrangeButton, WidgetsSection, type WidgetsSectionProps } from './WidgetsSection'
+import { WidgetsSection, type WidgetsSectionProps } from './WidgetsSection'
 
 const FREQUENCY_LABELS: Record<Frequency, string> = {
   '1h': 'Every hour',
@@ -509,10 +509,9 @@ export function SettingsPanel({
               {UPDATE_TO_CHANGE}
             </p>
           )}
-          {section === 'widgets' && (
+          {section === 'widgets' && widgets && (
             <div class="settings__widgets">
-              <ArrangeButton onClose={onClose} />
-              {widgets && <WidgetsSection {...widgets} />}
+              <WidgetsSection {...widgets} />
             </div>
           )}
           {section === 'permissions' && (

@@ -1,3 +1,4 @@
+import { Plus } from 'lucide-preact'
 import { useEffect, useId, useRef, useState } from 'preact/hooks'
 
 import { parseColour } from '@/backdrop/colour'
@@ -77,7 +78,7 @@ export function ColourPicker({
             type="radio"
           />
           <span aria-hidden="true" class="background-swatch__custom">
-            +
+            <Plus size={16} strokeWidth={1.5} />
           </span>
         </label>
       </div>
