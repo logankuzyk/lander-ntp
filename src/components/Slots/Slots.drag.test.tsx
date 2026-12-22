@@ -346,6 +346,30 @@ describe('Slots, dragging a Widget', () => {
       expect(commit).not.toHaveBeenCalled()
     })
 
+    it('not a second finger', () => {
+      draw(layoutOf(['a', 'top-left']))
+      hold(
+        itemOf('a'),
+        [
+          [50, 40],
+          [700, 400],
+        ],
+        { isPrimary: false, pointerType: 'touch' },
+      )
+      expect(document.querySelectorAll('.slots__area')).toHaveLength(0)
+    })
+
+    it('not a menu: a finger resting on a Widget opens none, and a mouse still does', () => {
+      draw(layoutOf(['a', 'top-left']))
+      const menu = () => fireEvent.contextMenu(itemOf('a'))
+      pointer(itemOf('a'), 'pointerdown', [50, 40], { pointerType: 'touch' })
+      expect(menu()).toBe(false)
+      pointer(itemOf('a'), 'pointerup', [50, 40], { pointerType: 'touch' })
+      expect(menu()).toBe(true)
+      pointer(itemOf('a'), 'pointerdown', [50, 40])
+      expect(menu()).toBe(true)
+    })
+
     it('not when a newer version wrote the Layout', () => {
       draw(layoutOf(['a', 'top-left']), { canChange: false })
       hold(itemOf('a'), [
@@ -431,6 +455,24 @@ describe('Slots, dragging a Widget', () => {
       isBack(commit)
     })
 
+    it('the Widget losing the pointer puts it back, and its text losing it does not', () => {
+      const { commit } = lifted()
+      pointer(document.querySelector('.clock__time')!, 'lostpointercapture', [1300, 100])
+      expect(document.querySelectorAll('.slots__area')).toHaveLength(9)
+      pointer(itemOf('a'), 'lostpointercapture', [1300, 100])
+      isBack(commit)
+    })
+
+    it('Escape is heard once: a second one is the page’s again', () => {
+      lifted()
+      const outer = vi.fn()
+      window.addEventListener('keydown', outer)
+      fireEvent.keyDown(document.body, { key: 'Escape' })
+      fireEvent.keyDown(document.body, { key: 'Escape' })
+      window.removeEventListener('keydown', outer)
+      expect(outer).toHaveBeenCalledOnce()
+    })
+
     it('leaving edit mode puts it back', () => {
       const { commit } = lifted()
       fireEvent.click(screen.getByRole('button', { name: 'Done' }))
@@ -449,6 +491,56 @@ describe('Slots, dragging a Widget', () => {
       expect(document.querySelectorAll('.slots__area')).toHaveLength(0)
       pointer(document.body, 'pointerup', [1300, 100])
       expect(commit).not.toHaveBeenCalled()
+    })
+  })
+
+  describe('when something changes under the drag', () => {
+    it('keeps what another device has saved meanwhile', () => {
+      const { commit, redraw } = draw(layoutOf(['a', 'top-left']))
+      hold(itemOf('a'), [
+        [50, 40],
+        [1300, 100],
+      ])
+      redraw(layoutOf(['a', 'top-left'], ['new', 'bottom-left']))
+      expect(area('target')).toEqual([2])
+      pointer(itemOf('a'), 'pointerup', [1300, 100])
+      expect(order(commit.mock.calls[0]?.[0])).toEqual(['a@top-right', 'new@bottom-left'])
+    })
+
+    it('saves nothing over it when the Widget is let go where it was', () => {
+      const { commit, redraw } = draw(layoutOf(['a', 'top-left']))
+      hold(itemOf('a'), [
+        [50, 40],
+        [60, 45],
+      ])
+      redraw(layoutOf(['a', 'top-left'], ['new', 'bottom-left']))
+      pointer(itemOf('a'), 'pointerup', [60, 45])
+      expect(commit).not.toHaveBeenCalled()
+    })
+
+    it('goes on from where another device has put the Widget', () => {
+      const { commit, redraw } = draw(layoutOf(['a', 'top-left']))
+      hold(itemOf('a'), [
+        [50, 40],
+        [1300, 100],
+      ])
+      redraw(layoutOf(['a', 'top-right']))
+      pointer(itemOf('a'), 'pointerup', [1300, 100])
+      expect(commit).not.toHaveBeenCalled()
+      expect(at('a')).toEqual([1220, 16])
+    })
+
+    it('does not drop where there is no room any more, though the pointer has been still', () => {
+      HEIGHTS.tall = 500
+      const { commit } = draw(layoutOf(['a', 'top-left'], ['tall', 'top-right']))
+      hold(itemOf('a'), [
+        [50, 40],
+        [1300, 700],
+      ])
+      HEIGHTS.tall = 780
+      pointer(itemOf('a'), 'pointerup', [1300, 700])
+      expect(commit).not.toHaveBeenCalled()
+      expect(at('a')).toEqual([20, 16])
     })
   })
 
@@ -489,6 +581,7 @@ describe('Slots, dragging a Widget', () => {
         { transform: 'translate(670px, 836px) scale(1)' },
         { transform: 'translate(20px, 16px) scale(1)' },
       ])
+      expect(animate.mock.calls[0]?.[1]).toMatchObject({ duration: 160 })
 
       reduced = true
       drop()
