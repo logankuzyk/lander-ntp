@@ -1,4 +1,5 @@
 import { fireEvent, render, screen, waitFor } from '@testing-library/preact'
+import { useState } from 'preact/hooks'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { fakeBrowser } from 'wxt/testing/fake-browser'
 
@@ -181,6 +182,35 @@ describe('Quick dial icon control', () => {
     fireEvent.click(button('Remove uploaded icon'))
     await waitFor(() => expect(onChange).toHaveBeenLastCalledWith(null))
   })
+
+  it.each(['Use this icon', 'Remove uploaded icon'])(
+    'moves the focus to “Change icon” when “%s” goes away with the change',
+    async (name) => {
+      await iconItem('oldicon1').setValue({ data: 'data:image/webp;base64,Yg==', v: 1 })
+      function Editor() {
+        const [value, setValue] = useState<string | null>('oldicon1')
+        const onChange = async (id: string | null) => {
+          setValue(id)
+          return true
+        }
+        return (
+          <IconControl disabled={false} letter="E" onChange={onChange} siteIcon="" value={value} />
+        )
+      }
+      render(<Editor />)
+      if (name === 'Use this icon') {
+        fireEvent.change(screen.getByLabelText('Choose an icon image'), {
+          target: { files: [new File(['source'], 'icon.png', { type: 'image/png' })] },
+        })
+      }
+      const button = await screen.findByRole('button', { name })
+      await waitFor(() => expect(button.getAttribute('aria-disabled')).toBeNull())
+      button.focus()
+      fireEvent.click(button)
+      await waitFor(() => expect(screen.queryByRole('button', { name })).toBeNull())
+      expect(document.activeElement).toBe(screen.getByRole('button', { name: 'Change icon' }))
+    },
+  )
 
   it('shows an accessible pencil control over the favicon preview', () => {
     render(

@@ -100,8 +100,18 @@ describe('indexAt', () => {
     const all = arrange({ page, stacks: { 'bottom-centre': stack } }).stacks['bottom-centre'].items
     const { box } = all[2]!
     const point = { x: box.x + 50, y: box.y + 50 }
-    expect(indexAt(point, 'bottom-centre', all.slice(0, 2), true)).toBe(2)
+    expect(indexAt(point, 'bottom-centre', all, true, 2)).toBe(2)
   })
+
+  it.each(['top-centre', 'middle-centre', 'bottom-centre'] as const)(
+    'leaves a Widget between two rows of dials where it was, when it is picked up, in %s',
+    (slot) => {
+      const items = drawnIn(slot, [item(true), item(true), item(), item(true)])
+      const { box } = items[2]!
+      for (const x of [box.x + 5, box.x + 95])
+        expect(indexAt({ x, y: box.y + 50 }, slot, items, false, 2)).toBe(2)
+    },
+  )
 
   it.each(['top-centre', 'middle-centre', 'bottom-centre'] as const)(
     'goes left or right in a line of dials of different heights, however low the point, in %s',
@@ -109,11 +119,11 @@ describe('indexAt', () => {
       const [tall, short] = drawnIn(slot, [item(true), { ...item(true), height: 60 }])
       const y = tall!.box.y + 90
       // Over the tall one, with the short one held; past the short one, with neither.
-      expect(indexAt({ x: tall!.box.x + 10, y }, slot, [tall!], true, short!.box)).toBe(0)
+      expect(indexAt({ x: tall!.box.x + 10, y }, slot, [tall!, short!], true, 1)).toBe(0)
       expect(indexAt({ x: short!.box.x + 10, y }, slot, [tall!, short!], true)).toBe(1)
       // The tall one, picked up by its foot, stays before the short one.
       const foot = { x: tall!.box.x + 50, y }
-      expect(indexAt(foot, slot, [short!], true, tall!.box)).toBe(0)
+      expect(indexAt(foot, slot, [tall!, short!], true, 0)).toBe(0)
     },
   )
 
