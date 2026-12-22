@@ -126,6 +126,37 @@ describe('OptionsPopover', () => {
     expect(Number.parseFloat(style.top)).toBe(before - 40)
   })
 
+  it('stays where it is scrolled to, while it scrolls and when it is placed again', () => {
+    vi.stubGlobal('innerHeight', 200)
+    sizeOf(320, 600)
+    draw(widgetBox({ bottom: 150, left: 100, right: 300, top: 100 }))
+    const dialog = screen.getByRole('dialog')
+    const body = dialog.querySelector<HTMLElement>('.options-popover__body')!
+    // As a browser has it: with no `max-height` all of it fits, and there is nothing to scroll.
+    let top = 0
+    Object.defineProperty(body, 'scrollTop', {
+      get: () => (dialog.style.maxHeight ? top : (top = 0)),
+      set: (to: number) => (top = to),
+    })
+    vi.spyOn(HTMLElement.prototype, 'offsetHeight', 'get').mockImplementation(function (
+      this: HTMLElement,
+    ) {
+      if (this === dialog) void body.scrollTop
+      return 600
+    })
+
+    // Not a place it would be given, so that being placed again shows.
+    dialog.style.left = '1px'
+    body.scrollTop = 150
+    body.dispatchEvent(new Event('scroll'))
+    expect(body.scrollTop).toBe(150)
+    expect(dialog.style.left).toBe('1px')
+
+    fireEvent(window, new Event('resize'))
+    expect(dialog.style.left).toBe('312px')
+    expect(body.scrollTop).toBe(150)
+  })
+
   it('puts focus on the first option', () => {
     draw(widgetBox({ bottom: 300, left: 100, right: 300, top: 200 }))
 

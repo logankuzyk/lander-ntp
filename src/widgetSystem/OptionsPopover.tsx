@@ -86,6 +86,8 @@ export function OptionsPopover({
     const popover = container.current
     const anchor = box()
     if (!popover || !anchor) return
+    // At its natural height there is nothing to scroll, which puts the options back at the top.
+    const scrolled = form.current?.scrollTop ?? 0
     popover.style.maxHeight = ''
     const placement = placeBeside(
       anchor.getBoundingClientRect(),
@@ -96,6 +98,7 @@ export function OptionsPopover({
     popover.style.top = `${placement.top}px`
     popover.style.maxHeight = `${placement.maxHeight}px`
     popover.dataset.side = placement.side
+    if (form.current && form.current.scrollTop !== scrolled) form.current.scrollTop = scrolled
   }
   useLayoutEffect(place)
 
@@ -106,18 +109,21 @@ export function OptionsPopover({
     const again = () => placing.current()
     window.addEventListener('resize', again)
     // On the way down, as scrolling is not heard further up: a page that scrolls takes the Widget
-    // with it.
-    window.addEventListener('scroll', again, true)
+    // with it. The options scrolling moves nothing.
+    const onScroll = ({ target }: Event) => {
+      if (!(target instanceof Node && container.current?.contains(target))) again()
+    }
+    window.addEventListener('scroll', onScroll, true)
     const watcher = typeof ResizeObserver === 'undefined' ? null : new ResizeObserver(again)
     // The form, not the body that scrolls it: the form's size is the contents', whatever room it has.
     const contents = form.current?.firstElementChild
     if (contents) watcher?.observe(contents)
     return () => {
       window.removeEventListener('resize', again)
-      window.removeEventListener('scroll', again, true)
+      window.removeEventListener('scroll', onScroll, true)
       watcher?.disconnect()
     }
-  }, [])
+  }, [container])
 
   // The form takes focus itself; when it has nothing to take it (all of it is off), the ×.
   useEffect(() => {
