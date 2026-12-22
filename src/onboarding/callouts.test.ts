@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 
-import { NEWS, type PageCallout, type PageTourStop, TOUR } from './callouts'
+import { NEWS, type PageTourStop, TOUR } from './callouts'
 import { COPY } from './copy'
 
 describe('the tour', () => {
@@ -87,8 +87,8 @@ describe('the news', () => {
   describe('the update note about the Layout', () => {
     const note = NEWS.find(({ id }) => id === 'layout')
 
-    it('is the first entry, before the note about Widgets and backgrounds', () => {
-      expect(NEWS.map(({ id }) => id)).toEqual(['layout', 'widgets-and-backgrounds'])
+    it('is the only one, at the Edit button', () => {
+      expect(NEWS.map(({ id }) => id)).toEqual(['layout'])
       expect(note?.target).toBe('edit')
       expect(note?.section).toBeUndefined()
     })
@@ -97,65 +97,33 @@ describe('the news', () => {
       expect(note).toMatchObject({ actionLabel: COPY['news.show-me'], walk: expect.any(Array) })
     })
 
-    it('offers the guided walk from the production update note', () => {
+    it('walks through edit mode, photo details, the new Widgets, the heart and Background', () => {
       if (!note || note.target === undefined) throw new Error('layout note is not a page callout')
       expect(note.actionLabel).toBe(COPY['news.show-me'])
-      expect(note.walk?.map(({ id }) => id)).toEqual([
-        'tour-edit',
-        'news-photo-details',
-        'tour-add',
-        'tour-photos',
+      expect(note.walk?.map(({ id, target }) => [id, target])).toEqual([
+        ['tour-edit', 'edit'],
+        ['news-photo-details', 'photo-details'],
+        ['news-widgets-add', 'menu-item'],
+        ['news-photo-heart', 'photo-heart'],
+        ['news-background', undefined],
+      ])
+      expect(note.walk?.map((stop) => ('show' in stop ? stop.show : stop.section))).toEqual([
+        { adding: false, editing: false },
+        { adding: false, editing: false, info: true },
+        { adding: true, editing: true },
+        { adding: false, editing: false, info: true },
+        'photos',
       ])
     })
 
-    it('says the page can be edited and where the Clock and Weather options went', () => {
+    it('has its title and body from the copy', () => {
       expect(note?.title).toBe(COPY['news-layout.title'])
-      expect(note?.body).toBe(COPY['news-layout.body'])
-    })
-
-    it('says Add brings widgets back, for a page with the Clock and the Weather both off', () => {
       expect(note?.body).toBe(COPY['news-layout.body'])
     })
 
     it('is shown to anyone with it: not held back by the settings', () => {
       expect(note?.relevant).toBeUndefined()
       expect(note?.available).toBeUndefined()
-    })
-  })
-
-  describe('the update note about Widgets and backgrounds', () => {
-    const note = NEWS.find(
-      (entry): entry is PageCallout =>
-        entry.id === 'widgets-and-backgrounds' && entry.target !== undefined,
-    )
-
-    it('follows the Layout note and introduces the new Widgets, Background tab and photo favourites', () => {
-      expect(NEWS.map(({ id }) => id)).toEqual(['layout', 'widgets-and-backgrounds'])
-      expect(note).toMatchObject({
-        actionLabel: COPY['news.show-me'],
-        body: COPY['news-widgets.body'],
-        target: 'edit',
-        title: COPY['news-widgets.title'],
-      })
-    })
-
-    it('walks through Add, the photo heart, and the Background tab', () => {
-      expect(note?.walk?.map(({ id }) => id)).toEqual([
-        'news-widgets-add',
-        'news-photo-heart',
-        'news-background',
-      ])
-      expect(note?.walk?.map(({ target }) => target)).toEqual([
-        'menu-item',
-        'photo-heart',
-        undefined,
-      ])
-      expect(note?.walk?.map((stop) => ('show' in stop ? stop.show : null))).toEqual([
-        { adding: true, editing: true },
-        { adding: false, editing: false, info: true },
-        null,
-      ])
-      expect(note?.walk?.[2]).toMatchObject({ section: 'photos' })
     })
   })
 })

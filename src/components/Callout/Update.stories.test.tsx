@@ -6,7 +6,6 @@ import { COPY } from '@/onboarding/copy'
 import { onboardingItem } from '@/onboarding/storage'
 import { PAGE_SEEDS, seedPage } from '@/test/seed'
 
-import * as noteStories from './PhaseThreeNote.stories'
 import * as stories from './Update.stories'
 
 type StoryName = Exclude<keyof typeof stories, 'default'>
@@ -37,30 +36,33 @@ async function seed(name: StoryName) {
   vi.stubGlobal('fetch', vi.fn())
 }
 
+const title = () => screen.queryByRole('note')?.querySelector('strong')?.textContent
+const next = () => fireEvent.click(screen.getByRole('button', { name: COPY['tour.next'] }))
+
+/** To the stop about the new Widgets, past the two before it. */
 async function startWalk() {
   fireEvent.click(await screen.findByRole('button', { name: COPY['news.show-me'] }))
-  await screen.findByText(COPY['news-widgets-add.title'])
+  await waitFor(() => expect(title()).toBe(COPY['tour-edit.title']))
+  next()
+  await waitFor(() => expect(title()).toBe(COPY['news-photo-details.title']))
+  next()
+  await waitFor(() => expect(title()).toBe(COPY['news-widgets-add.title']))
 }
 
 describe('the phase three update stories', () => {
-  it('PhaseThreeNote draws the note after the Layout note and starts its walk', async () => {
-    const restore = await (noteStories.Note as unknown as Seeded).beforeEach()
-    if (typeof restore === 'function') restore()
-    vi.stubGlobal('fetch', vi.fn())
+  it('start from the note for 0.3.0, in the words the owner wrote', async () => {
+    await seed('Edit')
     render(<App />)
 
     const note = await screen.findByRole('note')
-    expect(note.textContent).toContain(COPY['news-widgets.title'])
-    expect(note.textContent).toContain(COPY['news-widgets.body'])
-
-    fireEvent.click(await screen.findByRole('button', { name: COPY['news.show-me'] }))
-
-    expect(await screen.findByText(COPY['news-widgets-add.title'])).toBeTruthy()
-    expect(screen.getByText(COPY['news-widgets-add.body'])).toBeTruthy()
+    expect(note.textContent).toContain('Your layout is now fully customizable')
+    expect(note.textContent).toContain(
+      'Add, remove and drag widgets in edit mode, with four new ones to choose from.',
+    )
     expect(vi.mocked(fetch)).not.toHaveBeenCalled()
   })
 
-  it('WidgetsInAdd opens Add and marks the three new Widget choices', async () => {
+  it('WidgetsInAdd opens Add and marks the four new Widget choices', async () => {
     await seed('WidgetsInAdd')
     const { container } = render(<App />)
     await startWalk()
@@ -71,8 +73,8 @@ describe('the phase three update stories', () => {
       ),
     )
     const menu = await screen.findByRole('menu', { name: 'Add a widget' })
-    await waitFor(() => expect(menu.querySelectorAll('.new-mark')).toHaveLength(3))
-    for (const type of ['date', 'analog-clock', 'bookmarks']) {
+    await waitFor(() => expect(menu.querySelectorAll('.new-mark')).toHaveLength(4))
+    for (const type of ['date', 'analog-clock', 'bookmarks', 'quick-dial']) {
       expect(menu.querySelector(`[data-callout-target="menu:${type}"] .new-mark`)).toBeTruthy()
     }
     expect(vi.mocked(fetch)).not.toHaveBeenCalled()
@@ -129,19 +131,41 @@ describe('the phase three update stories', () => {
     expect(vi.mocked(fetch)).not.toHaveBeenCalled()
   })
 
-  it('a colour background skips the missing heart stop and continues to Background', async () => {
-    await seedPage(PAGE_SEEDS.colourDark)
-    await onboardingItem.setValue({ dismissed: ['layout'], welcomed: true })
+  it('keeps focus on Next from stop to stop, whatever opens and closes around it', async () => {
+    await seed('Edit')
     render(<App />)
-    await startWalk()
+    fireEvent.click(await screen.findByRole('button', { name: COPY['news.show-me'] }))
+    for (const stop of [
+      COPY['tour-edit.title'],
+      COPY['news-photo-details.title'],
+      COPY['news-widgets-add.title'],
+      COPY['news-photo-heart.title'],
+    ]) {
+      await waitFor(() => expect(title()).toBe(stop))
+      const button = screen.getByRole('button', { name: COPY['tour.next'] })
+      await waitFor(() => expect(document.activeElement, stop).toBe(button))
+      next()
+    }
+    expect(await screen.findByRole('dialog', { name: 'Settings' })).toBeTruthy()
+  })
+
+  it('a colour background skips the two stops about a photo', async () => {
+    await seedPage(PAGE_SEEDS.colourDark)
+    await onboardingItem.setValue({ dismissed: [], welcomed: true })
+    render(<App />)
+    fireEvent.click(await screen.findByRole('button', { name: COPY['news.show-me'] }))
+    await waitFor(() => expect(title()).toBe(COPY['tour-edit.title']))
     vi.useFakeTimers()
-    fireEvent.click(
-      within(screen.getByRole('note')).getByRole('button', { name: COPY['tour.next'] }),
-    )
-    await act(async () => {})
-    await act(async () => {
-      await vi.advanceTimersByTimeAsync(1_500)
-    })
+    const nextAndWait = async () => {
+      next()
+      await act(async () => {})
+      await act(async () => {
+        await vi.advanceTimersByTimeAsync(1_500)
+      })
+    }
+    await nextAndWait()
+    expect(title()).toBe(COPY['news-widgets-add.title'])
+    await nextAndWait()
 
     const settings = screen.getByRole('dialog', { name: 'Settings' })
     expect(

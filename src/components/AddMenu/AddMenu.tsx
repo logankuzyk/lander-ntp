@@ -106,7 +106,7 @@ export function AddMenu({
       return
     }
     let active = true
-    const ids = MARKS.filter((id) => ['analog-clock', 'bookmarks', 'date'].includes(id))
+    const ids = MARKS.filter((id) => WIDGETS.some(({ type }) => type === id))
     void onboardingItem.getValue().then(async (record) => {
       if (!active || !record) return
       const unseen = ids.filter((id) => !record.dismissed.includes(id))

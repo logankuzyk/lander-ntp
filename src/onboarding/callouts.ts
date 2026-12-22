@@ -81,7 +81,7 @@ export type PageTourStop = CalloutBase & {
    * sits beside the menu: the menu opens upward from the Add button, and a note beside the button
    * would cover it).
    */
-  target: 'menu-item' | 'photo-heart' | 'widget' | CalloutTarget
+  target: 'menu-item' | 'widget' | CalloutTarget
   /** Said at the end of the body; the tour has no stop of its own for the setup button. */
   unlessSetup?: string
   /**
@@ -106,8 +106,8 @@ const EDIT_STOP: PageTourStop = {
 /**
  * The tour a new install is offered after the welcome, in order: edit mode and the Add menu on
  * the page, then the settings panel's Background (its own stop, drawn inside it). Three stops
- * (LR-187); `planTour` picks the ones a page has. The update note's walk is these stops with
- * Photo details after Edit. The words are the owner's.
+ * (LR-187); `planTour` picks the ones a page has. The update note has a walk of its own, which starts
+ * at the same Edit stop. The words are the owner's.
  */
 export const TOUR: readonly TourStop[] = [
   EDIT_STOP,
@@ -128,7 +128,7 @@ export const TOUR: readonly TourStop[] = [
   },
 ]
 
-/** The update note's walk, including the photo-details stop that only makes sense on the page. */
+/** The update note's walk: edit mode, a photo's details, and what is new since 0.2.3. */
 const NEWS_WALK: readonly TourStop[] = [
   // Someone who has had the page for a while has met Chrome's bar already.
   { ...EDIT_STOP, inChrome: undefined },
@@ -136,16 +136,12 @@ const NEWS_WALK: readonly TourStop[] = [
     body: COPY['news-photo-details.body'],
     id: 'news-photo-details',
     show: { adding: false, editing: false, info: true },
-    target: 'edit',
+    target: 'photo-details',
     title: COPY['news-photo-details.title'],
   },
-  ...TOUR.slice(1),
-]
-
-/** The walk shown with the phase 3 update note. */
-const WIDGETS_AND_BACKGROUNDS_WALK: readonly TourStop[] = [
   {
     body: COPY['news-widgets-add.body'],
+    changes: true,
     id: 'news-widgets-add',
     show: { adding: true, editing: true },
     target: 'menu-item',
@@ -172,7 +168,7 @@ const WIDGETS_AND_BACKGROUNDS_WALK: readonly TourStop[] = [
  * tour covers the same ground. To announce a feature, add an entry here (and a stop in TOUR if it
  * earns one).
  *
- * `layout` is the note for the update that put the page on a Layout. It sits at the Edit
+ * `layout` is the one note for 0.3.0, the update that put the page on a Layout. It sits at the Edit
  * button, which is always on the page once the Bottom bar has drawn, so it is not held back by a
  * missing target. Its words have to be true of every page that update leaves, down to one with
  * the Clock and the Weather both off, which is an empty page as before. The Weather's old news,
@@ -189,15 +185,14 @@ export const NEWS: readonly CalloutInfo[] = [
     title: COPY['news-layout.title'],
     walk: NEWS_WALK,
   },
-  {
-    actionLabel: COPY['news.show-me'],
-    body: COPY['news-widgets.body'],
-    id: 'widgets-and-backgrounds',
-    target: 'edit',
-    title: COPY['news-widgets.title'],
-    walk: WIDGETS_AND_BACKGROUNDS_WALK,
-  },
 ]
 
 /** IDs for the New marks shown in the current release. Keep these stable once stored. */
-export const MARKS = ['photos', 'photo-heart', 'date', 'analog-clock', 'bookmarks'] as const
+export const MARKS = [
+  'photos',
+  'photo-heart',
+  'date',
+  'analog-clock',
+  'bookmarks',
+  'quick-dial',
+] as const

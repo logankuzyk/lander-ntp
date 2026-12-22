@@ -8,13 +8,21 @@ import type { Side } from './placeBeside'
  * - `menu:<type>`: the item for a type of Widget in the Add menu.
  * - `widget:<type>`: a Widget's box, by its type, such as `widget:clock`.
  * - `options`: a Widget's Options button, in edit mode.
+ * - `photo-details`: the photo's details, while they are open, and `photo-heart` the heart in them.
  * - `setup`: a Widget's setup button.
  *
  * Wherever more than one has the same value, such as two Widgets of one type, the first in the
  * order of the page is the one pointed at.
  */
 export type CalloutTarget =
-  'add' | 'edit' | 'options' | 'photo-heart' | 'setup' | `menu:${string}` | `widget:${string}`
+  | 'add'
+  | 'edit'
+  | 'options'
+  | 'photo-details'
+  | 'photo-heart'
+  | 'setup'
+  | `menu:${string}`
+  | `widget:${string}`
 
 /** The attribute that says what a thing on the page is, to a callout. */
 export const TARGET_ATTRIBUTE = 'data-callout-target'

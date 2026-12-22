@@ -26,8 +26,6 @@ const KEYS = [
   'news-layout.body',
   'news-photo-details.title',
   'news-photo-details.body',
-  'news-widgets.title',
-  'news-widgets.body',
   'news-widgets-add.title',
   'news-widgets-add.body',
   'news-photo-heart.title',
