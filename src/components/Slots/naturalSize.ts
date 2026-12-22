@@ -16,12 +16,18 @@ const clockDigits = (slot: Slot) =>
 
 export const SCALE = { L: 1.33, M: 1, S: 0.75 } as const
 
-/** Each look of the Date, with the longest words in it. */
-const DATE_SIZE: Record<string, Size> = {
-  card: { height: 126, width: 190 },
-  line: { height: 37, width: 480 },
-  month: { height: 260, width: 260 },
-  week: { height: 70, width: 330 },
+/** The Date as it was measured, with the longest words its options allow. */
+function dateSize({ format, look, showYear }: Record<string, unknown>): Size {
+  switch (look) {
+    case 'card':
+      return { height: 124, width: 140 }
+    case 'month':
+      return { height: 248, width: 252 }
+    case 'week':
+      return { height: 62, width: 312 }
+    default:
+      return { height: 38, width: (format === 'long' ? 390 : 190) + (showYear ? 90 : 0) }
+  }
 }
 
 function mediumSize({ options, slot, type }: PlacedWidget): Size {
@@ -37,7 +43,7 @@ function mediumSize({ options, slot, type }: PlacedWidget): Size {
         width: digits * (options.showSeconds ? 5 : 3.2),
       }
     case 'date':
-      return DATE_SIZE[String(options.look)] ?? DATE_SIZE.line!
+      return dateSize(options)
     default:
       return { height: 176, width: 208 }
   }
