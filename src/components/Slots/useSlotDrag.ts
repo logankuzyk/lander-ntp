@@ -289,6 +289,7 @@ export function useSlotDrag({
     const id = item?.dataset.slotItem
     const from = id && placeOf(latest.current, id)
     if (!item || !id || !from) return
+    endPress()
     press.current = {
       began: event.timeStamp,
       cancelled: false,
@@ -307,7 +308,6 @@ export function useSlotDrag({
     }
     // The rest of the press is heard on the document: the pointer may be off the Widget, or off
     // the page, before a drag has taken it, and a release there must still end the press.
-    listening.current?.abort()
     const { signal } = (listening.current = new AbortController())
     const again = { capture: true, signal }
     document.addEventListener('pointerdown', (down) => live.current.pressedAgain(down), again)
