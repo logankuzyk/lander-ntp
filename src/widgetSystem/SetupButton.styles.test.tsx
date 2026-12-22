@@ -59,15 +59,9 @@ describe('the setup button styles', () => {
     )
   })
 
-  it('keeps clear of the Options button and the name in edit mode, in a box tall enough to', () => {
-    const edit = css.indexOf('.slots--editing .widget-setup {')
-    expect(edit).toBeGreaterThan(-1)
-    // Inside a container query on the box's height, which is what makes room for the margins.
-    const query = css.lastIndexOf('@container', edit)
-    expect(query).toBeGreaterThan(-1)
-    expect(css.slice(query, edit)).toMatch(/min-height/)
-    const text = css.slice(edit, css.indexOf('}', edit))
-    expect(text).toMatch(/margin-block:\s*2\.25rem/)
-    expect(text).toMatch(/max-height:\s*calc\(100% - 4rem\)/)
+  it('wraps its words, as nothing else says how wide it may be', () => {
+    for (const selector of ['.widget-setup', '.widget-state']) {
+      expect(rule(selector)).toMatch(/max-width:\s*16rem/)
+    }
   })
 })

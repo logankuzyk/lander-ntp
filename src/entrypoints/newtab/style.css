@@ -296,75 +296,71 @@ body {
   }
 }
 
+/* Bookmarks: a site to a line, as big as the Weather's lines. */
 .bookmarks {
-  position: absolute;
-  inset: 0;
-  display: flex;
-  flex-direction: column;
-  min-width: 0;
-  width: 100%;
+  display: grid;
+  justify-items: var(--widget-align);
+  gap: 0.5em;
+  font-size: calc(0.875rem * var(--widget-size));
 }
 
 .bookmarks__folder {
-  flex: 0 0 calc(100% / var(--bookmarks-total-rows));
-  font-size: 0.85em;
-  font-weight: 600;
-  line-height: 1;
+  max-width: 14em;
   margin: 0;
   overflow: hidden;
+  font-size: 0.857em;
+  font-weight: 600;
+  opacity: 0.85;
   text-overflow: ellipsis;
   white-space: nowrap;
 }
 
 .bookmarks__items {
   display: grid;
-  flex: 1;
-  grid-auto-flow: row;
-  grid-template-columns: repeat(var(--bookmarks-columns), minmax(0, 1fr));
-  grid-template-rows: repeat(var(--bookmarks-rows), minmax(0, 1fr));
-  min-height: 0;
-  min-width: 0;
-  overflow: hidden;
-  width: 100%;
+  grid-auto-flow: column;
+  grid-template-rows: repeat(var(--bookmarks-rows), auto);
+  justify-items: var(--widget-align);
+  column-gap: 1.5em;
+  margin: 0;
+  padding: 0;
+  list-style: none;
 }
 
-.bookmarks__tile {
-  container-type: size;
-  min-width: 0;
-  min-height: 0;
+.bookmarks__item .quick-dial {
+  flex-direction: row;
+  justify-content: start;
+  gap: 0.6em;
+  width: auto;
+  height: 1.75em;
+  font-size: inherit;
 }
 
-.bookmarks__tile .quick-dial {
-  width: 100%;
-  height: 100%;
-  font-size: clamp(10px, 33cqh, 22px);
+/* The icons line up on the outside, as the words do on the left. */
+.widget-box[data-slot$='right'] .bookmarks__item .quick-dial {
+  flex-direction: row-reverse;
 }
 
-.bookmarks__more {
-  color: inherit;
-  min-width: 0;
-  overflow: hidden;
-  text-decoration: none;
-  text-overflow: ellipsis;
-  white-space: nowrap;
+.bookmarks__item .quick-dial__icon {
+  flex: none;
+  width: 1.2em;
+  height: 1.2em;
 }
 
-.bookmarks__more {
-  align-self: center;
-  font-size: 0.9em;
-  justify-self: center;
+.bookmarks__item .quick-dial__icon > span {
+  font-size: 0.75em;
+}
+
+.bookmarks__item .quick-dial__label {
+  max-width: 13em;
 }
 
 .bookmarks__empty {
-  align-self: center;
-  margin: auto;
+  margin: 0;
 }
 
 /*
- * A Widget of a type this version does not know, which it keeps and cannot draw, draws the shared panel below (.widget-state). Its words
- * are cut to four lines, and in a narrow box (a phone's two columns are about 56px) the panel
- * also drops its name line and takes less room, so that nothing is clipped to a word's first
- * letters or wrapped over the whole box. The box's name, read out, has the type.
+ * A Widget of a type this version does not know, which it keeps and cannot draw, has the shared
+ * panel below (.widget-state). Its words are cut to four lines, as a stored type can be any length.
  */
 .widget-state--unknown .widget-state__message {
   display: -webkit-box;
@@ -374,32 +370,16 @@ body {
   -webkit-line-clamp: 4;
 }
 
-@container (max-width: 8rem) {
-  /* Twice the class: .widget-state, which comes after this, has the type and padding to beat. */
-  .widget-state.widget-state--unknown {
-    padding: 0.25rem 0.375rem;
-    font-size: 0.6875rem;
-  }
-
-  .widget-state--unknown .widget-state__name {
-    display: none;
-  }
-}
-
 /*
  * What a Widget's box says when it has nothing to show (loading, failed, switched off): a small
- * panel in the popovers' look, centred in the box like any content, with the Widget's name and
- * one line. It never makes the box bigger or smaller: it takes at most the box's width and
- * wraps, and its type and padding give way to the box's smallest size (2 by 2 cells is about
- * 200 by 160px on a laptop) with container units.
+ * panel in the popovers' look, with the Widget's name and one line, which wraps if it is long. It
+ * is the same size at Small and Large, so that it can always be read.
  */
 .widget-state {
   box-sizing: border-box;
   display: grid;
   gap: 0.125rem;
-  max-width: 100%;
-  max-height: 100%;
-  overflow: hidden;
+  max-width: 16rem;
   padding: 0.875rem 1rem;
   font-size: 0.875rem;
   line-height: 1.25;
@@ -419,10 +399,8 @@ body {
 
 /*
  * The setup button: what a Widget shows in place of its content while it needs something from
- * the user. The same panel as .widget-state (loading and error), and sized the same way, but a
- * button: the Widget's name above the need's words, centred in the box, and never bigger than
- * it. It takes at most the box's width and wraps; its type and padding give way to the box's
- * smallest size (2 by 2 cells is about 200 by 160px on a laptop) with container units.
+ * the user. The same panel as .widget-state (loading and error), but a button: the Widget's name
+ * above the need's words.
  */
 .widget-setup {
   box-sizing: border-box;
@@ -430,16 +408,11 @@ body {
   position: relative;
   z-index: 2;
   gap: 0.125rem;
-  max-width: 100%;
-  max-height: 100%;
-  overflow: hidden;
-  /* In ems, so the padding follows the type down on a narrow window. */
+  max-width: 16rem;
   padding: 1em 1.15em;
   border: 1px solid rgb(255 255 255 / 25%);
   color: inherit;
   font: inherit;
-  /* 0.875rem from about 93px wide up (the Weather's smallest box on a 600px window, or any
-     laptop's), then smaller with the box, so the widest word still fits a 58px box (390px). */
   font-size: 0.875rem;
   line-height: 1.25;
   text-align: inherit;
@@ -489,27 +462,6 @@ body {
   font-weight: 400;
   opacity: 0.8;
   overflow-wrap: anywhere;
-}
-
-/*
- * In edit mode the frame keeps the top left corner for the Options button (to 2rem down) and the
- * bottom left for the name (from 1.625rem up). At the Weather's smallest box on a short window
- * (127 by 128px, 800 by 600) the button, centred, ran under the Options button, so it keeps clear
- * of both: a margin at each end (and, in the shortest, tighter padding). Only where the box is
- * tall enough to hold that; shorter boxes cannot clear both.
- */
-@container (min-height: 7.75rem) {
-  .slots--editing .widget-setup {
-    max-height: calc(100% - 4rem);
-    margin-block: 2.25rem 1.75rem;
-  }
-}
-
-/* A short box (the smallest, on a short window) has no room for the full padding as well. */
-@container (min-height: 7.75rem) and (max-height: 9rem) {
-  .slots--editing .widget-setup {
-    padding-block: 0.25em;
-  }
 }
 
 /*

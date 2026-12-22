@@ -2,7 +2,7 @@ import type { ComponentChildren, JSX } from 'preact'
 import { useEffect, useRef, useState } from 'preact/hooks'
 
 import { useEditMode } from '@/components/EditMode/useEditMode'
-import { FIXED_REM, SCALE } from '@/components/Slots/naturalSize'
+import { SCALE } from '@/components/Slots/naturalSize'
 import type { Slot } from '@/layout/slots'
 
 import type {
@@ -94,7 +94,6 @@ export function Box({
   const removal = useRemoval()
   const optionsId = editing && options.available ? id : undefined
   const removeId = editing && removal.available ? (id ?? placedId) : undefined
-  const fixed = FIXED_REM[widget]
   const frame = editing
     ? {
         onKeyDown:
@@ -131,11 +130,6 @@ export function Box({
       style={
         {
           '--widget-size': SCALE[size],
-          ...(fixed && {
-            containerType: 'size',
-            height: `calc(${fixed.height}rem * var(--widget-size))`,
-            width: `calc(${fixed.width}rem * var(--widget-size))`,
-          }),
         } as JSX.CSSProperties
       }
       {...frame}

@@ -2,14 +2,6 @@ import type { PlacedWidget, Slot } from '@/layout/slots'
 
 type Size = { height: number; width: number }
 
-/**
- * In rem. Temporary: the box the Bookmarks fill, which is their Medium cells at 1440 by 900, until
- * they are sized by their own content.
- */
-export const FIXED_REM: Record<string, Size> = {
-  bookmarks: { height: 25.5, width: 14.5 },
-}
-
 /** The Clock's digits, as the styles size them: half as big in any Slot but the middle one. */
 const clockDigits = (slot: Slot) =>
   Math.min(144, Math.max(64, window.innerWidth * 0.16)) * (slot === 'middle-centre' ? 1 : 0.5)
@@ -34,12 +26,16 @@ function dateSize({ format, look, showYear }: Record<string, unknown>): Size {
 }
 
 function mediumSize({ options, slot, type }: PlacedWidget): Size {
-  const fixed = FIXED_REM[type]
-  if (fixed) return { height: fixed.height * 16, width: fixed.width * 16 }
   const digits = clockDigits(slot)
   switch (type) {
     case 'analog-clock':
       return { height: digits * 1.05, width: digits * 1.05 }
+    case 'bookmarks':
+      // A full column of eight, or two: how many sites there are is not known yet.
+      return {
+        height: 230,
+        width: options.atMost === undefined || options.atMost === '8' ? 210 : 440,
+      }
     case 'clock':
       return {
         height: digits * 1.05 + (options.showDate ? 32 : 0),
