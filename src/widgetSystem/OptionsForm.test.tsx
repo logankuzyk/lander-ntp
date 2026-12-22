@@ -99,6 +99,35 @@ afterEach(() => {
 })
 
 describe('OptionsForm', () => {
+  it('leaves an option out while what else is chosen gives it nothing to do, and keeps its value', () => {
+    const definition: typeof example = {
+      ...example,
+      options: [
+        { ...example.options[0]!, when: ({ size }) => size === 'large' },
+        example.options[1]!,
+      ],
+    }
+    const { onChange } = draw({ definition, options: { flag: false, size: 'small' } })
+    expect(screen.queryByRole('switch', { name: 'Flag' })).toBeNull()
+
+    fireEvent.click(screen.getByRole('combobox', { name: 'Size' }))
+    fireEvent.click(screen.getByRole('option', { name: 'Large' }))
+    expect(onChange).toHaveBeenCalledWith({ flag: false, size: 'large' })
+  })
+
+  it('has it when the stored options, as the Widget reads them, give it something to do', () => {
+    const definition: typeof example = {
+      ...example,
+      options: [
+        { ...example.options[0]!, when: ({ size }) => size === 'small' },
+        example.options[1]!,
+      ],
+    }
+    // Nothing stored: the size is read as its default.
+    draw({ definition, options: {} })
+    expect(screen.getByRole('switch', { name: 'Flag' })).toBeTruthy()
+  })
+
   it('disables extra Weather lines at 1 by 1 and describes how to show them', () => {
     const options = defaultOptions(weatherDefinition)
     render(

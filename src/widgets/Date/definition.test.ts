@@ -1,32 +1,22 @@
 import { describe, expect, it } from 'vitest'
 
-import { readOptions } from '@/widgetSystem/options'
+import { defaultOptions, readOptions } from '@/widgetSystem/options'
 
 import { dateDefinition } from './definition'
 
 describe('Date definition', () => {
-  it('declares the three centred sizes', () => {
-    expect(dateDefinition.sizes).toEqual({
-      L: { h: 4, w: 4 },
-      M: { h: 2, w: 4 },
-      S: { h: 2, w: 2 },
-    })
+  it('has only the options that do something for the look it has', () => {
+    const shown = (look: string) =>
+      dateDefinition.options.filter(({ when }) => !when || when({ look })).map(({ id }) => id)
+    expect(shown('line')).toEqual(['look', 'format', 'showYear'])
+    expect(shown('card')).toEqual(['look', 'format', 'showYear'])
+    expect(shown('week')).toEqual(['look', 'format', 'weekStartsOn', 'weekNumbers'])
+    expect(shown('month')).toEqual(['look', 'format', 'showYear', 'weekStartsOn', 'weekNumbers'])
   })
 
-  it('starts within its smallest and largest sizes and exposes all five options', () => {
-    const { h, w } = dateDefinition.sizes.M
-    const smallest = dateDefinition.sizes.S
-    expect(w).toBeGreaterThanOrEqual(smallest.w)
-    expect(h).toBeGreaterThanOrEqual(smallest.h)
-    expect(w).toBeLessThanOrEqual(dateDefinition.sizes.L.w)
-    expect(h).toBeLessThanOrEqual(dateDefinition.sizes.L.h)
-    expect(dateDefinition.options.map(({ id }) => id)).toEqual([
-      'format',
-      'showYear',
-      'monthGrid',
-      'weekStartsOn',
-      'weekNumbers',
-    ])
+  it('is a line until another look is chosen, whatever a test build stored', () => {
+    expect(defaultOptions(dateDefinition)).toMatchObject({ look: 'line' })
+    expect(readOptions(dateDefinition, { monthGrid: true })).toMatchObject({ look: 'line' })
   })
 
   it('draws defaults for invalid stored options without changing the stored bytes', () => {
@@ -34,7 +24,7 @@ describe('Date definition', () => {
     const before = JSON.stringify(stored)
     expect(readOptions(dateDefinition, stored)).toMatchObject({
       format: 'short',
-      monthGrid: true,
+      look: 'line',
       retained: { v: 2 },
       showYear: false,
       weekNumbers: false,

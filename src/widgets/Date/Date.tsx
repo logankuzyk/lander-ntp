@@ -1,7 +1,5 @@
 import { useEffect, useState } from 'preact/hooks'
 
-import type { Cells } from '@/widgetSystem/definition'
-
 import {
   type DateFormat,
   formatDateLine,
@@ -14,27 +12,21 @@ import {
   weekStrip,
 } from './dateParts'
 
+/** How the Date is drawn: one line, a card with the day large, this week, or this month. */
+export type DateLook = 'card' | 'line' | 'month' | 'week'
+
 export type DateProps = {
-  cells: Cells
   format: DateFormat
   locale?: string
-  monthGrid: boolean
+  look: DateLook
   showYear: boolean
   simulatedToday?: Date
   weekNumbers: boolean
   weekStartsOn: WeekStart
 }
 
-const WIDE_GLYPH =
-  /[\p{Script=Han}\p{Script=Hiragana}\p{Script=Katakana}\p{Script=Hangul}\u3000-\u303f\uff01-\uff60]/u
-
-function estimatedLineWidth(text: string) {
-  const width = Array.from(text).reduce(
-    (total, glyph) => total + (WIDE_GLYPH.test(glyph) ? 1 : 0.7),
-    0,
-  )
-  return Number(width.toFixed(1))
-}
+/** The ISO number of a drawn week, which is its Thursday's whichever day it starts on. */
+const weekNumber = (days: readonly Date[]) => isoWeek(days.find((day) => day.getDay() === 4)!)
 
 /** Re-renders at local midnight and when a background tab becomes visible again. */
 function useToday(simulatedToday?: Date) {
@@ -68,27 +60,32 @@ function useToday(simulatedToday?: Date) {
 }
 
 export function Date({
-  cells,
   format,
   locale,
-  monthGrid,
+  look,
   showYear,
   simulatedToday,
   weekNumbers,
   weekStartsOn,
 }: DateProps) {
   const today = useToday(simulatedToday)
-  const isWeekStrip = cells.w >= 5 && cells.h <= 2
-  const isMonthGrid = !isWeekStrip && monthGrid && cells.w >= 3 && cells.h >= 3
-  const isLine = !isWeekStrip && !isMonthGrid && cells.h === 1
 
-  if (isWeekStrip) {
+  if (look === 'week') {
     const days = weekStrip(today, weekStartsOn)
     return (
       <div
         aria-label={formatMonth(today, locale)}
         class={`date date--week${format === 'long' ? ' date--long' : ''}`}
       >
+        {weekNumbers && (
+          <span class="date__week-of-year">
+            <span aria-hidden="true">#</span>
+            <span>
+              <span class="visually-hidden">Week </span>
+              {weekNumber(days)}
+            </span>
+          </span>
+        )}
         {days.map((day) => (
           <time
             aria-current={day.toDateString() === today.toDateString() ? 'date' : undefined}
@@ -104,7 +101,7 @@ export function Date({
     )
   }
 
-  if (isMonthGrid) {
+  if (look === 'month') {
     const weeks = monthWeeks(today, weekStartsOn)
     return (
       <div class={`date date--grid${format === 'long' ? ' date--long' : ''}`}>
@@ -130,7 +127,7 @@ export function Date({
             ...(weekNumbers
               ? [
                   <span class="date__week-number" key={`week-${index}`}>
-                    {isoWeek(week.find((day) => day.getDay() === 4)!)}
+                    {weekNumber(week)}
                   </span>,
                 ]
               : []),
@@ -150,15 +147,13 @@ export function Date({
     )
   }
 
-  if (isLine) {
-    const line = formatDateLine(today, { format, locale, showYear })
+  if (look === 'line') {
     return (
       <time
         class={`date date--line${format === 'long' ? ' date--long' : ''}`}
         dateTime={today.toISOString()}
-        style={{ '--date-em-width': Math.max(1, estimatedLineWidth(line)) }}
       >
-        {line}
+        {formatDateLine(today, { format, locale, showYear })}
       </time>
     )
   }
