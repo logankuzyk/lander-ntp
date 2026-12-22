@@ -108,7 +108,6 @@ export function createBookmarksDefinition(
       { control: 'switch', default: true, id: 'showFolderName', label: 'Show the folder name' },
       { control: 'switch', default: false, id: 'openInNewTab', label: 'Open in a new tab' },
     ],
-    sizes: { L: { h: 4, w: 4 }, M: { h: 4, w: 2 }, S: { h: 2, w: 2 } },
     source: { kind: 'watched', source: bookmarksSource(port) },
     summary: ({ folder: value }) => {
       if (value === BAR) return 'Bookmarks bar'

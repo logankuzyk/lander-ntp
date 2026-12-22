@@ -1,7 +1,6 @@
 import { act, render, screen } from '@testing-library/preact'
 import { describe, expect, it, vi } from 'vitest'
 
-import { EXAMPLE_SIZES } from '@/test/fixtures'
 import { clockDefinition } from '@/widgets/Clock/definition'
 
 import type { WidgetDefinition } from './definition'
@@ -37,7 +36,6 @@ const example = (needs?: readonly Need<Options>[]): WidgetDefinition<Options> =>
       label: 'Place',
     },
   ],
-  sizes: EXAMPLE_SIZES,
   summary: (options) => options.place,
   type: 'example',
   View: ({ options }) => <p class="example">{options.place}</p>,

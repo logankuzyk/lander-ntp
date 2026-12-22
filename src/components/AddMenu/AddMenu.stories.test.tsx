@@ -179,8 +179,8 @@ describe('the Add menu stories', () => {
     expect(screen.queryByRole('dialog')).toBeNull()
   })
 
-  it('EmptyGrid seeds an update with the Clock and the Weather off, and a Clock can be added', async () => {
-    await seed('EmptyGrid')
+  it('EmptyPage seeds an update with the Clock and the Weather off, and a Clock can be added', async () => {
+    await seed('EmptyPage')
     const { container } = render(<App />)
     await waitFor(() => expect(container.querySelector('.slots')).not.toBeNull())
     expect(container.querySelectorAll('.widget-box')).toHaveLength(0)

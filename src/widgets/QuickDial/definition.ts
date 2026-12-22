@@ -53,7 +53,6 @@ export const quickDialDefinition: WidgetDefinition<QuickDialOptions> = {
     { control: 'colour', default: '#ffffff', id: 'colour', label: 'Icon colour', when: showsIcon },
     { control: 'switch', default: false, id: 'newTab', label: 'Open in a new tab' },
   ],
-  sizes: { L: { h: 1, w: 1 }, M: { h: 1, w: 1 }, S: { h: 1, w: 1 } },
   summary: ({ label, url }) => {
     const address = tidyUrl(url)
     return label.trim() || (address ? new URL(address).hostname : undefined)

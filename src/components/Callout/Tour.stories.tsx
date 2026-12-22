@@ -189,9 +189,9 @@ export const ClockAndWeather: Story = {
 }
 
 /** An empty page: the same three stops (2 of 3 is Add). */
-export const EmptyGrid: Story = {
+export const EmptyPage: Story = {
   beforeEach: async () => {
-    await seedPage(PAGE_SEEDS.tourEmptyGrid)
+    await seedPage(PAGE_SEEDS.tourEmptyPage)
     return sendNothing()
   },
   play: async ({ canvasElement }) => {

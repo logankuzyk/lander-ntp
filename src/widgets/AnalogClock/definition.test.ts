@@ -7,10 +7,6 @@ import { defaultOptions, readOptions } from '@/widgetSystem/options'
 import { analogClockDefinition } from './definition'
 
 describe('the Analog clock definition', () => {
-  it('starts at its medium size', () => {
-    expect(analogClockDefinition.sizes.M).toEqual({ h: 2, w: 2 })
-  })
-
   it('reads only valid option values, defaulting missing and invalid values', () => {
     expect(readOptions(analogClockDefinition, { face: 'numerals', showDate: true })).toEqual({
       face: 'numerals',
@@ -24,14 +20,9 @@ describe('the Analog clock definition', () => {
     })
   })
 
-  it('has no Needs or Source and declares the three centred sizes', () => {
+  it('has no Needs or Source', () => {
     expect(analogClockDefinition.needs).toBeUndefined()
     expect(analogClockDefinition.source).toBeUndefined()
-    expect(analogClockDefinition.sizes).toEqual({
-      L: { h: 4, w: 4 },
-      M: { h: 2, w: 2 },
-      S: { h: 1, w: 1 },
-    })
   })
 
   it('uses the page-wide 12-hour value when labeling the dial', () => {
@@ -40,7 +31,6 @@ describe('the Analog clock definition', () => {
     try {
       const { container } = render(
         h(analogClockDefinition.View, {
-          cells: { h: 2, w: 2 },
           context: undefined,
           options: defaultOptions(analogClockDefinition),
           page: { hour12: true },

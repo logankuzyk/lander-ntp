@@ -203,7 +203,7 @@ describe('the tour stories’ seeds', () => {
   })
 
   it('give a new install an empty page when the Clock and the Weather are off', async () => {
-    await seedPage(PAGE_SEEDS.tourEmptyGrid)
+    await seedPage(PAGE_SEEDS.tourEmptyPage)
     const { container } = render(<App />)
 
     expect(
