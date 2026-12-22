@@ -345,7 +345,7 @@ describe('Slots, dragging a Widget', () => {
 
   describe('a move with no button down, which is a release that has not been heard of', () => {
     const drag = () => {
-      const now = vi.spyOn(Event.prototype, 'timeStamp', 'get').mockReturnValue(1000)
+      vi.useFakeTimers()
       const page = draw(layoutOf(['a', 'top-left']))
       const clicked = vi.fn()
       const button = itemOf('a').appendChild(document.createElement('button'))
@@ -354,46 +354,62 @@ describe('Slots, dragging a Widget', () => {
         [50, 40],
         [1300, 100],
       ])
-      const loose = (ms: number) => {
-        now.mockReturnValue(1000 + ms)
-        pointer(itemOf('a'), 'pointermove', [1300, 120], { buttons: 0 })
-      }
-      return { ...page, button, clicked, loose }
+      return { ...page, button, clicked }
     }
+    afterEach(() => {
+      // What a drag has left running, such as swallowing its click, is not the next test's.
+      vi.advanceTimersByTime(200)
+      vi.useRealTimers()
+    })
 
-    it('waits for the release, which drops the Widget and presses nothing', () => {
-      const { button, clicked, commit, loose } = drag()
-      loose(0)
-      loose(50)
+    // Chrome takes the pointer from the Widget first, then sends the move.
+    const signs: [string, string[]][] = [
+      ['a move', ['pointermove']],
+      ['the pointer being taken', ['lostpointercapture']],
+      ['both', ['lostpointercapture', 'pointermove', 'pointermove']],
+    ]
+    const letGo = (types: string[]) => {
+      for (const type of types) pointer(itemOf('a'), type, [1300, 120], { buttons: 0 })
+    }
+    const wait = (ms: number) => act(() => void vi.advanceTimersByTime(ms))
+
+    it.each(signs)('waits for the release after %s: it drops, and presses nothing', (_, types) => {
+      const { button, clicked, commit } = drag()
+      letGo(types)
+      wait(50)
       expect(area('target')).toEqual([2])
       pointer(itemOf('a'), 'pointerup', [1300, 120])
       button.click()
+      wait(500)
+      expect(commit).toHaveBeenCalledTimes(1)
       expect(order(commit.mock.calls[0]?.[0])).toEqual(['a@top-right'])
       expect(clicked).not.toHaveBeenCalled()
     })
 
-    it('goes on with the drag when the button turns out to be down', () => {
-      const { commit, loose } = drag()
-      loose(0)
+    it.each(signs)('goes on after %s when the button turns out to be down', (_, types) => {
+      const { commit } = drag()
+      const capture = vi.spyOn(itemOf('a'), 'setPointerCapture').mockImplementation(() => {})
+      letGo(types)
+      wait(50)
       pointer(itemOf('a'), 'pointermove', [1300, 700])
-      loose(500)
+      wait(500)
+      expect(capture).toHaveBeenCalledTimes(1)
       expect(area('target')).toEqual([8])
       pointer(itemOf('a'), 'pointerup', [1300, 700])
       expect(order(commit.mock.calls[0]?.[0])).toEqual(['a@bottom-right'])
     })
 
-    it('lands the Widget where it is shown when no release comes, and a late click presses nothing', async () => {
-      const { button, clicked, commit, loose } = drag()
-      loose(0)
-      loose(150)
+    it.each(signs)('lands it where it is shown when none comes after %s', (_, types) => {
+      const { button, clicked, commit } = drag()
+      letGo(types)
+      wait(150)
       expect(document.querySelectorAll('.slots__area')).toHaveLength(0)
       expect(order(commit.mock.calls[0]?.[0])).toEqual(['a@top-right'])
-      await new Promise((resolve) => setTimeout(resolve, 5))
+      // Its click may still come, and presses nothing. The next one does.
       pointer(itemOf('a'), 'pointerup', [1300, 120])
       button.click()
       expect(clicked).not.toHaveBeenCalled()
       expect(commit).toHaveBeenCalledTimes(1)
-
       pointer(button, 'pointerdown', [1300, 40])
       pointer(button, 'pointerup', [1300, 40])
       button.click()
@@ -671,10 +687,11 @@ describe('Slots, dragging a Widget', () => {
       isBack(commit)
     })
 
-    it('the Widget losing the pointer puts it back, and its text losing it does not', () => {
+    it('the Widget losing the pointer as it is taken from the page puts it back, and its text losing it does not', () => {
       const { commit } = lifted()
       pointer(document.querySelector('.clock__time')!, 'lostpointercapture', [1300, 100])
       expect(document.querySelectorAll('.slots__area')).toHaveLength(9)
+      vi.spyOn(itemOf('a'), 'isConnected', 'get').mockReturnValue(false)
       pointer(itemOf('a'), 'lostpointercapture', [1300, 100])
       isBack(commit)
     })

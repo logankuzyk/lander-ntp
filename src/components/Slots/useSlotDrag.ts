@@ -15,7 +15,7 @@ const TOUCH_DISTANCE = 10
 /** The most a press on a Widget moves, and the longest it lasts, to press what it is on. */
 const CLICK_DISTANCE = 2
 const CLICK_MS = 500
-/** How long a pointer moves with no button down before its release is taken to have been missed. */
+/** How long a release is waited for once the pointer looks to have let go, before it was missed. */
 const MISSED_MS = 100
 /** How near the top or bottom of a page that scrolls the pointer has it scroll along, in pixels. */
 const SCROLL_EDGE = 56
@@ -45,8 +45,6 @@ type Press = {
   id: string
   /** The Widget's own element, which is moved by its transform. */
   item: HTMLElement
-  /** When the pointer first moved with no button down, if it has not had one down since. */
-  loose: number | null
   /** The Layout a release now would save: as it was, unless the pointer is over a Slot with room. */
   next: Layout
   pointerId: number
@@ -106,6 +104,8 @@ export function useSlotDrag({
   // The listeners on the document for as long as there is a press: aborted when it ends.
   const listening = useRef<AbortController | null>(null)
   const scrolling = useRef(0)
+  /** Running while the pointer looks to have let go and its release has not been heard. */
+  const waiting = useRef<ReturnType<typeof setTimeout>>()
   const latest = useRef(layout)
   latest.current = layout
 
@@ -128,6 +128,8 @@ export function useSlotDrag({
   /** The press is over: nothing more is listened for. */
   const endPress = useCallback(() => {
     press.current = null
+    clearTimeout(waiting.current)
+    waiting.current = undefined
     cancelAnimationFrame(scrolling.current)
     listening.current?.abort()
     listening.current = null
@@ -246,6 +248,14 @@ export function useSlotDrag({
     scrolling.current = requestAnimationFrame(() => live.current.scrollAlong())
   }
 
+  const capture = (held: Press) => {
+    try {
+      held.item.setPointerCapture(held.pointerId)
+    } catch {
+      // The pointer is gone already (a touch lifted): its release has nothing to drop.
+    }
+  }
+
   const start = (held: Press) => {
     const from = placeOf(latest.current, held.id)
     const canvas = content.current
@@ -259,11 +269,7 @@ export function useSlotDrag({
       y: (held.y - page.top - drawn.box.y) / drawn.box.height,
     }
     held.started = true
-    try {
-      held.item.setPointerCapture(held.pointerId)
-    } catch {
-      // The pointer is gone already (a touch lifted): its release has nothing to drop.
-    }
+    capture(held)
     // A landing still under way would hold it: the Widget is taken from where it is going.
     for (const animation of held.item.getAnimations?.() ?? []) animation.finish()
     held.item.classList.add('slots__item--lifted')
@@ -293,7 +299,6 @@ export function useSlotDrag({
       grip: { x: 0, y: 0 },
       id,
       item,
-      loose: null,
       next: latest.current,
       pointerId: event.pointerId,
       pointerType: event.pointerType,
@@ -314,19 +319,17 @@ export function useSlotDrag({
   const onPointerMove = (event: PointerEvent) => {
     const held = press.current
     if (!held || held.pointerId !== event.pointerId) return
-    // A mouse or pen that moves with no button down has been released. The release can be right behind
-    // the move, and is waited for; if it does not come, it was where nothing saw it (outside the
-    // window), and the press is over. A touch has no button to look at.
+    // A mouse or pen that moves with no button down has been released. A touch has no button to look at.
     if (held.pointerType !== 'touch' && event.buttons === 0) {
-      held.loose ??= event.timeStamp
-      if (event.timeStamp - held.loose < MISSED_MS) return
-      endPress()
-      if (!held.started) return
-      swallowClick(true)
-      if (!held.cancelled) drop(held)
+      awaitRelease()
       return
     }
-    held.loose = null
+    if (waiting.current !== undefined) {
+      // It had not: the drag goes on, with the pointer the browser may have taken from it.
+      clearTimeout(waiting.current)
+      waiting.current = undefined
+      if (held.started) capture(held)
+    }
     if (held.cancelled) return
     if (!held.started) {
       const far = held.pointerType === 'touch' ? TOUCH_DISTANCE : MOUSE_DISTANCE
@@ -371,6 +374,21 @@ export function useSlotDrag({
     if (held.next !== latest.current) commit?.(held.next)
   }
 
+  /**
+   * The pointer looks to have let go. Its release can be right behind, so it is waited for. If it does
+   * not come it was where nothing saw it (outside the window), and the Widget lands where it is shown.
+   */
+  const awaitRelease = () => {
+    if (waiting.current !== undefined) return
+    waiting.current = setTimeout(() => {
+      const held = press.current
+      endPress()
+      if (!held?.started) return
+      swallowClick(true)
+      if (!held.cancelled) live.current.drop(held)
+    }, MISSED_MS)
+  }
+
   const onPointerUp = (event: PointerEvent) => {
     const held = press.current
     if (!held || held.pointerId !== event.pointerId) return
@@ -403,6 +421,7 @@ export function useSlotDrag({
   // What the document's listeners call: the latest render's, which close over nothing but refs.
   const calls = {
     carryOn,
+    drop,
     move: onPointerMove,
     scrollAlong,
     stop: onPointerCancel,
@@ -411,11 +430,14 @@ export function useSlotDrag({
   const live = useRef(calls)
   live.current = calls
 
-  // The Widget lost the pointer while it was down (it was taken out of the page). Only its own: a
-  // touch is held by whatever it fell on, and taking it for the Widget lets go of that first.
+  // The Widget lost the pointer with no release: it was taken out of the page, or the browser found no
+  // button down, which it says before the move that shows it. Only its own: a touch is held by
+  // whatever it fell on, and taking it for the Widget lets go of that first.
   const onLostPointerCapture = (event: JSX.TargetedPointerEvent<HTMLElement>) => {
     const held = press.current
-    if (held?.pointerId === event.pointerId && event.target === held.item) cancel()
+    if (held?.pointerId !== event.pointerId || event.target !== held.item) return
+    if (held.item.isConnected) awaitRelease()
+    else cancel()
   }
 
   // Not a menu in the middle of a drag, nor from a finger resting on a link before one.
