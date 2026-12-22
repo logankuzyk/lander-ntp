@@ -165,14 +165,31 @@ const NINE_WIDGETS = {
   widgets: [...EIGHT_WIDGETS.widgets, weatherIn('bottom-centre', 'weather5')],
 }
 
-/** Every column taken from top to bottom, with fewer Widgets than the limit: no Slot has room. */
-const NO_ROOM = {
+const monthIn = (slot: string, size?: 'L') => ({
+  id: `month-${slot}`,
+  options: { format: 'long', look: 'month', showYear: true },
+  ...(size && { size }),
+  slot,
+  type: 'date',
+})
+
+/** A month at the top and at the bottom of each column. */
+const twoMonthsEach = (size?: 'L') => ({
   v: 2,
   widgets: (['left', 'centre', 'right'] as const).flatMap((column) => [
-    { id: `books-${column}`, options: {}, slot: `top-${column}`, type: 'bookmarks' },
-    { id: `more-${column}`, options: {}, slot: `bottom-${column}`, type: 'bookmarks' },
+    monthIn(`top-${column}`, size),
+    monthIn(`bottom-${column}`, size),
   ]),
-}
+})
+
+/**
+ * Every column taken from top to bottom, with fewer Widgets than the limit: no Slot has room, on a
+ * window 768 tall or less.
+ */
+const NO_ROOM = twoMonthsEach('L')
+
+/** What is left in each column of a window 768 tall is enough for a Clock and not for Bookmarks. */
+const SOME_ROOM = twoMonthsEach()
 
 /**
  * An update from v0.2.3 with the Weather off but set up for Victoria: its place is kept as
@@ -263,9 +280,9 @@ export const PAGE_SEEDS = {
   },
   /** A new install, past the welcome: the Add menu has the Clock and the Weather to offer. */
   addMenuOpen: { onboarding: { dismissed: SEEN_NEWS, welcomed: true } },
-  /** Bookmarks down each side and the middle: another does not fit, and smaller Widgets do. */
+  /** Some room in each column: Bookmarks do not fit, and smaller Widgets do. */
   addMenuSomeFit: {
-    layout: { ...NO_ROOM, widgets: NO_ROOM.widgets.filter(({ slot }) => slot.startsWith('top-')) },
+    layout: SOME_ROOM,
     onboarding: { dismissed: SEEN_NEWS, welcomed: true },
   },
   /** Weather off but set up for Victoria; the first Weather added starts from that. */

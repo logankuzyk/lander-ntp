@@ -6,35 +6,29 @@ import type { WidgetViewProps } from '@/widgetSystem/definition'
 
 import type { BookmarksOptions } from './definition'
 
-type Props = WidgetViewProps<BookmarksOptions, BookmarkReading> & {
+/** How many sites are one under the other before the next goes at the top of a new column. */
+const COLUMN = 8
+
+type Props = Pick<WidgetViewProps<BookmarksOptions, BookmarkReading>, 'options' | 'reading'> & {
   iconUrl?: (host: string) => string
 }
 
-export function Bookmarks({ cells, iconUrl, options, reading }: Props) {
-  const columns = Math.max(1, Math.floor(cells.w / 2))
-  const rows = Math.max(1, cells.h * 2 - (options.showFolderName ? 1 : 0))
-  const capacity = columns * rows
-  const overflow = reading.items.length > capacity
-  const visible = reading.items.slice(0, overflow ? capacity - 1 : capacity)
+/** A folder's sites, one to a line, down and then across. */
+export function Bookmarks({ iconUrl, options, reading }: Props) {
+  const most = options.atMost === 'all' ? reading.items.length : Number(options.atMost)
+  const items = reading.items.slice(0, most)
   return (
     <section aria-label="Bookmarks" class="bookmarks">
-      {options.showFolderName && (
-        <h2
-          class="bookmarks__folder"
-          style={{ '--bookmarks-total-rows': cells.h * 2 } as JSX.CSSProperties}
-        >
-          {reading.folderTitle}
-        </h2>
-      )}
-      {reading.items.length === 0 ? (
+      {options.showFolderName && <h2 class="bookmarks__folder">{reading.folderTitle}</h2>}
+      {items.length === 0 ? (
         <p class="bookmarks__empty">This folder is empty</p>
       ) : (
-        <div
+        <ul
           class="bookmarks__items"
-          style={{ '--bookmarks-columns': columns, '--bookmarks-rows': rows } as JSX.CSSProperties}
+          style={{ '--bookmarks-rows': Math.min(COLUMN, items.length) } as JSX.CSSProperties}
         >
-          {visible.map((item) => (
-            <div class="bookmarks__tile" key={item.id}>
+          {items.map((item) => (
+            <li class="bookmarks__item" key={item.id}>
               <QuickDialTile
                 iconUrl={iconUrl}
                 label={item.title}
@@ -43,12 +37,9 @@ export function Bookmarks({ cells, iconUrl, options, reading }: Props) {
                 title={item.url}
                 url={item.url}
               />
-            </div>
+            </li>
           ))}
-          {overflow && (
-            <span class="bookmarks__more">+{reading.items.length - visible.length} more</span>
-          )}
-        </div>
+        </ul>
       )}
     </section>
   )

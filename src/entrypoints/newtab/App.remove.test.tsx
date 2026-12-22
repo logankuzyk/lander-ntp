@@ -410,7 +410,7 @@ describe('App, removing a Widget', () => {
           layout: PAGE_SEEDS.addMenuNoRoom.layout,
         })
       })
-      await waitFor(() => expect(present('books-left')).toBe(true))
+      await waitFor(() => expect(present('month-top-left')).toBe(true))
       const set = vi.spyOn(fakeBrowser.storage.sync, 'set')
 
       undo()

@@ -10,6 +10,8 @@ import type { Need } from '@/widgetSystem/needs'
 import { Bookmarks } from './Bookmarks'
 
 export type BookmarksOptions = {
+  /** How many sites it shows, from the top of the folder. */
+  atMost: '16' | '8' | 'all'
   folder: BookmarkFolderChoice | string
   openInNewTab: boolean
   showFolderName: boolean
@@ -92,10 +94,20 @@ export function createBookmarksDefinition(
         },
         valueLabel: folderLabel,
       },
+      {
+        choices: [
+          { label: '8', value: '8' },
+          { label: '16', value: '16' },
+          { label: 'All', value: 'all' },
+        ],
+        control: 'choice',
+        default: '8',
+        id: 'atMost',
+        label: 'Show at most',
+      },
       { control: 'switch', default: true, id: 'showFolderName', label: 'Show the folder name' },
       { control: 'switch', default: false, id: 'openInNewTab', label: 'Open in a new tab' },
     ],
-    // Even sizes centre the bookmark tiles on the Grid and keep each tile square.
     sizes: { L: { h: 4, w: 4 }, M: { h: 4, w: 2 }, S: { h: 2, w: 2 } },
     source: { kind: 'watched', source: bookmarksSource(port) },
     summary: ({ folder: value }) => {
@@ -105,8 +117,8 @@ export function createBookmarksDefinition(
     },
     type: 'bookmarks',
     unavailable: () => (port.isSupported() ? null : "Bookmarks aren't available in this browser"),
-    View: (props: WidgetViewProps<BookmarksOptions, BookmarkReading>) =>
-      h(Bookmarks, { ...props, iconUrl }),
+    View: ({ options, reading }: WidgetViewProps<BookmarksOptions, BookmarkReading>) =>
+      h(Bookmarks, { iconUrl, options, reading }),
   }
   return definition
 }
