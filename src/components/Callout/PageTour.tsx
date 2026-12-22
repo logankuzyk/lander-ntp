@@ -62,7 +62,7 @@ export function PageTour({
   const [plan, setPlan] = useState<TourPlan | null>(null)
   const [index, setIndex] = useState(0)
   const [asking, setAsking] = useState(false)
-  const restoreFocus = useRef(false)
+  const leaveAnswer = useRef<'leave' | 'stay' | null>(null)
   // Whether it was the tour that put the page in edit mode, and whether it has been seen on.
   const entered = useRef(false)
   const sawEditing = useRef(false)
@@ -173,13 +173,22 @@ export function PageTour({
 
   const stop = plan?.page[index]
   useEffect(() => {
-    if (asking || !restoreFocus.current) return
-    restoreFocus.current = false
-    document.querySelector<HTMLElement>('.callout--beside .callout__action')?.focus()
+    if (asking || !leaveAnswer.current) return
+    const choice = leaveAnswer.current
+    leaveAnswer.current = null
+    if (choice === 'stay') {
+      document.querySelector<HTMLElement>('.callout--beside .callout__action')?.focus()
+    } else {
+      document.querySelector<HTMLElement>('[data-edit-toggle]')?.focus()
+      latest.current.onEnd()
+    }
   }, [asking])
   useStrayPress(
     !!stop,
-    () => (stop ? findTarget(stop.target) : null),
+    () => {
+      const target = stop ? findTarget(stop.target) : null
+      return target?.closest('.add-menu') ?? target
+    },
     () => setAsking(true),
   )
 
@@ -219,9 +228,12 @@ export function PageTour({
       {asking && (
         <Welcome
           tourLeave={{
-            onLeave: dismiss,
+            onLeave: () => {
+              leaveAnswer.current = 'leave'
+              setAsking(false)
+            },
             onStay: () => {
-              restoreFocus.current = true
+              leaveAnswer.current = 'stay'
               setAsking(false)
             },
           }}

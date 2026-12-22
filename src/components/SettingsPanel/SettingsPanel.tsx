@@ -382,13 +382,19 @@ export function SettingsPanel({
   // Where the tour has got to; null when there is none, or once it is over.
   const [step, setStep] = useState<number | null>(tour.length > 0 ? 0 : null)
   const [asking, setAsking] = useState(false)
-  const restoreFocus = useRef(false)
+  const leaveAnswer = useRef<'leave' | 'stay' | null>(null)
   const stop = step === null ? undefined : tour[step]
   useEffect(() => {
-    if (asking || !restoreFocus.current) return
-    restoreFocus.current = false
-    document.querySelector<HTMLElement>('.settings .callout__action')?.focus()
-  }, [asking])
+    if (asking || !leaveAnswer.current) return
+    const choice = leaveAnswer.current
+    leaveAnswer.current = null
+    if (choice === 'stay') {
+      document.querySelector<HTMLElement>('.settings .callout__action')?.focus()
+    } else {
+      close.current?.focus()
+      setStep(null)
+    }
+  }, [asking, close])
   useStrayPress(
     carryingOn && stop !== undefined,
     () => container.current,
@@ -566,11 +572,11 @@ export function SettingsPanel({
         <Welcome
           tourLeave={{
             onLeave: () => {
+              leaveAnswer.current = 'leave'
               setAsking(false)
-              endTour()
             },
             onStay: () => {
-              restoreFocus.current = true
+              leaveAnswer.current = 'stay'
               setAsking(false)
             },
           }}

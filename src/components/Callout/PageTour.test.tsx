@@ -127,9 +127,14 @@ describe('the stray press warning', () => {
     Object.defineProperty(press, 'button', { value: 0 })
     fireEvent(document.body, press)
     const dialog = screen.getByRole('dialog', { name: 'Leave the tour?' })
+    const stay = screen.getByRole('button', { name: COPY['tour-leave.stay'] })
+    const auxClick = new MouseEvent('click', { bubbles: true, button: 2, cancelable: true })
+    fireEvent(document.body, auxClick)
+    expect(auxClick.defaultPrevented).toBe(false)
+
     fireEvent.pointerUp(document.body, { button: 0 })
     const click = new MouseEvent('click', { bubbles: true, button: 0, cancelable: true })
-    fireEvent(screen.getByRole('button', { name: COPY['tour-leave.stay'] }), click)
+    fireEvent(stay, click)
 
     expect(click.defaultPrevented).toBe(true)
     expect(screen.getByRole('dialog', { name: 'Leave the tour?' })).toBe(dialog)
@@ -164,9 +169,66 @@ describe('the stray press warning', () => {
     expect(title()).toBe('First')
   })
 
-  it('leaves when Leave tour is chosen and puts focus on Edit', async () => {
+  it('treats any press inside the Add menu as belonging to the Add stop', async () => {
+    const view = render(
+      <EditModeProvider>
+        <AddMenuControlProvider>
+          <EditToggle />
+          <div class="add-menu">
+            <span class="add-menu__title">Add a widget</span>
+            <div class="add-menu__items" role="menu">
+              <button data-callout-target="menu:clock" role="menuitem" type="button">
+                Clock
+              </button>
+              <button data-callout-target="menu:weather" role="menuitem" type="button">
+                Weather
+              </button>
+            </div>
+          </div>
+          <PageTour
+            layout={EMPTY_LAYOUT}
+            onEnd={onEnd}
+            onFinish={onFinish}
+            stops={[
+              {
+                body: 'Pick a widget.',
+                id: 'add',
+                show: { adding: true, editing: true },
+                target: 'menu:clock',
+                title: 'Add',
+              },
+            ]}
+          />
+        </AddMenuControlProvider>
+      </EditModeProvider>,
+    )
+    await act(async () => {})
+
+    for (const el of [
+      view.container.querySelector('.add-menu')!,
+      view.getByText('Add a widget'),
+      view.getByRole('menu'),
+      view.getByRole('menuitem', { name: 'Weather' }),
+    ]) {
+      const press = new Event('pointerdown', { bubbles: true, cancelable: true }) as PointerEvent
+      Object.defineProperty(press, 'button', { value: 0 })
+      fireEvent(el, press)
+      expect(press.defaultPrevented).toBe(false)
+      expect(screen.queryByRole('dialog', { name: 'Leave the tour?' })).toBeNull()
+    }
+  })
+
+  it('leaves when Leave tour is chosen and puts focus on Edit after the dialog closes', async () => {
     renderTour()
     await act(async () => {})
+    const edit = screen.getByRole('button', { name: 'Edit' })
+    const nativeFocus = HTMLElement.prototype.focus
+    let openDialogWhenFocused: 'never-focused' | Element | null = 'never-focused'
+    vi.spyOn(edit, 'focus').mockImplementation((options) => {
+      openDialogWhenFocused = document.querySelector('dialog[open]')
+      nativeFocus.call(edit, options)
+    })
+
     const press = new Event('pointerdown', { bubbles: true, cancelable: true }) as PointerEvent
     Object.defineProperty(press, 'button', { value: 0 })
     fireEvent(document.body, press)
@@ -175,9 +237,11 @@ describe('the stray press warning', () => {
       await vi.advanceTimersByTimeAsync(0)
     })
     fireEvent.click(screen.getByRole('button', { name: COPY['tour-leave.leave'] }))
+    await act(async () => {})
 
     expect(onEnd).toHaveBeenCalledOnce()
-    expect(document.activeElement).toBe(screen.getByRole('button', { name: 'Edit' }))
+    expect(openDialogWhenFocused).toBeNull()
+    expect(document.activeElement).toBe(edit)
   })
 
   it('puts focus on Keep going and Escape returns to the same stop', async () => {
@@ -197,6 +261,9 @@ describe('the stray press warning', () => {
     expect(screen.queryByRole('dialog', { name: 'Leave the tour?' })).toBeNull()
     expect(title()).toBe('First')
     expect(onEnd).not.toHaveBeenCalled()
+    expect(document.activeElement).toBe(
+      within(screen.getByRole('note')).getByRole('button', { name: COPY['tour.next'] }),
+    )
   })
 })
 

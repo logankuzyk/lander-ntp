@@ -434,11 +434,13 @@ describe('SettingsPanel', () => {
     expect(onClose).toHaveBeenCalledTimes(3)
   })
 
-  it('stays open for clicks inside it', () => {
+  it('stays open for clicks inside it and non-primary clicks outside it', () => {
     const { onClose } = renderPanel()
 
     fireEvent.pointerDown(screen.getByRole('tab', { name: 'General' }))
     fireEvent.pointerDown(screen.getByRole('button', { name: 'Tide pools' }))
+    fireEvent.pointerDown(document.body, { button: 2 })
+    fireEvent.pointerDown(document.body, { button: 1 })
 
     expect(onClose).not.toHaveBeenCalled()
   })
@@ -926,15 +928,28 @@ describe('SettingsPanel', () => {
           tourProgress={{ before: 2, total: 4 }}
         />,
       )
+      const closeButton = screen.getByRole('button', { name: 'Close settings' })
+      const nativeFocus = HTMLElement.prototype.focus
+      let openDialogWhenFocused: 'never-focused' | Element | null = 'never-focused'
+      vi.spyOn(closeButton, 'focus').mockImplementation((options) => {
+        openDialogWhenFocused = document.querySelector('dialog[open]')
+        nativeFocus.call(closeButton, options)
+      })
+
       const press = new Event('pointerdown', { bubbles: true, cancelable: true }) as PointerEvent
       Object.defineProperty(press, 'button', { value: 0 })
       fireEvent(document.body, press)
 
       expect(press.defaultPrevented).toBe(true)
-      expect(screen.getByRole('dialog', { name: 'Leave the tour?' })).toBeTruthy()
+      const warning = screen.getByRole('dialog', { name: 'Leave the tour?' })
       expect(screen.getByRole('note').textContent).toContain('Font stop')
       expect(screen.getByRole('dialog', { name: 'Settings' })).toBeTruthy()
       expect(onClose).not.toHaveBeenCalled()
+
+      // A press on the warning dialog itself must not close the Settings panel underneath.
+      fireEvent.pointerDown(warning, { button: 0 })
+      expect(onClose).not.toHaveBeenCalled()
+
       fireEvent.pointerUp(document.body, { button: 0 })
       await new Promise((resolve) => setTimeout(resolve, 5))
 
@@ -945,7 +960,70 @@ describe('SettingsPanel', () => {
         expect(screen.queryByRole('note')).toBeNull()
       })
       expect(screen.getByRole('dialog', { name: 'Settings' })).toBeTruthy()
-      expect(document.activeElement).toBe(screen.getByRole('button', { name: 'Close settings' }))
+      expect(openDialogWhenFocused).toBeNull()
+      expect(document.activeElement).toBe(closeButton)
+    })
+
+    it('restores focus to the tour action button when Keep going is chosen', async () => {
+      render(
+        <SettingsPanel
+          currentId="a"
+          onChange={vi.fn()}
+          onClose={vi.fn()}
+          photos={PHOTOS}
+          settings={settings}
+          tour={TOUR}
+          tourProgress={{ before: 2, total: 4 }}
+        />,
+      )
+      const press = new Event('pointerdown', { bubbles: true, cancelable: true }) as PointerEvent
+      Object.defineProperty(press, 'button', { value: 0 })
+      fireEvent(document.body, press)
+      fireEvent.pointerUp(document.body, { button: 0 })
+      await new Promise((resolve) => setTimeout(resolve, 5))
+
+      fireEvent.click(screen.getByRole('button', { name: COPY['tour-leave.stay'] }))
+
+      await waitFor(() => {
+        expect(screen.queryByRole('dialog', { name: 'Leave the tour?' })).toBeNull()
+        expect(document.activeElement).toBe(
+          within(screen.getByRole('note')).getByRole('button', { name: COPY['tour.next'] }),
+        )
+      })
+    })
+
+    it('leaves a press inside the panel alone during a carried tour', () => {
+      const onClose = vi.fn()
+      render(
+        <SettingsPanel
+          currentId="a"
+          onChange={vi.fn()}
+          onClose={onClose}
+          photos={PHOTOS}
+          settings={settings}
+          tour={TOUR}
+          tourProgress={{ before: 2, total: 4 }}
+        />,
+      )
+      const press = new Event('pointerdown', { bubbles: true, cancelable: true }) as PointerEvent
+      Object.defineProperty(press, 'button', { value: 0 })
+      fireEvent(screen.getByRole('tab', { name: 'Background' }), press)
+
+      expect(press.defaultPrevented).toBe(false)
+      expect(screen.queryByRole('dialog', { name: 'Leave the tour?' })).toBeNull()
+      expect(onClose).not.toHaveBeenCalled()
+    })
+
+    it('lets an outside press close a standalone panel tour without the warning', () => {
+      const { onClose } = renderTour()
+
+      const press = new Event('pointerdown', { bubbles: true, cancelable: true }) as PointerEvent
+      Object.defineProperty(press, 'button', { value: 0 })
+      fireEvent(document.body, press)
+
+      expect(press.defaultPrevented).toBe(false)
+      expect(screen.queryByRole('dialog', { name: 'Leave the tour?' })).toBeNull()
+      expect(onClose).toHaveBeenCalledOnce()
     })
 
     it('starts on the first stop and its section', () => {

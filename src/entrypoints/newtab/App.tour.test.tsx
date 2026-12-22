@@ -211,11 +211,29 @@ describe('the guided tour, from the welcome of a new install', () => {
     await startTour()
     await nextUntil(COPY['tour-add.title'])
     otherMousePress(document.body, button)
+    await act(async () => {})
 
     expect(title()).toBe(COPY['tour-add.title'])
     expect(addMenu()).not.toBeNull()
     expect(screen.queryByRole('dialog', { name: 'Leave the tour?' })).toBeNull()
     expect(editing()).toBe(true)
+  })
+
+  it('keeps the Add stop open when pressing another item, the title or the menu area', async () => {
+    await startTour()
+    await nextUntil(COPY['tour-add.title'])
+    const menu = addMenu()!
+    const titleEl = document.querySelector('.add-menu__title')!
+    const weather = within(menu).getByRole('menuitem', { name: 'Weather' })
+
+    for (const target of [titleEl, menu, weather]) {
+      const event = dispatchMouseEvent(target, 'pointerdown', 0, 1)
+      await act(async () => {})
+      expect(event.defaultPrevented).toBe(false)
+      expect(screen.queryByRole('dialog', { name: 'Leave the tour?' })).toBeNull()
+      expect(addMenu()).not.toBeNull()
+      expect(title()).toBe(COPY['tour-add.title'])
+    }
   })
 
   it.each([2, 1] as const)(
@@ -225,6 +243,7 @@ describe('the guided tour, from the welcome of a new install', () => {
       await nextUntil(COPY['tour-photos.title'])
       const settings = screen.getByRole('dialog', { name: 'Settings' })
       otherMousePress(document.body, button)
+      await act(async () => {})
 
       expect(title()).toBe(COPY['tour-photos.title'])
       expect(screen.getByRole('dialog', { name: 'Settings' })).toBe(settings)
@@ -241,6 +260,7 @@ describe('the guided tour, from the welcome of a new install', () => {
       const warning = await screen.findByRole('dialog', { name: 'Leave the tour?' })
 
       mousePress(warning)
+      await act(async () => {})
 
       expect(screen.getByRole('dialog', { name: 'Leave the tour?' })).toBe(warning)
       expect(title()).toBe(stop)

@@ -235,9 +235,13 @@ describe('Controls, the Add menu', () => {
     expect(screen.getByRole('button', { name: 'Edit' })).toBeTruthy()
   })
 
-  it('closes on a press elsewhere, and on pressing Add again', () => {
+  it('closes on a primary press elsewhere, ignores non-primary presses, and toggles on Add', () => {
     renderControls()
     openMenu()
+
+    fireEvent.pointerDown(document.body, { button: 2 })
+    fireEvent.pointerDown(document.body, { button: 1 })
+    expect(screen.queryByRole('menu')).not.toBeNull()
 
     fireEvent.pointerDown(document.body)
     expect(screen.queryByRole('menu')).toBeNull()

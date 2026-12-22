@@ -229,7 +229,7 @@ export function AddMenu({
         </svg>
       </button>
       {open && (
-        <div class="add-menu" onFocusOut={onMenuFocusOut}>
+        <div class="add-menu" onFocusOut={onMenuFocusOut} ref={menu}>
           <div class="add-menu__header">
             <span class="add-menu__title" id={titleId}>
               Add a widget
@@ -245,7 +245,6 @@ export function AddMenu({
             aria-labelledby={titleId}
             class="add-menu__items"
             onKeyDown={onMenuKeyDown}
-            ref={menu}
             role="menu"
             tabIndex={-1}
           >
