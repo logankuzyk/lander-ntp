@@ -99,6 +99,22 @@ describe('shared Slot scales', () => {
   })
 })
 
+describe('Quick dial wrapping before shared scaling', () => {
+  it('keeps the natural-size wrap stable when the shared row scale could later fit more', () => {
+    const result = arrange({
+      page: page(390, 800),
+      stacks: {
+        'middle-centre': [item(80, 40, true), item(80, 40, true), item(300, 60)],
+        'middle-left': [item(100, 60)],
+      },
+    })
+    const dials = result.stacks['middle-centre']!.items
+
+    expect(result.rows.middle).toBeLessThan(1)
+    expect(dials[1]!.box.y).toBeGreaterThan(dials[0]!.box.y)
+  })
+})
+
 describe('Quick dial rows and small pages', () => {
   it('centres a Quick dial line in its Slot', () => {
     const result = arrange({
@@ -192,6 +208,45 @@ describe('fits edge cases', () => {
         slot: 'top-centre',
       }),
     ).toBe(false)
+  })
+
+  it('honours index zero when placing a Quick dial before a normal Widget', async () => {
+    const { fits } = await import('./arrange')
+
+    expect(
+      fits(
+        {
+          'bottom-centre': [item(200, 20), item(20, 80, true)],
+          'bottom-left': [item(500, 80)],
+        },
+        page(1440, 290),
+        { index: 0, item: item(120, 200, true), slot: 'bottom-centre' },
+      ),
+    ).toBe(false)
+  })
+
+  it('accepts a same-size Quick dial reorder within the row-scale tolerance', async () => {
+    const { fits } = await import('./arrange')
+    const stacks = {
+      'middle-centre': [item(100.3, 20, true), item(100.1, 20, true), item(100.2, 20, true)],
+    }
+
+    expect(
+      arrange({
+        page: page(388.59999999999997, 400),
+        stacks: {
+          'middle-centre': [item(100.1, 20, true), item(100.2, 20, true), item(100.3, 20, true)],
+        },
+      }).rows.middle,
+    ).toBeLessThan(arrange({ page: page(388.59999999999997, 400), stacks }).rows.middle)
+    expect(
+      fits(stacks, page(388.59999999999997, 400), {
+        from: { index: 0, slot: 'middle-centre' },
+        index: 2,
+        item: item(100.3, 20, true),
+        slot: 'middle-centre',
+      }),
+    ).toBe(true)
   })
 
   it('treats a negative insertion index as the beginning when that changes dial wrapping', async () => {
@@ -319,7 +374,18 @@ describe('arranged boxes', () => {
 
       for (const name of names) {
         const row = name.split('-')[0]
-        const items = result.stacks[name].items
+        const stack = result.stacks[name]
+        const items = stack.items
+        for (const item of items) {
+          expect(item.box.x).toBeGreaterThanOrEqual(stack.box.x - tolerance)
+          expect(item.box.y).toBeGreaterThanOrEqual(stack.box.y - tolerance)
+          expect(item.box.x + item.box.width).toBeLessThanOrEqual(
+            stack.box.x + stack.box.width + tolerance,
+          )
+          expect(item.box.y + item.box.height).toBeLessThanOrEqual(
+            stack.box.y + stack.box.height + tolerance,
+          )
+        }
         for (let index = 1; index < items.length; index++) {
           if (items[index]!.box.y === items[index - 1]!.box.y) {
             expect(items[index]!.box.x).toBeGreaterThanOrEqual(items[index - 1]!.box.x)
