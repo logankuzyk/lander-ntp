@@ -16,7 +16,6 @@ describe('the Add menu availability', () => {
       itemState(
         { layout, readOnly: false },
         definition.type,
-        definition.name,
         null,
         definition.unavailable?.() ?? null,
       ),
@@ -31,11 +30,11 @@ describe('the Add menu availability', () => {
     const roomFor = (type: string) => (_slot: unknown, widget: { type: string }) =>
       widget.type === type
 
-    expect(itemState({ layout }, 'bookmarks', 'Bookmarks', null, null, roomFor('clock'))).toEqual({
+    expect(itemState({ layout }, 'bookmarks', null, null, roomFor('clock'))).toEqual({
       available: false,
-      reason: 'There is no room for a Bookmarks.',
+      reason: 'There is no room on the page.',
     })
-    expect(itemState({ layout }, 'clock', 'Clock', null, null, roomFor('clock'))).toEqual({
+    expect(itemState({ layout }, 'clock', null, null, roomFor('clock'))).toEqual({
       available: true,
     })
   })

@@ -50,14 +50,13 @@ const ITEM = '[role="menuitem"]'
  * a click to pick, and Escape to close it, ahead of the popover and of edit mode. The menu's
  * state is the caller's (`open`), so that the A key can open it.
  *
- * A pick is `addWidget`: the Widget's Medium size, or Small when Medium has no free place, in the
- * free place nearest the middle, using the
- * options an update kept for its type if any are waiting. The
- * whole Layout is committed in one save. The new Widget's frame then takes focus (a new Weather
- * shows its setup button; nothing opens by itself), and a polite live region says what was
- * added. An item with no room stays focusable but is unavailable, with the reason beside it, so
- * it is read out and does nothing when pressed. Whatever applies to the whole menu is in
- * `menuNote`, beside the title.
+ * A pick is `add`: the Widget at Medium, at the end of the stack in its home Slot, or in the nearest
+ * Slot with room, using the options an update kept for its type if any are waiting. The whole
+ * Layout is committed in one save. The new Widget's frame then takes focus (a new Weather shows its
+ * setup button; nothing opens by itself), and a polite live region says what was added. An item no
+ * Slot has room for stays focusable but is unavailable, with the reason beside it, so it is read
+ * out and does nothing when pressed. Whatever applies to the whole menu is in `menuNote`, beside
+ * the title.
  */
 export function AddMenu({
   focusOnOpen = true,
@@ -259,7 +258,7 @@ export function AddMenu({
                 marked={newMarks.has(type)}
                 name={name}
                 onPick={() => pick(type, name)}
-                state={itemState(editable, type, name, note, unavailable?.() ?? null, hasRoom)}
+                state={itemState(editable, type, note, unavailable?.() ?? null, hasRoom)}
                 type={type}
               />
             ))}

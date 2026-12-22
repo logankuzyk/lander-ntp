@@ -30,19 +30,17 @@ export function menuNote(
  */
 export type ItemState = { available: false; reason: string | null } | { available: true }
 
-/** "a Weather", "an Analog clock". */
-const withArticle = (name: string) => `${/^[aeiou]/i.test(name) ? 'an' : 'a'} ${name}`
+/** Beside an item no Slot has room for. */
+const NO_ROOM = 'There is no room on the page.'
 
 /**
  * The state of the item for a type of Widget: unavailable under the menu's note, when the
- * Layout cannot be changed, and when there is no room for the Widget at either its Medium or
- * Small size. That is `addWidget`'s own answer, so what the menu says and what a pick does cannot
- * disagree.
+ * Layout cannot be changed, and when no Slot has room for the Widget. That is `add`'s own answer, so
+ * what the menu says and what a pick does cannot disagree.
  */
 export function itemState(
   editable: Editable,
   type: string,
-  name: string,
   note: string | null,
   unavailable: string | null = null,
   hasRoom: HasRoom = () => true,
@@ -53,7 +51,6 @@ export function itemState(
   if (attempt.ok) return { available: true }
   return {
     available: false,
-    reason:
-      attempt.reason === 'no room anywhere' ? `There is no room for ${withArticle(name)}.` : null,
+    reason: attempt.reason === 'no room anywhere' ? NO_ROOM : null,
   }
 }
