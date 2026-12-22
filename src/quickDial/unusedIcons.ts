@@ -45,7 +45,8 @@ export async function pruneIcons(now = Date.now()): Promise<void> {
   for (const id of unused) {
     // A clock that has gone back starts the day again.
     const since = Math.min(before[id] ?? now, now)
-    if (now - since >= UNUSED_MS) await deleteIcon(id)
+    // Asks for the Layout again: one that names the icon may have been saved since.
+    if (now - since >= UNUSED_MS) await releaseIcon(id)
     else after[id] = since
   }
   if (JSON.stringify(after) !== JSON.stringify(before)) await unusedSince.setValue(after)

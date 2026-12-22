@@ -26,9 +26,11 @@ export function IconControl({
   value: string | null
 }) {
   const input = useRef<HTMLInputElement>(null)
+  const changeButton = useRef<HTMLButtonElement>(null)
   const [pending, setPending] = useState<string | null>(null)
   const [error, setError] = useState('')
-  const [saving, setSaving] = useState(false)
+  const [isBusy, setIsBusy] = useState(false)
+  const busy = useRef(false)
   const uploaded = useIcon(value)
   // The site is not asked for its icon while an uploaded one is being read.
   const isLoading = uploaded === undefined
@@ -37,25 +39,44 @@ export function IconControl({
     uploaded,
     !isLoading && siteIcon ? siteIcon : null,
   ])
-  const confirm = async () => {
-    if (!pending || saving) return
-    setSaving(true)
+  /**
+   * One change at a time: a slow save would otherwise finish after a later choice and undo it. The buttons are only
+   * marked as disabled meanwhile, so the pressed one keeps the focus.
+   */
+  const change = async (work: () => Promise<void>, failure: string) => {
+    if (busy.current) return
+    busy.current = true
+    setIsBusy(true)
     setError('')
     try {
-      const id = await saveIcon(pending)
-      const outcome = await onChange(id)
-      if (!saveSucceeded(outcome)) {
-        // The icon stays: a later save may still name it. If none does, `pruneIcons` clears it away.
-        throw new Error("Couldn't save that Layout change.")
-      }
-      if (value) await releaseIcon(value)
-      setPending(null)
+      await work()
     } catch (cause) {
-      setError(cause instanceof Error ? cause.message : 'Could not save this icon.')
+      setError(cause instanceof Error ? cause.message : failure)
     } finally {
-      setSaving(false)
+      busy.current = false
+      setIsBusy(false)
     }
   }
+  const save = async (id: string | null) => {
+    // A new icon stays when this fails: a later save may still name it. If none does, `pruneIcons` clears it away.
+    if (!saveSucceeded(await onChange(id))) throw new Error("Couldn't save that Layout change.")
+    // The pressed button goes with what it changed, and the focus goes to the one that stays.
+    const active = document.activeElement
+    const isOurs = input.current?.parentElement?.contains(active)
+    if (!active || active === document.body || isOurs) changeButton.current?.focus()
+    if (value) await releaseIcon(value)
+  }
+  const choose = (file: File) =>
+    change(async () => {
+      setPending(null)
+      setPending(await encodeIcon(file, canvasIconEncoder))
+    }, 'Could not read this image.')
+  const confirm = (icon: string) =>
+    change(async () => {
+      await save(await saveIcon(icon))
+      setPending(null)
+    }, 'Could not save this icon.')
+  const remove = () => change(() => save(null), 'Could not save this icon.')
   return (
     <div class="settings__row settings__row--icon">
       <span>Icon</span>
@@ -64,17 +85,10 @@ export function IconControl({
           accept="image/*"
           aria-label="Choose an icon image"
           hidden
-          onChange={async (event) => {
+          onChange={(event) => {
             const file = event.currentTarget.files?.[0]
             event.currentTarget.value = ''
-            setError('')
-            setPending(null)
-            if (!file) return
-            try {
-              setPending(await encodeIcon(file, canvasIconEncoder))
-            } catch (cause) {
-              setError(cause instanceof Error ? cause.message : 'Could not read this image.')
-            }
+            if (file) void choose(file)
           }}
           ref={input}
           type="file"
@@ -94,10 +108,12 @@ export function IconControl({
         )}
         <div class="icon-editor__actions">
           <button
+            aria-disabled={isBusy || undefined}
             aria-label="Change icon"
             class="icon-editor__button"
             disabled={disabled}
-            onClick={() => input.current?.click()}
+            onClick={() => !isBusy && input.current?.click()}
+            ref={changeButton}
             title="Change icon"
             type="button"
           >
@@ -105,19 +121,11 @@ export function IconControl({
           </button>
           {value && (
             <button
+              aria-disabled={isBusy || undefined}
               aria-label="Remove uploaded icon"
               class="icon-editor__button"
               disabled={disabled}
-              onClick={async () => {
-                setError('')
-                try {
-                  const outcome = await onChange(null)
-                  if (saveSucceeded(outcome)) await releaseIcon(value)
-                  else setError("Couldn't save that Layout change.")
-                } catch (cause) {
-                  setError(cause instanceof Error ? cause.message : 'Could not save this icon.')
-                }
-              }}
+              onClick={() => void remove()}
               title="Use the site’s favicon"
               type="button"
             >
@@ -127,9 +135,10 @@ export function IconControl({
         </div>
         {pending && (
           <button
+            aria-disabled={isBusy || undefined}
             class="settings__button"
-            disabled={disabled || saving}
-            onClick={() => void confirm()}
+            disabled={disabled}
+            onClick={() => void confirm(pending)}
             type="button"
           >
             Use this icon
