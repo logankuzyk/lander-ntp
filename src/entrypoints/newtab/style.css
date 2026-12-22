@@ -220,7 +220,7 @@ body {
 /* Let go here, the Widget goes back. */
 .slots__area[data-full='true'][data-target='true'] {
   border-color: #ff5c5c;
-  background: rgb(190 18 18 / 42%);
+  background: rgb(190 18 18 / 26%);
 }
 
 @media (prefers-reduced-motion: reduce) {

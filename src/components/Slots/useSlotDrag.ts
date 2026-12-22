@@ -15,6 +15,8 @@ const TOUCH_DISTANCE = 10
 /** The most a press on a Widget moves, and the longest it lasts, to press what it is on. */
 const CLICK_DISTANCE = 2
 const CLICK_MS = 500
+/** How long a pointer moves with no button down before its release is taken to have been missed. */
+const MISSED_MS = 100
 /** How near the top or bottom of a page that scrolls the pointer has it scroll along, in pixels. */
 const SCROLL_EDGE = 56
 /** The most it scrolls in a frame, at the very edge. */
@@ -43,6 +45,8 @@ type Press = {
   id: string
   /** The Widget's own element, which is moved by its transform. */
   item: HTMLElement
+  /** When the pointer first moved with no button down, if it has not had one down since. */
+  loose: number | null
   /** The Layout a release now would save: as it was, unless the pointer is over a Slot with room. */
   next: Layout
   pointerId: number
@@ -289,6 +293,7 @@ export function useSlotDrag({
       grip: { x: 0, y: 0 },
       id,
       item,
+      loose: null,
       next: latest.current,
       pointerId: event.pointerId,
       pointerType: event.pointerType,
@@ -309,13 +314,19 @@ export function useSlotDrag({
   const onPointerMove = (event: PointerEvent) => {
     const held = press.current
     if (!held || held.pointerId !== event.pointerId) return
-    // A mouse or pen that moves with no button down was released where nothing saw it (outside the
-    // window): the press is over. A touch has no button to look at.
+    // A mouse or pen that moves with no button down has been released. The release can be right behind
+    // the move, and is waited for; if it does not come, it was where nothing saw it (outside the
+    // window), and the press is over. A touch has no button to look at.
     if (held.pointerType !== 'touch' && event.buttons === 0) {
-      cancel()
+      held.loose ??= event.timeStamp
+      if (event.timeStamp - held.loose < MISSED_MS) return
       endPress()
+      if (!held.started) return
+      swallowClick(true)
+      if (!held.cancelled) drop(held)
       return
     }
+    held.loose = null
     if (held.cancelled) return
     if (!held.started) {
       const far = held.pointerType === 'touch' ? TOUCH_DISTANCE : MOUSE_DISTANCE
@@ -330,6 +341,36 @@ export function useSlotDrag({
     follow(held)
   }
 
+  /**
+   * Keeps the click that follows a drag from being a press of what is under the pointer. After a
+   * release that was missed it may still come, up to the next press.
+   */
+  const swallowClick = (isLate = false) => {
+    const swallow = (click: Event) => {
+      click.stopPropagation()
+      click.preventDefault()
+      stop()
+    }
+    const stop = () => {
+      window.removeEventListener('click', swallow, true)
+      window.removeEventListener('pointerdown', stop, true)
+      window.removeEventListener('keydown', stop, true)
+    }
+    window.addEventListener('click', swallow, true)
+    if (!isLate) {
+      setTimeout(stop, 0)
+      return
+    }
+    window.addEventListener('pointerdown', stop, true)
+    window.addEventListener('keydown', stop, true)
+  }
+
+  /** Lands the Widget where it is shown, and saves that if it is somewhere else. */
+  const drop = (held: Press) => {
+    land(held, held.next)
+    if (held.next !== latest.current) commit?.(held.next)
+  }
+
   const onPointerUp = (event: PointerEvent) => {
     const held = press.current
     if (!held || held.pointerId !== event.pointerId) return
@@ -337,13 +378,7 @@ export function useSlotDrag({
     const isHeld = event.timeStamp - held.began > CLICK_MS
     const isWobble = held.pointerType !== 'touch' && held.far > CLICK_DISTANCE
     if (!held.started && !isHeld && !isWobble) return
-    // The click that follows a drag is not a press of anything under the pointer.
-    const swallow = (click: Event) => {
-      click.stopPropagation()
-      click.preventDefault()
-    }
-    window.addEventListener('click', swallow, { capture: true, once: true })
-    setTimeout(() => window.removeEventListener('click', swallow, true), 0)
+    swallowClick()
     if (held.cancelled || !held.started) return
     // Into the gap that is shown. Worked out again only if the pointer has moved since, or there is
     // no room there any more: what there is room for may have changed while the pointer was still.
@@ -354,8 +389,7 @@ export function useSlotDrag({
       held.y = event.clientY
       follow(held)
     }
-    land(held, held.next)
-    if (held.next !== latest.current) commit?.(held.next)
+    drop(held)
   }
 
   // The browser took the pointer for something else (a touch became a scroll): there is no
