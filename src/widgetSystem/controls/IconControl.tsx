@@ -2,8 +2,9 @@ import { Pencil, X } from 'lucide-preact'
 import { useRef, useState } from 'preact/hooks'
 
 import { canvasIconEncoder, encodeIcon } from '@/quickDial/icon'
-import { deleteIcon, saveIcon } from '@/quickDial/iconStorage'
+import { saveIcon } from '@/quickDial/iconStorage'
 import { releaseIcon } from '@/quickDial/unusedIcons'
+import { useFirstImage } from '@/quickDial/useFirstImage'
 import { useIcon } from '@/quickDial/useIcon'
 
 const saveSucceeded = (result: unknown) =>
@@ -31,7 +32,11 @@ export function IconControl({
   const uploaded = useIcon(value)
   // The site is not asked for its icon while an uploaded one is being read.
   const isLoading = uploaded === undefined
-  const preview = pending ?? uploaded ?? (isLoading ? null : siteIcon || null)
+  const { image, src } = useFirstImage([
+    pending,
+    uploaded,
+    !isLoading && siteIcon ? siteIcon : null,
+  ])
   const confirm = async () => {
     if (!pending || saving) return
     setSaving(true)
@@ -40,7 +45,7 @@ export function IconControl({
       const id = await saveIcon(pending)
       const outcome = await onChange(id)
       if (!saveSucceeded(outcome)) {
-        await deleteIcon(id)
+        // The icon stays: a later save may still name it. If none does, `pruneIcons` clears it away.
         throw new Error("Couldn't save that Layout change.")
       }
       if (value) await releaseIcon(value)
@@ -74,8 +79,14 @@ export function IconControl({
           ref={input}
           type="file"
         />
-        {preview ? (
-          <img alt="" class="icon-editor__preview" src={preview} />
+        {src ? (
+          <img
+            alt=""
+            class="icon-editor__preview"
+            key={src}
+            {...image}
+            referrerPolicy="no-referrer"
+          />
         ) : (
           <span aria-hidden="true" class="icon-editor__preview">
             {!isLoading && letter}
