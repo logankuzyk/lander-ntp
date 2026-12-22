@@ -1,5 +1,7 @@
 import type { Meta, StoryObj } from '@storybook/preact-vite'
 
+import { Box } from '@/widgetSystem/WidgetBox'
+
 import { withPage } from '../../../.storybook/withPage'
 import { AnalogClock } from './AnalogClock'
 
@@ -13,13 +15,14 @@ export default meta
 
 type Story = StoryObj<typeof meta>
 
+/** An Analog clock at Small, Medium and Large. */
 function Sizes() {
   return (
     <div style={{ alignItems: 'center', display: 'flex', gap: '2rem' }}>
-      {[1, 2, 4].map((cells, index) => (
-        <div key={index} style={{ height: `${cells * 5}rem`, width: `${cells * 5}rem` }}>
+      {(['S', 'M', 'L'] as const).map((size) => (
+        <Box key={size} name="Analog clock" size={size} widget="analog-clock">
           <AnalogClock face="minimal" showDate={false} showSeconds />
-        </div>
+        </Box>
       ))}
     </div>
   )

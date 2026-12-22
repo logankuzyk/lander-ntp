@@ -38,8 +38,6 @@ type OptionsPopoverProps = {
   /** Shows the reason the Widget's options cannot be changed. */
   readOnly?: boolean
   size?: WidgetSize
-  sizeCurrentLabel?: string
-  sizeDisabledReasons?: Partial<Record<WidgetSize, string>>
 }
 
 /**
@@ -68,9 +66,7 @@ export function OptionsPopover({
   page,
   pageValuesDisabled = disabled,
   readOnly = false,
-  size,
-  sizeCurrentLabel,
-  sizeDisabledReasons,
+  size = 'M',
 }: OptionsPopoverProps) {
   const title = `${name} options`
   // Focus goes back to the Widget's setup button if it is still there (it opened this, or there
@@ -161,18 +157,16 @@ export function OptionsPopover({
           pageValuesDisabled={pageValuesDisabled}
         />
         {onSizeChange && (
-          <Choice<string>
+          <Choice<WidgetSize>
             choices={[
               { label: 'Small', value: 'S' },
               { label: 'Medium', value: 'M' },
               { label: 'Large', value: 'L' },
             ]}
             disabled={disabled}
-            disabledReasons={sizeDisabledReasons}
             label="Size"
-            onChange={(value) => onSizeChange(value as WidgetSize)}
-            value={size ?? ''}
-            valueLabel={() => sizeCurrentLabel}
+            onChange={onSizeChange}
+            value={size}
           />
         )}
       </div>

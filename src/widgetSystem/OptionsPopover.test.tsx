@@ -61,14 +61,22 @@ describe('OptionsPopover', () => {
     expect(screen.getByRole('switch', { name: 'Show date' })).toBeTruthy()
   })
 
-  it('shows the stored dimensions when they do not match a declared size', () => {
-    draw(widgetBox({ bottom: 300, left: 100, right: 300, top: 200 }), {
-      cells: { h: 2, w: 4 },
-      onSizeChange: vi.fn(),
-      sizeCurrentLabel: '4 × 2 (current)',
-    })
+  it('offers Small, Medium and Large, every one of them open to pick, and says which was', () => {
+    const onSizeChange = vi.fn()
+    draw(widgetBox({ bottom: 300, left: 100, right: 300, top: 200 }), { onSizeChange })
+    const size = screen.getByRole('combobox', { name: 'Size' })
+    expect(size.textContent).toContain('Medium')
 
-    expect(screen.getByRole('combobox', { name: 'Size' }).textContent).toContain('4 × 2 (current)')
+    fireEvent.click(size)
+
+    const choices = screen.getAllByRole('option') as HTMLButtonElement[]
+    expect(choices.map(({ disabled, textContent }) => [textContent, disabled])).toEqual([
+      ['Small', false],
+      ['Medium', false],
+      ['Large', false],
+    ])
+    fireEvent.click(screen.getByRole('option', { name: 'Large' }))
+    expect(onSizeChange.mock.calls).toEqual([['L']])
   })
 
   it('sits to the right of the Widget, level with its top, as placeBeside says', () => {

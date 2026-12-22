@@ -1,53 +1,39 @@
 import type { Meta, StoryObj } from '@storybook/preact-vite'
 
-import { smallestSize } from '@/widgetSystem/definition'
-import { defaultOptions } from '@/widgetSystem/options'
-
 import { withBox } from '../../../.storybook/withBox'
 import { withPage } from '../../../.storybook/withPage'
 import { Clock } from './Clock'
-import { clockDefinition } from './definition'
 
-const largest = clockDefinition.sizes.L
-const starting = clockDefinition.sizes.M
-const smallest = smallestSize(clockDefinition.sizes, defaultOptions(clockDefinition))
+/** The page's box for a Clock, in the middle. */
+const BOX = { slot: 'middle-centre', type: 'clock' }
 
-/** The page's box at a size, in the middle. */
-const centred = (cells: { h: number; w: number }) => ({
-  size: cells === smallest ? 'S' : cells === largest ? 'L' : 'M',
-  slot: 'middle-centre',
-  type: 'clock',
-})
-
-const startingSize = starting
-
-// The Clock is judged in its box, at the sizes the definition declares and in each of the four
-// fonts (the toolbar's Font menu), at 1440 by 900 and 1366 by 768 (the Viewport menu). The box is
+// The Clock is judged in its box, at each size and in each of the four fonts (the
+// toolbar's Font menu), at 1440 by 900 and 1366 by 768 (the Viewport menu). The box is
 // the page's own, so the story draws what the page does at that size.
 const meta = {
   args: { hour12: false, showDate: false, showSeconds: false },
   component: Clock,
   decorators: [withBox, withPage],
-  parameters: { box: centred(startingSize) },
+  parameters: { box: BOX },
   title: 'Clock/Ready',
 } satisfies Meta<typeof Clock>
 export default meta
 
 type Story = StoryObj<typeof meta>
 
-/** The most it must hold: seconds and the date, in the least room a Clock may have. */
+/** The most it must hold: seconds and the date, at Small. */
 export const Smallest: Story = {
   args: { showDate: true, showSeconds: true },
-  parameters: { box: centred(smallest) },
+  parameters: { box: { ...BOX, size: 'S' } },
 }
 
-/** Where a new Clock lands: 4 by 2, in the middle. The page's own Clock until its size changes. */
+/** A new Clock: Medium, in the middle. */
 export const Starting: Story = {}
 
-/** The most room a Clock may have, with seconds and the date. */
+/** The biggest a Clock may be, with seconds and the date. */
 export const Largest: Story = {
   args: { showDate: true, showSeconds: true },
-  parameters: { box: centred(largest) },
+  parameters: { box: { ...BOX, size: 'L' } },
 }
 
 // The options, at the size a Clock with them starts at.
@@ -58,8 +44,6 @@ export const TwelveHour: Story = { args: { hour12: true } }
 
 export const WithTheDate: Story = { args: { showDate: true } }
 
-/** In the box the page gives a Clock with seconds: 6 columns wide, from column 4. */
 export const WithSeconds: Story = {
   args: { showSeconds: true },
-  parameters: { box: centred(starting) },
 }
