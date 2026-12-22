@@ -11,6 +11,7 @@ import { checkLayout } from '@/layout/slots'
 import { deriveLayout } from '@/layout/slots'
 import {
   add,
+  move as moveWidget,
   remove as removeWidget,
   restore as restoreWidget,
   setOptions,
@@ -909,6 +910,11 @@ const SLOT_LAYOUT_WRITES = [
   { change: (layout: Layout) => setWidgetSize({ layout }, clockOf(layout).id, 'L'), name: 'size' },
   { change: (layout: Layout) => add({ layout }, 'date', () => true), name: 'add' },
   { change: (layout: Layout) => removeWidget({ layout }, clockOf(layout).id), name: 'remove' },
+  {
+    change: (layout: Layout) =>
+      moveWidget({ layout }, clockOf(layout).id, 'bottom-left', 0, () => true),
+    name: 'move to another Slot',
+  },
   {
     change: (layout: Layout) => {
       const removed = removeWidget({ layout }, clockOf(layout).id)

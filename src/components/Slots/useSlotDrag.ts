@@ -1,0 +1,402 @@
+import type { JSX, RefObject } from 'preact'
+import { useCallback, useEffect, useRef, useState } from 'preact/hooks'
+
+import { useEditMode } from '@/components/EditMode/useEditMode'
+import { type ArrangeInput, type ArrangeItem, type Arrangement, fits } from '@/layout/arrange'
+import { type Layout, move, type Slot, SLOTS } from '@/layout/slots'
+import { drawable } from '@/layout/slots/readingOrder'
+
+import { indexAt, slotAt } from './aim'
+
+/** How far the pointer goes, in pixels, before a press is a drag: less is a click that wobbled. */
+const MOUSE_DISTANCE = 4
+/** A finger moves more than a mouse does while it only means to press. */
+const TOUCH_DISTANCE = 10
+/** How near the top or bottom of a page that scrolls the pointer has it scroll along, in pixels. */
+const SCROLL_EDGE = 56
+/** The most it scrolls in a frame, at the very edge. */
+const SCROLL_STEP = 14
+/** How long a Widget let go takes to glide to its place. */
+const LANDING_MS = 160
+
+/** A press on one of these is theirs. Anywhere else on a Widget takes hold of it, links included. */
+const OWN_PRESS = '.widget-box__options, .widget-box__remove'
+
+const REDUCED_MOTION = '(prefers-reduced-motion: reduce)'
+
+/** What the page draws for a drag: the nine areas, the one aimed at, and the ones with no room. */
+export type Drag = { full: readonly Slot[]; id: string; target: Slot | null }
+
+/** A pointer press on a Widget, from its press to its release. */
+type Press = {
+  /** Set when the drag was called off (Escape, a cancelled pointer): the rest of it is ignored. */
+  cancelled: boolean
+  from: { index: number; slot: Slot }
+  /** From the top left corner of the Widget as it is drawn to the pointer. */
+  grip: { x: number; y: number }
+  id: string
+  /** The Widget's own element, which is moved by its transform. */
+  item: HTMLElement
+  /** The Layout a release now would save: as it was, unless the pointer is over a Slot with room. */
+  next: Layout
+  pointerId: number
+  pointerType: string
+  scale: number
+  started: boolean
+  /** Where the press began, then where the pointer is, in the window. */
+  x: number
+  y: number
+}
+
+type Options = {
+  arrangementOf: (layout: Layout) => Arrangement
+  /** Saves the Layout. Without it nothing can be dragged: there is nowhere to put the result. */
+  commit?: (next: Layout) => void
+  content: RefObject<HTMLElement>
+  inputOf: (layout: Layout) => ArrangeInput
+  layout: Layout
+  /** Draws the page as `layout` has it, leaving the Widget in the air to this. */
+  show: (layout: Layout, lifted: string | null) => void
+  viewport: RefObject<HTMLElement>
+}
+
+const placeOf = (layout: Layout, id: string) => {
+  const slot = drawable(layout).find(({ placed }) => placed.id === id)?.placed.slot
+  if (!slot) return null
+  const stack = drawable(layout).filter(({ placed }) => placed.slot === slot)
+  return { index: stack.findIndex(({ placed }) => placed.id === id), slot }
+}
+
+/**
+ * Moving a Widget between Slots by dragging it. The page is redrawn as it would be if the Widget
+ * were let go now, so the stack it is over opens a gap for it, while the Widget itself follows the
+ * pointer: both by transforms, so a move renders nothing but the areas.
+ *
+ * - A release over a Slot with room saves once, if that is not where the Widget was. A release
+ *   anywhere else (a full Slot, outside every Slot, the Bottom bar) puts it back, and so do Escape,
+ *   a pointer the browser takes away, edit mode ending, and the Widget going from the Layout.
+ * - The Slot it came from always has room for it. Another has room if nothing on the page has to
+ *   get smaller for the Widget (see `fits`).
+ * - Under reduced motion the Widget still follows the pointer; the gap and the landing are at once.
+ * - The click a browser sends after a drag is swallowed once, so what was pressed to start one is
+ *   not also pressed. A link does nothing in edit mode, dragged or not.
+ */
+export function useSlotDrag({
+  arrangementOf,
+  commit,
+  content,
+  inputOf,
+  layout,
+  show,
+  viewport,
+}: Options) {
+  const { canChange, editing } = useEditMode()
+  const movable = commit !== undefined && editing && canChange
+  const [drag, setDrag] = useState<Drag | null>(null)
+
+  const press = useRef<Press | null>(null)
+  // The listeners on the document for as long as there is a press: aborted when it ends.
+  const listening = useRef<AbortController | null>(null)
+  const scrolling = useRef(0)
+  const latest = useRef(layout)
+  latest.current = layout
+
+  /** Draws the Widget at its place, gliding there from under the pointer. */
+  const land = useCallback(
+    (held: Press, at: Layout) => {
+      const from = held.item.style.transform
+      show(at, null)
+      held.item.classList.remove('slots__item--lifted')
+      setDrag(null)
+      if (window.matchMedia?.(REDUCED_MOTION).matches) return
+      held.item.animate?.([{ transform: from }, { transform: held.item.style.transform }], {
+        duration: LANDING_MS,
+        easing: 'ease-out',
+      })
+    },
+    [show],
+  )
+
+  /** The press is over: nothing more is listened for. */
+  const endPress = useCallback(() => {
+    press.current = null
+    cancelAnimationFrame(scrolling.current)
+    listening.current?.abort()
+    listening.current = null
+  }, [])
+
+  /** Calls the drag off. Its release, when it comes, does nothing but swallow the click. */
+  const cancel = useCallback(() => {
+    const held = press.current
+    if (!held || held.cancelled) return
+    held.cancelled = true
+    cancelAnimationFrame(scrolling.current)
+    if (held.started) land(held, latest.current)
+  }, [land])
+
+  // Escape puts the Widget back, ahead of anything else Escape does: a drag is the innermost thing
+  // open, so it must not also leave edit mode. Heard first, on the way down, and only while a
+  // Widget is in the air.
+  useEffect(() => {
+    const onKeyDown = (event: KeyboardEvent) => {
+      const held = press.current
+      if (event.key !== 'Escape' || !held?.started || held.cancelled) return
+      event.preventDefault()
+      event.stopPropagation()
+      cancel()
+    }
+    document.addEventListener('keydown', onKeyDown, true)
+    return () => document.removeEventListener('keydown', onKeyDown, true)
+  }, [cancel])
+
+  // Edit mode ending, or the Layout becoming unchangeable, puts a Widget in the air back.
+  useEffect(() => {
+    if (!movable) cancel()
+  }, [movable, cancel])
+  useEffect(() => endPress, [endPress])
+
+  // The Layout changed under a drag (another tab or device saved it). If the Widget is gone there is
+  // nothing to drop; otherwise the drag goes on from what the Layout is now, so that letting go
+  // does not put back what it was.
+  useEffect(() => {
+    const held = press.current
+    if (!held || held.cancelled) return
+    const from = placeOf(layout, held.id)
+    if (!from) {
+      cancel()
+      return
+    }
+    held.from = from
+    held.next = layout
+    if (held.started) live.current.carryOn(held)
+  }, [layout, cancel])
+
+  const itemOf = (input: ArrangeInput, { index, slot }: Press['from']): ArrangeItem | undefined =>
+    input.stacks[slot]?.[index]
+
+  /** Whether a Slot has room for the Widget in the air, at a place in its stack. */
+  const hasRoom = (held: Press, slot: Slot, index?: number) => {
+    if (slot === held.from.slot) return true
+    const input = inputOf(latest.current)
+    const item = itemOf(input, held.from)
+    if (!item) return false
+    return fits(input.stacks, input.page, {
+      from: held.from,
+      index: index ?? input.stacks[slot]?.length ?? 0,
+      item,
+      slot,
+    })
+  }
+
+  /** Puts the Widget under the pointer, and opens the gap where it would land. */
+  const follow = (held: Press) => {
+    const root = viewport.current
+    const canvas = content.current
+    if (!root || !canvas) return
+    const page = canvas.getBoundingClientRect()
+    const point = { x: held.x - page.left, y: held.y - page.top }
+    const x = Math.round((point.x - held.grip.x) * 100) / 100
+    const y = Math.round((point.y - held.grip.y) * 100) / 100
+    held.item.style.transform = `translate(${x}px, ${y}px) scale(${held.scale})`
+
+    const seen = root.getBoundingClientRect()
+    const isInside =
+      held.x >= seen.left && held.x < seen.right && held.y >= seen.top && held.y < seen.bottom
+    let next = latest.current
+    let target: Slot | null = null
+    if (isInside) {
+      target = slotAt(point, { height: page.height, width: page.width })
+      // Against the others as they are on the page now, with the gap wherever it has got to.
+      const at = placeOf(held.next, held.id)
+      const others = arrangementOf(held.next).stacks[target].items.filter(
+        (_, index) => at?.slot !== target || index !== at.index,
+      )
+      const index = indexAt(point, target, others)
+      if (hasRoom(held, target, index)) {
+        const moved = move({ layout: latest.current }, held.id, target, index, () => true)
+        if (moved.ok) next = moved.layout
+      }
+    }
+    held.next = next
+    show(next, held.id)
+    setDrag((was) => (!was || was.target === target ? was : { ...was, target }))
+  }
+
+  /** Marks the Slots with no room and follows the pointer, at the start and when the page changes. */
+  const carryOn = (held: Press) => {
+    setDrag({
+      full: SLOTS.filter((slot) => !hasRoom(held, slot)),
+      id: held.id,
+      target: held.from.slot,
+    })
+    follow(held)
+  }
+
+  /** Scrolls a page that scrolls while the pointer is held near its top or bottom. */
+  const scrollAlong = () => {
+    const held = press.current
+    const root = viewport.current
+    if (!held?.started || held.cancelled || root?.dataset.scrolls !== 'true') return
+    const { bottom, top } = root.getBoundingClientRect()
+    const under = Math.max(0, held.y - (bottom - SCROLL_EDGE))
+    const over = Math.max(0, top + SCROLL_EDGE - held.y)
+    if ((under > 0 || over > 0) && held.y >= top && held.y < bottom) {
+      const before = root.scrollTop
+      root.scrollTop += ((under - over) / SCROLL_EDGE) * SCROLL_STEP
+      if (root.scrollTop !== before) follow(held)
+    }
+    scrolling.current = requestAnimationFrame(() => live.current.scrollAlong())
+  }
+
+  const start = (held: Press) => {
+    const from = placeOf(latest.current, held.id)
+    const canvas = content.current
+    const drawn = from && arrangementOf(latest.current).stacks[from.slot].items[from.index]
+    if (!from || !drawn || !canvas) return endPress()
+    const page = canvas.getBoundingClientRect()
+    held.from = from
+    held.scale = drawn.scale
+    held.grip = { x: held.x - page.left - drawn.box.x, y: held.y - page.top - drawn.box.y }
+    held.started = true
+    try {
+      held.item.setPointerCapture(held.pointerId)
+    } catch {
+      // The pointer is gone already (a touch lifted): its release has nothing to drop.
+    }
+    // A landing still under way would hold it: the Widget is taken from where it is going.
+    for (const animation of held.item.getAnimations?.() ?? []) animation.finish()
+    held.item.classList.add('slots__item--lifted')
+    carryOn(held)
+    scrolling.current = requestAnimationFrame(() => live.current.scrollAlong())
+  }
+
+  const onPointerDown = (event: JSX.TargetedPointerEvent<HTMLElement>) => {
+    const target = event.target
+    if (!movable || !(target instanceof Element)) return
+    // The main button, and the one finger or pen that is the pointer. A second one is not a drag.
+    if (event.button !== 0 || !event.isPrimary) return
+    const held = press.current
+    if (held && !held.cancelled && held.pointerId !== event.pointerId) return
+    // The same pointer pressing again: the release of the last was missed. It is over.
+    if (held) cancel()
+    if (target.closest(OWN_PRESS)) return
+    const item = target.closest<HTMLElement>('[data-slot-item]')
+    const id = item?.dataset.slotItem
+    const from = id && placeOf(latest.current, id)
+    if (!item || !id || !from) return
+    press.current = {
+      cancelled: false,
+      from,
+      grip: { x: 0, y: 0 },
+      id,
+      item,
+      next: latest.current,
+      pointerId: event.pointerId,
+      pointerType: event.pointerType,
+      scale: 1,
+      started: false,
+      x: event.clientX,
+      y: event.clientY,
+    }
+    // The rest of the press is heard on the document: the pointer may be off the Widget, or off
+    // the page, before a drag has taken it, and a release there must still end the press.
+    listening.current?.abort()
+    const { signal } = (listening.current = new AbortController())
+    document.addEventListener('pointermove', (moved) => live.current.move(moved), { signal })
+    document.addEventListener('pointerup', (up) => live.current.up(up), { signal })
+    document.addEventListener('pointercancel', (stop) => live.current.stop(stop), { signal })
+  }
+
+  const onPointerMove = (event: PointerEvent) => {
+    const held = press.current
+    if (!held || held.pointerId !== event.pointerId) return
+    // A mouse or pen that moves with no button down was released where nothing saw it (outside the
+    // window): the press is over. A touch has no button to look at.
+    if (held.pointerType !== 'touch' && event.buttons === 0) {
+      cancel()
+      endPress()
+      return
+    }
+    if (held.cancelled) return
+    if (!held.started) {
+      const far = held.pointerType === 'touch' ? TOUCH_DISTANCE : MOUSE_DISTANCE
+      if (Math.hypot(event.clientX - held.x, event.clientY - held.y) < far) return
+      // From where the press was, so that the Widget is held by the point that was pressed.
+      start(held)
+      if (!held.started) return
+    }
+    held.x = event.clientX
+    held.y = event.clientY
+    follow(held)
+  }
+
+  const onPointerUp = (event: PointerEvent) => {
+    const held = press.current
+    if (!held || held.pointerId !== event.pointerId) return
+    endPress()
+    if (!held.started) return
+    // The click that follows a drag is not a press of anything under the pointer.
+    const swallow = (click: Event) => {
+      click.stopPropagation()
+      click.preventDefault()
+    }
+    window.addEventListener('click', swallow, { capture: true, once: true })
+    setTimeout(() => window.removeEventListener('click', swallow, true), 0)
+    if (held.cancelled) return
+    // Asked again: what there is room for may have changed while the pointer was still.
+    held.x = event.clientX
+    held.y = event.clientY
+    follow(held)
+    land(held, held.next)
+    if (held.next !== latest.current) commit?.(held.next)
+  }
+
+  // The browser took the pointer for something else (a touch became a scroll): there is no
+  // release to wait for.
+  const onPointerCancel = (event: PointerEvent) => {
+    if (press.current?.pointerId !== event.pointerId) return
+    cancel()
+    endPress()
+  }
+
+  // What the document's listeners call: the latest render's, which close over nothing but refs.
+  const calls = {
+    carryOn,
+    move: onPointerMove,
+    scrollAlong,
+    stop: onPointerCancel,
+    up: onPointerUp,
+  }
+  const live = useRef(calls)
+  live.current = calls
+
+  // The Widget lost the pointer while it was down (it was taken out of the page). Only its own: a
+  // touch is held by whatever it fell on, and taking it for the Widget lets go of that first.
+  const onLostPointerCapture = (event: JSX.TargetedPointerEvent<HTMLElement>) => {
+    const held = press.current
+    if (held?.pointerId === event.pointerId && event.target === held.item) cancel()
+  }
+
+  // Not a menu in the middle of a drag, nor from a finger resting on a link before one.
+  const onContextMenu = (event: Event) => {
+    const held = press.current
+    if (held && (held.started || held.pointerType === 'touch')) event.preventDefault()
+  }
+
+  const onClickCapture = (event: Event) => {
+    if (editing && event.target instanceof Element && event.target.closest('a')) {
+      event.preventDefault()
+    }
+  }
+
+  // The browser's own dragging of a link or an image would take the pointer.
+  const onDragStart = (event: Event) => {
+    if (editing) event.preventDefault()
+  }
+
+  return {
+    drag,
+    handlers: { onClickCapture, onContextMenu, onDragStart, onLostPointerCapture, onPointerDown },
+    movable,
+  }
+}
