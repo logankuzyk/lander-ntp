@@ -823,6 +823,12 @@ body {
   font-variant-numeric: lining-nums tabular-nums;
 }
 
+/* Without Bold. Ahead of the weights each look gives its parts. */
+.date.date--regular,
+.date.date--regular * {
+  font-weight: 400;
+}
+
 .date--line {
   display: block;
   font-size: calc(2rem * var(--widget-size));

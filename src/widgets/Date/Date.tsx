@@ -16,6 +16,8 @@ import {
 export type DateLook = 'card' | 'line' | 'month' | 'week'
 
 export type DateProps = {
+  /** Off, all of it is the regular weight. */
+  bold?: boolean
   format: DateFormat
   locale?: string
   look: DateLook
@@ -60,6 +62,7 @@ function useToday(simulatedToday?: Date) {
 }
 
 export function Date({
+  bold = true,
   format,
   locale,
   look,
@@ -69,14 +72,15 @@ export function Date({
   weekStartsOn,
 }: DateProps) {
   const today = useToday(simulatedToday)
+  const className = (look: string) =>
+    ['date', look, format === 'long' && 'date--long', !bold && 'date--regular']
+      .filter(Boolean)
+      .join(' ')
 
   if (look === 'week') {
     const days = weekStrip(today, weekStartsOn)
     return (
-      <div
-        aria-label={formatMonth(today, locale)}
-        class={`date date--week${format === 'long' ? ' date--long' : ''}`}
-      >
+      <div aria-label={formatMonth(today, locale)} class={className('date--week')}>
         {weekNumbers && (
           <span class="date__week-of-year">
             <span aria-hidden="true">#</span>
@@ -104,7 +108,7 @@ export function Date({
   if (look === 'month') {
     const weeks = monthWeeks(today, weekStartsOn)
     return (
-      <div class={`date date--grid${format === 'long' ? ' date--long' : ''}`}>
+      <div class={className('date--grid')}>
         <strong class="date__month">
           {formatMonth(today, locale, showYear, format === 'short' ? 'short' : 'long')}
         </strong>
@@ -149,17 +153,14 @@ export function Date({
 
   if (look === 'line') {
     return (
-      <time
-        class={`date date--line${format === 'long' ? ' date--long' : ''}`}
-        dateTime={today.toISOString()}
-      >
+      <time class={className('date--line')} dateTime={today.toISOString()}>
         {formatDateLine(today, { format, locale, showYear })}
       </time>
     )
   }
 
   return (
-    <div class="date date--card">
+    <div class={className('date--card')}>
       <span class="date__card-weekday">
         {formatWeekday(today, locale, format === 'short' ? 'short' : 'long')}
       </span>
