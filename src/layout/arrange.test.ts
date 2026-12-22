@@ -31,6 +31,35 @@ describe('arrange', () => {
 const item = (width: number, height: number, quickDial = false) => ({ height, quickDial, width })
 const page = (width: number, height: number) => ({ height, width })
 
+describe('bottom Slot order', () => {
+  it('places the first item on the bottom edge and the next item above it', () => {
+    const result = arrange({
+      page: page(600, 600),
+      stacks: { 'bottom-left': [item(80, 40), item(80, 60)] },
+    })
+    const stack = result.stacks['bottom-left']!
+    const [first, second] = stack.items
+
+    expect(first!.box.y + first!.box.height).toBeCloseTo(stack.box.y + stack.box.height)
+    expect(second!.box.y + second!.box.height + STACK_GAP).toBeCloseTo(first!.box.y)
+  })
+
+  it('puts the first wrapped Quick dial line nearest the bottom edge', () => {
+    const result = arrange({
+      page: page(390, 600),
+      stacks: { 'bottom-centre': Array.from({ length: 8 }, () => item(80, 50, true)) },
+    })
+    const stack = result.stacks['bottom-centre']!
+    const [first, second, third, fourth] = stack.items
+
+    expect(first!.box.y).toBe(second!.box.y)
+    expect(third!.box.y).toBe(first!.box.y)
+    expect(fourth!.box.y).toBeLessThan(first!.box.y)
+    expect(first!.box.x).toBeLessThan(second!.box.x)
+    expect(first!.box.y + first!.box.height).toBeCloseTo(stack.box.y + stack.box.height)
+  })
+})
+
 describe('shared Slot scales', () => {
   it('keeps top and bottom stacks apart by one gap when no middle stack is present', () => {
     const result = arrange({
@@ -71,7 +100,7 @@ describe('shared Slot scales', () => {
 })
 
 describe('Quick dial rows and small pages', () => {
-  it('wraps a neighbouring Quick dial run into centred lines at a stable width', () => {
+  it('centres a Quick dial line in its Slot', () => {
     const result = arrange({
       page: page(600, 600),
       stacks: { 'middle-centre': [item(100, 80, true), item(100, 80, true), item(100, 80, true)] },
@@ -80,9 +109,9 @@ describe('Quick dial rows and small pages', () => {
 
     expect(dials).toHaveLength(3)
     expect(dials[0]!.box.y).toBe(dials[1]!.box.y)
-    expect(dials[2]!.box.y).toBeGreaterThan(dials[1]!.box.y)
-    expect(dials[0]!.box.x + dials[1]!.box.x + dials[1]!.box.width).toBeCloseTo(600)
-    expect(dials[2]!.box.x + dials[2]!.box.width / 2).toBeCloseTo(300)
+    expect(dials[2]!.box.y).toBe(dials[1]!.box.y)
+    expect(dials[0]!.box.x).toBeLessThan(dials[1]!.box.x)
+    expect(dials[2]!.box.x).toBeGreaterThan(dials[1]!.box.x)
   })
 
   it.each([800, 400])(
@@ -171,13 +200,69 @@ describe('fits edge cases', () => {
     expect(
       fits(
         {
-          'middle-centre': [item(120, 50, true), item(200, 50), item(20, 50, true)],
-          'middle-left': [item(400, 50)],
+          'bottom-centre': [item(120, 20, true), item(200, 20), item(20, 80, true)],
+          'bottom-left': [item(500, 80)],
         },
-        page(650, 400),
-        { index: -1, item: item(120, 50, true), slot: 'middle-centre' },
+        page(1440, 380),
+        { index: -1, item: item(120, 200, true), slot: 'bottom-centre' },
       ),
     ).toBe(false)
+  })
+})
+
+describe('Quick dial wrapping', () => {
+  it('keeps eight 80-pixel dials in one line at 1440 pixels with empty neighbours', () => {
+    const result = arrange({
+      page: page(1440, 900),
+      stacks: { 'bottom-centre': Array.from({ length: 8 }, () => item(80, 40, true)) },
+    })
+    const dials = result.stacks['bottom-centre']!.items
+
+    expect(new Set(dials.map(({ box }) => box.y)).size).toBe(1)
+    expect(result.stacks['bottom-centre']!.box.width).toBe(8 * 80 + 7 * STACK_GAP)
+  })
+
+  it('wraps around a 500-pixel neighbour without shrinking the row', () => {
+    const result = arrange({
+      page: page(1440, 900),
+      stacks: {
+        'bottom-centre': Array.from({ length: 8 }, () => item(80, 40, true)),
+        'bottom-left': [item(500, 80)],
+      },
+    })
+
+    expect(result.rows.bottom).toBe(1)
+    expect(
+      new Set(result.stacks['bottom-centre']!.items.map(({ box }) => box.y)).size,
+    ).toBeGreaterThan(1)
+  })
+
+  it('wraps three 80-pixel dials per line at 390 pixels with empty neighbours', () => {
+    const result = arrange({
+      page: page(390, 800),
+      stacks: { 'middle-centre': Array.from({ length: 8 }, () => item(80, 40, true)) },
+    })
+    const rows = result.stacks['middle-centre']!.items.map(({ box }) => box.y)
+
+    expect(rows[0]).toBe(rows[1])
+    expect(rows[1]).toBe(rows[2])
+    expect(rows[3]).toBeGreaterThan(rows[2]!)
+    expect(rows[3]).toBe(rows[4])
+    expect(rows[4]).toBe(rows[5])
+    expect(rows[6]).toBeGreaterThan(rows[5]!)
+    expect(result.stacks['middle-centre']!.box.width).toBe(3 * 80 + 2 * STACK_GAP)
+  })
+})
+
+describe('line widths', () => {
+  it('measures each group at the scale before choosing the widest line', () => {
+    const result = arrange({
+      page: page(440, 500),
+      stacks: { 'middle-centre': [item(400, 40), item(30, 40, true), item(30, 40, true)] },
+    })
+
+    expect(result.rows.middle).toBe(1)
+    expect(result.stacks['middle-centre']!.box.width).toBe(400)
   })
 })
 
@@ -232,6 +317,19 @@ describe('arranged boxes', () => {
         .map((name) => ({ name, ...result.stacks[name].box }))
       const tolerance = 1e-6
 
+      for (const name of names) {
+        const row = name.split('-')[0]
+        const items = result.stacks[name].items
+        for (let index = 1; index < items.length; index++) {
+          if (items[index]!.box.y === items[index - 1]!.box.y) {
+            expect(items[index]!.box.x).toBeGreaterThanOrEqual(items[index - 1]!.box.x)
+          } else if (row === 'bottom') {
+            expect(items[index]!.box.y).toBeLessThan(items[index - 1]!.box.y)
+          } else {
+            expect(items[index]!.box.y).toBeGreaterThan(items[index - 1]!.box.y)
+          }
+        }
+      }
       for (const box of drawn) {
         expect(box.x).toBeGreaterThanOrEqual(PAGE_MARGIN - tolerance)
         expect(box.y).toBeGreaterThanOrEqual(PAGE_MARGIN - tolerance)

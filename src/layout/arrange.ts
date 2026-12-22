@@ -16,6 +16,7 @@ export type Column = 'centre' | 'left' | 'right'
 export type Row = 'bottom' | 'middle' | 'top'
 export type Box = { height: number; width: number; x: number; y: number }
 export type ArrangeItem = { height: number; quickDial: boolean; width: number }
+/** Items are ordered from their Slot's edge: bottom first for bottom Slots, top first otherwise. */
 export type ArrangeInput = {
   page: { height: number; width: number }
   stacks: Partial<Record<Slot, readonly ArrangeItem[]>>
@@ -35,6 +36,16 @@ export type Change = {
   slot: Slot
 }
 
+type Demand = { gap: number; size: number }
+type AxisStack = { groups: readonly Demand[] }
+type AxisLayout = { minimumLength: number; scale: number }
+type Measure = {
+  groups: ArrangeItem[][]
+  height: number
+  heightGap: number
+  widths: Demand[]
+}
+
 export const STACK_GAP = 24
 export const PAGE_MARGIN = 20
 export const MIN_SCALE = 0.6
@@ -46,104 +57,139 @@ function slot(row: Row, column: Column): Slot {
   return `${row}-${column}` as Slot
 }
 
-function itemGroups(
-  items: readonly ArrangeItem[],
-  column: Column,
-  pageWidth: number,
-): ArrangeItem[][] {
+/** The scale and smallest required length for three stacks aligned on one axis. */
+function axisLayout(stacks: [AxisStack, AxisStack, AxisStack], available: number): AxisLayout {
+  const [start, middle, end] = stacks.map(({ groups }) => groups) as [
+    readonly Demand[],
+    readonly Demand[],
+    readonly Demand[],
+  ]
+  let scale = 1
+  let minimumLength = 0
+  const constraint = (room: number, size: number, gap: number) => {
+    minimumLength = Math.max(minimumLength, size * MIN_SCALE + gap)
+    if (size > 0) scale = Math.min(scale, (room - gap) / size)
+  }
+  const pair = (a: Demand, b: Demand, room: number) =>
+    constraint(room, a.size + b.size, a.gap + b.gap)
+  const single = (group: Demand, room: number) => constraint(room, group.size, group.gap)
+
+  for (const group of start) single(group, available)
+  for (const group of middle) single(group, available)
+  for (const group of end) single(group, available)
+  if (middle.length) {
+    for (const side of start) {
+      for (const centre of middle) {
+        const slope = side.size + centre.size / 2
+        const fixed = side.gap + STACK_GAP + centre.gap / 2
+        constraint(available / 2, slope, fixed)
+        minimumLength = Math.max(minimumLength, 2 * (slope * MIN_SCALE + fixed))
+      }
+    }
+    for (const side of end) {
+      for (const centre of middle) {
+        const slope = side.size + centre.size / 2
+        const fixed = side.gap + STACK_GAP + centre.gap / 2
+        constraint(available / 2, slope, fixed)
+        minimumLength = Math.max(minimumLength, 2 * (slope * MIN_SCALE + fixed))
+      }
+    }
+  } else {
+    for (const first of start) {
+      for (const last of end) {
+        pair(first, last, available - STACK_GAP)
+        minimumLength = Math.max(
+          minimumLength,
+          (first.size + last.size) * MIN_SCALE + first.gap + last.gap + STACK_GAP,
+        )
+      }
+    }
+  }
+  return { minimumLength, scale: Math.min(1, Math.max(MIN_SCALE, scale)) }
+}
+
+function maxDemand(groups: readonly Demand[]): number {
+  return Math.max(0, ...groups.map(({ gap, size }) => size + gap))
+}
+
+function dialRoom(pageWidth: number, left: Measure, right: Measure): number {
+  const usable = Math.max(0, pageWidth - PAGE_MARGIN * 2)
+  const leftWidth = maxDemand(left.widths)
+  const rightWidth = maxDemand(right.widths)
+  let room = usable
+  if (leftWidth > 0) room = Math.min(room, usable - 2 * (leftWidth + STACK_GAP))
+  if (rightWidth > 0) room = Math.min(room, usable - 2 * (rightWidth + STACK_GAP))
+  if (leftWidth > 0 && rightWidth > 0) {
+    room = Math.min(room, usable - leftWidth - rightWidth - 2 * STACK_GAP)
+  }
+  return Math.max(0, room)
+}
+
+function itemGroups(items: readonly ArrangeItem[], column: Column, room: number): ArrangeItem[][] {
   const groups: ArrangeItem[][] = []
-  const dialWidth = Math.max(0, pageWidth / 3 - 2 * PAGE_MARGIN)
-  for (let i = 0; i < items.length;) {
-    const item = items[i]!
+  for (let index = 0; index < items.length;) {
+    const item = items[index]!
     if (!item.quickDial || column !== 'centre') {
       groups.push([item])
-      i++
+      index++
       continue
     }
     const run: ArrangeItem[] = []
     let width = 0
-    while (i < items.length && items[i]!.quickDial) {
-      const next = items[i]!
-      const nextWidth = next.width * MIN_SCALE
+    while (index < items.length && items[index]!.quickDial) {
+      const next = items[index]!
+      const nextWidth = next.width
       const required = run.length ? width + STACK_GAP + nextWidth : nextWidth
-      if (run.length && required > dialWidth + EPSILON) break
+      if (run.length && required > room + EPSILON) break
       run.push(next)
       width = required
-      i++
+      index++
     }
     groups.push(run)
   }
   return groups
 }
 
-function measureStack(items: readonly ArrangeItem[], column: Column, pageWidth: number) {
-  const groups = itemGroups(items, column, pageWidth)
-  if (!groups.length) return { groups, height: 0, heightGaps: 0, width: 0, widthGaps: 0 }
-  let width = 0
+function measure(items: readonly ArrangeItem[], column: Column, room: number): Measure {
+  const groups = itemGroups(items, column, room)
   let height = 0
-  let widthGaps = 0
-  for (const group of groups) {
-    width = Math.max(
-      width,
-      group.reduce((sum, item) => sum + item.width, 0),
-    )
-    widthGaps = Math.max(widthGaps, STACK_GAP * (group.length - 1))
-    height += Math.max(...group.map((item) => item.height))
-  }
+  for (const group of groups) height += Math.max(...group.map((item) => item.height))
   return {
     groups,
     height,
-    heightGaps: STACK_GAP * Math.max(0, groups.length - 1),
-    width,
-    widthGaps,
+    heightGap: STACK_GAP * Math.max(0, groups.length - 1),
+    widths: groups.map((group) => ({
+      gap: STACK_GAP * Math.max(0, group.length - 1),
+      size: group.reduce((sum, item) => sum + item.width, 0),
+    })),
   }
 }
 
-function axisScale(
-  lengths: [number, number, number],
-  available: number,
-  gaps: [number, number, number] = [0, 0, 0],
-): number {
-  const [start, middle, end] = lengths
-  let required = 1
-  const bound = (room: number, demand: number) => {
-    if (demand > 0) required = Math.min(required, room / demand)
+function verticalAxis(measurement: Measure): AxisStack {
+  return {
+    groups: measurement.groups.length
+      ? [{ gap: measurement.heightGap, size: measurement.height }]
+      : [],
   }
-  bound(available - gaps[0], start)
-  bound(available - gaps[2], end)
-  bound(available - gaps[1], middle)
-  if (middle > 0) {
-    if (start > 0) bound(available / 2 - STACK_GAP - gaps[0] - gaps[1] / 2, start + middle / 2)
-    if (end > 0) bound(available / 2 - STACK_GAP - gaps[2] - gaps[1] / 2, end + middle / 2)
-  } else if (start > 0 && end > 0) {
-    bound(available - STACK_GAP - gaps[0] - gaps[2], start + end)
-  }
-  return Math.min(1, Math.max(MIN_SCALE, required))
 }
 
-function axisRequired(lengths: [number, number, number], gaps: [number, number, number]): number {
-  const [start, middle, end] = lengths
-  const [startGap, middleGap, endGap] = gaps
-  let required = Math.max(
-    start * MIN_SCALE + startGap,
-    middle * MIN_SCALE + middleGap,
-    end * MIN_SCALE + endGap,
-  )
-  if (middle > 0) {
-    if (start > 0)
-      required = Math.max(
-        required,
-        2 * (start * MIN_SCALE + startGap + STACK_GAP + (middle * MIN_SCALE + middleGap) / 2),
-      )
-    if (end > 0)
-      required = Math.max(
-        required,
-        2 * (end * MIN_SCALE + endGap + STACK_GAP + (middle * MIN_SCALE + middleGap) / 2),
-      )
-  } else if (start > 0 && end > 0) {
-    required = Math.max(required, (start + end) * MIN_SCALE + startGap + endGap + STACK_GAP)
-  }
-  return required
+function columnStacks(
+  column: Column,
+  measures: Record<Slot, Measure>,
+): [AxisStack, AxisStack, AxisStack] {
+  return [
+    verticalAxis(measures[slot('top', column)]),
+    verticalAxis(measures[slot('middle', column)]),
+    verticalAxis(measures[slot('bottom', column)]),
+  ]
+}
+
+function rowStacks(row: Row, measures: Record<Slot, Measure>): [AxisStack, AxisStack, AxisStack] {
+  return [
+    { groups: measures[slot(row, 'left')].widths },
+    { groups: measures[slot(row, 'centre')].widths },
+    { groups: measures[slot(row, 'right')].widths },
+  ]
 }
 
 function emptyStack(): ArrangedStack {
@@ -151,61 +197,62 @@ function emptyStack(): ArrangedStack {
 }
 
 export function arrange(input: ArrangeInput): Arrangement {
-  const stacks = Object.fromEntries(
-    SLOTS.map((name) => [name, input.stacks[name] ?? []]),
-  ) as Record<Slot, readonly ArrangeItem[]>
-  const content = { ...input.page }
-  const measures = Object.fromEntries(
+  const items = Object.fromEntries(SLOTS.map((name) => [name, input.stacks[name] ?? []])) as Record<
+    Slot,
+    readonly ArrangeItem[]
+  >
+  const sideMeasures = Object.fromEntries(
     SLOTS.map((name) => {
       const [, column] = name.split('-') as [Row, Column]
-      return [name, measureStack(stacks[name], column, content.width)]
+      return [name, column === 'centre' ? null : measure(items[name], column, 0)]
     }),
-  ) as Record<Slot, ReturnType<typeof measureStack>>
+  ) as Record<Slot, Measure | null>
+  const measures = Object.fromEntries(
+    SLOTS.map((name) => {
+      const [row, column] = name.split('-') as [Row, Column]
+      if (column !== 'centre') return [name, sideMeasures[name]!]
+      return [
+        name,
+        measure(
+          items[name],
+          column,
+          dialRoom(
+            input.page.width,
+            sideMeasures[slot(row, 'left')]!,
+            sideMeasures[slot(row, 'right')]!,
+          ),
+        ),
+      ]
+    }),
+  ) as Record<Slot, Measure>
+
+  const content = { ...input.page }
   for (const column of COLUMNS) {
-    const lengths = ROWS.map((row) => measures[slot(row, column)].height) as [
-      number,
-      number,
-      number,
-    ]
-    const gaps = ROWS.map((row) => measures[slot(row, column)].heightGaps) as [
-      number,
-      number,
-      number,
-    ]
-    content.height = Math.max(content.height, axisRequired(lengths, gaps) + PAGE_MARGIN * 2)
+    const result = axisLayout(
+      columnStacks(column, measures),
+      Math.max(0, content.height - 2 * PAGE_MARGIN),
+    )
+    content.height = Math.max(content.height, result.minimumLength + 2 * PAGE_MARGIN)
   }
   for (const row of ROWS) {
-    const lengths = COLUMNS.map((column) => measures[slot(row, column)].width) as [
-      number,
-      number,
-      number,
-    ]
-    const gaps = COLUMNS.map((column) => measures[slot(row, column)].widthGaps) as [
-      number,
-      number,
-      number,
-    ]
-    content.width = Math.max(content.width, axisRequired(lengths, gaps) + PAGE_MARGIN * 2)
+    const result = axisLayout(
+      rowStacks(row, measures),
+      Math.max(0, content.width - 2 * PAGE_MARGIN),
+    )
+    content.width = Math.max(content.width, result.minimumLength + 2 * PAGE_MARGIN)
   }
 
-  const contentColumns = Object.fromEntries(
+  const columns = Object.fromEntries(
     COLUMNS.map((column) => [
       column,
-      axisScale(
-        ROWS.map((row) => measures[slot(row, column)].height) as [number, number, number],
-        Math.max(0, content.height - 2 * PAGE_MARGIN),
-        ROWS.map((row) => measures[slot(row, column)].heightGaps) as [number, number, number],
-      ),
+      axisLayout(columnStacks(column, measures), Math.max(0, content.height - 2 * PAGE_MARGIN))
+        .scale,
     ]),
   ) as Record<Column, number>
-  const contentRows = Object.fromEntries(
+  const rows = Object.fromEntries(
     ROWS.map((row) => [
       row,
-      axisScale(
-        COLUMNS.map((column) => measures[slot(row, column)].width) as [number, number, number],
-        Math.max(0, content.width - 2 * PAGE_MARGIN),
-        COLUMNS.map((column) => measures[slot(row, column)].widthGaps) as [number, number, number],
-      ),
+      axisLayout(rowStacks(row, measures), Math.max(0, content.width - 2 * PAGE_MARGIN)).scale,
     ]),
   ) as Record<Row, number>
 
@@ -216,11 +263,11 @@ export function arrange(input: ArrangeInput): Arrangement {
   for (const row of ROWS) {
     for (const column of COLUMNS) {
       const name = slot(row, column)
-      const measure = measures[name]
-      if (!measure.groups.length) continue
-      const scale = Math.min(contentColumns[column], contentRows[row])
-      const width = measure.width * scale
-      const height = measure.height * scale + measure.heightGaps
+      const measurement = measures[name]
+      if (!measurement.groups.length) continue
+      const scale = Math.min(columns[column], rows[row])
+      const width = Math.max(0, ...measurement.widths.map(({ gap, size }) => size * scale + gap))
+      const height = measurement.height * scale + measurement.heightGap
       const x =
         column === 'left'
           ? PAGE_MARGIN
@@ -233,9 +280,11 @@ export function arrange(input: ArrangeInput): Arrangement {
           : row === 'bottom'
             ? content.height - PAGE_MARGIN - height
             : (content.height - height) / 2
-      let groupY = y
+      let groupY = row === 'bottom' ? y + height : y
       const placed: ArrangedItem[] = []
-      for (const group of measure.groups) {
+      for (const group of measurement.groups) {
+        const groupHeight = Math.max(...group.map((item) => item.height * scale))
+        if (row === 'bottom') groupY -= groupHeight
         const groupWidth =
           group.reduce((sum, item) => sum + item.width * scale, 0) + STACK_GAP * (group.length - 1)
         let itemX =
@@ -254,12 +303,13 @@ export function arrange(input: ArrangeInput): Arrangement {
           })
           itemX += itemWidth + STACK_GAP
         }
-        groupY += Math.max(...group.map((item) => item.height * scale)) + STACK_GAP
+        if (row === 'bottom') groupY -= STACK_GAP
+        else groupY += groupHeight + STACK_GAP
       }
       result[name] = { box: { height, width, x, y }, items: placed, scale }
     }
   }
-  return { columns: contentColumns, content, rows: contentRows, stacks: result }
+  return { columns, content, rows, stacks: result }
 }
 
 export function fits(
