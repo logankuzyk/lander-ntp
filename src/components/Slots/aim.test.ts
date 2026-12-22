@@ -103,6 +103,20 @@ describe('indexAt', () => {
     expect(indexAt(point, 'bottom-centre', all.slice(0, 2), true)).toBe(2)
   })
 
+  it.each(['top-centre', 'middle-centre', 'bottom-centre'] as const)(
+    'goes left or right in a line of dials of different heights, however low the point, in %s',
+    (slot) => {
+      const [tall, short] = drawnIn(slot, [item(true), { ...item(true), height: 60 }])
+      const y = tall!.box.y + 90
+      // Over the tall one, with the short one held; past the short one, with neither.
+      expect(indexAt({ x: tall!.box.x + 10, y }, slot, [tall!], true, short!.box)).toBe(0)
+      expect(indexAt({ x: short!.box.x + 10, y }, slot, [tall!, short!], true)).toBe(1)
+      // The tall one, picked up by its foot, stays before the short one.
+      const foot = { x: tall!.box.x + 50, y }
+      expect(indexAt(foot, slot, [short!], true, tall!.box)).toBe(0)
+    },
+  )
+
   it('stacks Quick dials like anything else at the sides', () => {
     const items = drawnIn('top-left', [item(true), item(true)])
     expect(indexAt({ x: 119, y: 20 }, 'top-left', items)).toBe(0)
