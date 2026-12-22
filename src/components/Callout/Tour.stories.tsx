@@ -79,6 +79,8 @@ export const StrayPressAtEdit: Story = {
   play: async ({ canvasElement }) => {
     await takeTour(canvasElement)
     await userEvent.click(canvasElement)
+    const warning = await within(canvasElement).findByRole('dialog', { name: 'Leave the tour?' })
+    await userEvent.click(warning)
     await expect(
       within(canvasElement).getByRole('dialog', { name: 'Leave the tour?' }),
     ).toBeTruthy()
@@ -92,6 +94,8 @@ export const StrayPressAtAdd: Story = {
   play: async ({ canvasElement }) => {
     const canvas = await takeTour(canvasElement, COPY['tour-add.title'])
     await userEvent.click(canvasElement)
+    const warning = await within(canvasElement).findByRole('dialog', { name: 'Leave the tour?' })
+    await userEvent.click(warning)
     await expect(
       within(canvasElement).getByRole('dialog', { name: 'Leave the tour?' }),
     ).toBeTruthy()
@@ -105,6 +109,8 @@ export const StrayPressAtBackground: Story = {
   play: async ({ canvasElement }) => {
     const canvas = await takeTour(canvasElement, COPY['tour-photos.title'])
     await userEvent.click(canvasElement)
+    const warning = await within(canvasElement).findByRole('dialog', { name: 'Leave the tour?' })
+    await userEvent.click(warning)
     await expect(
       within(canvasElement).getByRole('dialog', { name: 'Leave the tour?' }),
     ).toBeTruthy()

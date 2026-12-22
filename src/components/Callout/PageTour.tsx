@@ -211,6 +211,7 @@ export function PageTour({
         body={stop.body}
         layout={layout}
         onDismiss={dismiss}
+        onEscape={dismiss}
         progress={`${stop.number} of ${plan.total}`}
         target={stop.target}
         title={stop.title}

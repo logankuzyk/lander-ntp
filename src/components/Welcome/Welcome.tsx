@@ -46,6 +46,9 @@ export function Welcome(props: WelcomeProps) {
       }}
       // The browser closes it regardless on a second Escape.
       onClose={tourLeave ? tourLeave.onStay : onSkip}
+      onKeyDown={(event) => {
+        if (tourLeave && event.key === 'Escape') event.stopPropagation()
+      }}
       ref={dialog}
     >
       <h1 id="welcome-heading">
