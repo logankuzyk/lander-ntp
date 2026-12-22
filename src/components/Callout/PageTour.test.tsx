@@ -404,6 +404,30 @@ describe('a stop whose target is not on the page', () => {
     expect(title()).toBe('Second')
   })
 
+  it('goes on when the target is closed while its note is up, unless it is opened again in time', async () => {
+    const { container } = renderTour()
+    const target = document.createElement('div')
+    target.setAttribute('data-callout-target', 'menu:nothing')
+    container.append(target)
+    await act(async () => {})
+    next()
+    await act(async () => {})
+    expect(title()).toBe('Second')
+
+    const wait = (ms: number) => act(async () => void (await vi.advanceTimersByTimeAsync(ms)))
+    target.remove()
+    await wait(MISSING_MS / 2)
+    container.append(target)
+    await wait(MISSING_MS * 2)
+    expect(title()).toBe('Second')
+
+    target.remove()
+    await wait(MISSING_MS - 50)
+    expect(screen.queryByRole('note')).toBeNull()
+    await wait(100)
+    expect(title()).toBe('Third')
+  })
+
   it('goes on to the panel when no stop is left on the page', async () => {
     renderTour([STOPS[0]!, STOPS[1]!, STOPS[3]!])
     await act(async () => {})
