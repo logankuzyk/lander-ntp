@@ -3,6 +3,7 @@ import { useRef, useState } from 'preact/hooks'
 
 import { canvasIconEncoder, encodeIcon } from '@/quickDial/icon'
 import { deleteIcon, saveIcon } from '@/quickDial/iconStorage'
+import { releaseIcon } from '@/quickDial/unusedIcons'
 import { useIcon } from '@/quickDial/useIcon'
 
 const saveSucceeded = (result: unknown) =>
@@ -28,7 +29,9 @@ export function IconControl({
   const [error, setError] = useState('')
   const [saving, setSaving] = useState(false)
   const uploaded = useIcon(value)
-  const preview = pending ?? uploaded ?? (siteIcon || null)
+  // The site is not asked for its icon while an uploaded one is being read.
+  const isLoading = uploaded === undefined
+  const preview = pending ?? uploaded ?? (isLoading ? null : siteIcon || null)
   const confirm = async () => {
     if (!pending || saving) return
     setSaving(true)
@@ -40,7 +43,7 @@ export function IconControl({
         await deleteIcon(id)
         throw new Error("Couldn't save that Layout change.")
       }
-      if (value) await deleteIcon(value)
+      if (value) await releaseIcon(value)
       setPending(null)
     } catch (cause) {
       setError(cause instanceof Error ? cause.message : 'Could not save this icon.')
@@ -75,7 +78,7 @@ export function IconControl({
           <img alt="" class="icon-editor__preview" src={preview} />
         ) : (
           <span aria-hidden="true" class="icon-editor__preview">
-            {letter}
+            {!isLoading && letter}
           </span>
         )}
         <div class="icon-editor__actions">
@@ -98,7 +101,7 @@ export function IconControl({
                 setError('')
                 try {
                   const outcome = await onChange(null)
-                  if (saveSucceeded(outcome)) await deleteIcon(value)
+                  if (saveSucceeded(outcome)) await releaseIcon(value)
                   else setError("Couldn't save that Layout change.")
                 } catch (cause) {
                   setError(cause instanceof Error ? cause.message : 'Could not save this icon.')

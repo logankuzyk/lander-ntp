@@ -27,6 +27,7 @@ import { useNews } from '@/onboarding/useNews'
 import { preloadNext } from '@/photos/image'
 import { usePhotoCatalog } from '@/photos/usePhotoCatalog'
 import { usePhotoRotation } from '@/photos/usePhotoRotation'
+import { usePruneIcons } from '@/quickDial/usePruneIcons'
 import { fontStack } from '@/settings/fonts'
 import { settingsItem } from '@/settings/storage'
 import { useStorageItem } from '@/settings/useStorageItem'
@@ -98,6 +99,7 @@ export function App() {
     loaded: settingsLoaded && layoutLoaded,
     readOnly: layoutReadOnly || settingsReadOnly,
   })
+  usePruneIcons(settingsLoaded && layoutLoaded)
   const [onboarding, setOnboarding] = useStorageItem(onboardingItem, saveOutcome)
   const [popover, setPopover] = useState<Popover>(null)
   const [entry, setEntry] = useState<SettingsEntry>(FROM_GEAR)

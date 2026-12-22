@@ -37,6 +37,17 @@ describe('encodeIcon', () => {
     )
   })
 
+  it('takes an icon that is exactly as big as sync may hold', async () => {
+    // Base64 is four characters for every three bytes, after the 23 of the prefix.
+    const bytes = Math.floor((ICON_DATA_URL_LIMIT - 'data:image/webp;base64,'.length) / 4) * 3
+    const encodeOf = (size: number) =>
+      encodeIcon(file(), {
+        encode: async () => new Blob([new Uint8Array(size)], { type: 'image/webp' }),
+      })
+    expect((await encodeOf(bytes)).length).toBeLessThanOrEqual(ICON_DATA_URL_LIMIT)
+    await expect(encodeOf(bytes + 1)).rejects.toThrow('This icon is too big.')
+  })
+
   it('rejects an oversized PNG fallback with a browser encoding message', async () => {
     const png = new Blob([new Uint8Array(ICON_DATA_URL_LIMIT)], { type: 'image/png' })
     await expect(encodeIcon(file(), { encode: async () => png })).rejects.toThrow(
