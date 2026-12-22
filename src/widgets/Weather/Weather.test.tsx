@@ -1,12 +1,11 @@
-import { render, screen } from '@testing-library/preact'
+import { cleanup, render, screen } from '@testing-library/preact'
 import { describe, expect, it } from 'vitest'
 
 import { WEATHER_FIELDS, type WeatherField } from '@/settings/schema'
 import type { Weather as Reading } from '@/weather/openMeteo'
 import { defaultOptions } from '@/widgetSystem/options'
-import { Box } from '@/widgetSystem/WidgetBox'
 
-import { weatherDefinition } from './definition'
+import { weatherDefinition, type WeatherOptions } from './definition'
 import { Weather } from './Weather'
 
 const READING: Reading = {
@@ -114,85 +113,34 @@ describe('Weather', () => {
   })
 })
 
-describe('the Weather at its smallest size', () => {
-  it.each([
-    ['smallest', weatherDefinition.sizes.S, 1],
-    ['starting', weatherDefinition.sizes.M, 5],
-    ['largest', weatherDefinition.sizes.L, 5],
-  ] as const)('shows only lines that fit at the %s size', (_name, cells, lineCount) => {
-    const options = defaultOptions(weatherDefinition)
-    const fields = options.fields.map((field) => ({ ...field, shown: true }))
-    const { View } = weatherDefinition
+describe('the Weather Widget', () => {
+  const { View } = weatherDefinition
+  const options = defaultOptions(weatherDefinition)
+  const draw = (fields: WeatherOptions['fields'], reading = READING) => {
     const { container } = render(
       <View
-        cells={cells}
+        cells={weatherDefinition.sizes.M}
         context="Victoria"
         options={{ ...options, fields }}
         page={{ hour12: false }}
-        reading={READING}
-        size="M"
+        reading={reading}
+        size="S"
         slot="top-right"
       />,
     )
+    return [...container.querySelectorAll('.weather__details li')].map((line) => line.textContent)
+  }
 
-    const lines = [...container.querySelectorAll('.weather__details li')]
-    expect(lines).toHaveLength(lineCount)
-    expect(lines[0]?.textContent).toBe('H 16° · L 9°')
+  it('draws every line that is on, in the order they are in, at any size', () => {
+    const all = options.fields.map((field) => ({ ...field, shown: true }))
+    const lines = ['H 16° · L 9°', 'Victoria', '07:1318:51', 'Light rain', 'Feels like 10°']
+    expect(draw(all)).toEqual(lines)
+    cleanup()
+    expect(draw([...all].reverse())).toEqual([...lines].reverse())
   })
 
-  it('shows the next enabled detail when the sun line is unavailable', () => {
-    const options = defaultOptions(weatherDefinition)
-    const fields = options.fields.map((field) => ({
-      ...field,
-      shown: field.id === 'sun' || field.id === 'condition',
-    }))
-    const polarReading = { ...READING, sunrise: '2026-06-21T00:00', sunset: '2026-06-21T00:00' }
-    const { View } = weatherDefinition
-    const { container } = render(
-      <View
-        cells={weatherDefinition.sizes.S}
-        context="Victoria"
-        options={{ ...options, fields }}
-        page={{ hour12: false }}
-        reading={polarReading}
-        size="M"
-        slot="top-right"
-      />,
-    )
-
-    expect(container.querySelector('.weather__details')?.textContent).toBe('Light rain')
-  })
-
-  it('draws all five lines at the largest size, with nothing hidden by markup', () => {
-    const options = defaultOptions(weatherDefinition)
-    const largest = weatherDefinition.sizes.L
-    const { View } = weatherDefinition
-    const { container } = render(
-      <Box name="Weather" slot="middle-centre" widget="weather">
-        <View
-          cells={largest}
-          context="Victoria"
-          options={{ ...options, fields: options.fields.map((f) => ({ ...f, shown: true })) }}
-          page={{ hour12: false }}
-          reading={READING}
-          size="M"
-          slot="top-right"
-        />
-      </Box>,
-    )
-
-    const lines = [...container.querySelectorAll<HTMLElement>('.weather__details li')]
-    expect(lines.map((line) => line.textContent)).toEqual([
-      'H 16° · L 9°',
-      'Victoria',
-      '07:1318:51',
-      'Light rain',
-      'Feels like 10°',
-    ])
-    for (const line of lines) {
-      expect(line.hidden).toBe(false)
-      expect(line.closest('[aria-hidden="true"], [hidden]')).toBeNull()
-      expect(line.style.display).not.toBe('none')
-    }
+  it('draws the icon and the temperature alone with every line off', () => {
+    expect(draw(options.fields.map((field) => ({ ...field, shown: false })))).toEqual([])
+    expect(document.querySelector('.weather__now')?.textContent).toContain('12°')
   })
 })

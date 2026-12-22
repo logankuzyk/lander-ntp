@@ -88,7 +88,6 @@ export function WidgetsSection({
                     onToggle={() => setOpenId((was) => (was === placed.id ? null : placed.id))}
                   >
                     <WidgetForm
-                      cells={widget.definition.sizes.M}
                       definition={widget.definition}
                       disabled={!canChange}
                       onChange={(next) => changeOptions(placed.id, next)}

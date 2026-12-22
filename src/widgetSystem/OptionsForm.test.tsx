@@ -128,31 +128,6 @@ describe('OptionsForm', () => {
     expect(screen.getByRole('switch', { name: 'Flag' })).toBeTruthy()
   })
 
-  it('disables extra Weather lines at 1 by 1 and describes how to show them', () => {
-    const options = defaultOptions(weatherDefinition)
-    render(
-      <OptionsForm
-        cells={{ h: 1, w: 1 }}
-        definition={weatherDefinition}
-        onChange={vi.fn()}
-        onPageValueChange={vi.fn()}
-        options={options}
-        page={PAGE}
-      />,
-    )
-
-    const extraLine = screen.getByRole('button', { name: 'Show Conditions' })
-    expect(extraLine.getAttribute('aria-disabled')).toBe('true')
-    expect(extraLine.hasAttribute('title')).toBe(false)
-    const description = extraLine.getAttribute('aria-describedby')
-    expect(description).toBeTruthy()
-    const tooltip = document.getElementById(description!)
-    expect(tooltip?.getAttribute('role')).toBe('tooltip')
-    expect(tooltip?.textContent).toBe('Make the Weather larger to show more lines.')
-    extraLine.focus()
-    expect(document.activeElement).toBe(extraLine)
-  })
-
   it('draws a pick option, focuses its trigger, and saves one picked value with unknown keys', async () => {
     const definition: WidgetDefinition<Record<string, unknown>> = {
       ...example,

@@ -843,7 +843,6 @@ body {
   max-width: 100%;
   margin: 0;
   padding: 0;
-  line-height: 1.25;
   list-style: none;
   opacity: 0.9;
 }
@@ -862,7 +861,7 @@ body {
 .weather__sun {
   display: flex;
   align-items: center;
-  gap: 0.375em;
+  gap: calc(0.375rem * var(--widget-size));
   font-variant-numeric: tabular-nums;
 }
 
@@ -873,7 +872,7 @@ body {
 
 /* The pair reads as two readings rather than one run of icons and digits. */
 .weather__sun time + svg {
-  margin-left: 0.375em;
+  margin-left: calc(0.375rem * var(--widget-size));
 }
 
 /* Date: each look has its own type size, and is as big as what is in it. */
@@ -1747,40 +1746,6 @@ button.widget-list__row:hover {
 
 .fields__eye {
   cursor: pointer;
-}
-
-.fields__eye[aria-disabled='true'] {
-  cursor: not-allowed;
-}
-
-.fields__tooltip {
-  position: absolute;
-  z-index: 1;
-  top: calc(100% + 0.25rem);
-  right: 0.25rem;
-  width: max-content;
-  max-width: 14rem;
-  padding: 0.4rem 0.55rem;
-  border-radius: 0.375rem;
-  background: rgb(0 0 0 / 90%);
-  color: #fff;
-  font-size: 0.75rem;
-  line-height: 1.35;
-  pointer-events: none;
-  opacity: 0;
-  visibility: hidden;
-  transform: translateY(-0.15rem);
-  transition:
-    opacity 120ms ease,
-    transform 120ms ease,
-    visibility 120ms;
-}
-
-.fields__tooltip--visible,
-.fields__eye[aria-disabled='true']:focus-visible + .fields__tooltip {
-  opacity: 1;
-  visibility: visible;
-  transform: translateY(0);
 }
 
 .fields__row--hidden .fields__eye {
