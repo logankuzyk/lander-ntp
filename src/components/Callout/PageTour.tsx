@@ -195,14 +195,29 @@ export function PageTour({
     () => setAsking(true),
   )
 
-  // A stop whose target never comes is skipped. Asked again whenever the page changes under it,
-  // so a target that arrives in time keeps its stop.
+  // A stop whose target never comes, or is closed by hand (photo details, the Add menu), is skipped.
+  // Asked again whenever the page changes under it, so a target that is there in time keeps its stop.
   useEffect(() => {
-    if (!stop || findTarget(stop.target) !== null) return
-    const timer = setTimeout(() => {
-      if (findTarget(stop.target) === null) go(index + 1)
-    }, MISSING_MS)
-    return () => clearTimeout(timer)
+    if (!stop) return
+    let timer: ReturnType<typeof setTimeout> | undefined
+    const look = () => {
+      if (findTarget(stop.target) !== null) {
+        clearTimeout(timer)
+        timer = undefined
+        return
+      }
+      timer ??= setTimeout(() => {
+        timer = undefined
+        if (findTarget(stop.target) === null) go(index + 1)
+      }, MISSING_MS)
+    }
+    look()
+    const watcher = new MutationObserver(look)
+    watcher.observe(document.body, { childList: true, subtree: true })
+    return () => {
+      clearTimeout(timer)
+      watcher.disconnect()
+    }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [stop, index, editing, layout])
 
