@@ -1,44 +1,58 @@
-import { useEffect, useState } from 'preact/hooks'
-import { browser } from 'wxt/browser'
+import { useEffect, useId, useState } from 'preact/hooks'
 
 import { bookmarksPort } from '@/bookmarks/port'
-import { allowLocation, locationConsented } from '@/weather/consent'
+import type { BookmarksPort } from '@/bookmarks/types'
+import {
+  allowLocation,
+  locationConsented,
+  revokeLocation,
+  watchLocationConsent,
+} from '@/weather/consent'
+import { BOOKMARKS_PERMISSION_REFUSAL_TEXT } from '@/widgets/Bookmarks/definition'
 
-type PermissionState = 'denied' | 'granted' | 'prompt' | 'unsupported'
+export type PermissionState = 'denied' | 'granted' | 'prompt' | 'unsupported'
 
-const LOCATION_INFO = { data_collection: ['locationInfo'] } as Parameters<
-  typeof browser.permissions.contains
->[0]
+type PermissionsSectionProps = {
+  bookmarks?: BookmarksPort
+  consentState?: boolean
+  firefox?: boolean
+  locationState?: PermissionState
+}
 
-export function PermissionsSection() {
+export function PermissionsSection({
+  bookmarks: bookmarksAccess = bookmarksPort,
+  consentState,
+  firefox = import.meta.env.BROWSER === 'firefox',
+  locationState,
+}: PermissionsSectionProps) {
   const [bookmarks, setBookmarks] = useState(false)
-  const [location, setLocation] = useState<PermissionState>('unsupported')
-  const [consent, setConsent] = useState(false)
+  const [location, setLocation] = useState<PermissionState>(locationState ?? 'unsupported')
+  const [consent, setConsent] = useState(consentState ?? false)
   const [refused, setRefused] = useState<string | null>(null)
-  const firefox = import.meta.env.BROWSER === 'firefox'
+  const bookmarksRefusalId = useId()
+  const consentRefusalId = useId()
 
   useEffect(() => {
     let active = true
     const updateBookmarks = () => {
-      void bookmarksPort
+      void bookmarksAccess
         .contains()
         .then((value) => active && setBookmarks(value))
         .catch(() => {})
     }
-    if (bookmarksPort.isSupported()) updateBookmarks()
-    let unwatch = () => {}
-    try {
-      unwatch = bookmarksPort.watch(updateBookmarks)
-    } catch {
-      // Some browser test doubles expose the API without implementing its events.
-    }
+    if (bookmarksAccess.isSupported()) updateBookmarks()
+    const unwatch = bookmarksAccess.watch(updateBookmarks)
     return () => {
       active = false
       unwatch()
     }
-  }, [])
+  }, [bookmarksAccess])
 
   useEffect(() => {
+    if (locationState !== undefined) {
+      setLocation(locationState)
+      return
+    }
     let active = true
     let status: PermissionStatus | undefined
     const update = () => {
@@ -59,60 +73,68 @@ export function PermissionsSection() {
       active = false
       status?.removeEventListener('change', update)
     }
-  }, [])
+  }, [locationState])
 
   useEffect(() => {
     if (!firefox) return
-    let active = true
-    const update = () => void locationConsented().then((value) => active && setConsent(value))
-    update()
-    try {
-      browser.permissions.onAdded.addListener(update)
-      browser.permissions.onRemoved.addListener(update)
-    } catch {
-      // Some browser test doubles expose the permission API without its events.
+    if (consentState !== undefined) {
+      setConsent(consentState)
+      return
     }
+    let active = true
+    const update = (value: boolean) => active && setConsent(value)
+    void locationConsented().then(update)
+    const unwatch = watchLocationConsent(update)
     return () => {
       active = false
-      try {
-        browser.permissions.onAdded.removeListener(update)
-        browser.permissions.onRemoved.removeListener(update)
-      } catch {
-        // There was no event listener to remove.
-      }
+      unwatch()
     }
-  }, [firefox])
+  }, [consentState, firefox])
 
   const grantBookmarks = () => {
     setRefused(null)
-    void bookmarksPort
+    void bookmarksAccess
       .request()
-      .then((granted) => {
+      .then(async (granted) => {
         if (!granted) setRefused('bookmarks')
-        else setBookmarks(true)
+        else setBookmarks(await bookmarksAccess.contains())
       })
       .catch(() => setRefused('bookmarks'))
   }
   const revokeBookmarks = () => {
-    void browser.permissions.remove({ permissions: ['bookmarks'] }).then(setBookmarks)
+    void bookmarksAccess
+      .remove()
+      .then(() => bookmarksAccess.contains())
+      .then(setBookmarks)
+      .catch(() => {})
+  }
+  const refreshLocation = () => {
+    void navigator.permissions
+      .query({ name: 'geolocation' })
+      .then((status) => setLocation(status.state))
+      .catch(() => setLocation('unsupported'))
   }
   const grantLocation = () => {
     setRefused(null)
-    navigator.geolocation.getCurrentPosition(
-      () => setLocation('granted'),
-      () => {},
-      { maximumAge: 0, timeout: 10000 },
-    )
+    navigator.geolocation.getCurrentPosition(refreshLocation, refreshLocation, {
+      maximumAge: 0,
+      timeout: 10000,
+    })
   }
   const grantConsent = () => {
     setRefused(null)
-    void allowLocation().then((granted) => {
-      if (!granted) setRefused('locationInfo')
-      else setConsent(true)
-    })
+    void allowLocation()
+      .then(async (granted) => {
+        if (!granted) setRefused('locationInfo')
+        else setConsent(await locationConsented())
+      })
+      .catch(() => {})
   }
   const revokeConsent = () => {
-    void browser.permissions.remove(LOCATION_INFO).then(setConsent)
+    void revokeLocation()
+      .then(() => locationConsented())
+      .then(setConsent)
+      .catch(() => {})
   }
 
   return (
@@ -124,17 +146,24 @@ export function PermissionsSection() {
         </div>
         <span>Required</span>
       </li>
-      {bookmarksPort.isSupported() && (
+      {bookmarksAccess.isSupported() && (
         <li class="permissions__row">
           <div>
             <strong>Bookmarks</strong>
             <p>Lets the Bookmarks Widget read this device's bookmarks.</p>
           </div>
           <span>{bookmarks ? 'Granted' : 'Not granted'}</span>
-          <button onClick={bookmarks ? revokeBookmarks : grantBookmarks} type="button">
-            {bookmarks ? 'Revoke Bookmarks' : 'Grant Bookmarks'}
+          <button
+            aria-describedby={refused === 'bookmarks' ? bookmarksRefusalId : undefined}
+            aria-label={`${bookmarks ? 'Revoke' : 'Grant'} Bookmarks`}
+            onClick={bookmarks ? revokeBookmarks : grantBookmarks}
+            type="button"
+          >
+            {bookmarks ? 'Revoke' : 'Grant'}
           </button>
-          {refused === 'bookmarks' && <small>Access was denied. Press to try again.</small>}
+          {refused === 'bookmarks' && (
+            <small id={bookmarksRefusalId}>{BOOKMARKS_PERMISSION_REFUSAL_TEXT}</small>
+          )}
         </li>
       )}
       <li class="permissions__row">
@@ -146,12 +175,12 @@ export function PermissionsSection() {
           {location === 'granted' ? 'Granted' : location === 'denied' ? 'Blocked' : 'Not granted'}
         </span>
         {location === 'prompt' ? (
-          <button onClick={grantLocation} type="button">
-            Grant Location
+          <button aria-label="Grant Location" onClick={grantLocation} type="button">
+            Grant
           </button>
         ) : (
           (location === 'granted' || location === 'denied') && (
-            <span>Changed in browser site settings</span>
+            <span>Change this in your browser's site settings.</span>
           )
         )}
       </li>
@@ -162,10 +191,17 @@ export function PermissionsSection() {
             <p>Lets Weather send your place to its forecast service.</p>
           </div>
           <span>{consent ? 'Granted' : 'Not granted'}</span>
-          <button onClick={consent ? revokeConsent : grantConsent} type="button">
-            {consent ? 'Revoke Weather place' : 'Grant Weather place'}
+          <button
+            aria-describedby={refused === 'locationInfo' ? consentRefusalId : undefined}
+            aria-label={`${consent ? 'Revoke' : 'Grant'} Weather place`}
+            onClick={consent ? revokeConsent : grantConsent}
+            type="button"
+          >
+            {consent ? 'Revoke' : 'Grant'}
           </button>
-          {refused === 'locationInfo' && <small>Access was denied. Press to try again.</small>}
+          {refused === 'locationInfo' && (
+            <small id={consentRefusalId}>{BOOKMARKS_PERMISSION_REFUSAL_TEXT}</small>
+          )}
         </li>
       )}
     </ul>

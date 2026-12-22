@@ -41,13 +41,13 @@ How the place is chosen:
 
 - **A place you search for**: the place you pick from the results is the one whose forecast is shown.
 - **"Current location"**: choosing it in the place box asks the browser for permission to read your device's location (the browser's own prompt). A Weather that follows your location also shows a Setup button, "Allow location", when this device has not allowed it (the setting is synced and the permission is not); the button asks the browser, and Lander never asks on its own.
-- You can grant or revoke the Bookmarks and Firefox weather place permissions, and review location permission, in Settings under Permissions.
 - **Following your location**: Lander then reads your device's location when a new tab opens and about every half hour while it stays open, so the weather follows you. Coordinates are rounded to about a kilometre before they are sent to Open-Meteo as the place to forecast and, to look up the name of the town you are in, to [BigDataCloud](https://www.bigdatacloud.com/) (`api-bdc.io`) along with your browser's language. The town lookup is made only when the position is new (about 5 kilometres from the last one) or the town's name is missing. The last position and the town's name are kept on your device only, are not synced, and are replaced as you move.
 - Lander never reads your device's location unless a Weather is set to use it.
 
 Other things about the weather requests:
 
 - **Firefox** asks you to agree to Lander sending location information. That is a separate agreement from the device's location permission, and it is the first thing a Weather needs, whether it uses a place you picked or follows your location. A Setup button, "Allow sending your place", on the Weather (and the same button in its options) asks for it. Until you agree, Lander sends nothing for that Weather: no place search, no forecast and no town lookup, and it does not read your position.
+- You can grant or revoke the Bookmarks permission and Firefox's agreement to send your Weather place, and review your Location permission, in Settings under Permissions.
 - **Other devices**: Chrome and Edge have no such prompt, so the agreement is met at once there. A Weather you add on one device with a place chosen is part of your synced Layout, so on every other device signed in with sync it starts fetching its forecast for that place from Open-Meteo, with nothing to do on that device. Only Firefox, and a Weather that follows your location (each device must allow it), wait for something on the device itself.
 - **Cache**: forecasts are cached on your device for each place the Layout uses, and readings for places no longer used are removed. A single reading saved by version 0.2.x is no longer used; it stays in your browser's local storage until you uninstall the extension.
 - **No Weather, no requests**: when Weather is not in your Layout, no weather requests are made.

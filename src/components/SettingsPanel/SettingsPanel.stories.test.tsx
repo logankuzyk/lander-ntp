@@ -1,7 +1,8 @@
-import { fireEvent, render, screen, waitFor } from '@testing-library/preact'
+import { fireEvent, render, screen, waitFor, within } from '@testing-library/preact'
 import { describe, expect, it } from 'vitest'
 
 import { onboardingItem } from '@/onboarding/storage'
+import { BOOKMARKS_PERMISSION_REFUSAL_TEXT } from '@/widgets/Bookmarks/definition'
 
 import meta, * as stories from './SettingsPanel.stories'
 
@@ -24,6 +25,12 @@ describe('settings panel stories', () => {
     ['PhotosCycling', 'Background'],
     ['PhotoHeld', 'Background'],
     ['General', 'General'],
+    ['PermissionsGranted', 'Permissions'],
+    ['PermissionsNoneGranted', 'Permissions'],
+    ['PermissionsLocationBlocked', 'Permissions'],
+    ['PermissionsFirefoxWithConsent', 'Permissions'],
+    ['PermissionsFirefoxWithoutConsent', 'Permissions'],
+    ['PermissionsRefusal', 'Permissions'],
     ['WithTheTour', 'Background'],
     ['FromNewerVersion', 'Background'],
   ] as const)('%s opens on %s', (name, tab) => {
@@ -70,6 +77,30 @@ describe('settings panel stories', () => {
     expect(
       (screen.getByRole('switch', { name: 'Dim the photo' }) as HTMLInputElement).checked,
     ).toBe(false)
+  })
+
+  it('shows the refused permission explanation in PermissionsRefusal', async () => {
+    renderStory('PermissionsRefusal')
+    fireEvent.click(await screen.findByRole('button', { name: 'Grant Bookmarks' }))
+
+    const refusal = await screen.findByText(BOOKMARKS_PERMISSION_REFUSAL_TEXT)
+    expect(refusal.id).toBe(
+      screen.getByRole('button', { name: 'Grant Bookmarks' }).getAttribute('aria-describedby'),
+    )
+  })
+
+  it('shows Grant and Revoke as button text with each permission in its accessible name', async () => {
+    renderStory('PermissionsGranted')
+
+    const bookmarks = screen.getByText('Bookmarks').closest('li')!
+    const weatherPlace = screen.getByText('Weather place').closest('li')!
+    expect(
+      (await within(bookmarks).findByRole('button', { name: 'Revoke Bookmarks' })).textContent,
+    ).toBe('Revoke')
+    expect(
+      (await within(weatherPlace).findByRole('button', { name: 'Revoke Weather place' }))
+        .textContent,
+    ).toBe('Revoke')
   })
 
   it('marks the Background tab as new until it is selected', async () => {

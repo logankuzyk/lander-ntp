@@ -3,6 +3,7 @@ import { useEffect, useId, useMemo, useRef, useState } from 'preact/hooks'
 import { presentFavourites } from '@/backdrop/favourites'
 import { type Background, DEFAULT_BACKGROUND, displayKind } from '@/backdrop/storage'
 import { useFavourites } from '@/backdrop/useFavourites'
+import type { BookmarksPort } from '@/bookmarks/types'
 import { Callout } from '@/components/Callout/Callout'
 import { ColourPicker } from '@/components/ColourPicker/ColourPicker'
 import { MultiSelect } from '@/components/Dropdown/MultiSelect'
@@ -26,7 +27,7 @@ import { Choice } from '@/widgetSystem/controls/Choice'
 import { Switch } from '@/widgetSystem/controls/Switch'
 
 import { Gallery } from './Gallery'
-import { PermissionsSection } from './PermissionsSection'
+import { PermissionsSection, type PermissionState } from './PermissionsSection'
 
 const FREQUENCY_LABELS: Record<Frequency, string> = {
   '1h': 'Every hour',
@@ -320,6 +321,10 @@ type SettingsPanelProps = {
   onClose: () => void
   onPreviewColour?: (colour: string | null) => void
   onSelectPhoto?: (id: string) => void
+  permissionsBookmarks?: BookmarksPort
+  permissionsConsentState?: boolean
+  permissionsFirefox?: boolean
+  permissionsLocationState?: PermissionState
   /** Every photo in the manifest, for the gallery. */
   photos: readonly Photo[]
   /**
@@ -351,6 +356,10 @@ export function SettingsPanel({
   onClose,
   onPreviewColour,
   onSelectPhoto = () => {},
+  permissionsBookmarks,
+  permissionsConsentState,
+  permissionsFirefox,
+  permissionsLocationState,
   photos,
   readOnly = false,
   saveOutcome,
@@ -458,7 +467,7 @@ export function SettingsPanel({
         </button>
       </header>
 
-      {readOnly && (
+      {readOnly && section !== 'permissions' && (
         <p class="settings__note settings__readonly" id={readOnlyId}>
           {UPDATE_TO_CHANGE}
         </p>
@@ -502,7 +511,12 @@ export function SettingsPanel({
             </p>
           )}
           {section === 'permissions' ? (
-            <PermissionsSection />
+            <PermissionsSection
+              bookmarks={permissionsBookmarks}
+              consentState={permissionsConsentState}
+              firefox={permissionsFirefox}
+              locationState={permissionsLocationState}
+            />
           ) : (
             <fieldset
               aria-describedby={

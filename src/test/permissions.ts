@@ -40,7 +40,9 @@ export function device(
   coords = { latitude: 48.43, longitude: -123.37 },
 ) {
   const status = Object.assign(new EventTarget(), { state })
-  const getCurrentPosition = vi.fn((done: (position: unknown) => void) => done({ coords }))
+  const getCurrentPosition = vi.fn((done: (position: unknown) => void, _error?: () => void) =>
+    done({ coords }),
+  )
   const query = vi.fn(() => Promise.resolve(status))
   vi.stubGlobal('navigator', {
     geolocation: { getCurrentPosition },
