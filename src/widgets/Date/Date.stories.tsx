@@ -10,7 +10,7 @@ const BOX = { slot: 'middle-centre', type: 'date' }
 /** A Wednesday in September: the longest weekday and the longest month. */
 const LONGEST = new globalThis.Date(2026, 8, 30, 12)
 
-// Each look at Medium with what it has to choose; every look at each size is in AllSizes. The
+// Each look at Medium with what it has to choose; every look at each size is in Matrix. The
 // toolbar's Font and Viewport menus have the fonts and windows to look at them in.
 const meta = {
   args: {

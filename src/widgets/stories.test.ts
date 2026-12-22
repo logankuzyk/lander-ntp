@@ -1,7 +1,11 @@
+import { render } from '@testing-library/preact'
+import { h } from 'preact'
 import { describe, expect, it } from 'vitest'
 
 import { WIDGETS } from '@/widgetSystem/registry'
 import { hasSetup } from '@/widgetSystem/SetupButton'
+
+import matrix, * as matrixStories from './Matrix.stories'
 
 // Every Widget is drawn in Storybook in each state it can be in, at each size it can be: this
 // fails for a Widget added later (in phase 3) until it has its stories, as Chromatic's review is
@@ -27,6 +31,37 @@ const titlesStarting = (prefix: string) => [
 
 const SIZES = ['Smallest', 'Starting', 'Largest']
 
+const drawn = Object.fromEntries(
+  Object.entries(matrixStories).filter(([name]) => name !== 'default'),
+)
+type Drawn = { args: Parameters<typeof matrix.component>[0] }
+
+describe('the Widget matrix', () => {
+  const boxesOf = (story: unknown) => {
+    const { container, unmount } = render(h(matrix.component, (story as Drawn).args))
+    const boxes = [...container.querySelectorAll<HTMLElement>('.widget-box')].map(
+      ({ dataset }) => ({ ...dataset }),
+    )
+    unmount()
+    return boxes
+  }
+
+  it('has every Widget there is', () => {
+    const types = new Set(Object.values(drawn).map((story) => boxesOf(story)[0]?.widget))
+    expect([...types].sort()).toEqual(WIDGETS.map(({ type }) => type).sort())
+  })
+
+  it.each(Object.entries(drawn))('has %s at each size in each kind of Slot', (_name, story) => {
+    const boxes = boxesOf(story)
+    const cells = boxes.map(({ size, slot }) => `${size} ${slot}`)
+    expect(cells).toEqual(
+      ['top-left', 'top-centre', 'middle-centre', 'middle-right'].flatMap((slot) =>
+        ['S', 'M', 'L'].map((size) => `${size} ${slot}`),
+      ),
+    )
+  })
+})
+
 describe('the Widget stories', () => {
   it('cover every Widget there is', () => {
     expect(WIDGETS.length).toBeGreaterThan(0)
@@ -38,10 +73,6 @@ describe('the Widget stories', () => {
   )('the %s', (name, group, definition) => {
     it('is ready at its smallest, its starting and its largest size', () => {
       expect(storiesTitled(`${group}/Ready`)).toEqual(expect.arrayContaining(SIZES))
-    })
-
-    it('has one story with every size it may be, one under the other', () => {
-      expect(storiesTitled(group)).toContain('AllSizes')
     })
 
     // A Widget with nothing to load and nothing to set up has no other state to draw.
