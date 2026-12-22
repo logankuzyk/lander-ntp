@@ -3,6 +3,22 @@ import type { ConfigEnv } from 'wxt'
 
 import config from '../wxt.config'
 
+describe('extension manifest description', () => {
+  it('fits the 132 characters Chrome allows for the summary', async () => {
+    const manifestFactory = config.manifest
+    if (typeof manifestFactory !== 'function') throw new Error('Manifest must be a function')
+    const { description } = await manifestFactory({
+      browser: 'chrome',
+      command: 'build',
+      manifestVersion: 3,
+      mode: 'production',
+    })
+
+    expect(description).toBeTruthy()
+    expect(description?.length).toBeLessThanOrEqual(132)
+  })
+})
+
 describe('extension manifest permissions', () => {
   it.each(['chrome', 'firefox', 'edge'] as const)(
     'declares permissions for %s',
