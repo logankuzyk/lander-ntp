@@ -8,6 +8,7 @@ import { moved } from '@/components/Slots/keyAnnouncements'
 import {
   type CanTake,
   fromTop,
+  nearestWithRoom,
   othersIn,
   type Place,
   placeOf,
@@ -47,29 +48,6 @@ const SETTLE_MS = 100
 
 /** What in a row had focus when it moved, to give it back. */
 type Part = 'down' | 'position' | 'up'
-
-/**
- * The Bottom bar's Edit button from here: it closes the panel and enters edit mode. It changes no
- * setting, so it works on a Layout that cannot be changed too, as the Bottom bar's does.
- */
-export function ArrangeButton({ onClose }: { onClose: () => void }) {
-  const { enter } = useEditMode()
-
-  return (
-    <button
-      class="settings__link"
-      onClick={() => {
-        enter()
-        // The panel is about to go, with focus in it; the page's button reads Done now.
-        document.querySelector<HTMLElement>('[data-edit-toggle]')?.focus()
-        onClose()
-      }}
-      type="button"
-    >
-      Arrange them on the page
-    </button>
-  )
-}
 
 /**
  * The Widgets on the page, Slot by Slot as the eye goes over them. Each row opens to the form its
@@ -238,11 +216,12 @@ function Placing({
 }) {
   const place = placeOf(layout, id)
   // Measured on the page, so only when what is there has changed.
-  const full = useMemo(() => {
+  const { full, takes } = useMemo(() => {
     const takes = roomToMove(layout, id)
-    return Object.fromEntries(
+    const full = Object.fromEntries(
       SLOTS.filter((slot) => !takes(slot)).map((slot) => [slot, 'no room']),
     ) as Partial<Record<Slot, string>>
+    return { full, takes }
   }, [id, layout, roomToMove])
   if (!place) return null
 
@@ -273,7 +252,11 @@ function Placing({
           disabled={disabled}
           disabledReasons={full}
           label="Position"
-          onChange={(slot) => onMove({ index: othersIn(layout, id, slot), slot }, 'position')}
+          onChange={(slot) => {
+            const others = othersIn(layout, id, slot)
+            const last = { index: others, slot }
+            onMove(nearestWithRoom(takes, last, others) ?? last, 'position')
+          }}
           value={place.slot}
         />
       </div>

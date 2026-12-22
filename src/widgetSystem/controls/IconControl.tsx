@@ -10,7 +10,7 @@ import { useIcon } from '@/quickDial/useIcon'
 const saveSucceeded = (result: unknown) =>
   result === true || result === 'saved' || result === 'superseded'
 
-/** A Quick dial icon chooser; selection stays local until the person confirms it. */
+/** A Quick dial's icon: a picture that is chosen is used at once. */
 export function IconControl({
   disabled,
   letter,
@@ -27,18 +27,13 @@ export function IconControl({
 }) {
   const input = useRef<HTMLInputElement>(null)
   const changeButton = useRef<HTMLButtonElement>(null)
-  const [pending, setPending] = useState<string | null>(null)
   const [error, setError] = useState('')
   const [isBusy, setIsBusy] = useState(false)
   const busy = useRef(false)
   const uploaded = useIcon(value)
   // The site is not asked for its icon while an uploaded one is being read.
   const isLoading = uploaded === undefined
-  const { image, src } = useFirstImage([
-    pending,
-    uploaded,
-    !isLoading && siteIcon ? siteIcon : null,
-  ])
+  const { image, src } = useFirstImage([uploaded, !isLoading && siteIcon ? siteIcon : null])
   /**
    * One change at a time: a slow save would otherwise finish after a later choice and undo it. The buttons are only
    * marked as disabled meanwhile, so the pressed one keeps the focus.
@@ -68,14 +63,9 @@ export function IconControl({
   }
   const choose = (file: File) =>
     change(async () => {
-      setPending(null)
-      setPending(await encodeIcon(file, canvasIconEncoder))
-    }, 'Could not read this image.')
-  const confirm = (icon: string) =>
-    change(async () => {
+      const icon = await encodeIcon(file, canvasIconEncoder)
       await save(await saveIcon(icon))
-      setPending(null)
-    }, 'Could not save this icon.')
+    }, 'Could not use this image.')
   const remove = () => change(() => save(null), 'Could not save this icon.')
   return (
     <div class="settings__row settings__row--icon">
@@ -133,17 +123,6 @@ export function IconControl({
             </button>
           )}
         </div>
-        {pending && (
-          <button
-            aria-disabled={isBusy || undefined}
-            class="settings__button"
-            disabled={disabled}
-            onClick={() => void confirm(pending)}
-            type="button"
-          >
-            Use this icon
-          </button>
-        )}
         {error && (
           <p class="settings__error" role="alert">
             {error}

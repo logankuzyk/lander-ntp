@@ -36,7 +36,6 @@ describe('Quick dial icon control', () => {
       fireEvent.change(screen.getByLabelText('Choose an icon image'), {
         target: { files: [new File(['source'], 'icon.png', { type: 'image/png' })] },
       })
-      fireEvent.click(await screen.findByRole('button', { name: 'Use this icon' }))
       await screen.findByRole('alert')
 
       const stored = await fakeBrowser.storage.sync.get(null)
@@ -75,10 +74,9 @@ describe('Quick dial icon control', () => {
       fireEvent.change(screen.getByLabelText('Choose an icon image'), {
         target: { files: [new File(['source'], 'icon.png', { type: 'image/png' })] },
       })
-      fireEvent.click(await screen.findByRole('button', { name: 'Use this icon' }))
-      await waitFor(() =>
-        expect(screen.queryByRole('button', { name: 'Use this icon' })).toBeNull(),
-      )
+      const changeIcon = screen.getByRole('button', { name: 'Change icon' })
+      expect(changeIcon.getAttribute('aria-disabled')).toBe('true')
+      await waitFor(() => expect(changeIcon.getAttribute('aria-disabled')).toBeNull())
       expect(await hasIcon(id), id).toBe(isKept)
       unmount()
     }
@@ -162,17 +160,14 @@ describe('Quick dial icon control', () => {
     fireEvent.change(screen.getByLabelText('Choose an icon image'), {
       target: { files: [new File(['source'], 'icon.png', { type: 'image/png' })] },
     })
-    const use = await screen.findByRole('button', { name: 'Use this icon' })
-    await waitFor(() => expect(use.getAttribute('aria-disabled')).toBeNull())
-    use.focus()
-    fireEvent.click(use)
+    const change = button('Change icon')
+    change.focus()
     fireEvent.click(button('Remove uploaded icon'))
     await waitFor(() => expect(onChange).toHaveBeenCalledTimes(1))
     fireEvent.click(button('Remove uploaded icon'))
-    fireEvent.click(use)
-    for (const name of ['Change icon', 'Remove uploaded icon', 'Use this icon'])
+    for (const name of ['Change icon', 'Remove uploaded icon'])
       expect(button(name).getAttribute('aria-disabled'), name).toBe('true')
-    expect(document.activeElement).toBe(use)
+    expect(document.activeElement).toBe(change)
 
     finish('refused')
     await screen.findByRole('alert')
@@ -183,34 +178,41 @@ describe('Quick dial icon control', () => {
     await waitFor(() => expect(onChange).toHaveBeenLastCalledWith(null))
   })
 
-  it.each(['Use this icon', 'Remove uploaded icon'])(
-    'moves the focus to “Change icon” when “%s” goes away with the change',
-    async (name) => {
-      await iconItem('oldicon1').setValue({ data: 'data:image/webp;base64,Yg==', v: 1 })
-      function Editor() {
-        const [value, setValue] = useState<string | null>('oldicon1')
-        const onChange = async (id: string | null) => {
-          setValue(id)
-          return true
-        }
-        return (
-          <IconControl disabled={false} letter="E" onChange={onChange} siteIcon="" value={value} />
-        )
-      }
-      render(<Editor />)
-      if (name === 'Use this icon') {
-        fireEvent.change(screen.getByLabelText('Choose an icon image'), {
-          target: { files: [new File(['source'], 'icon.png', { type: 'image/png' })] },
-        })
-      }
-      const button = await screen.findByRole('button', { name })
-      await waitFor(() => expect(button.getAttribute('aria-disabled')).toBeNull())
-      button.focus()
-      fireEvent.click(button)
-      await waitFor(() => expect(screen.queryByRole('button', { name })).toBeNull())
-      expect(document.activeElement).toBe(screen.getByRole('button', { name: 'Change icon' }))
-    },
-  )
+  /** The control with the icon it is given, as the page has it. */
+  function Editor() {
+    const [value, setValue] = useState<string | null>('oldicon1')
+    const onChange = async (id: string | null) => {
+      setValue(id)
+      return true
+    }
+    return <IconControl disabled={false} letter="E" onChange={onChange} siteIcon="" value={value} />
+  }
+
+  it('uses a picture as soon as it is chosen, with nothing more to press', async () => {
+    await iconItem('oldicon1').setValue({ data: 'data:image/webp;base64,Yg==', v: 1 })
+    const { container } = render(<Editor />)
+    fireEvent.change(screen.getByLabelText('Choose an icon image'), {
+      target: { files: [new File(['source'], 'icon.png', { type: 'image/png' })] },
+    })
+    await waitFor(() =>
+      expect(container.querySelector('img')?.getAttribute('src')).toBe(
+        'data:image/webp;base64,YQ==',
+      ),
+    )
+    expect(screen.queryByRole('button', { name: /use/i })).toBeNull()
+  })
+
+  it('moves the focus to “Change icon” when “Remove uploaded icon” goes away with the change', async () => {
+    await iconItem('oldicon1').setValue({ data: 'data:image/webp;base64,Yg==', v: 1 })
+    render(<Editor />)
+    const button = screen.getByRole('button', { name: 'Remove uploaded icon' })
+    button.focus()
+    fireEvent.click(button)
+    await waitFor(() =>
+      expect(screen.queryByRole('button', { name: 'Remove uploaded icon' })).toBeNull(),
+    )
+    expect(document.activeElement).toBe(screen.getByRole('button', { name: 'Change icon' }))
+  })
 
   it('shows an accessible pencil control over the favicon preview', () => {
     render(

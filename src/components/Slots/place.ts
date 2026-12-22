@@ -5,7 +5,7 @@ import { asSeen, drawable } from '@/layout/slots/readingOrder'
 /** Where a Widget is: its Slot, and how many Widgets are between it and the Slot's edge. */
 export type Place = { index: number; slot: Slot }
 
-/** Whether a Slot can take the Widget being moved, at an index in its stack. */
+/** Whether a Slot can take the Widget being moved: at an index in its stack, or somewhere in it. */
 export type CanTake = (slot: Slot, index?: number) => boolean
 
 export function placeOf(layout: Layout, id: string): Place | null {
@@ -18,14 +18,39 @@ export function placeOf(layout: Layout, id: string): Place | null {
 /**
  * Whether a Slot has room for the Widget at `from`: nothing on the page has to get smaller for it
  * (see `fits`), at the size it would have there (`sizeIn`). The Slot it came from always has.
+ *
+ * It can depend on the index: between two Quick dials in a middle column a Widget makes two lines of
+ * their row. So a Slot is full, asked without one, only when there is no index it can take.
  */
 export const canTake =
   (input: ArrangeInput, from: Place, sizeIn: (slot: Slot) => ArrangeItem | undefined): CanTake =>
-  (slot, index = input.stacks[slot]?.length ?? 0) => {
+  (slot, index) => {
     if (slot === from.slot) return true
     const item = sizeIn(slot)
-    return item !== undefined && fits(input.stacks, input.page, { from, index, item, slot })
+    if (!item) return false
+    const takesAt = (at: number) => fits(input.stacks, input.page, { from, index: at, item, slot })
+    return index === undefined
+      ? indexesIn(input.stacks[slot]?.length ?? 0).some(takesAt)
+      : takesAt(index)
   }
+
+/** Every index a Widget can have in a stack with this many others. */
+const indexesIn = (others: number) => Array.from({ length: others + 1 }, (_, index) => index)
+
+/**
+ * The place with room that is nearest to the one aimed at, in a Slot with this many others. Null only
+ * for a Slot that is full, so one that is not shown as full always takes the Widget.
+ */
+export function nearestWithRoom(
+  takes: CanTake,
+  { index, slot }: Place,
+  others: number,
+): Place | null {
+  const nearest = indexesIn(others)
+    .sort((a, b) => Math.abs(a - index) - Math.abs(b - index))
+    .find((at) => takes(slot, at))
+  return nearest === undefined ? null : { index: nearest, slot }
+}
 
 /** How many Widgets a Slot has beside this one. */
 export const othersIn = (layout: Layout, id: string, slot: Slot) =>
@@ -82,8 +107,9 @@ export function stepFrom(
   for (const next of columns) {
     if (next < 0 || next > 2) continue
     const slot = SLOTS[at - column + next]!
-    const index = Math.min(from.index, othersIn(layout, id, slot))
-    if (takes(slot, index)) return { index, slot }
+    const others = othersIn(layout, id, slot)
+    const place = nearestWithRoom(takes, { index: Math.min(from.index, others), slot }, others)
+    if (place) return place
   }
   return null
 }
