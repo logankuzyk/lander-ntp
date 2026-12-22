@@ -168,6 +168,18 @@ export const DraggingToFull: Story = {
   },
 }
 
+/** The Clock picked up from the keyboard and moved to the top right, under the Weather. */
+export const KeyboardMoved: Story = {
+  beforeEach: seeded(PAGE_SEEDS.slotsUpdatedClockAndWeather),
+  play: async ({ canvasElement }) => {
+    const canvas = await startEditing(canvasElement)
+    const clock = await canvas.findByRole('group', { name: 'Clock' })
+    clock.focus()
+    await userEvent.keyboard('{Enter}{ArrowRight}{ArrowUp}')
+    await expect(canvas.getByText('Top right, second of two.')).toBeInTheDocument()
+  },
+}
+
 /** A stored unknown Widget: its place is held for a newer Lander to understand. */
 export const UnknownType: Story = { beforeEach: seeded(PAGE_SEEDS.newerLayout) }
 

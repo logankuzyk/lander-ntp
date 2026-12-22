@@ -1,0 +1,112 @@
+import { describe, expect, it } from 'vitest'
+
+import { checkLayout, type Slot } from '@/layout/slots'
+
+import { canTake, fromTop, type Place, placeOf, type Step, stepFrom } from './place'
+
+const layoutOf = (...widgets: [id: string, slot: Slot][]) =>
+  checkLayout({
+    v: 2,
+    widgets: widgets.map(([id, slot]) => ({ id, options: {}, slot, type: 'clock' })),
+  })
+
+const anywhere = () => true
+
+/** The places a Widget goes to as one key is pressed until it stops. */
+const walk = (
+  layout: ReturnType<typeof layoutOf>,
+  step: Step,
+  takes: (slot: Slot) => boolean = anywhere,
+) => {
+  const seen: string[] = []
+  let at: Place | null = placeOf(layout, 'me')
+  while (at && seen.length < 20) {
+    seen.push(`${at.slot} ${at.index}`)
+    at = stepFrom(layout, 'me', at, step, takes)
+  }
+  return seen
+}
+
+describe('stepFrom', () => {
+  it('goes down every place in the column, over the three Slots, one at a time', () => {
+    const layout = layoutOf(
+      ['me', 'top-left'],
+      ['a', 'top-left'],
+      ['b', 'middle-left'],
+      ['c', 'bottom-left'],
+      ['elsewhere', 'top-right'],
+    )
+    expect(walk(layout, 'down')).toEqual([
+      'top-left 0',
+      'top-left 1',
+      'middle-left 0',
+      'middle-left 1',
+      // Counted from the bottom edge, so from the top down its last place is first.
+      'bottom-left 1',
+      'bottom-left 0',
+    ])
+  })
+
+  it('goes back up the same way', () => {
+    const layout = layoutOf(['c', 'bottom-left'], ['me', 'middle-left'], ['a', 'top-left'])
+    expect(walk(layout, 'up')).toEqual(['middle-left 0', 'top-left 1', 'top-left 0'])
+  })
+
+  it('passes over a Slot with no room', () => {
+    const layout = layoutOf(['me', 'top-left'], ['b', 'middle-left'])
+    expect(walk(layout, 'down', (slot) => slot !== 'middle-left')).toEqual([
+      'top-left 0',
+      'bottom-left 0',
+    ])
+  })
+
+  it('goes across to the same place in the next column, or the last there is in a shorter stack', () => {
+    const layout = layoutOf(
+      ['a', 'top-left'],
+      ['b', 'top-left'],
+      ['me', 'top-left'],
+      ['c', 'top-right'],
+    )
+    expect(walk(layout, 'right')).toEqual(['top-left 2', 'top-centre 0', 'top-right 0'])
+    expect(stepFrom(layout, 'me', { index: 2, slot: 'top-left' }, 'left', anywhere)).toBeNull()
+  })
+
+  it('passes over a full column, and stays when there is nothing past it', () => {
+    const layout = layoutOf(['me', 'middle-right'])
+    expect(walk(layout, 'left', (slot) => slot !== 'middle-centre')).toEqual([
+      'middle-right 0',
+      'middle-left 0',
+    ])
+    expect(walk(layout, 'left', (slot) => slot === 'middle-right')).toEqual(['middle-right 0'])
+  })
+})
+
+describe('fromTop', () => {
+  it('counts from the top in every Slot, with the Widget itself', () => {
+    const layout = layoutOf(['me', 'top-left'], ['a', 'top-left'], ['b', 'bottom-left'])
+    expect(fromTop(layout, 'me', { index: 1, slot: 'top-left' })).toEqual({ at: 2, count: 2 })
+    expect(fromTop(layout, 'me', { index: 0, slot: 'bottom-left' })).toEqual({ at: 2, count: 2 })
+    expect(fromTop(layout, 'me', { index: 1, slot: 'bottom-left' })).toEqual({ at: 1, count: 2 })
+    expect(fromTop(layout, 'me', { index: 0, slot: 'top-right' })).toEqual({ at: 1, count: 1 })
+  })
+})
+
+describe('canTake', () => {
+  const item = (height: number) => ({ height, quickDial: false, width: 100 })
+  const page = { height: 832, width: 1200 }
+
+  it('is no for a Slot the Widget would make something smaller in, and yes for its own', () => {
+    // 800 of room: 600, a gap of 24 and 200 is 24 too much.
+    const input = { page, stacks: { 'top-left': [item(200)], 'top-right': [item(600)] } }
+    const takes = canTake(input, { index: 0, slot: 'top-left' })
+    expect(takes('top-right')).toBe(false)
+    expect(takes('bottom-right', 0)).toBe(false)
+    expect(takes('top-centre')).toBe(true)
+    expect(takes('top-left', 5)).toBe(true)
+  })
+
+  it('is no when the Widget is not where it was said to be', () => {
+    const takes = canTake({ page, stacks: {} }, { index: 0, slot: 'top-left' })
+    expect(takes('top-right')).toBe(false)
+  })
+})

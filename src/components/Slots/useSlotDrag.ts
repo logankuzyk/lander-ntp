@@ -2,11 +2,11 @@ import type { JSX, RefObject } from 'preact'
 import { useCallback, useEffect, useRef, useState } from 'preact/hooks'
 
 import { useEditMode } from '@/components/EditMode/useEditMode'
-import { type ArrangeInput, type ArrangeItem, type Arrangement, fits } from '@/layout/arrange'
+import type { ArrangeInput, Arrangement } from '@/layout/arrange'
 import { type Layout, move, type Slot, SLOTS } from '@/layout/slots'
-import { drawable } from '@/layout/slots/readingOrder'
 
 import { indexAt, slotAt } from './aim'
+import { canTake, type Place, placeOf } from './place'
 
 /** How far the pointer goes, in pixels, before a press is a drag: less is a click that wobbled. */
 const MOUSE_DISTANCE = 4
@@ -31,7 +31,7 @@ export type Drag = { full: readonly Slot[]; id: string; target: Slot | null }
 type Press = {
   /** Set when the drag was called off (Escape, a cancelled pointer): the rest of it is ignored. */
   cancelled: boolean
-  from: { index: number; slot: Slot }
+  from: Place
   /** From the top left corner of the Widget as it is drawn to the pointer. */
   grip: { x: number; y: number }
   id: string
@@ -58,13 +58,6 @@ type Options = {
   /** Draws the page as `layout` has it, leaving the Widget in the air to this. */
   show: (layout: Layout, lifted: string | null) => void
   viewport: RefObject<HTMLElement>
-}
-
-const placeOf = (layout: Layout, id: string) => {
-  const slot = drawable(layout).find(({ placed }) => placed.id === id)?.placed.slot
-  if (!slot) return null
-  const stack = drawable(layout).filter(({ placed }) => placed.slot === slot)
-  return { index: stack.findIndex(({ placed }) => placed.id === id), slot }
 }
 
 /**
@@ -171,22 +164,7 @@ export function useSlotDrag({
     if (held.started) live.current.carryOn(held)
   }, [layout, cancel])
 
-  const itemOf = (input: ArrangeInput, { index, slot }: Press['from']): ArrangeItem | undefined =>
-    input.stacks[slot]?.[index]
-
-  /** Whether a Slot has room for the Widget in the air, at a place in its stack. */
-  const hasRoom = (held: Press, slot: Slot, index?: number) => {
-    if (slot === held.from.slot) return true
-    const input = inputOf(latest.current)
-    const item = itemOf(input, held.from)
-    if (!item) return false
-    return fits(input.stacks, input.page, {
-      from: held.from,
-      index: index ?? input.stacks[slot]?.length ?? 0,
-      item,
-      slot,
-    })
-  }
+  const roomFor = (held: Press) => canTake(inputOf(latest.current), held.from)
 
   /** Puts the Widget under the pointer, and opens the gap where it would land. */
   const follow = (held: Press) => {
@@ -212,7 +190,7 @@ export function useSlotDrag({
         (_, index) => at?.slot !== target || index !== at.index,
       )
       const index = indexAt(point, target, others)
-      if (hasRoom(held, target, index)) {
+      if (roomFor(held)(target, index)) {
         const moved = move({ layout: latest.current }, held.id, target, index, () => true)
         if (moved.ok) next = moved.layout
       }
@@ -224,8 +202,9 @@ export function useSlotDrag({
 
   /** Marks the Slots with no room and follows the pointer, at the start and when the page changes. */
   const carryOn = (held: Press) => {
+    const takes = roomFor(held)
     setDrag({
-      full: SLOTS.filter((slot) => !hasRoom(held, slot)),
+      full: SLOTS.filter((slot) => !takes(slot)),
       id: held.id,
       target: held.from.slot,
     })

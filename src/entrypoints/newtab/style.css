@@ -158,18 +158,18 @@ body {
 }
 
 /* The rest of the page makes room for it. */
-.slots--dragging .slots__item {
+.slots--moving .slots__item {
   transition: transform 160ms ease-out;
 }
 
-.slots--dragging .slots__item--lifted {
+.slots--moving .slots__item--lifted {
   z-index: 3;
   cursor: grabbing;
   transition: none;
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .slots--dragging .slots__item {
+  .slots--moving .slots__item {
     transition: none;
   }
 }

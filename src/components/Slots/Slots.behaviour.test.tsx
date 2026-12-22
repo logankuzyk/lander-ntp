@@ -326,7 +326,7 @@ describe('Slots in edit mode', () => {
 
     edit()
     expect(status.textContent).toBe(
-      'Editing widgets. Tab moves between widgets. O opens options. Delete removes a widget.',
+      'Editing widgets. Tab moves between widgets. Enter picks one up; arrow keys move it, Enter puts it down, Escape puts it back. O opens options. Delete removes a widget.',
     )
 
     fireEvent.click(screen.getByText('leave'))
@@ -362,7 +362,7 @@ describe('Slots in edit mode', () => {
     edit()
 
     expect(status.textContent).toBe(
-      'Editing widgets. Tab moves between widgets. O opens options. Delete removes a widget. Update Lander to change this.',
+      'Editing widgets. Tab moves between widgets. O opens options. Update Lander to change this.',
     )
   })
 
