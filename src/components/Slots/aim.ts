@@ -1,4 +1,4 @@
-import type { ArrangedItem } from '@/layout/arrange'
+import type { ArrangedItem, Box } from '@/layout/arrange'
 import { type Slot, SLOTS } from '@/layout/slots'
 
 type Point = { x: number; y: number }
@@ -16,33 +16,44 @@ export function slotAt({ x, y }: Point, content: { height: number; width: number
 
 /**
  * Where in a Slot's stack a Widget let go at a point goes: after every Widget whose middle the
- * point is past, counting from the Slot's edge. `items` are the others in the stack, as they are
- * drawn now. One that has made way has gone further from the point, so the gap that opens for the
- * Widget never moves the point to the other side of what it was measured against.
+ * point is past, counting from the Slot's edge. `items` is the stack as it is drawn now, and `own`
+ * where in it the held Widget's gap is, if it has one there: it is not counted, but it is part of a
+ * line of Quick dials, or what keeps two rows of them apart. One that has made way has gone further
+ * from the point, so the gap that opens for the Widget never moves the point to the other side of
+ * what it was measured against.
  *
- * `isDial` is whether the Widget is a Quick dial, which joins a row it is over or under: the row's
- * last line may have been the Widget's own, and is not there to be measured while it is held.
+ * `isDial` is whether the Widget is a Quick dial, which joins a row it is over or under.
  */
 export function indexAt(
   { x, y }: Point,
   slot: Slot,
   items: readonly ArrangedItem[],
   isDial = false,
+  own = -1,
 ): number {
   const fromBottom = slot.startsWith('bottom-')
   return items.filter(({ box, quickDial }, index) => {
+    if (index === own) return false
     if (quickDial && slot.endsWith('-centre')) {
       // Quick dials in a middle column are side by side in lines, read as text is.
       const { bottom, top } = rowAround(items, index, isDial)
       if (y >= top && y < bottom) {
-        const isInLine = y >= box.y && y < box.y + box.height
-        return isInLine ? x > box.x + box.width / 2 : y >= box.y + box.height
+        const end = lineEnd(items, box)
+        return y >= box.y && y < end ? x > box.x + box.width / 2 : y >= end
       }
     }
     const middle = box.y + box.height / 2
     return fromBottom ? y < middle : y > middle
   }).length
 }
+
+/** The bottom of the line a Quick dial is in: that of its tallest, as they hang from one top edge. */
+const lineEnd = (items: readonly ArrangedItem[], { y }: Box) =>
+  Math.max(
+    ...items
+      .filter(({ box, quickDial }) => quickDial && box.y === y)
+      .map(({ box }) => box.y + box.height),
+  )
 
 /**
  * From the top to the bottom of the row a Quick dial is in, which may be several lines. For a dial

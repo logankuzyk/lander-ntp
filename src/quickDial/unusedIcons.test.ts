@@ -1,4 +1,4 @@
-import { beforeEach, describe, expect, it } from 'vitest'
+import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { fakeBrowser } from 'wxt/testing/fake-browser'
 
 import { pruneIcons, releaseIcon, UNUSED_MS, unusedSince } from './unusedIcons'
@@ -56,6 +56,17 @@ describe('pruneIcons', () => {
     await fakeBrowser.storage.sync.set({ layout: layoutWith('back0000') })
     await pruneIcons(NOW + 1000)
     await fakeBrowser.storage.sync.set({ layout: layoutWith() })
+    await pruneIcons(NOW + UNUSED_MS)
+    expect(await icons()).toEqual(['icon:back0000'])
+  })
+
+  it('keeps an icon that a Layout saved in the meantime names', async () => {
+    await fakeBrowser.storage.sync.set({ 'icon:back0000': ICON, 'icon:orphan00': ICON })
+    await pruneIcons(NOW)
+    vi.spyOn(unusedSince, 'getValue').mockImplementationOnce(async () => {
+      await fakeBrowser.storage.sync.set({ layout: layoutWith('back0000') })
+      return { back0000: NOW, orphan00: NOW }
+    })
     await pruneIcons(NOW + UNUSED_MS)
     expect(await icons()).toEqual(['icon:back0000'])
   })

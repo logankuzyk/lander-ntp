@@ -183,10 +183,9 @@ export function useSlotDrag({
       // Against the others as they are on the page now, with the gap wherever it has got to.
       const at = placeOf(held.next, held.id)
       const isDial = held.item.querySelector('[data-widget="quick-dial"]') !== null
-      const others = arrangementOf(held.next).stacks[target].items.filter(
-        (_, index) => at?.slot !== target || index !== at.index,
-      )
-      const index = indexAt(point, target, others, isDial)
+      const { items } = arrangementOf(held.next).stacks[target]
+      const own = at?.slot === target ? at.index : undefined
+      const index = indexAt(point, target, items, isDial, own)
       if (roomFor(latest.current, held.from)(target, index)) {
         const moved = move({ layout: latest.current }, held.id, target, index, () => true)
         if (moved.ok) next = moved.layout
