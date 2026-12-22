@@ -11,15 +11,23 @@ import { Slots } from './Slots'
 // Bottom bar. Its nine areas are 480 across and 281 down.
 const HEIGHTS: Record<string, number> = {}
 let reduced = false
+/** Has every Widget half the size outside the middle Slot, as the clocks are. */
+let bySlot = false
 
 beforeEach(() => {
   reduced = false
+  bySlot = false
   for (const id of Object.keys(HEIGHTS)) delete HEIGHTS[id]
-  vi.spyOn(HTMLElement.prototype, 'offsetWidth', 'get').mockReturnValue(200)
+  vi.spyOn(HTMLElement.prototype, 'offsetWidth', 'get').mockImplementation(function (
+    this: HTMLElement,
+  ) {
+    return bySlot && this.dataset.slot !== 'middle-centre' ? 100 : 200
+  })
   vi.spyOn(HTMLElement.prototype, 'offsetHeight', 'get').mockImplementation(function (
     this: HTMLElement,
   ) {
-    return HEIGHTS[this.dataset.widgetId ?? ''] ?? 100
+    const height = HEIGHTS[this.dataset.widgetId ?? ''] ?? 100
+    return bySlot && this.dataset.slot !== 'middle-centre' ? height / 2 : height
   })
   vi.spyOn(HTMLElement.prototype, 'getBoundingClientRect').mockImplementation(function (
     this: HTMLElement,
@@ -129,6 +137,22 @@ describe('Slots, dragging a Widget', () => {
       [700, 500],
     ])
     expect(at('a')).toEqual([700 - 30, 500 - 24])
+  })
+
+  it('is held by that point on a page that has shrunk, too', () => {
+    // Two of 500 and a gap, in the 812 there is.
+    HEIGHTS.a = 500
+    HEIGHTS.b = 500
+    draw(layoutOf(['a', 'top-left'], ['b', 'top-left']))
+    const scale = Number(/scale\(([\d.]+)\)/.exec(itemOf('a').style.transform)?.[1])
+    expect(scale).toBeLessThan(0.9)
+    const [left, top] = at('a') as [number, number]
+    hold(itemOf('a'), [
+      [left + 60, top + 90],
+      [left + 100, top + 100],
+    ])
+    expect(at('a')[0]).toBeCloseTo(left + 40, 1)
+    expect(at('a')[1]).toBeCloseTo(top + 10, 1)
   })
 
   it('shows the nine areas from the start of a drag, with the one under the pointer bright', () => {
@@ -282,6 +306,77 @@ describe('Slots, dragging a Widget', () => {
       ])
       pointer(itemOf('b'), 'pointerup', [50, 40])
       expect(order(commit.mock.calls[0]?.[0])).toEqual(['b@top-left', 'a@top-left'])
+    })
+  })
+
+  describe('a Widget whose size is its Slot’s', () => {
+    beforeEach(() => void (bySlot = true))
+
+    it('is in the hand as it would be where it is over, held by the same part of it', () => {
+      HEIGHTS.a = 200
+      draw(layoutOf(['a', 'middle-centre']))
+      // 200 by 200 in the middle, at 620, 350: held at three quarters of its width and height.
+      hold(itemOf('a'), [
+        [770, 500],
+        [780, 500],
+      ])
+      expect(at('a')).toEqual([780 - 150, 500 - 150])
+      pointer(itemOf('a'), 'pointermove', [300, 100])
+      expect(itemOf('a').querySelector<HTMLElement>('.widget-box')?.dataset.slot).toBe('top-left')
+      expect(at('a')).toEqual([300 - 75, 100 - 75])
+      // And as it was, off the page, where it would be put back.
+      pointer(itemOf('a'), 'pointermove', [300, 880])
+      expect(at('a')).toEqual([300 - 150, 880 - 150])
+    })
+
+    it('opens the gap it needs there', () => {
+      HEIGHTS.a = 200
+      draw(layoutOf(['a', 'middle-centre'], ['b', 'top-left']))
+      hold(itemOf('a'), [
+        [720, 450],
+        [60, 20],
+      ])
+      expect(at('b')[1]).toBe(16 + 100 + 24)
+    })
+
+    it('has room where it fits at the size it would be, and none where it would not', () => {
+      HEIGHTS.a = 200
+      HEIGHTS.tall = 1360
+      // 680 of 812 in the top right leaves 108 below it: enough for the half of `a`, and not for all
+      // of it. The middle right would be on the page's middle line, which is taken.
+      const { commit } = draw(layoutOf(['a', 'middle-centre'], ['tall', 'top-right']))
+      hold(itemOf('a'), [
+        [720, 450],
+        [1300, 760],
+      ])
+      expect(area('full')).toEqual([5])
+      pointer(itemOf('a'), 'pointerup', [1300, 760])
+      expect(order(commit.mock.calls[0]?.[0])).toEqual(['a@bottom-right', 'tall@top-right'])
+    })
+
+    it('is refused by the middle when it would be too big there', () => {
+      HEIGHTS.a = 500
+      HEIGHTS.b = 700
+      draw(layoutOf(['a', 'top-left'], ['b', 'top-centre']))
+      hold(itemOf('a'), [
+        [50, 40],
+        [60, 40],
+      ])
+      // 350 above and 24 leave 438 of the column: room for 250 of `a`, and not for 500.
+      expect(area('full')).toEqual([4])
+    })
+
+    it('goes back to its size when the drag is called off', () => {
+      draw(layoutOf(['a', 'middle-centre']))
+      hold(itemOf('a'), [
+        [720, 450],
+        [60, 60],
+      ])
+      fireEvent.keyDown(document, { key: 'Escape' })
+      expect(itemOf('a').querySelector<HTMLElement>('.widget-box')?.dataset.slot).toBe(
+        'middle-centre',
+      )
+      expect(at('a')).toEqual([620, 400])
     })
   })
 

@@ -98,15 +98,24 @@ describe('canTake', () => {
   it('is no for a Slot the Widget would make something smaller in, and yes for its own', () => {
     // 800 of room: 600, a gap of 24 and 200 is 24 too much.
     const input = { page, stacks: { 'top-left': [item(200)], 'top-right': [item(600)] } }
-    const takes = canTake(input, { index: 0, slot: 'top-left' })
+    const takes = canTake(input, { index: 0, slot: 'top-left' }, () => item(200))
     expect(takes('top-right')).toBe(false)
     expect(takes('bottom-right', 0)).toBe(false)
     expect(takes('top-centre')).toBe(true)
     expect(takes('top-left', 5)).toBe(true)
   })
 
+  it('goes by the size the Widget would have in the Slot asked about', () => {
+    const input = { page, stacks: { 'middle-centre': [item(400)], 'top-left': [item(600)] } }
+    const takes = canTake(input, { index: 0, slot: 'middle-centre' }, (slot) =>
+      item(slot === 'top-left' ? 176 : 177),
+    )
+    expect(takes('top-left')).toBe(true)
+    expect(takes('bottom-left')).toBe(false)
+  })
+
   it('is no when the Widget is not where it was said to be', () => {
-    const takes = canTake({ page, stacks: {} }, { index: 0, slot: 'top-left' })
+    const takes = canTake({ page, stacks: {} }, { index: 0, slot: 'top-left' }, () => undefined)
     expect(takes('top-right')).toBe(false)
   })
 })
