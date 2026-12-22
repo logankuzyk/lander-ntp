@@ -216,7 +216,7 @@ export function AddMenu({
         aria-expanded={open}
         aria-haspopup="menu"
         aria-label={inList ? undefined : 'Add'}
-        class={inList ? 'widget-list__button' : 'control'}
+        class={inList ? 'settings__button' : 'control'}
         // Where focus goes when the last Widget of the list is removed (see useRemoval).
         data-add-toggle
         // What a callout points at (see onboarding/target).

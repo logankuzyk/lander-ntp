@@ -1,6 +1,6 @@
 import { type ArrangeInput, type ArrangeItem, fits } from '@/layout/arrange'
 import { type Layout, type Slot, SLOTS } from '@/layout/slots'
-import { drawable } from '@/layout/slots/readingOrder'
+import { asSeen, drawable } from '@/layout/slots/readingOrder'
 
 /** Where a Widget is: its Slot, and how many Widgets are between it and the Slot's edge. */
 export type Place = { index: number; slot: Slot }
@@ -31,23 +31,30 @@ export const canTake =
 export const othersIn = (layout: Layout, id: string, slot: Slot) =>
   drawable(layout).filter(({ placed }) => placed.slot === slot && placed.id !== id).length
 
-/** How far down a stack a place is, from 1 at the top, though a bottom Slot counts from its foot. */
+/** Every place a Widget can have in a Slot, as the eye goes over them. */
+export function placesIn(layout: Layout, id: string, slot: Slot): Place[] {
+  const widgets = drawable(layout)
+  const own = widgets.find(({ placed }) => placed.id === id)
+  if (!own) return []
+  const others = widgets.filter(({ placed }) => placed.slot === slot && placed.id !== id)
+  return Array.from({ length: others.length + 1 }, (_, index) => ({
+    index,
+    seen: asSeen(slot, others.toSpliced(index, 0, own)).indexOf(own),
+    slot,
+  }))
+    .sort((a, b) => a.seen - b.seen)
+    .map((place) => ({ index: place.index, slot }))
+}
+
+/** How far down a stack a place is as it is seen, from 1 at the top (or the left, in a row). */
 export function fromTop(layout: Layout, id: string, { index, slot }: Place) {
-  const count = othersIn(layout, id, slot) + 1
-  return { at: slot.startsWith('bottom-') ? count - index : index + 1, count }
+  const places = placesIn(layout, id, slot)
+  return { at: places.findIndex((place) => place.index === index) + 1, count: places.length }
 }
 
 /** Every place a Widget can have in a column, from the top of the page down. */
-function placesDown(layout: Layout, id: string, column: number): Place[] {
-  return [0, 3, 6].flatMap((row) => {
-    const slot = SLOTS[row + column]!
-    const places = Array.from({ length: othersIn(layout, id, slot) + 1 }, (_, index) => ({
-      index,
-      slot,
-    }))
-    return slot.startsWith('bottom-') ? places.reverse() : places
-  })
-}
+const placesDown = (layout: Layout, id: string, column: number): Place[] =>
+  [0, 3, 6].flatMap((row) => placesIn(layout, id, SLOTS[row + column]!))
 
 export type Step = 'down' | 'left' | 'right' | 'up'
 

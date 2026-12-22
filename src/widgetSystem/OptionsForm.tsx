@@ -2,8 +2,11 @@ import type { ComponentChildren } from 'preact'
 import { useCallback, useEffect, useId, useLayoutEffect, useMemo, useRef } from 'preact/hooks'
 
 import { ColourPicker } from '@/components/ColourPicker/ColourPicker'
+import { siteIconUrl } from '@/quickDial/siteIconUrl'
+import { tidyUrl } from '@/quickDial/tidyUrl'
 
 import { Choice } from './controls/Choice'
+import { IconControl } from './controls/IconControl'
 import { OrderedListControl } from './controls/OrderedListControl'
 import { PickFromList } from './controls/PickFromList'
 import { PlaceControl } from './controls/PlaceControl'
@@ -137,6 +140,8 @@ type OptionsFormProps = {
    * take focus on, such as the place search for a Weather that has no place.
    */
   focusOption?: string
+  /** Injectable site icon address, so stories never make a request. */
+  iconUrl?: (host: string) => string
   /** The Widget's whole options, with the change made: one call, and so one save, per change. */
   onChange: (options: Record<string, unknown>) => Promise<unknown> | void
   /** A page-wide value changed. It is the page's, so it does not go through `onChange`. */
@@ -164,6 +169,7 @@ export function OptionsForm({
   definition,
   disabled = false,
   focusOption,
+  iconUrl = siteIconUrl,
   onChange,
   onPageValueChange,
   options,
@@ -231,13 +237,29 @@ export function OptionsForm({
         )
       case 'colour':
         return (
-          <ColourPicker
+          <>
+            <h3>{option.label}</h3>
+            <ColourPicker
+              disabled={off}
+              label={option.label}
+              onChange={(value) => change({ [option.id]: value })}
+              value={read[option.id] as string}
+            />
+          </>
+        )
+      case 'icon': {
+        const site = typeof read.url === 'string' ? tidyUrl(read.url) : null
+        const host = site ? new URL(site).hostname : ''
+        return (
+          <IconControl
             disabled={off}
-            label={option.label}
+            letter={host.charAt(0).toUpperCase()}
             onChange={(value) => change({ [option.id]: value })}
-            value={read[option.id] as string}
+            siteIcon={host && iconUrl(host)}
+            value={read[option.id] as string | null}
           />
         )
+      }
       case 'orderedList': {
         const heading = `${headings}-${option.id}`
         return (

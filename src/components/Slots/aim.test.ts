@@ -47,6 +47,34 @@ describe('indexAt', () => {
     expect(at(500, 700)).toBe(2)
   })
 
+  it.each(['top-centre', 'middle-centre', 'bottom-centre'] as const)(
+    'reads a row that wraps as text, in %s',
+    (slot) => {
+      // Two to a line, on a page with room for no more.
+      const items = arrange({
+        page: { height: 900, width: 300 },
+        stacks: { [slot]: [item(true), item(true), item(true), item(true)] },
+      }).stacks[slot].items
+      const [a, b, c, d] = items.map(({ box }) => box)
+      const beside = (box: typeof a, by: number) =>
+        indexAt({ x: box!.x + 50 + by, y: box!.y + 50 }, slot, items)
+      expect([a, b, c, d].flatMap((box) => [beside(box, -9), beside(box, 9)])).toEqual([
+        0, 1, 1, 2, 2, 3, 3, 4,
+      ])
+      // Between the lines is after the first.
+      expect(indexAt({ x: 0, y: a!.y + 112 }, slot, items)).toBe(2)
+    },
+  )
+
+  it('is past the whole of a row on the bottom edge when it is over it, and none of it under', () => {
+    const items = arrange({
+      page: { height: 900, width: 300 },
+      stacks: { 'bottom-centre': [item(true), item(true), item(true)] },
+    }).stacks['bottom-centre'].items
+    const at = (y: number) => indexAt({ x: 150, y }, 'bottom-centre', items)
+    expect([at(items[0]!.box.y - 5), at(895)]).toEqual([3, 0])
+  })
+
   it('stacks Quick dials like anything else at the sides', () => {
     const items = drawnIn('top-left', [item(true), item(true)])
     expect(indexAt({ x: 119, y: 20 }, 'top-left', items)).toBe(0)

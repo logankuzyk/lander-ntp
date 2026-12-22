@@ -19,6 +19,8 @@ import { makeManifest, makePlace, makeWeather, STORY_PHOTOS } from './fixtures'
 
 export type PageSeed = {
   background?: Background
+  /** Uploaded icons by id, which a Quick dial shows without asking its site for one. */
+  icons?: Record<string, string>
   /** What `sync:layout` holds. Without it the page works the Layout out from `settings`. */
   layout?: unknown
   /** The photo manifest's say over the weather: `{ enabled: false }` switches it off. */
@@ -59,6 +61,7 @@ export async function seedReading(
  */
 export async function seedPage({
   background,
+  icons = {},
   layout,
   manifestWeather,
   moreWeather = [],
@@ -91,6 +94,9 @@ export async function seedPage({
   })
   await settingsItem.setValue(settings)
   if (background) await backgroundItem.setValue(background)
+  await browser.storage.sync.set(
+    Object.fromEntries(Object.entries(icons).map(([id, data]) => [`icon:${id}`, { data, v: 1 }])),
+  )
   if (layout) await layoutItem.setValue(checkLayout(layout))
   if (rawLayout) await browser.storage.sync.set({ layout: rawLayout })
   if (weather) {
@@ -210,6 +216,45 @@ const DATE_OPTIONS = {
   weekStartsOn: 'monday',
 }
 
+/** A small square of a colour, as an uploaded icon is stored: a 1 by 1 PNG, which scales. */
+export const ICONS = {
+  iconblue:
+    'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAIAAACQd1PeAAAADElEQVR42mOIrvkFAAMHAdIah5zLAAAAAElFTkSuQmCC',
+  icongold:
+    'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAIAAACQd1PeAAAADElEQVR42mP4sM8NAASWAfVg+TEXAAAAAElFTkSuQmCC',
+  iconpink:
+    'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAIAAACQd1PeAAAADElEQVR42mN4nTcNAAQ3AfCbnvG5AAAAAElFTkSuQmCC',
+}
+
+const SITES = [
+  'Mail',
+  'Calendar',
+  'Maps',
+  'News',
+  'Music',
+  'Photos',
+  'Docs',
+  'Code',
+  'Films',
+  'Shop',
+]
+
+/** So many Quick dials in one Slot, each with an uploaded icon. */
+const dialsIn = (slot: string, count: number) =>
+  SITES.slice(0, count).map((label, index) => ({
+    id: `dial-${slot}-${index}`,
+    options: {
+      colour: '#ffffff',
+      icon: Object.keys(ICONS)[index % 3],
+      label,
+      newTab: false,
+      showIcon: true,
+      url: `https://${label.toLowerCase()}.example.com/`,
+    },
+    slot,
+    type: 'quick-dial',
+  }))
+
 const EVERY_WIDGETS = {
   v: 2,
   widgets: [
@@ -228,6 +273,7 @@ const EVERY_WIDGETS = {
       type: 'bookmarks',
     },
     weatherIn('top-right', 'weather1'),
+    ...dialsIn('bottom-centre', 1),
   ],
 }
 
@@ -235,7 +281,6 @@ const EVERY_WIDGETS_AT_LIMIT = {
   v: 2,
   widgets: [
     ...EVERY_WIDGETS.widgets,
-    clockIn('bottom-centre', 'clock2aa'),
     weatherIn('bottom-left', 'weather2', VANCOUVER),
     {
       id: 'analog02',
@@ -317,6 +362,7 @@ export const PAGE_SEEDS = {
   },
   /** Eight Widgets, including every type, for seeing the whole page at the Widget limit. */
   everyWidgetAtTheLimit: {
+    icons: ICONS,
     layout: EVERY_WIDGETS_AT_LIMIT,
     onboarding: { dismissed: SEEN_NEWS, welcomed: true },
     settings: WEATHER_SETTINGS,
@@ -325,6 +371,7 @@ export const PAGE_SEEDS = {
   /** Every Widget over a light preset, in Edit mode when its story enters it. */
   everyWidgetEditingOnLightColour: {
     background: { colour: '#f2e8cf', favouritesOnly: false, kind: 'colour', v: 1 },
+    icons: ICONS,
     layout: EVERY_WIDGETS,
     onboarding: { dismissed: SEEN_NEWS, welcomed: true },
     settings: WEATHER_SETTINGS,
@@ -333,6 +380,7 @@ export const PAGE_SEEDS = {
   /** Every Widget over the darkest preset. */
   everyWidgetOnDarkColour: {
     background: { colour: '#1d3557', favouritesOnly: false, kind: 'colour', v: 1 },
+    icons: ICONS,
     layout: EVERY_WIDGETS,
     onboarding: { dismissed: SEEN_NEWS, welcomed: true },
     settings: WEATHER_SETTINGS,
@@ -341,6 +389,7 @@ export const PAGE_SEEDS = {
   /** Every Widget over a light preset. */
   everyWidgetOnLightColour: {
     background: { colour: '#f2e8cf', favouritesOnly: false, kind: 'colour', v: 1 },
+    icons: ICONS,
     layout: EVERY_WIDGETS,
     onboarding: { dismissed: SEEN_NEWS, welcomed: true },
     settings: WEATHER_SETTINGS,
@@ -348,6 +397,7 @@ export const PAGE_SEEDS = {
   },
   /** Every Widget over the story photo. */
   everyWidgetOnPhoto: {
+    icons: ICONS,
     layout: EVERY_WIDGETS,
     onboarding: { dismissed: SEEN_NEWS, welcomed: true },
     settings: WEATHER_SETTINGS,
@@ -498,6 +548,27 @@ export const PAGE_SEEDS = {
     onboarding: { dismissed: SEEN_NEWS, welcomed: true },
     settings: WEATHER_SETTINGS,
     weather: makeWeather({ temperature: 13.4 }),
+  },
+  /** A row of three Quick dials under the Clock. */
+  slotsQuickDialRow: {
+    icons: ICONS,
+    layout: {
+      v: 2,
+      widgets: [clockIn('middle-centre', 'clock0aa'), ...dialsIn('bottom-centre', 3)],
+    },
+    onboarding: { dismissed: SEEN_NEWS, welcomed: true },
+  },
+  /** Ten, over the Widget limit, which wrap where there is no room for a row of them. */
+  slotsQuickDialRowWraps: {
+    icons: ICONS,
+    layout: { v: 2, widgets: dialsIn('bottom-centre', 10) },
+    onboarding: { dismissed: SEEN_NEWS, welcomed: true },
+  },
+  /** Three down each side of the page. */
+  slotsQuickDialSides: {
+    icons: ICONS,
+    layout: { v: 2, widgets: [...dialsIn('middle-left', 3), ...dialsIn('bottom-right', 3)] },
+    onboarding: { dismissed: SEEN_NEWS, welcomed: true },
   },
   /** Two Weathers, one for Victoria and one for Vancouver, each with its reading. */
   slotsTwoWeathers: {

@@ -43,6 +43,9 @@ function mediumSize({ options, slot, type }: PlacedWidget): Size {
       }
     case 'date':
       return dateSize(options)
+    case 'quick-dial':
+      // As wide as its setup button, which a new one has.
+      return { height: slot.endsWith('-centre') ? 84 : 65, width: 140 }
     default:
       return { height: 176, width: 208 }
   }

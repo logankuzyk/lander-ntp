@@ -131,6 +131,31 @@ function itemGroups(items: readonly ArrangeItem[], column: Column, room: number)
   return groups
 }
 
+/**
+ * The lines of a stack from the Slot's edge, each with the index its first item has in the stack. A
+ * row of Quick dials that wraps is read as text is, from its top line, so in a bottom Slot it is the
+ * row's last line that is nearest the edge.
+ */
+function fromTheEdge(groups: ArrangeItem[][], row: Row, column: Column) {
+  let first = 0
+  const lines = groups.map((group) => {
+    const line = { first, group }
+    first += group.length
+    return line
+  })
+  if (row !== 'bottom' || column !== 'centre') return lines
+  const isRow = ({ group }: { group: ArrangeItem[] }) => group[0]!.quickDial
+  const ordered: typeof lines = []
+  let start = 0
+  lines.forEach((line, index) => {
+    const next = lines[index + 1]
+    if (isRow(line) && next && isRow(next)) return
+    ordered.push(...lines.slice(start, index + 1).reverse())
+    start = index + 1
+  })
+  return ordered
+}
+
 function measure(items: readonly ArrangeItem[], column: Column, room: number): Measure {
   const groups = itemGroups(items, column, room)
   let height = 0
@@ -323,7 +348,7 @@ export function arrange(input: ArrangeInput): Arrangement {
       const { height, width, x, y } = boxOf(row, column)
       let groupY = row === 'bottom' ? y + height : y
       const placed: ArrangedItem[] = []
-      for (const group of measurement.groups) {
+      for (const { first, group } of fromTheEdge(measurement.groups, row, column)) {
         const groupHeight = Math.max(...group.map((item) => item.height * scale))
         if (row === 'bottom') groupY -= groupHeight
         const groupWidth =
@@ -334,14 +359,14 @@ export function arrange(input: ArrangeInput): Arrangement {
             : column === 'right'
               ? x + width - groupWidth
               : x + (width - groupWidth) / 2
-        for (const item of group) {
+        for (const [index, item] of group.entries()) {
           const itemWidth = item.width * scale
           const itemHeight = item.height * scale
-          placed.push({
+          placed[first + index] = {
             box: { height: itemHeight, width: itemWidth, x: itemX, y: groupY },
             quickDial: item.quickDial,
             scale,
-          })
+          }
           itemX += itemWidth + STACK_GAP
         }
         if (row === 'bottom') groupY -= STACK_GAP

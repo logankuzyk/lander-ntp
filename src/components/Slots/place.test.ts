@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest'
 
 import { checkLayout, type Slot } from '@/layout/slots'
 
-import { canTake, fromTop, type Place, placeOf, type Step, stepFrom } from './place'
+import { canTake, fromTop, type Place, placeOf, placesIn, type Step, stepFrom } from './place'
 
 const layoutOf = (...widgets: [id: string, slot: Slot][]) =>
   checkLayout({
@@ -88,6 +88,27 @@ describe('fromTop', () => {
     expect(fromTop(layout, 'me', { index: 0, slot: 'bottom-left' })).toEqual({ at: 2, count: 2 })
     expect(fromTop(layout, 'me', { index: 1, slot: 'bottom-left' })).toEqual({ at: 1, count: 2 })
     expect(fromTop(layout, 'me', { index: 0, slot: 'top-right' })).toEqual({ at: 1, count: 1 })
+  })
+})
+
+describe('a row of Quick dials', () => {
+  const layout = checkLayout({
+    v: 2,
+    widgets: [
+      ['clock', 'clock'],
+      ['a', 'quick-dial'],
+      ['b', 'quick-dial'],
+      ['me', 'quick-dial'],
+    ].map(([id, type]) => ({ id, options: {}, slot: 'bottom-centre', type })),
+  })
+
+  it('is walked from the left, then on to what is under it', () => {
+    const places = placesIn(layout, 'me', 'bottom-centre')
+    expect(places.map(({ index }) => index)).toEqual([1, 2, 3, 0])
+    expect(walk(layout, 'up')).toEqual(
+      expect.arrayContaining(['bottom-centre 3', 'bottom-centre 2', 'bottom-centre 1']),
+    )
+    expect(fromTop(layout, 'me', { index: 3, slot: 'bottom-centre' })).toEqual({ at: 3, count: 4 })
   })
 })
 

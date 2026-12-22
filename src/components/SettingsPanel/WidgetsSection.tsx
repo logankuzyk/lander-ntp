@@ -5,7 +5,14 @@ import { AddMenu } from '@/components/AddMenu/AddMenu'
 import { READ_ONLY_UPDATE_NOTE } from '@/components/EditMode/copy'
 import { useEditMode } from '@/components/EditMode/useEditMode'
 import { moved } from '@/components/Slots/keyAnnouncements'
-import { type CanTake, fromTop, othersIn, type Place, placeOf } from '@/components/Slots/place'
+import {
+  type CanTake,
+  fromTop,
+  othersIn,
+  type Place,
+  placeOf,
+  placesIn,
+} from '@/components/Slots/place'
 import { type Layout, type Slot, SLOTS } from '@/layout/slots'
 import { slotName } from '@/layout/slots/names'
 import type { HasRoom } from '@/layout/slots/ops'
@@ -225,18 +232,18 @@ function Placing({
   }, [id, layout, roomToMove])
   if (!place) return null
 
-  const { at, count } = fromTop(layout, id, place)
-  // A bottom Slot counts from its foot, so up is on.
-  const up = place.slot.startsWith('bottom-') ? 1 : -1
-  const step = (part: 'down' | 'up', label: string, by: number, isEnd: boolean) => (
+  // As the stack is seen, so that up is up in a bottom Slot, which is stored from its foot.
+  const places = placesIn(layout, id, place.slot)
+  const at = places.findIndex(({ index }) => index === place.index)
+  const step = (part: 'down' | 'up', label: string, to: Place | undefined) => (
     <span data-part={part}>
       <button
         // Not `disabled` at the end it has got to, which would take focus off it.
-        aria-disabled={isEnd || undefined}
-        class="widget-list__button"
+        aria-disabled={!to || undefined}
+        class="settings__button"
         disabled={disabled}
         onClick={() => {
-          if (!isEnd) onMove({ index: place.index + by, slot: place.slot }, part)
+          if (to) onMove(to, part)
         }}
         type="button"
       >
@@ -257,9 +264,9 @@ function Placing({
         />
       </div>
       <div class="widget-list__actions">
-        {step('up', 'Move up', up, at === 1)}
-        {step('down', 'Move down', -up, at === count)}
-        <button class="widget-list__button" disabled={disabled} onClick={onRemove} type="button">
+        {step('up', 'Move up', places[at - 1])}
+        {step('down', 'Move down', places[at + 1])}
+        <button class="settings__button" disabled={disabled} onClick={onRemove} type="button">
           Remove
         </button>
       </div>

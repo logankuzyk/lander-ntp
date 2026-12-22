@@ -8,6 +8,7 @@ import { nextInReadingOrder } from '@/layout/slots/readingOrder'
 
 import { widgetStop } from './focusBox'
 import { accessibleName, unknownWidgetName } from './name'
+import { widgetDefinition } from './registry'
 
 /** What a Widget's box needs of removal: whether there is any, and how to ask for it. */
 export type RemovalControls = {
@@ -81,12 +82,17 @@ function nameOf(layout: Layout, id: string): string {
   return widget?.kind === 'unknown' ? unknownWidgetName(layout, id) : 'Widget'
 }
 
+/** A removed Widget that nothing can put back any more. */
+const discard = ({ widget }: Removed['removed']) =>
+  widgetDefinition(widget.type)?.onDiscard?.(widget.options)
+
 /**
  * Removing a Widget, and putting it back. Removing runs `removeWidget` and commits the whole
  * Layout in one save, which writes `sync:layout` and nothing else: never the settings, so
  * removing the Clock leaves `clock.enabled` as it was. The Widget, with its options, is held
  * here for Undo, in this tab and in memory only, until the notice goes (it is dismissed, it
- * times out, or another removal takes its place); then it is dropped. Undo puts it
+ * times out, or another removal takes its place); then it is dropped, and what it kept outside the
+ * Layout with it (`onDiscard`). Undo puts it
  * back in its place, or the nearest free one, in one more save, whatever the Widget limit. If
  * the browser refuses that save the Widget is gone again, the page says so, and Undo is offered
  * again once that line has gone.
@@ -134,6 +140,7 @@ export function useRemovalController({
       const focus: FocusAfter = next === null ? 'controls' : { id: next }
       focusAfter.current = focus
       undone.current = null
+      if (pending) discard(pending.removed)
       latest.current = result.layout
       commit(result.layout)
       count.current += 1
@@ -144,7 +151,7 @@ export function useRemovalController({
         removed: result.removed,
       })
     },
-    [available, commit],
+    [available, commit, pending],
   )
 
   const undo = useCallback(() => {
@@ -175,6 +182,7 @@ export function useRemovalController({
     // With focus on the notice, the notice taking itself away drops focus to the page, and the
     // frame it would have gone back to is the Widget that was removed.
     if (document.activeElement?.closest('.notice')) focusAfter.current = pending?.focus ?? null
+    if (pending) discard(pending.removed)
     setPending(null)
   }, [pending])
 

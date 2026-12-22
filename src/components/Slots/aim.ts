@@ -22,11 +22,29 @@ export function slotAt({ x, y }: Point, content: { height: number; width: number
  */
 export function indexAt({ x, y }: Point, slot: Slot, items: readonly ArrangedItem[]): number {
   const fromBottom = slot.startsWith('bottom-')
-  return items.filter(({ box, quickDial }) => {
-    // Quick dials in a middle column are side by side in lines.
-    const inLine = quickDial && slot.endsWith('-centre') && y >= box.y && y < box.y + box.height
-    if (inLine) return x > box.x + box.width / 2
+  return items.filter(({ box, quickDial }, index) => {
+    if (quickDial && slot.endsWith('-centre')) {
+      // Quick dials in a middle column are side by side in lines, read as text is.
+      const { bottom, top } = rowAround(items, index)
+      if (y >= top && y < bottom) {
+        const isInLine = y >= box.y && y < box.y + box.height
+        return isInLine ? x > box.x + box.width / 2 : y >= box.y + box.height
+      }
+    }
     const middle = box.y + box.height / 2
     return fromBottom ? y < middle : y > middle
   }).length
+}
+
+/** From the top to the bottom of the row a Quick dial is in, which may be several lines. */
+function rowAround(items: readonly ArrangedItem[], index: number) {
+  let first = index
+  let last = index
+  while (items[first - 1]?.quickDial) first--
+  while (items[last + 1]?.quickDial) last++
+  const boxes = items.slice(first, last + 1).map(({ box }) => box)
+  return {
+    bottom: Math.max(...boxes.map(({ height, y }) => y + height)),
+    top: Math.min(...boxes.map(({ y }) => y)),
+  }
 }

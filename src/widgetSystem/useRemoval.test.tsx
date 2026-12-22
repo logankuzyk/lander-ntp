@@ -1,6 +1,7 @@
-import { act, render, screen } from '@testing-library/preact'
+import { act, render, screen, waitFor } from '@testing-library/preact'
 import { useState } from 'preact/hooks'
 import { describe, expect, it, vi } from 'vitest'
+import { fakeBrowser } from 'wxt/testing/fake-browser'
 
 import type { Slot } from '@/layout/slots'
 import { checkLayout } from '@/layout/slots'
@@ -153,5 +154,60 @@ describe('useRemovalController', () => {
     expect(screen.getByTestId('notice').textContent).toBe(
       'Unknown widget, future-widget 2 removed.',
     )
+  })
+})
+
+describe('what a removed Quick dial kept outside the Layout', () => {
+  const dial = {
+    id: 'dial0001',
+    options: { icon: 'abcdefgh', label: 'Example', url: 'example.com' },
+    slot: 'bottom-centre',
+    type: 'quick-dial',
+  }
+  const hasIcon = async () =>
+    Object.hasOwn(await fakeBrowser.storage.sync.get(null), 'icon:abcdefgh')
+
+  function Page() {
+    const [layout, setLayout] = useState(checkLayout({ v: 2, widgets: [dial, clock] }))
+    const { controls, notice } = useRemovalController({
+      commit: setLayout,
+      layout,
+      loaded: true,
+      readOnly: false,
+      saveFailures: 0,
+    })
+    return (
+      <>
+        <button onClick={() => controls.remove('dial0001')}>Remove dial</button>
+        <button onClick={() => controls.remove('clock0aa')}>Remove clock</button>
+        <button onClick={() => notice?.action?.onClick()}>Undo</button>
+        <button onClick={() => notice?.onDismiss()}>Dismiss</button>
+      </>
+    )
+  }
+  const press = (name: string) => act(() => screen.getByRole('button', { name }).click())
+  const draw = async () => {
+    await fakeBrowser.storage.sync.set({
+      'icon:abcdefgh': { data: 'data:image/webp;base64,YQ==', v: 1 },
+    })
+    render(<Page />)
+  }
+
+  it('stays while Undo can bring it back, and goes with the notice', async () => {
+    await draw()
+    press('Remove dial')
+    expect(await hasIcon()).toBe(true)
+    press('Undo')
+    expect(await hasIcon()).toBe(true)
+    press('Remove dial')
+    press('Dismiss')
+    await waitFor(async () => expect(await hasIcon()).toBe(false))
+  })
+
+  it('goes when another removal takes the notice', async () => {
+    await draw()
+    press('Remove dial')
+    press('Remove clock')
+    await waitFor(async () => expect(await hasIcon()).toBe(false))
   })
 })

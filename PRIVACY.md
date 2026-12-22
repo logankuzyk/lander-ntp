@@ -16,6 +16,7 @@ Lander uses the browser's extension storage (the `storage` permission) to keep:
 - **Your Layout**: which Widgets you put on the Grid, their positions and sizes, and their options, including Weather options such as place, units and display choices. Your settings and Layout are kept in the browser's synced storage, so if you are signed in to your browser with sync turned on, your browser carries them between your devices. That sync is run by your browser vendor (for example Google, Mozilla or Microsoft) under their privacy policy. Lander never receives this data.
 - **Your favourite photos**: the ids of photos you mark as favourites are kept in browser sync storage, like your settings, so they are available on your other devices.
 - **Your Background choice**: the colour you choose is kept in browser sync storage, like your settings.
+- **Quick dial icons you upload**: small copies of the images you choose, kept in synced storage with your Quick dial so they are available on your other devices. They are not sent to Lander or another service.
 - **Which welcome and update notes you have seen**, so each is shown once. This is kept in synced storage too, with a copy on your device for a new install until you have answered the welcome.
 - **A cached copy of the photo list**, so the new tab loads quickly and works offline.
 - **The weather for each place you use**, cached on your device so it does not need to be fetched in every new tab. These are not synced.
@@ -30,6 +31,7 @@ Lander makes only these requests:
 
 - It **downloads the photo list** from `https://logankuzyk.com/new-tab/photos.json`, at most about every six hours.
 - It **loads photo images** from the addresses in that list, which are hosted by logankuzyk.com.
+- When a **Quick dial Widget** is on the page, it may load its site's icon from `https://<site-host>/favicon.ico`, directly and without a referrer. It does not if you upload an icon or turn the icon off.
 - When the **Bookmarks Widget** is on the Grid, it may load each bookmark site's icon from `https://<site-host>/favicon.ico`, directly and without a referrer. Lander reads bookmarks on this device only after you grant the optional `bookmarks` permission, uses each bookmark's address only to load its site's icon, and does not send bookmark data anywhere. No host permission or third-party icon service is used. If no icon is available, Lander draws a letter instead.
 
 If you add the Weather Widget, it also makes these requests to [Open-Meteo](https://open-meteo.com/), a free weather service:
@@ -53,7 +55,7 @@ Other things about the weather requests:
 - **No Weather, no requests**: when Weather is not in your Layout, no weather requests are made.
 - **Other services**: the photo list, which is published by logankuzyk.com, can switch Weather off or point the forecast, place search and town name requests at a different service, if Open-Meteo or BigDataCloud stops being available. Those requests would then carry the same information to that service instead, always over an encrypted (https) connection; this policy will be updated if that happens. Open-Meteo's handling of the requests is covered by [its own terms and privacy policy](https://open-meteo.com/en/terms).
 
-Apart from the place you pick for the weather, and the site whose icon a Bookmarks Widget loads, these requests carry nothing about you, your settings or your browsing. As with any website visit, the servers that answer them can see standard request information such as your IP address and browser user agent. It is used only to serve the files, and is not used to identify or track you.
+Apart from the place you pick for the weather, and the site whose icon a Quick dial or Bookmarks Widget loads, these requests carry nothing about you, your settings or your browsing. As with any website visit, the servers that answer them can see standard request information such as your IP address and browser user agent. It is used only to serve the files, and is not used to identify or track you.
 
 Lander does not read your browsing history, the pages you visit, your tabs or any other data in your browser.
 
