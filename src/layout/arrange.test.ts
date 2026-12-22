@@ -101,7 +101,7 @@ describe('Quick dial rows and small pages', () => {
 })
 
 describe('fits', () => {
-  it('refuses only a change that makes an already shrunk column shrink further', async () => {
+  it('refuses changes that require further shrinking or scrolling', async () => {
     const { fits } = await import('./arrange')
     const stacks = { 'top-left': [item(80, 120)] }
 
@@ -125,6 +125,73 @@ describe('fits', () => {
         slot: 'top-left',
       }),
     ).toBe(true)
+  })
+})
+
+describe('fits edge cases', () => {
+  it('refuses a change that increases horizontal scrolling while both scales stay at the minimum', async () => {
+    const { fits } = await import('./arrange')
+
+    expect(
+      fits({ 'middle-centre': [item(700, 80)] }, page(400, 500), {
+        index: 1,
+        item: item(800, 80),
+        slot: 'middle-centre',
+      }),
+    ).toBe(false)
+  })
+
+  it('refuses more vertical scrolling below the minimum scale', async () => {
+    const { fits } = await import('./arrange')
+
+    expect(
+      fits({ 'top-left': [item(80, 400)] }, page(400, 220), {
+        index: 1,
+        item: item(80, 20),
+        slot: 'top-left',
+      }),
+    ).toBe(false)
+  })
+
+  it('refuses a change that lowers a row scale even when another row already sets the content width', async () => {
+    const { fits } = await import('./arrange')
+
+    expect(
+      fits({ 'bottom-centre': [item(1200, 30)], 'top-centre': [item(1000, 30)] }, page(400, 500), {
+        index: 1,
+        item: item(1200, 30),
+        slot: 'top-centre',
+      }),
+    ).toBe(false)
+  })
+
+  it('treats a negative insertion index as the beginning when that changes dial wrapping', async () => {
+    const { fits } = await import('./arrange')
+
+    expect(
+      fits(
+        {
+          'middle-centre': [item(120, 50, true), item(200, 50), item(20, 50, true)],
+          'middle-left': [item(400, 50)],
+        },
+        page(650, 400),
+        { index: -1, item: item(120, 50, true), slot: 'middle-centre' },
+      ),
+    ).toBe(false)
+  })
+})
+
+describe('Quick dials outside the centre column', () => {
+  it('puts each side Quick dial on its own line', () => {
+    const result = arrange({
+      page: page(600, 600),
+      stacks: { 'middle-left': [item(80, 60, true), item(80, 60, true)] },
+    })
+    const dials = result.stacks['middle-left']!.items
+
+    expect(dials[1]!.box.y - dials[0]!.box.y).toBeCloseTo(60 * dials[0]!.scale + STACK_GAP)
+    expect(dials[0]!.box.x).toBe(PAGE_MARGIN)
+    expect(dials[1]!.box.x).toBe(PAGE_MARGIN)
   })
 })
 
