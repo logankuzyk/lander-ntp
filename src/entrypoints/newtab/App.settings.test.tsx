@@ -76,7 +76,7 @@ describe('App, with the settings panel open', () => {
     expect(document.activeElement).toBe(done)
     expect(
       screen.getByText(
-        'Editing widgets. Tab moves between widgets. O opens options. Delete removes a widget.',
+        'Editing widgets. Tab moves between widgets. Enter picks one up; arrow keys move it, Enter puts it down, Escape puts it back. O opens options. Delete removes a widget.',
       ),
     ).toBeTruthy()
   })

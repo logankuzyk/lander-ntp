@@ -1,8 +1,8 @@
-import { useCallback, useLayoutEffect, useRef } from 'preact/hooks'
+import { useCallback, useLayoutEffect, useMemo, useRef } from 'preact/hooks'
 
 import { READ_ONLY_UPDATE_NOTE } from '@/components/EditMode/copy'
 import { useEditMode } from '@/components/EditMode/useEditMode'
-import { arrange, type ArrangeInput } from '@/layout/arrange'
+import { arrange, type ArrangeInput, PAGE_MARGIN } from '@/layout/arrange'
 import { type Layout, type Slot, SLOTS } from '@/layout/slots'
 import { drawable } from '@/layout/slots/readingOrder'
 import type { PageValues } from '@/widgetSystem/definition'
@@ -11,7 +11,9 @@ import { Box, WidgetBox } from '@/widgetSystem/WidgetBox'
 import { WidgetState } from '@/widgetSystem/WidgetState'
 
 import { naturalSize } from './naturalSize'
+import { placeOf } from './place'
 import { useSlotDrag } from './useSlotDrag'
+import { useSlotKeys } from './useSlotKeys'
 
 type SlotsProps = {
   /** Saves the Layout after a drag. Without it a Widget cannot be moved. */
@@ -23,7 +25,8 @@ type SlotsProps = {
 }
 
 const EDITING =
-  'Editing widgets. Tab moves between widgets. O opens options. Delete removes a widget.'
+  'Editing widgets. Tab moves between widgets. Enter picks one up; arrow keys move it, Enter puts it down, Escape puts it back. O opens options. Delete removes a widget.'
+const EDITING_READ_ONLY = `Editing widgets. Tab moves between widgets. O opens options. ${READ_ONLY_UPDATE_NOTE}`
 
 const stackOf = (layout: Layout, slot: Slot) =>
   drawable(layout).filter(({ placed }) => placed.slot === slot)
@@ -42,8 +45,11 @@ export function Slots({ commit, layout, onMeasure, page }: SlotsProps) {
   const content = useRef<HTMLDivElement>(null)
   /** Each Widget's element, by id. Whatever is drawn, its natural size is asked of it. */
   const items = useRef(new Map<string, HTMLElement>())
-  /** What is on the page: the Layout, or where a drag would leave it, and the Widget in the air. */
-  const shown = useRef<{ layout: Layout; lifted: string | null }>({ layout, lifted: null })
+  /**
+   * What is on the page: the Layout, or where a move under way would leave it (`isAhead`), and the
+   * Widget under the pointer, which is not drawn in its place.
+   */
+  const shown = useRef({ isAhead: false, layout, lifted: null as string | null })
 
   const inputOf = useCallback((of: Layout): ArrangeInput => {
     const root = viewport.current
@@ -72,8 +78,8 @@ export function Slots({ commit, layout, onMeasure, page }: SlotsProps) {
   const arrangementOf = useCallback((of: Layout) => arrange(inputOf(of)), [inputOf])
 
   const show = useCallback(
-    (next: Layout, lifted: string | null) => {
-      shown.current = { layout: next, lifted }
+    (next: Layout, lifted: string | null, isAhead = lifted !== null) => {
+      shown.current = { isAhead, layout: next, lifted }
       const canvas = content.current
       if (!canvas) return
       const { page } = inputOf(next)
@@ -94,18 +100,49 @@ export function Slots({ commit, layout, onMeasure, page }: SlotsProps) {
       }
       canvas.style.visibility = 'visible'
     },
+    [arrangementOf, inputOf],
+  )
+
+  /** Scrolls a page that scrolls to where a Widget is in `next`, if that is out of sight. */
+  const reveal = useCallback(
+    (next: Layout, id: string) => {
+      const root = viewport.current
+      const place = placeOf(next, id)
+      if (!root || !place) return
+      const { height, y } = arrangementOf(next).stacks[place.slot].items[place.index]!.box
+      const last = y + height + PAGE_MARGIN.y - root.clientHeight
+      root.scrollTop = Math.min(y - PAGE_MARGIN.y, Math.max(root.scrollTop, last))
+    },
     [arrangementOf],
+  )
+
+  // A Widget that moves in the reading order moves in the document, and a browser takes focus off
+  // what is moved there. It is given back once it is in its new place (see the effect below).
+  const refocus = useRef<HTMLElement | null>(null)
+  const save = useMemo(
+    () =>
+      commit &&
+      ((next: Layout) => {
+        const focused = document.activeElement
+        refocus.current =
+          focused instanceof HTMLElement && content.current?.contains(focused) ? focused : null
+        commit(next)
+      }),
+    [commit],
   )
 
   const { drag, handlers, movable } = useSlotDrag({
     arrangementOf,
-    commit,
+    commit: save,
     content,
     inputOf,
     layout,
     show,
     viewport,
   })
+
+  const keys = useSlotKeys({ commit: save, inputOf, layout, reveal, show })
+  const moving = drag ?? keys.target
 
   // Before the paint, so that nothing is seen out of place.
   useLayoutEffect(() => {
@@ -119,11 +156,14 @@ export function Slots({ commit, layout, onMeasure, page }: SlotsProps) {
       ]),
     )
     const measure = () => {
-      show(shown.current.lifted === null ? layout : shown.current.layout, shown.current.lifted)
+      const { isAhead, layout: ahead, lifted } = shown.current
+      show(isAhead ? ahead : layout, lifted, isAhead)
       onMeasure?.(inputOf(layout))
     }
 
     measure()
+    if (document.activeElement === document.body) refocus.current?.focus({ preventScroll: true })
+    refocus.current = null
     const observer = new ResizeObserver(measure)
     observer.observe(root)
     for (const { firstElementChild: box } of items.current.values()) if (box) observer.observe(box)
@@ -137,21 +177,22 @@ export function Slots({ commit, layout, onMeasure, page }: SlotsProps) {
           'slots',
           editing && 'slots--editing',
           movable && 'slots--movable',
-          drag && 'slots--dragging',
+          moving && 'slots--moving',
         ]
           .filter(Boolean)
           .join(' ')}
         ref={viewport}
         {...handlers}
+        {...keys.handlers}
       >
         <div class="slots__content" ref={content}>
-          {drag && (
+          {moving && (
             <div aria-hidden="true" class="slots__areas">
               {SLOTS.map((slot) => (
                 <div
                   class="slots__area"
-                  data-full={drag.full.includes(slot)}
-                  data-target={drag.target === slot}
+                  data-full={moving.full.includes(slot)}
+                  data-target={moving.target === slot}
                   key={slot}
                 />
               ))}
@@ -196,7 +237,7 @@ export function Slots({ commit, layout, onMeasure, page }: SlotsProps) {
         </div>
       </div>
       <p aria-live="polite" class="visually-hidden">
-        {editing ? (canChange ? EDITING : `${EDITING} ${READ_ONLY_UPDATE_NOTE}`) : ''}
+        {editing ? keys.announcement || (canChange ? EDITING : EDITING_READ_ONLY) : ''}
       </p>
     </>
   )
