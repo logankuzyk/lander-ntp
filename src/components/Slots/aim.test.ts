@@ -1,0 +1,54 @@
+import { describe, expect, it } from 'vitest'
+
+import { arrange, type ArrangeItem } from '@/layout/arrange'
+import { SLOTS } from '@/layout/slots'
+
+import { indexAt, slotAt } from './aim'
+
+const PAGE = { height: 900, width: 1200 }
+
+describe('slotAt', () => {
+  it('is the ninth of the page the point is in, in reading order', () => {
+    const middles = [150, 450, 750].flatMap((y) => [200, 600, 1000].map((x) => ({ x, y })))
+    expect(middles.map((point) => slotAt(point, PAGE))).toEqual([...SLOTS])
+  })
+
+  it('changes at exactly a third, and holds a point over the edge to the nearest', () => {
+    expect(slotAt({ x: 399, y: 299 }, PAGE)).toBe('top-left')
+    expect(slotAt({ x: 400, y: 300 }, PAGE)).toBe('middle-centre')
+    expect(slotAt({ x: 1300, y: -5 }, PAGE)).toBe('top-right')
+  })
+})
+
+describe('indexAt', () => {
+  const item = (quickDial = false): ArrangeItem => ({ height: 100, quickDial, width: 100 })
+  const drawnIn = (slot: (typeof SLOTS)[number], items: ArrangeItem[]) =>
+    arrange({ page: PAGE, stacks: { [slot]: items } }).stacks[slot].items
+
+  it('counts the Widgets whose middle the point is under, in a stack that goes down', () => {
+    // The two are at 16 to 116 and 140 to 240.
+    const items = drawnIn('top-left', [item(), item()])
+    const at = (y: number) => indexAt({ x: 50, y }, 'top-left', items)
+    expect([0, 65, 67, 189, 191, 290].map(at)).toEqual([0, 0, 1, 1, 2, 2])
+  })
+
+  it('counts from the bottom edge in a bottom Slot', () => {
+    // The first is at 784 to 884, the second at 660 to 760.
+    const items = drawnIn('bottom-left', [item(), item()])
+    const at = (y: number) => indexAt({ x: 50, y }, 'bottom-left', items)
+    expect([890, 835, 833, 711, 709, 610].map(at)).toEqual([0, 0, 1, 1, 2, 2])
+  })
+
+  it('goes left or right of a Quick dial in a line of them, and over or under the line', () => {
+    // Two dials side by side: 488 to 588 and 612 to 712 across, 784 to 884 down.
+    const items = drawnIn('bottom-centre', [item(true), item(true)])
+    const at = (x: number, y = 834) => indexAt({ x, y }, 'bottom-centre', items)
+    expect([500, 537, 539, 661, 663].map((x) => at(x))).toEqual([0, 0, 1, 1, 2])
+    expect(at(500, 700)).toBe(2)
+  })
+
+  it('stacks Quick dials like anything else at the sides', () => {
+    const items = drawnIn('top-left', [item(true), item(true)])
+    expect(indexAt({ x: 119, y: 20 }, 'top-left', items)).toBe(0)
+  })
+})

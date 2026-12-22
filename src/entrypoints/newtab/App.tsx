@@ -315,7 +315,12 @@ export function App() {
           >
             <RemovalProvider value={removal.controls}>
               {settingsLoaded && layoutLoaded && (
-                <Slots layout={layout} onMeasure={onMeasure} page={pageValues(settings)} />
+                <Slots
+                  commit={commit}
+                  layout={layout}
+                  onMeasure={onMeasure}
+                  page={pageValues(settings)}
+                />
               )}
             </RemovalProvider>
           </OptionsPopoverProvider>

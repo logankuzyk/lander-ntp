@@ -35,6 +35,8 @@ body {
   position: relative;
   isolation: isolate;
   height: 100%;
+  /* A Widget dragged off the side of the window does not make the window scroll. */
+  overflow: clip;
   color: var(--page-fg);
   text-shadow: var(--text-shadow);
 }
@@ -51,13 +53,21 @@ body {
 }
 
 /*
- * The nine Slots: the page above the Bottom bar's buttons (2.5rem tall, 1rem up). It scrolls when its Widgets do not fit at the smallest scale; the
- * Background and the Bottom bar stay where they are.
+ * The nine Slots: the page above the Bottom bar's buttons (2.5rem tall, 1rem up). It scrolls when
+ * its Widgets do not fit at the smallest scale; the Background and the Bottom bar stay put.
  */
 .slots {
   position: absolute;
   inset: 0 0 3.5rem;
+}
+
+.slots[data-scrolls='true'] {
   overflow: auto;
+}
+
+/* What is dragged past the foot of a page that scrolls does not make it any longer. */
+.slots[data-scrolls='true'] .slots__content {
+  overflow: clip;
 }
 
 /* Hidden until the Widgets have been measured and put in place (see Slots), before the paint. */
@@ -127,6 +137,77 @@ body {
 
 @media (prefers-reduced-motion: reduce) {
   .slots--editing .widget-box::before {
+    animation: none;
+  }
+}
+
+/*
+ * Dragging a Widget (see useSlotDrag). Where it can be dragged a touch is the Widget's and not the
+ * page's, or the browser would scroll or zoom instead, and a press must not start selecting text.
+ */
+.slots--movable .slots__item {
+  cursor: grab;
+  touch-action: none;
+  user-select: none;
+  -webkit-touch-callout: none;
+  -webkit-user-select: none;
+}
+
+.slots--movable .slots__item a {
+  cursor: inherit;
+}
+
+/* The rest of the page makes room for it. */
+.slots--dragging .slots__item {
+  transition: transform 160ms ease-out;
+}
+
+.slots--dragging .slots__item--lifted {
+  z-index: 3;
+  cursor: grabbing;
+  transition: none;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .slots--dragging .slots__item {
+    transition: none;
+  }
+}
+
+/*
+ * The nine areas a Widget can be let go in, faint while one is dragged; the one under the pointer
+ * is bright. One with no room is dashed as well as dim, so that it does not depend on seeing how
+ * bright it is, and stays dashed under the pointer.
+ */
+.slots__areas {
+  position: absolute;
+  inset: 0;
+  display: grid;
+  grid-template: repeat(3, 1fr) / repeat(3, 1fr);
+  gap: 0.5rem;
+  padding: 0.5rem;
+  pointer-events: none;
+  animation: edit-appear 160ms ease-out;
+}
+
+.slots__area {
+  border: 1px solid color-mix(in srgb, var(--page-fg) 25%, transparent);
+  border-radius: 0.75rem;
+}
+
+.slots__area[data-target='true'] {
+  border: 2px solid var(--page-fg);
+  background: color-mix(in srgb, var(--page-fg) 14%, transparent);
+  box-shadow: 0 0 0 1px rgb(0 0 0 / 35%);
+}
+
+.slots__area[data-full='true'] {
+  border-style: dashed;
+  background: rgb(0 0 0 / 22%);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .slots__areas {
     animation: none;
   }
 }

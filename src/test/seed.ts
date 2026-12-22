@@ -438,6 +438,20 @@ export const PAGE_SEEDS = {
     settings: WEATHER_SETTINGS,
     weather: makeWeather({ temperature: 13.4 }),
   },
+  /** The left column taken from top to bottom, and a Weather on the right to drag to it. */
+  slotsFullLeftColumn: {
+    layout: {
+      v: 2,
+      widgets: [
+        ...NO_ROOM.widgets.filter(({ slot }) => slot.endsWith('left')),
+        { id: 'analog02', options: {}, slot: 'top-left', type: 'analog-clock' },
+        weatherIn('top-right', 'weather1'),
+      ],
+    },
+    onboarding: { dismissed: SEEN_NEWS, welcomed: true },
+    settings: WEATHER_SETTINGS,
+    weather: makeWeather({ temperature: 13.4 }),
+  },
   /** A new install, past the welcome: the Layout worked out from the defaults, the Clock alone. */
   slotsNewInstall: { onboarding: { dismissed: SEEN_NEWS, welcomed: true } },
   /** A stored Layout of nine, over the Widget limit: all nine are drawn. */

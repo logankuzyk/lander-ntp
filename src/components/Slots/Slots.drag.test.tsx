@@ -1,0 +1,539 @@
+import { act, fireEvent, render, screen } from '@testing-library/preact'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+
+import { EditModeProvider, useEditMode } from '@/components/EditMode/useEditMode'
+import { checkLayout, type Layout, type Slot } from '@/layout/slots'
+import { RemovalProvider } from '@/widgetSystem/useRemoval'
+
+import { Slots } from './Slots'
+
+// The test DOM lays nothing out: every Widget is 200 by 100, and the page is 1440 by 844 above the
+// Bottom bar. Its nine areas are 480 across and 281 down.
+const HEIGHTS: Record<string, number> = {}
+let reduced = false
+
+beforeEach(() => {
+  reduced = false
+  for (const id of Object.keys(HEIGHTS)) delete HEIGHTS[id]
+  vi.spyOn(HTMLElement.prototype, 'offsetWidth', 'get').mockReturnValue(200)
+  vi.spyOn(HTMLElement.prototype, 'offsetHeight', 'get').mockImplementation(function (
+    this: HTMLElement,
+  ) {
+    return HEIGHTS[this.dataset.widgetId ?? ''] ?? 100
+  })
+  vi.spyOn(HTMLElement.prototype, 'getBoundingClientRect').mockImplementation(function (
+    this: HTMLElement,
+  ) {
+    const top = this.classList.contains('slots__content')
+      ? -(this.parentElement?.scrollTop ?? 0)
+      : 0
+    const height = Number.parseFloat(this.style.height) || 844
+    return new DOMRect(0, top, 1440, height)
+  })
+  vi.stubGlobal('innerWidth', 1440)
+  vi.stubGlobal('innerHeight', 900)
+  vi.stubGlobal('matchMedia', () => ({ matches: reduced }))
+})
+
+afterEach(async () => {
+  // A drag swallows the click after it until the next task: not the next test's.
+  await new Promise((resolve) => setTimeout(resolve, 0))
+  vi.restoreAllMocks()
+  vi.unstubAllGlobals()
+})
+
+type Placed = [id: string, slot: Slot, type?: string]
+
+const layoutOf = (...widgets: Placed[]) =>
+  checkLayout({
+    v: 2,
+    widgets: widgets.map(([id, slot, type = 'clock']) => ({ id, options: {}, slot, type })),
+  })
+
+const order = (layout: Layout | undefined) =>
+  layout?.widgets.map((widget) =>
+    widget.kind === 'malformed' ? null : `${widget.placed.id}@${widget.placed.slot}`,
+  )
+
+function EditButton() {
+  const { editing, enter, leave } = useEditMode()
+  return (
+    <button onClick={editing ? leave : enter} type="button">
+      {editing ? 'Done' : 'Edit'}
+    </button>
+  )
+}
+
+const draw = (layout: Layout, { canChange = true, edit = true } = {}) => {
+  const commit = vi.fn<(next: Layout) => void>()
+  const tree = (of: Layout) => (
+    <EditModeProvider canChange={canChange}>
+      <EditButton />
+      <RemovalProvider value={{ available: true, remove: () => {} }}>
+        <Slots commit={commit} layout={of} page={{ hour12: false }} />
+      </RemovalProvider>
+    </EditModeProvider>
+  )
+  const view = render(tree(layout))
+  if (edit) fireEvent.click(screen.getByRole('button', { name: 'Edit' }))
+  return { commit, redraw: (next: Layout) => view.rerender(tree(next)) }
+}
+
+const itemOf = (id: string) => document.querySelector<HTMLElement>(`[data-slot-item="${id}"]`)!
+const at = (id: string) =>
+  (itemOf(id).style.transform.match(/-?[\d.]+/g) ?? []).slice(0, 2).map(Number)
+const area = (which: 'full' | 'target') =>
+  [...document.querySelectorAll<HTMLElement>('.slots__area')].flatMap((one, index) =>
+    one.dataset[which] === 'true' ? [index] : [],
+  )
+
+const pointer = (
+  target: Element,
+  type: string,
+  [clientX, clientY]: [number, number],
+  init: PointerEventInit = {},
+) => {
+  const event = new PointerEvent(type, {
+    bubbles: true,
+    button: 0,
+    buttons: type === 'pointerup' ? 0 : 1,
+    cancelable: true,
+    clientX,
+    clientY,
+    isPrimary: true,
+    pointerId: 1,
+    pointerType: 'mouse',
+    ...init,
+  })
+  act(() => {
+    target.dispatchEvent(event)
+  })
+}
+
+/** Presses a Widget at a point and moves to each of the others in turn, without letting go. */
+const hold = (
+  target: Element,
+  [first, ...rest]: [number, number][],
+  init: PointerEventInit = {},
+) => {
+  pointer(target, 'pointerdown', first!, init)
+  for (const point of rest) pointer(target, 'pointermove', point, init)
+}
+
+describe('Slots, dragging a Widget', () => {
+  it('follows the pointer, held by the point that was pressed', () => {
+    // A stack of one in the top left is at 20, 16.
+    draw(layoutOf(['a', 'top-left']))
+    hold(itemOf('a'), [
+      [50, 40],
+      [700, 500],
+    ])
+    expect(at('a')).toEqual([700 - 30, 500 - 24])
+  })
+
+  it('shows the nine areas from the start of a drag, with the one under the pointer bright', () => {
+    draw(layoutOf(['a', 'top-left']))
+    pointer(itemOf('a'), 'pointerdown', [50, 40])
+    expect(document.querySelectorAll('.slots__area')).toHaveLength(0)
+
+    pointer(itemOf('a'), 'pointermove', [60, 40])
+    expect(document.querySelectorAll('.slots__area')).toHaveLength(9)
+    expect(area('target')).toEqual([0])
+    pointer(itemOf('a'), 'pointermove', [1400, 800])
+    expect(area('target')).toEqual([8])
+    expect(area('full')).toEqual([])
+  })
+
+  it('opens a gap where the Widget would land, and closes it when the pointer goes on', () => {
+    draw(layoutOf(['a', 'top-left'], ['b', 'top-right'], ['c', 'top-right']))
+    // The two on the right are at 16 and 140 down.
+    expect([at('b')[1], at('c')[1]]).toEqual([16, 140])
+
+    hold(itemOf('a'), [
+      [50, 40],
+      [1300, 100],
+    ])
+    expect([at('b')[1], at('c')[1]]).toEqual([16, 264])
+    pointer(itemOf('a'), 'pointermove', [1300, 30])
+    expect([at('b')[1], at('c')[1]]).toEqual([140, 264])
+    pointer(itemOf('a'), 'pointermove', [700, 30])
+    expect([at('b')[1], at('c')[1]]).toEqual([16, 140])
+  })
+
+  it('changes places at the middle of a Widget as it is drawn, not as soon as one is picked up', () => {
+    draw(layoutOf(['a', 'top-left'], ['b', 'top-left']))
+    // Held by its lower edge; the other, at 140, has its middle at 190.
+    hold(itemOf('a'), [
+      [50, 110],
+      [50, 120],
+      [50, 188],
+    ])
+    expect(at('b')[1]).toBe(140)
+    pointer(itemOf('a'), 'pointermove', [50, 192])
+    expect(at('b')[1]).toBe(16)
+    // It has moved up, so it takes going past its middle there, at 66, to change back.
+    pointer(itemOf('a'), 'pointermove', [50, 70])
+    expect(at('b')[1]).toBe(16)
+    pointer(itemOf('a'), 'pointermove', [50, 64])
+    expect(at('b')[1]).toBe(140)
+  })
+
+  it('saves once, on the drop, with the Widget at that place in the stack', () => {
+    const { commit } = draw(layoutOf(['a', 'top-left'], ['b', 'top-right'], ['c', 'top-right']))
+    hold(itemOf('a'), [
+      [50, 40],
+      [700, 100],
+      [1300, 100],
+    ])
+    expect(commit).not.toHaveBeenCalled()
+
+    pointer(itemOf('a'), 'pointerup', [1300, 100])
+    expect(commit).toHaveBeenCalledOnce()
+    const next = commit.mock.calls[0]?.[0]
+    expect(order(next)?.filter((one) => one?.endsWith('top-right'))).toEqual([
+      'b@top-right',
+      'a@top-right',
+      'c@top-right',
+    ])
+    expect(document.querySelectorAll('.slots__area')).toHaveLength(0)
+  })
+
+  it('puts a Widget on the bottom edge when it is let go under a bottom stack', () => {
+    const { commit } = draw(layoutOf(['a', 'top-left'], ['b', 'bottom-left']))
+    hold(itemOf('a'), [
+      [50, 40],
+      [50, 830],
+    ])
+    pointer(itemOf('a'), 'pointerup', [50, 830])
+    expect(order(commit.mock.calls[0]?.[0])).toEqual(['a@bottom-left', 'b@bottom-left'])
+  })
+
+  it('saves nothing when the Widget is let go where it was', () => {
+    const { commit } = draw(layoutOf(['a', 'top-left'], ['b', 'top-left']))
+    hold(itemOf('a'), [
+      [50, 40],
+      [900, 500],
+      [60, 45],
+    ])
+    pointer(itemOf('a'), 'pointerup', [60, 45])
+    expect(commit).not.toHaveBeenCalled()
+    expect(at('a')).toEqual([20, 16])
+  })
+
+  it.each([
+    ['over the Bottom bar', [700, 870]],
+    ['off the side of the page', [-5, 400]],
+  ] as [string, [number, number]][])('puts the Widget back when it is let go %s', (_name, away) => {
+    const { commit } = draw(layoutOf(['a', 'top-left'], ['b', 'top-left']))
+    hold(itemOf('a'), [[50, 40], [700, 400], away])
+    expect(area('target')).toEqual([])
+    // The gap it left is still there for it.
+    expect(at('b')).toEqual([20, 140])
+
+    pointer(itemOf('a'), 'pointerup', away)
+    expect(commit).not.toHaveBeenCalled()
+    expect(at('a')).toEqual([20, 16])
+  })
+
+  describe('a Slot with no room', () => {
+    // 600 and the gap leave 188 of the 812 there is.
+    const full = () => {
+      HEIGHTS.a = 200
+      HEIGHTS.tall = 600
+      return draw(layoutOf(['a', 'top-left'], ['tall', 'top-right']))
+    }
+
+    it('is marked from the start, with every Slot of the column that is full', () => {
+      full()
+      hold(itemOf('a'), [
+        [50, 40],
+        [60, 40],
+      ])
+      expect(area('full')).toEqual([2, 5, 8])
+    })
+
+    it('opens no gap, and puts the Widget back', () => {
+      const { commit } = full()
+      hold(itemOf('a'), [
+        [50, 40],
+        [1300, 700],
+      ])
+      expect(area('target')).toEqual([8])
+      expect(at('tall')[1]).toBe(16)
+      pointer(itemOf('a'), 'pointerup', [1300, 700])
+      expect(commit).not.toHaveBeenCalled()
+      expect(at('a')).toEqual([20, 16])
+    })
+
+    it('is never the one the Widget came from, even on a page that has shrunk', () => {
+      HEIGHTS.a = 500
+      HEIGHTS.b = 500
+      const { commit } = draw(layoutOf(['a', 'top-left'], ['b', 'top-left']))
+      hold(itemOf('a'), [
+        [50, 40],
+        [50, 400],
+      ])
+      expect(area('full')).not.toContain(0)
+      pointer(itemOf('a'), 'pointerup', [50, 400])
+      expect(commit).not.toHaveBeenCalled()
+      hold(itemOf('b'), [
+        [50, 500],
+        [50, 40],
+      ])
+      pointer(itemOf('b'), 'pointerup', [50, 40])
+      expect(order(commit.mock.calls[0]?.[0])).toEqual(['b@top-left', 'a@top-left'])
+    })
+  })
+
+  describe('what takes hold of a Widget', () => {
+    it.each([
+      ['mouse', 3, 4],
+      ['pen', 3, 4],
+      ['touch', 9, 10],
+    ])(
+      'a %s that has gone %i pixels does not, and one that has gone %i does',
+      (type, less, far) => {
+        draw(layoutOf(['a', 'top-left']))
+        hold(
+          itemOf('a'),
+          [
+            [50, 40],
+            [50 + less, 40],
+          ],
+          { pointerType: type },
+        )
+        expect(document.querySelectorAll('.slots__area')).toHaveLength(0)
+        pointer(itemOf('a'), 'pointermove', [50 + far, 40], { pointerType: type })
+        expect(document.querySelectorAll('.slots__area')).toHaveLength(9)
+      },
+    )
+
+    it('anything on it but its Options and × buttons', () => {
+      draw(layoutOf(['a', 'top-left']))
+      hold(screen.getByRole('button', { name: 'Remove Clock' }), [
+        [50, 40],
+        [700, 400],
+      ])
+      expect(document.querySelectorAll('.slots__area')).toHaveLength(0)
+      pointer(document.body, 'pointerup', [700, 400])
+
+      hold(document.querySelector('.clock__time')!, [
+        [50, 40],
+        [700, 400],
+      ])
+      expect(document.querySelectorAll('.slots__area')).toHaveLength(9)
+    })
+
+    it('not outside edit mode, on a Layout that cannot be changed, or with another button', () => {
+      const { commit } = draw(layoutOf(['a', 'top-left']), { edit: false })
+      hold(itemOf('a'), [
+        [50, 40],
+        [700, 400],
+      ])
+      expect(document.querySelectorAll('.slots__area')).toHaveLength(0)
+      pointer(document.body, 'pointerup', [700, 400])
+
+      fireEvent.click(screen.getByRole('button', { name: 'Edit' }))
+      hold(
+        itemOf('a'),
+        [
+          [50, 40],
+          [700, 400],
+        ],
+        { button: 2 },
+      )
+      expect(document.querySelectorAll('.slots__area')).toHaveLength(0)
+      expect(commit).not.toHaveBeenCalled()
+    })
+
+    it('not when a newer version wrote the Layout', () => {
+      draw(layoutOf(['a', 'top-left']), { canChange: false })
+      hold(itemOf('a'), [
+        [50, 40],
+        [700, 400],
+      ])
+      expect(document.querySelectorAll('.slots__area')).toHaveLength(0)
+    })
+  })
+
+  describe('a link in a Widget', () => {
+    const link = () => {
+      const anchor = document.createElement('a')
+      anchor.href = 'https://example.com/'
+      anchor.textContent = 'A site'
+      itemOf('a').firstElementChild?.append(anchor)
+      return anchor
+    }
+
+    it('takes hold of the Widget like the rest of it, and does not open after the drag', () => {
+      const { commit } = draw(layoutOf(['a', 'top-left']))
+      const anchor = link()
+      hold(anchor, [
+        [50, 40],
+        [1300, 100],
+      ])
+      pointer(anchor, 'pointerup', [1300, 100])
+      const click = new MouseEvent('click', { bubbles: true, cancelable: true })
+      anchor.dispatchEvent(click)
+
+      expect(commit).toHaveBeenCalledOnce()
+      expect(click.defaultPrevented).toBe(true)
+    })
+
+    it('does not open in edit mode, and does out of it', () => {
+      draw(layoutOf(['a', 'top-left']))
+      const anchor = link()
+      expect(fireEvent.click(anchor)).toBe(false)
+      expect(fireEvent.dragStart(anchor, { bubbles: true, cancelable: true })).toBe(false)
+
+      fireEvent.click(screen.getByRole('button', { name: 'Done' }))
+      // Added by hand, so a redraw may have taken it: the link is a new one.
+      const again = link()
+      again.addEventListener('click', (event) => {
+        expect(event.defaultPrevented).toBe(false)
+        event.preventDefault()
+      })
+      fireEvent.click(again)
+      expect.assertions(3)
+    })
+  })
+
+  describe('calling it off', () => {
+    const lifted = () => {
+      const view = draw(layoutOf(['a', 'top-left'], ['b', 'top-right']))
+      hold(itemOf('a'), [
+        [50, 40],
+        [1300, 100],
+      ])
+      return view
+    }
+    const isBack = (commit: ReturnType<typeof lifted>['commit']) => {
+      expect(document.querySelectorAll('.slots__area')).toHaveLength(0)
+      expect(at('a')).toEqual([20, 16])
+      expect(at('b')[1]).toBe(16)
+      pointer(itemOf('a'), 'pointerup', [1300, 100])
+      expect(commit).not.toHaveBeenCalled()
+    }
+
+    it('Escape puts it back, and does not reach what else Escape would do', () => {
+      const { commit } = lifted()
+      const outer = vi.fn()
+      window.addEventListener('keydown', outer)
+      fireEvent.keyDown(document.body, { key: 'Escape' })
+      window.removeEventListener('keydown', outer)
+      expect(outer).not.toHaveBeenCalled()
+      isBack(commit)
+    })
+
+    it('a pointer the browser takes away puts it back', () => {
+      const { commit } = lifted()
+      pointer(itemOf('a'), 'pointercancel', [1300, 100])
+      isBack(commit)
+    })
+
+    it('leaving edit mode puts it back', () => {
+      const { commit } = lifted()
+      fireEvent.click(screen.getByRole('button', { name: 'Done' }))
+      isBack(commit)
+    })
+
+    it('a release that nothing saw ends it at the next move', () => {
+      const { commit } = lifted()
+      pointer(itemOf('a'), 'pointermove', [1300, 120], { buttons: 0 })
+      isBack(commit)
+    })
+
+    it('the Widget going from the Layout ends it', () => {
+      const { commit, redraw } = lifted()
+      redraw(layoutOf(['b', 'top-right']))
+      expect(document.querySelectorAll('.slots__area')).toHaveLength(0)
+      pointer(document.body, 'pointerup', [1300, 100])
+      expect(commit).not.toHaveBeenCalled()
+    })
+  })
+
+  it('takes a second drag at once, from where the first one left the Widget', () => {
+    const { commit, redraw } = draw(layoutOf(['a', 'top-left']))
+    hold(itemOf('a'), [
+      [50, 40],
+      [1300, 100],
+    ])
+    pointer(itemOf('a'), 'pointerup', [1300, 100])
+    redraw(commit.mock.calls[0]![0])
+    expect(at('a')).toEqual([1220, 16])
+
+    hold(itemOf('a'), [
+      [1250, 40],
+      [1250, 800],
+    ])
+    expect(at('a')).toEqual([1220, 776])
+    pointer(itemOf('a'), 'pointerup', [1250, 800])
+    expect(order(commit.mock.calls[1]?.[0])).toEqual(['a@bottom-right'])
+  })
+
+  it('glides to where it lands, and is there at once under reduced motion', () => {
+    const animate = vi.fn()
+    HTMLElement.prototype.animate = animate
+    try {
+      draw(layoutOf(['a', 'top-left']))
+      const drop = () => {
+        hold(itemOf('a'), [
+          [50, 40],
+          [700, 860],
+        ])
+        pointer(itemOf('a'), 'pointerup', [700, 860])
+      }
+      drop()
+      expect(animate).toHaveBeenCalledOnce()
+      expect(animate.mock.calls[0]?.[0]).toEqual([
+        { transform: 'translate(670px, 836px) scale(1)' },
+        { transform: 'translate(20px, 16px) scale(1)' },
+      ])
+
+      reduced = true
+      drop()
+      expect(animate).toHaveBeenCalledOnce()
+    } finally {
+      Reflect.deleteProperty(HTMLElement.prototype, 'animate')
+    }
+  })
+
+  it('does not scroll a page that has nothing more to show', () => {
+    const frames: FrameRequestCallback[] = []
+    vi.stubGlobal('requestAnimationFrame', (frame: FrameRequestCallback) => frames.push(frame))
+    vi.stubGlobal('cancelAnimationFrame', () => {})
+    draw(layoutOf(['a', 'top-left']))
+    const root = document.querySelector<HTMLElement>('.slots')!
+    hold(itemOf('a'), [
+      [50, 40],
+      [50, 830],
+    ])
+    act(() => frames.splice(0).forEach((frame) => frame(0)))
+    expect(root.dataset.scrolls).toBe('false')
+    expect(root.scrollTop).toBe(0)
+  })
+
+  it('scrolls a page that scrolls while the Widget is held near its foot, and keeps it under the pointer', () => {
+    const frames: FrameRequestCallback[] = []
+    vi.stubGlobal('requestAnimationFrame', (frame: FrameRequestCallback) => frames.push(frame))
+    vi.stubGlobal('cancelAnimationFrame', () => {})
+    HEIGHTS.a = 100
+    HEIGHTS.tall = 2000
+    draw(layoutOf(['a', 'top-left'], ['tall', 'top-right']))
+    const root = document.querySelector<HTMLElement>('.slots')!
+    hold(itemOf('a'), [
+      [50, 40],
+      [50, 830],
+    ])
+    expect(root.dataset.scrolls).toBe('true')
+    const before = at('a')[1]!
+    act(() => frames.splice(0).forEach((frame) => frame(0)))
+    expect(root.scrollTop).toBeGreaterThan(0)
+    expect(at('a')[1]).toBeCloseTo(before + root.scrollTop, 1)
+
+    pointer(itemOf('a'), 'pointermove', [50, 400])
+    const still = root.scrollTop
+    act(() => frames.splice(0).forEach((frame) => frame(0)))
+    expect(root.scrollTop).toBe(still)
+  })
+})

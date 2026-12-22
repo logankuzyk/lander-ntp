@@ -1,9 +1,10 @@
 import type { Meta, StoryObj } from '@storybook/preact-vite'
-import { userEvent } from 'storybook/test'
+import { expect, userEvent, waitFor } from 'storybook/test'
 
 import { App } from '@/entrypoints/newtab/App'
 import { PAGE_SEEDS, seedPage } from '@/test/seed'
 
+import { holdDrag } from '../../../.storybook/holdDrag'
 import { startEditing } from '../../../.storybook/startEditing'
 
 // The whole page, as `App` stories are: no `withPage`. Each story seeds the storage it needs, and
@@ -128,6 +129,36 @@ export const EditingWithUndo: Story = {
   play: async ({ canvasElement }) => {
     const canvas = await startEditing(canvasElement)
     await userEvent.click(await canvas.findByRole('button', { name: 'Remove Clock' }))
+  },
+}
+
+/** The Clock held over the top right: the nine areas, and the gap open under the Weather for it. */
+export const Dragging: Story = {
+  beforeEach: seeded(PAGE_SEEDS.slotsUpdatedClockAndWeather),
+  play: async ({ canvasElement }) => {
+    const canvas = await startEditing(canvasElement)
+    await holdDrag(await canvas.findByRole('group', { name: 'Clock' }), [0.75, 0.2])
+    await waitFor(() =>
+      expect(canvasElement.querySelectorAll('.slots__area')[2]).toHaveAttribute(
+        'data-target',
+        'true',
+      ),
+    )
+  },
+}
+
+/** The Weather held over a column with no room: its areas are dashed, and no gap opens. */
+export const DraggingToFull: Story = {
+  beforeEach: seeded(PAGE_SEEDS.slotsFullLeftColumn),
+  play: async ({ canvasElement }) => {
+    const canvas = await startEditing(canvasElement)
+    await holdDrag(await canvas.findByRole('group', { name: 'Weather, Victoria' }), [0.2, 0.5])
+    await waitFor(() =>
+      expect(canvasElement.querySelectorAll('.slots__area')[3]).toHaveAttribute(
+        'data-full',
+        'true',
+      ),
+    )
   },
 }
 
