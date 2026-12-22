@@ -91,11 +91,10 @@ describe('the Add menu stories', () => {
     const menu = await openMenu()
 
     for (const { name } of WIDGETS) {
-      const article = /^[aeiou]/i.test(name) ? 'an' : 'a'
       const item = within(menu).getByRole('menuitem', { name: new RegExp(`^${name}`) })
 
       expect(item.getAttribute('aria-disabled')).toBe('true')
-      expect(item.textContent).toContain(`There is no room for ${article} ${name}.`)
+      expect(item.textContent).toContain('There is no room on the page.')
     }
     expect(fetchSpy).not.toHaveBeenCalled()
   })
@@ -109,7 +108,7 @@ describe('the Add menu stories', () => {
     const clock = within(menu).getByRole('menuitem', { name: /^Clock/ })
 
     expect(bookmarks.getAttribute('aria-disabled')).toBe('true')
-    expect(bookmarks.textContent).toContain('There is no room for a Bookmarks.')
+    expect(bookmarks.textContent).toContain('There is no room on the page.')
     expect(clock.getAttribute('aria-disabled')).toBeNull()
     expect(fetchSpy).not.toHaveBeenCalled()
   })
