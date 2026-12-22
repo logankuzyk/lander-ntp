@@ -154,6 +154,49 @@ describe('App, with the settings panel open', () => {
     set.mockRestore()
   })
 
+  describe('taking a Widget off the page from the list', () => {
+    const openList = async () => {
+      const panel = await openSettings({
+        ...SETTINGS,
+        clock: { enabled: true, hour12: false, showDate: false, showSeconds: false },
+      })
+      fireEvent.click(panel.getByRole('tab', { name: 'Widgets' }))
+      return panel
+    }
+    const onPage = () =>
+      [...document.querySelectorAll<HTMLElement>('.widget-box')].map(
+        ({ dataset }) => dataset.widget,
+      )
+
+    it('goes on to the next row, and Undo brings it back to its own, with the settings open', async () => {
+      const panel = await openList()
+      expect(onPage()).toEqual(['weather', 'clock'])
+      fireEvent.click(panel.getByRole('button', { name: /^Weather/ }))
+      fireEvent.click(panel.getByRole('button', { name: 'Remove' }))
+
+      await waitFor(() => expect(onPage()).toEqual(['clock']))
+      expect(document.activeElement).toBe(panel.getByRole('button', { name: /^Clock/ }))
+      const undo = screen.getByRole('button', { name: 'Undo' })
+      fireEvent.pointerDown(undo)
+      undo.focus()
+      fireEvent.click(undo)
+
+      await waitFor(() => expect(onPage()).toEqual(['weather', 'clock']))
+      expect(screen.getByRole('dialog', { name: 'Settings' })).toBeTruthy()
+      await waitFor(() =>
+        expect(document.activeElement).toBe(panel.getByRole('button', { name: /^Weather/ })),
+      )
+    })
+
+    it('goes to Add after the last one', async () => {
+      const panel = await openList()
+      fireEvent.click(panel.getByRole('button', { name: /^Clock/ }))
+      fireEvent.click(panel.getByRole('button', { name: 'Remove' }))
+      await waitFor(() => expect(onPage()).toEqual(['weather']))
+      expect(document.activeElement).toBe(panel.getByRole('button', { name: 'Add a widget' }))
+    })
+  })
+
   it('saves once for one change', async () => {
     const panel = await openSettings()
     const set = vi.spyOn(fakeBrowser.storage.sync, 'set')

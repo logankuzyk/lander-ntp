@@ -1,6 +1,7 @@
 import { useRef } from 'preact/hooks'
 
-import { type Layout, type PlacedWidget, setOptions, setSize } from '@/layout/slots'
+import type { Place } from '@/components/Slots/place'
+import { type Layout, move, type PlacedWidget, setOptions, setSize } from '@/layout/slots'
 
 import type { WidgetSize } from './definition'
 
@@ -40,7 +41,7 @@ type Options = {
 }
 
 /**
- * Saves a change to a Widget's options or size, wherever they are shown (its popover, the
+ * Saves a change to a Widget's options, size or place, wherever it is made (its popover, the
  * settings). Each is laid over what is stored for the Widget and the whole Layout is committed in
  * one save, which writes `sync:layout` and nothing else. A change that changes nothing is not
  * saved, and nor is any before the stored Layout has arrived or while it may not be changed.
@@ -77,5 +78,17 @@ export function useWidgetChanges({ canChange, commit, layout, loaded }: Options)
     if (result.ok && result.layout !== base) void save(base, result.layout)
   }
 
-  return { changeOptions, changeSize }
+  /** Whether it was saved there; null when it did not go, as when `hasRoom` says there is none. */
+  const changePlace = (
+    id: string,
+    { index, slot }: Place,
+    hasRoom: () => boolean,
+  ): Promise<boolean> | null => {
+    const base = latest.current
+    const result = move({ layout: base, readOnly: !canChange || !loaded }, id, slot, index, hasRoom)
+    if (!result.ok || result.layout === base) return null
+    return save(base, result.layout)
+  }
+
+  return { changeOptions, changePlace, changeSize }
 }

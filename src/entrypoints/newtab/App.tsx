@@ -85,7 +85,7 @@ export function App() {
   // newer device may have a Weather. A local clean-up: it writes nothing to the synced storage,
   // and nothing to the Layout.
   // Taking a Widget out and putting it back. Its Undo is the page's one notice, below.
-  const { hasRoom, onMeasure } = useSlotRoom()
+  const { hasRoom, onMeasure, roomToMove } = useSlotRoom()
   const removal = useRemovalController({
     commit,
     hasRoom,
@@ -350,11 +350,14 @@ export function App() {
               tourProgress={entry.tour || undefined}
               widgets={{
                 commit,
+                hasRoom,
                 layout,
                 loaded: settingsLoaded && layoutLoaded,
                 onPageValueChange: setPageValue,
+                onRemove: removal.controls.remove,
                 page: pageValues(settings),
                 pageValuesDisabled: !settingsLoaded || settingsReadOnly,
+                roomToMove,
               }}
             />
           )}

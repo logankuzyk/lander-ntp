@@ -8,9 +8,9 @@ import { css, rule } from '@/test/styles'
  */
 describe('the options popover styles', () => {
   it('does not move the "Couldn’t save that" note to the top of a narrow page', () => {
-    // The note jumps to the top for as long as the corner popovers (settings, photo details)
-    // are open, as they reach the photo credit's side. The options popover is by its Widget, not
-    // in that corner, and at 390 px the note at the top covers its title.
+    // The note jumps to the top for as long as a photo's details are open, as they reach the photo
+    // credit's side. The options popover is by its Widget, not in that corner, and at 390 px the
+    // note at the top covers its title.
     const afterAPopover = css.match(/[^\n{},]*~ \.notice/g) ?? []
 
     expect(afterAPopover.length).toBeGreaterThan(0)
