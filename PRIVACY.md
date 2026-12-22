@@ -41,6 +41,7 @@ How the place is chosen:
 
 - **A place you search for**: the place you pick from the results is the one whose forecast is shown.
 - **"Current location"**: choosing it in the place box asks the browser for permission to read your device's location (the browser's own prompt). A Weather that follows your location also shows a Setup button, "Allow location", when this device has not allowed it (the setting is synced and the permission is not); the button asks the browser, and Lander never asks on its own.
+- You can grant or revoke the Bookmarks and Firefox weather place permissions, and review location permission, in Settings under Permissions.
 - **Following your location**: Lander then reads your device's location when a new tab opens and about every half hour while it stays open, so the weather follows you. Coordinates are rounded to about a kilometre before they are sent to Open-Meteo as the place to forecast and, to look up the name of the town you are in, to [BigDataCloud](https://www.bigdatacloud.com/) (`api-bdc.io`) along with your browser's language. The town lookup is made only when the position is new (about 5 kilometres from the last one) or the town's name is missing. The last position and the town's name are kept on your device only, are not synced, and are replaced as you move.
 - Lander never reads your device's location unless a Weather is set to use it.
 

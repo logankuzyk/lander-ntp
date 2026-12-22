@@ -26,6 +26,7 @@ import { Choice } from '@/widgetSystem/controls/Choice'
 import { Switch } from '@/widgetSystem/controls/Switch'
 
 import { Gallery } from './Gallery'
+import { PermissionsSection } from './PermissionsSection'
 
 const FREQUENCY_LABELS: Record<Frequency, string> = {
   '1h': 'Every hour',
@@ -49,6 +50,7 @@ const NEVER = 'never'
 const SECTIONS = [
   ['photos', 'Background'],
   ['general', 'General'],
+  ['permissions', 'Permissions'],
 ] as const
 
 export type SectionId = (typeof SECTIONS)[number][0]
@@ -499,32 +501,36 @@ export function SettingsPanel({
               {UPDATE_TO_CHANGE}
             </p>
           )}
-          <fieldset
-            aria-describedby={
-              readOnly || (section === 'photos' && backgroundReadOnly) ? readOnlyId : undefined
-            }
-            class="settings__fieldset"
-            disabled={
-              readOnly || (section === 'photos' && (backgroundReadOnly || !backgroundLoaded))
-            }
-          >
-            {section === 'photos' && (
-              <BackgroundSection
-                background={background}
-                currentId={currentId}
-                onChange={(next) => {
-                  if (backgroundLoaded) onBackgroundChange(next)
-                }}
-                onPreviewColour={onPreviewColour}
-                onSelectPhoto={onSelectPhoto}
-                onSettingsChange={onChange}
-                photos={photos}
-                saveOutcome={saveOutcome}
-                settings={known}
-              />
-            )}
-            {section === 'general' && <GeneralSection onChange={onChange} settings={known} />}
-          </fieldset>
+          {section === 'permissions' ? (
+            <PermissionsSection />
+          ) : (
+            <fieldset
+              aria-describedby={
+                readOnly || (section === 'photos' && backgroundReadOnly) ? readOnlyId : undefined
+              }
+              class="settings__fieldset"
+              disabled={
+                readOnly || (section === 'photos' && (backgroundReadOnly || !backgroundLoaded))
+              }
+            >
+              {section === 'photos' && (
+                <BackgroundSection
+                  background={background}
+                  currentId={currentId}
+                  onChange={(next) => {
+                    if (backgroundLoaded) onBackgroundChange(next)
+                  }}
+                  onPreviewColour={onPreviewColour}
+                  onSelectPhoto={onSelectPhoto}
+                  onSettingsChange={onChange}
+                  photos={photos}
+                  saveOutcome={saveOutcome}
+                  settings={known}
+                />
+              )}
+              {section === 'general' && <GeneralSection onChange={onChange} settings={known} />}
+            </fieldset>
+          )}
           {section === 'general' && <EditPointer onClose={onClose} />}
         </div>
       </div>

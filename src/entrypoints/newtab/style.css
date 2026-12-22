@@ -1325,6 +1325,37 @@ body {
   min-height: var(--popover-control);
 }
 
+.permissions {
+  display: flex;
+  flex-direction: column;
+  gap: var(--popover-block);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.permissions__row {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 0.45rem 1rem;
+}
+
+.permissions__row p,
+.permissions__row small {
+  display: block;
+  margin: 0.2rem 0 0;
+  opacity: 0.75;
+}
+
+.permissions__row button {
+  grid-column: 2;
+}
+
+.permissions__row small {
+  grid-column: 1 / -1;
+}
+
 /* A switch: a checkbox drawn as a track with a knob that slides across when it is on. */
 .switch {
   position: relative;

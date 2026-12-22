@@ -1,5 +1,6 @@
 import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/preact'
 import { describe, expect, it, vi } from 'vitest'
+import { browser } from 'wxt/browser'
 import { fakeBrowser } from 'wxt/testing/fake-browser'
 
 import { favouritesItem } from '@/backdrop/favourites'
@@ -10,6 +11,7 @@ import type { PhotoSettings } from '@/photos/rotation'
 import type { Photo } from '@/photos/schema'
 import { DEFAULT_SETTINGS, type Settings } from '@/settings/schema'
 import { makePhoto } from '@/test/fixtures'
+import { permissionEvents } from '@/test/permissions'
 
 import { SettingsPanel } from './SettingsPanel'
 
@@ -69,6 +71,60 @@ const withPhotos = (changes: Partial<PhotoSettings>): Settings => ({
 const openSection = (name: string) => fireEvent.click(screen.getByRole('tab', { name }))
 
 describe('SettingsPanel', () => {
+  it('shows the required Storage permission on its Permissions page', async () => {
+    await fakeBrowser.storage.sync.clear()
+    renderPanel()
+
+    openSection('Permissions')
+
+    expect(await screen.findByRole('list')).toBeTruthy()
+    expect(screen.getByText('Storage')).toBeTruthy()
+    expect(screen.getByText('Required')).toBeTruthy()
+    expect(
+      screen.getByText('Keeps settings and caches on this device and in browser sync.'),
+    ).toBeTruthy()
+    expect(screen.queryByRole('button', { name: /Storage/ })).toBeNull()
+  })
+
+  it('lets the user grant and revoke Bookmarks access from Permissions', async () => {
+    await fakeBrowser.storage.sync.clear()
+    let granted = false
+    const events = permissionEvents()
+    for (const name of [
+      'onChanged',
+      'onChildrenReordered',
+      'onCreated',
+      'onImportBegan',
+      'onImportEnded',
+      'onMoved',
+      'onRemoved',
+    ] as const) {
+      vi.spyOn(browser.bookmarks[name], 'addListener').mockImplementation(() => {})
+      vi.spyOn(browser.bookmarks[name], 'removeListener').mockImplementation(() => {})
+    }
+    vi.spyOn(browser.permissions, 'contains').mockImplementation(async () => granted as never)
+    const request = vi.spyOn(browser.permissions, 'request').mockImplementation(async () => {
+      granted = true
+      events.fire('onAdded')
+      return true as never
+    })
+    vi.spyOn(browser.permissions, 'remove').mockImplementation(async () => {
+      granted = false
+      events.fire('onRemoved')
+      return true
+    })
+    renderPanel()
+    openSection('Permissions')
+
+    const grant = await screen.findByRole('button', { name: 'Grant Bookmarks' })
+    fireEvent.click(grant)
+    expect(request).toHaveBeenCalledWith({ permissions: ['bookmarks'] })
+    expect(await screen.findByRole('button', { name: 'Revoke Bookmarks' })).toBeTruthy()
+
+    fireEvent.click(screen.getByRole('button', { name: 'Revoke Bookmarks' }))
+    expect(await screen.findByRole('button', { name: 'Grant Bookmarks' })).toBeTruthy()
+  })
+
   describe('Favourites only', () => {
     it('can turn Favourites only on while a photo is held', async () => {
       await fakeBrowser.storage.sync.clear()
@@ -225,7 +281,7 @@ describe('SettingsPanel', () => {
       renderPanel()
 
       const tabs = screen.getAllByRole('tab')
-      expect(tabs.map((tab) => tab.textContent)).toEqual(['Background', 'General'])
+      expect(tabs.map((tab) => tab.textContent)).toEqual(['Background', 'General', 'Permissions'])
       expect(screen.getByRole('tab', { selected: true }).textContent).toBe('Background')
       expect(screen.getByRole('tabpanel', { name: 'Background' })).toBeTruthy()
     })
@@ -252,7 +308,7 @@ describe('SettingsPanel', () => {
       expect(screen.getByRole('tab', { selected: true }).textContent).toBe('Background')
 
       fireEvent.keyDown(document.activeElement as HTMLElement, { key: 'End' })
-      expect(screen.getByRole('tab', { selected: true }).textContent).toBe('General')
+      expect(screen.getByRole('tab', { selected: true }).textContent).toBe('Permissions')
 
       fireEvent.keyDown(document.activeElement as HTMLElement, { key: 'ArrowDown' })
       expect(screen.getByRole('tab', { selected: true }).textContent).toBe('Background')
