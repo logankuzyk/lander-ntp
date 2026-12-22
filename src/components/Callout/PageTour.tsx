@@ -21,6 +21,8 @@ import { Callout } from './Callout'
 export const MISSING_MS = 1_500
 
 type PageTourProps = {
+  /** Whether a stray press asks before ending it: the new install's tour, and not an update's walk. */
+  asks?: boolean
   closeInfo?: () => void
   /** The Layout, for placing a note again when it moves a widget. */
   layout: Layout
@@ -49,6 +51,7 @@ type PageTourProps = {
  * Drawn inside the edit mode provider and the Add menu's, as `PageNews` is.
  */
 export function PageTour({
+  asks = true,
   closeInfo,
   layout,
   onEnd,
@@ -184,7 +187,7 @@ export function PageTour({
     }
   }, [asking])
   useStrayPress(
-    !!stop,
+    asks && !!stop,
     () => {
       const target = stop ? findTarget(stop.target) : null
       return target?.closest('.add-menu') ?? target

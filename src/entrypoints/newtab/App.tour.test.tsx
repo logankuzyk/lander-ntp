@@ -305,6 +305,25 @@ describe('the guided tour, from the welcome of a new install', () => {
     expect(editing()).toBe(true)
   })
 
+  it('keeps the Add menu when the warning takes focus from one of its items', async () => {
+    await startTour()
+    await nextUntil(COPY['tour-add.title'])
+    within(addMenu()!).getByRole('menuitem', { name: 'Weather' }).focus()
+
+    mousePress(document.body)
+    const dialog = await screen.findByRole('dialog', { name: 'Leave the tour?' })
+    const stay = within(dialog).getByRole('button', { name: COPY['tour-leave.stay'] })
+    expect(document.activeElement).toBe(stay)
+    expect(addMenu()).not.toBeNull()
+
+    fireEvent.click(stay)
+    await waitFor(() =>
+      expect(screen.queryByRole('dialog', { name: 'Leave the tour?' })).toBeNull(),
+    )
+    expect(title()).toBe(COPY['tour-add.title'])
+    expect(addMenu()).not.toBeNull()
+  })
+
   it('keeps its note and the Add menu when the note is pressed with a pointer on the Add stop', async () => {
     await startTour()
     await nextUntil(COPY['tour-add.title'])

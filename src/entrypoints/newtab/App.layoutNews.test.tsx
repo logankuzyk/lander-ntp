@@ -157,6 +157,48 @@ describe('App, with the update note about the Layout', () => {
     expect(screen.queryByRole('note')).toBeNull()
   })
 
+  it('lets a press outside its walk act, with no warning', async () => {
+    await seedPage(PAGE_SEEDS.layoutNewsClockAndWeather)
+    render(<App />)
+    fireEvent.click(
+      within(await screen.findByRole('note')).getByRole('button', { name: COPY['news.show-me'] }),
+    )
+    await screen.findByText(COPY['tour-edit.title'])
+    // Its effects have run once its button has focus, and one of them would hold the press.
+    const next = screen.getByRole('button', { name: COPY['tour.next'] })
+    await waitFor(() => expect(document.activeElement).toBe(next))
+
+    const press = new Event('pointerdown', { bubbles: true, cancelable: true })
+    Object.defineProperty(press, 'button', { value: 0 })
+    fireEvent(document.body, press)
+
+    expect(press.defaultPrevented).toBe(false)
+    expect(screen.queryByRole('dialog', { name: 'Leave the tour?' })).toBeNull()
+  })
+
+  it('closes the settings on a press outside its walk’s last stop, with no warning', async () => {
+    await seedPage(PAGE_SEEDS.layoutNewsClockAndWeather)
+    render(<App />)
+    fireEvent.click(await screen.findByRole('button', { name: COPY['callout.dismiss'] }))
+    await screen.findByText(COPY['news-widgets.title'])
+    fireEvent.click(screen.getByRole('button', { name: COPY['news.show-me'] }))
+    const heading = () => screen.queryByRole('note')?.querySelector('strong')?.textContent
+    while (!screen.queryByRole('dialog', { name: 'Settings' })) {
+      const before = heading()
+      fireEvent.click(await screen.findByRole('button', { name: COPY['tour.next'] }))
+      // A stop whose target never comes is skipped after a while.
+      await waitFor(() => expect(heading() ?? before).not.toBe(before), { timeout: 3_000 })
+    }
+    expect(screen.getByRole('dialog', { name: 'Settings' })).toBeTruthy()
+
+    const press = new Event('pointerdown', { bubbles: true, cancelable: true })
+    Object.defineProperty(press, 'button', { value: 0 })
+    fireEvent(document.body, press)
+
+    await waitFor(() => expect(screen.queryByRole('dialog', { name: 'Settings' })).toBeNull())
+    expect(screen.queryByRole('dialog', { name: 'Leave the tour?' })).toBeNull()
+  })
+
   it('is dismissed with its Dismiss button too, without going into edit mode', async () => {
     await seedPage(PAGE_SEEDS.layoutNewsBothOff)
     render(<App />)

@@ -191,6 +191,8 @@ export function AddMenu({
     const to = event.relatedTarget
     if (!(to instanceof Node)) return
     if (menu.current?.contains(to) || button.current?.contains(to)) return
+    // Into the tour's warning, which hands focus back to a stop that points at this menu.
+    if (to instanceof Element && to.closest('.welcome')) return
     onOpenChange(false)
   }
 
