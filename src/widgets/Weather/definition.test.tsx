@@ -3,6 +3,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest'
 import { browser } from 'wxt/browser'
 
 import { Grid } from '@/components/Grid/Grid'
+import { checkLayout } from '@/layout/check'
 import { deriveLayout } from '@/layout/derive'
 import { MANIFEST_CACHE_SHAPE, manifestCache } from '@/photos/storage'
 import { DEFAULT_SETTINGS, type Settings, type WeatherSettings } from '@/settings/schema'
@@ -15,6 +16,7 @@ import { defaultOptions, readOptions } from '@/widgetSystem/options'
 import { WidgetBox } from '@/widgetSystem/WidgetBox'
 
 import { weatherDefinition } from './definition'
+import { weatherReadingsInUse } from './readingsInUse'
 
 /** Where the Weather sits on the Grid when it is added: the top right. */
 const RECT = { col: 11, h: 2, row: 1, w: 2 }
@@ -664,13 +666,53 @@ describe('the Weather', () => {
       expect(place()).toBe('Victoria')
       expect(requests(fetch, 'forecast')).toEqual([HERE])
       expect(requests(fetch, 'reverse-geocode')).toEqual([HERE])
-      expect(await devicePosition.getValue()).toEqual({ ...HERE, name: 'Victoria' })
+      expect(await devicePosition.getValue()).toEqual({
+        ...HERE,
+        countryCode: null,
+        name: 'Victoria',
+      })
+    })
+
+    it('uses the device country for Automatic requests and the cached reading kept in use', async () => {
+      const position = { countryCode: 'US', latitude: 47.61, longitude: -122.33, name: 'Seattle' }
+      device('granted', position)
+      await devicePosition.setValue(position)
+      const fetch = answering(54, 'Seattle')
+      const layout = checkLayout({
+        v: 1,
+        widgets: [
+          {
+            ...RECT,
+            id: 'weather0',
+            options: {
+              ...defaultOptions(weatherDefinition),
+              followDevice: true,
+              place: { ...PLACE, countryCode: 'CA' },
+              unit: 'automatic',
+            },
+            type: 'weather',
+          },
+        ],
+      })
+
+      render(<Grid layout={layout} page={pageValues(DEFAULT_SETTINGS)} />)
+
+      await waitFor(() => expect(shown()).toBe('54'))
+      expect(fetch).toHaveBeenCalledTimes(1)
+      const request = new URL(fetch.mock.calls[0]![0])
+      expect(request.searchParams.get('temperature_unit')).toBe('fahrenheit')
+      expect(request.searchParams.get('latitude')).toBe('47.61')
+      expect(request.searchParams.get('longitude')).toBe('-122.33')
+      const key = cacheKey(position, 'fahrenheit')
+      await waitFor(async () => expect(await weatherSource.cache.keys()).toEqual([key]))
+      expect(weatherReadingsInUse(layout, position)).toContain(key)
+      expect((await weatherSource.cache.get(key))?.data.temperature).toBe(54)
     })
 
     it('moves to the new place when the device has moved since the last tab', async () => {
       device('granted', AWAY)
       const fetch = answering(15, 'Vancouver')
-      await devicePosition.setValue({ ...HERE, name: 'Victoria' })
+      await devicePosition.setValue({ ...HERE, countryCode: null, name: 'Victoria' })
       await cached(HERE)
 
       render(<Probe settings={FOLLOW} />)
@@ -678,13 +720,17 @@ describe('the Weather', () => {
       await waitFor(() => expect(shown()).toBe('15'))
       expect(place()).toBe('Vancouver')
       expect(requests(fetch, 'forecast')).toEqual([AWAY])
-      expect(await devicePosition.getValue()).toEqual({ ...AWAY, name: 'Vancouver' })
+      expect(await devicePosition.getValue()).toEqual({
+        ...AWAY,
+        countryCode: null,
+        name: 'Vancouver',
+      })
     })
 
     it('stays put for a position close to the last one, asking for nothing', async () => {
       device('granted', { latitude: 48.45, longitude: -123.36 })
       const fetch = answering(12, 'Saanich')
-      await devicePosition.setValue({ ...HERE, name: 'Victoria' })
+      await devicePosition.setValue({ ...HERE, countryCode: null, name: 'Victoria' })
       await cached(HERE)
 
       render(<Probe settings={FOLLOW} />)
@@ -715,12 +761,12 @@ describe('the Weather', () => {
     it('moves when settings pick the position again while the tab is open', async () => {
       device('granted')
       answering(15, 'Vancouver')
-      await devicePosition.setValue({ ...HERE, name: 'Victoria' })
+      await devicePosition.setValue({ ...HERE, countryCode: null, name: 'Victoria' })
       await cached(HERE)
 
       render(<Probe settings={FOLLOW} />)
       await waitFor(() => expect(shown()).toBe('5'))
-      await devicePosition.setValue({ ...AWAY, name: 'Vancouver' })
+      await devicePosition.setValue({ ...AWAY, countryCode: null, name: 'Vancouver' })
 
       await waitFor(() => expect(shown()).toBe('15'))
       expect(place()).toBe('Vancouver')

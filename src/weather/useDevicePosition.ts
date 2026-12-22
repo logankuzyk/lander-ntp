@@ -37,15 +37,16 @@ function startFollowing(): () => void {
   const update = async () => {
     const found = (await locationAllowed()) ? await locate() : null
     if (!active) return
-    // Somewhere new, or somewhere whose name couldn't be had last time.
-    if (found && !(last?.name && near(last, found))) {
+    // Somewhere new, or somewhere whose name or country hasn't been had yet.
+    if (found && !(last?.name && last.countryCode !== undefined && near(last, found))) {
       const named = await placeName(found)
       if (!active) return
-      // Still the same place for the forecast: only the name is news.
+      // Still the same place for the forecast: only the name and country are news, and a lookup
+      // that failed takes neither away.
       last =
         last && near(last, found)
-          ? { ...last, countryCode: named?.countryCode, name: named?.name ?? null }
-          : { ...found, countryCode: named?.countryCode, name: named?.name ?? null }
+          ? { ...last, ...named, name: named?.name ?? last.name }
+          : { ...found, ...named, name: named?.name ?? null }
       publish(last)
       await devicePosition.setValue(last)
       if (!active) return

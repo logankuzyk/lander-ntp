@@ -100,7 +100,7 @@ function useWeatherQuery(options: WeatherOptions): SourceQuery<Reading, PlaceNam
   const found: Place | null = followDevice
     ? position && { ...position, name: position.name ?? CURRENT_LOCATION }
     : options.place
-  const unit = effectiveUnit(options.unit, options.place)
+  const unit = effectiveUnit(options.unit, found)
   return {
     // Not drawn without a reading, which needs a place; the empty name is never read.
     context: found?.name ?? '',

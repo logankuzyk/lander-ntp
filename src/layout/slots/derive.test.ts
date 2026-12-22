@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest'
+import { afterEach, describe, expect, it, vi } from 'vitest'
 
 import { DEFAULT_SETTINGS } from '@/settings/schema'
 
@@ -23,6 +23,10 @@ const settings = (
     place: null,
     unit,
   },
+})
+
+afterEach(() => {
+  vi.unstubAllGlobals()
 })
 
 describe('deriveLayout', () => {
@@ -56,7 +60,7 @@ describe('deriveLayout', () => {
       expect(stored.widgets.find(({ id }) => id === 'weather0')?.options).toMatchObject({
         followDevice: false,
         place: null,
-        unit: weather ? DEFAULT_SETTINGS.weather.unit : 'automatic',
+        unit: DEFAULT_SETTINGS.weather.unit,
       })
     } else {
       expect(stored.waiting?.weather).toMatchObject({
@@ -67,10 +71,39 @@ describe('deriveLayout', () => {
     }
   })
 
-  it('keeps an off Weather’s non-default unit as a manual choice', () => {
-    const otherUnit = DEFAULT_SETTINGS.weather.unit === 'celsius' ? 'fahrenheit' : 'celsius'
-    const stored = storedLayout(deriveLayout(settings(false, false, otherUnit) as never))
+  it.each(['celsius', 'fahrenheit'] as const)(
+    'derives the same automatic waiting options from an off Weather in %s on every device',
+    async (unit) => {
+      const storedSettings = settings(false, false, unit)
+      const layouts = []
+      for (const language of ['en-US', 'en-CA']) {
+        vi.stubGlobal('navigator', { language })
+        vi.resetModules()
+        const { deriveLayout } = await import('./derive')
+        const stored = storedLayout(deriveLayout(storedSettings as never))
 
-    expect(stored.waiting?.weather).toMatchObject({ unit: otherUnit })
-  })
+        expect(stored.waiting?.weather).toMatchObject({ unit: 'automatic' })
+        layouts.push(stored)
+      }
+      expect(layouts[0]).toEqual(layouts[1])
+    },
+  )
+
+  it.each(['celsius', 'fahrenheit'] as const)(
+    'keeps an on Weather in manual %s on every device',
+    async (unit) => {
+      const storedSettings = settings(false, true, unit)
+      const layouts = []
+      for (const language of ['en-US', 'en-CA']) {
+        vi.stubGlobal('navigator', { language })
+        vi.resetModules()
+        const { deriveLayout } = await import('./derive')
+        const stored = storedLayout(deriveLayout(storedSettings as never))
+
+        expect(stored.widgets[0]?.options).toMatchObject({ unit })
+        layouts.push(stored)
+      }
+      expect(layouts[0]).toEqual(layouts[1])
+    },
+  )
 })

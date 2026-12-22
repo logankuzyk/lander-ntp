@@ -6,7 +6,7 @@ import { getJson } from './openMeteo'
 
 const PlaceNameSchema = v.object({
   city: v.optional(v.string()),
-  country_code: v.optional(v.string()),
+  countryCode: v.optional(v.string()),
   locality: v.optional(v.string()),
   principalSubdivision: v.optional(v.string()),
 })
@@ -16,11 +16,12 @@ const PlaceNameSchema = v.object({
  * search. Open-Meteo can't answer this, so it comes from BigDataCloud's client-side reverse
  * geocoder: no key, and free on the condition that it is only asked about where this device
  * is right now. So call it with a position `locate` has just returned, never a stored one.
+ * Its country comes with it, for the Weather's automatic unit; null when the answer has none.
  * Null when it can't be had; the widget then says "Current location".
  */
 export async function placeName(
   position: Coordinates,
-): Promise<{ countryCode?: string; name: string | null } | null> {
+): Promise<{ countryCode: string | null; name: string | null } | null> {
   const { enabled, placeNameUrl } = await getEndpoints()
   if (!enabled) return null
   const found = await getJson(
@@ -34,8 +35,5 @@ export async function placeName(
   )
   if (!found) return null
   const name = found.city || found.locality || found.principalSubdivision || null
-  return {
-    ...(found.country_code ? { countryCode: found.country_code } : {}),
-    name,
-  }
+  return { countryCode: found.countryCode || null, name }
 }

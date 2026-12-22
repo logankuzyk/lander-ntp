@@ -2,8 +2,11 @@ import { storage } from 'wxt/utils/storage'
 
 export type Coordinates = { latitude: number; longitude: number }
 
-/** A position, with the name of the town there when that could be looked up. */
-export type DevicePosition = Coordinates & { countryCode?: string; name: string | null }
+/**
+ * A position, with the name of the town there when that could be looked up. `countryCode` is null
+ * when the lookup had none, and missing from a position stored before it was asked for.
+ */
+export type DevicePosition = Coordinates & { countryCode?: string | null; name: string | null }
 
 /** What the settings call a place that follows the device, and the widget one it has no name for. */
 export const CURRENT_LOCATION = 'Current location'

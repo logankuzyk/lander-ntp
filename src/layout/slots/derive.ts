@@ -1,4 +1,4 @@
-import { DEFAULT_SETTINGS, type Settings } from '@/settings/schema'
+import type { Settings } from '@/settings/schema'
 import { unitFromSettings } from '@/widgets/Weather/units'
 
 import { DERIVED_IDS } from '../derive'
@@ -14,11 +14,7 @@ export function deriveLayout(settings: Settings): Layout {
     fields: settings.weather.fields,
     followDevice: settings.weather.followDevice,
     place: settings.weather.place,
-    unit: unitFromSettings(
-      settings.weather.enabled,
-      settings.weather.unit,
-      DEFAULT_SETTINGS.weather.unit,
-    ),
+    unit: unitFromSettings(settings.weather),
   })
 
   if (settings.clock.enabled) {

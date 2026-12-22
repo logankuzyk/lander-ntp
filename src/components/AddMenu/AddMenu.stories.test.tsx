@@ -3,6 +3,10 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
 import { App } from '@/entrypoints/newtab/App'
 import { onboardingItem } from '@/onboarding/storage'
+import { makePlace, makeWeather } from '@/test/fixtures'
+import { seedReading } from '@/test/seed'
+import { weatherSource } from '@/weather/weatherSource'
+import { effectiveUnit } from '@/widgets/Weather/units'
 import { WIDGETS } from '@/widgetSystem/registry'
 
 import * as stories from './AddMenu.stories'
@@ -149,6 +153,12 @@ describe('the Add menu stories', () => {
     render(<App />)
 
     const menu = await openMenu()
+    await waitFor(async () => expect(await weatherSource.cache.keys()).toEqual([]))
+    await seedReading(
+      makePlace(),
+      effectiveUnit('automatic', makePlace()),
+      makeWeather({ temperature: 13.4 }),
+    )
     fireEvent.click(within(menu).getByRole('menuitem', { name: 'Weather' }))
 
     const weather = await screen.findByRole('group', { name: 'Weather, Victoria' })

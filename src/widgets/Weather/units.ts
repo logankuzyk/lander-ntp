@@ -1,4 +1,4 @@
-import type { Place } from '@/settings/schema'
+import type { Place, WeatherSettings } from '@/settings/schema'
 
 export type WeatherUnit = 'automatic' | 'celsius' | 'fahrenheit'
 
@@ -41,10 +41,11 @@ export function effectiveUnit(
   return localeUsesFahrenheit() ? 'fahrenheit' : 'celsius'
 }
 
-export function unitFromSettings(
-  enabled: boolean,
-  unit: Exclude<WeatherUnit, 'automatic'>,
-  defaultUnit: Exclude<WeatherUnit, 'automatic'>,
-): WeatherUnit {
-  return enabled || unit !== defaultUnit ? unit : 'automatic'
+/**
+ * The unit a 0.2.3 Weather carries over: the one it showed, or automatic if it was off. The stored
+ * unit alone can't say whether it was chosen, and asking this device's locale would give each
+ * device its own answer for one synced Layout.
+ */
+export function unitFromSettings({ enabled, unit }: WeatherSettings): WeatherUnit {
+  return enabled ? unit : 'automatic'
 }

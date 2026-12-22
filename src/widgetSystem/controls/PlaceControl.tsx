@@ -76,11 +76,7 @@ export function PlaceControl({
       if (held.current) return
       const named = await placeName(position)
       if (held.current) return
-      await devicePosition.setValue({
-        ...position,
-        countryCode: named?.countryCode,
-        name: named?.name ?? null,
-      })
+      await devicePosition.setValue({ ...position, ...named, name: named?.name ?? null })
       setChanging(false)
       refocus.current = true
       onChange({ followDevice: true, place: latest.current.place })

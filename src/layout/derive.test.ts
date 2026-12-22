@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest'
+import { afterEach, describe, expect, it, vi } from 'vitest'
 import { fakeBrowser } from 'wxt/testing/fake-browser'
 
 import { DEFAULT_SETTINGS, type Settings } from '@/settings/schema'
@@ -39,17 +39,23 @@ const CLOCK = (col: number, w: number, showDate = false, showSeconds = false) =>
 const FIELDS =
   '[{"id":"highLow","shown":true},{"id":"location","shown":false},{"id":"sun","shown":false},{"id":"condition","shown":false},{"id":"feelsLike","shown":false}]'
 
-const WEATHER_OPTIONS = (place: string, followDevice = false) =>
-  `{"fields":${FIELDS},"followDevice":${followDevice},"place":${place},"unit":"celsius"}`
+const WEATHER_OPTIONS = (place: string, followDevice = false, unit = 'celsius') =>
+  `{"fields":${FIELDS},"followDevice":${followDevice},"place":${place},"unit":"${unit}"}`
 const WEATHER = (place: string, followDevice = false, size = 1) =>
   `{"id":"weather0","type":"weather","col":${13 - size},"row":1,"w":${size},"h":${size},"options":${WEATHER_OPTIONS(place, followDevice)}}`
 
 const CLOCK_WAITING = '{"showDate":false,"showSeconds":false}'
 
+afterEach(() => {
+  vi.unstubAllGlobals()
+})
+
 describe('deriveLayout, for a new install', () => {
   it('gives the Clock alone, in the middle, with Weather’s options waiting', () => {
     expect(stored(NEW_INSTALL)).toEqual(
-      json(`{"v":1,"widgets":[${CLOCK(5, 4)}],"waiting":{"weather":${WEATHER_OPTIONS('null')}}}`),
+      json(
+        `{"v":1,"widgets":[${CLOCK(5, 4)}],"waiting":{"weather":${WEATHER_OPTIONS('null', false, 'automatic')}}}`,
+      ),
     )
   })
 })
@@ -68,17 +74,46 @@ describe('deriveLayout, for the four ways an update can find the settings (LR-26
 
     expect(stored(settings)).toEqual(
       json(
-        `{"v":1,"widgets":[${CLOCK(5, 4)}],"waiting":{"weather":${WEATHER_OPTIONS(JSON.stringify(VICTORIA))}}}`,
+        `{"v":1,"widgets":[${CLOCK(5, 4)}],"waiting":{"weather":${WEATHER_OPTIONS(JSON.stringify(VICTORIA), false, 'automatic')}}}`,
       ),
     )
   })
 
-  it('keeps an off Weather’s non-default unit as a manual choice', () => {
-    const otherUnit = DEFAULT_SETTINGS.weather.unit === 'celsius' ? 'fahrenheit' : 'celsius'
-    const layout = deriveLayout(withWeather({ enabled: false, unit: otherUnit }))
+  it.each(['celsius', 'fahrenheit'] as const)(
+    'derives the same automatic waiting options from an off Weather in %s on every device',
+    async (unit) => {
+      const settings = withWeather({ enabled: false, unit })
+      const layouts = []
+      for (const language of ['en-US', 'en-CA']) {
+        vi.stubGlobal('navigator', { language })
+        vi.resetModules()
+        const { deriveLayout } = await import('./derive')
+        const layout = deriveLayout(settings)
 
-    expect(layout.waiting?.weather).toMatchObject({ unit: otherUnit })
-  })
+        expect(layout.waiting?.weather).toMatchObject({ unit: 'automatic' })
+        layouts.push(storedLayout(layout))
+      }
+      expect(layouts[0]).toEqual(layouts[1])
+    },
+  )
+
+  it.each(['celsius', 'fahrenheit'] as const)(
+    'keeps an on Weather in manual %s on every device',
+    async (unit) => {
+      const settings = withWeather({ enabled: true, unit })
+      const layouts = []
+      for (const language of ['en-US', 'en-CA']) {
+        vi.stubGlobal('navigator', { language })
+        vi.resetModules()
+        const { deriveLayout } = await import('./derive')
+        const layout = deriveLayout(settings)
+
+        expect(knownAt(layout, 1).options).toMatchObject({ unit })
+        layouts.push(storedLayout(layout))
+      }
+      expect(layouts[0]).toEqual(layouts[1])
+    },
+  )
 
   it('starts a new Weather off in Automatic when its unit matches the current default', () => {
     expect(deriveLayout(DEFAULT_SETTINGS).waiting?.weather).toMatchObject({ unit: 'automatic' })
@@ -97,15 +132,16 @@ describe('deriveLayout, for the four ways an update can find the settings (LR-26
 
     expect(stored(settings)).toEqual(
       json(
-        `{"v":1,"widgets":[],"waiting":{"clock":${CLOCK_WAITING},"weather":${WEATHER_OPTIONS('null')}}}`,
+        `{"v":1,"widgets":[],"waiting":{"clock":${CLOCK_WAITING},"weather":${WEATHER_OPTIONS('null', false, 'automatic')}}}`,
       ),
     )
   })
 
-  it('is 428 of the 8,192 bytes one synced item may hold for the Clock alone with Weather’s options waiting, as LR-15 measured', () => {
+  it('is 430 of the 8,192 bytes one synced item may hold for the Clock alone with Weather’s options waiting', () => {
     const settings = withWeather({ enabled: false, place: VICTORIA })
 
-    expect(syncBytes('layout', storedLayout(deriveLayout(settings)))).toBe(428)
+    // Automatic is two bytes longer than the Celsius preference this off Weather used to keep.
+    expect(syncBytes('layout', storedLayout(deriveLayout(settings)))).toBe(430)
   })
 
   it('keeps the options of the Clock that was switched off, so that adding one starts from them', () => {

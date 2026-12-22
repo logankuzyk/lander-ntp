@@ -12,7 +12,6 @@ import { weatherSource } from '@/weather/weatherSource'
 import { App } from './App'
 
 const PLACE = makePlace()
-const OTHER_UNIT = DEFAULT_SETTINGS.weather.unit === 'celsius' ? 'fahrenheit' : 'celsius'
 
 /**
  * Settings as v0.2.3 stores them: no `v`, the Clock and the Weather each on or off. The kept
@@ -291,8 +290,7 @@ describe('App, adding back what an update from v0.2.3 left off', () => {
   })
 
   it('adds the Weather back when it was off, from the options it had, and a second one from the defaults', async () => {
-    const oldSettings = v023({ clock: true, weather: false })
-    await drawn({ ...oldSettings, weather: { ...oldSettings.weather, unit: OTHER_UNIT } })
+    await drawn(v023({ clock: true, weather: false }))
     edit()
 
     add('Weather')
@@ -303,8 +301,8 @@ describe('App, adding back what an update from v0.2.3 left off', () => {
     const layout = (await stored('layout')) as Stored
     const weathers = layout.widgets.filter(({ type }) => type === 'weather')
     expect(weathers).toHaveLength(2)
-    expect(weathers[0]?.options).toMatchObject({ place: PLACE, unit: OTHER_UNIT })
-    expect(weathers[1]?.options).toMatchObject({ place: null })
+    expect(weathers[0]?.options).toMatchObject({ place: PLACE, unit: 'automatic' })
+    expect(weathers[1]?.options).toMatchObject({ place: null, unit: 'automatic' })
     expect(layout.waiting).toBeUndefined()
   })
 

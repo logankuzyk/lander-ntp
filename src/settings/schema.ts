@@ -26,7 +26,7 @@ export type Settings = {
 /** A place picked in settings. Only what the forecast request and the widget need. */
 export type Place = {
   /** ISO 3166 country code from the place lookup, when the service returns one. */
-  countryCode?: string
+  countryCode?: string | null
   latitude: number
   longitude: number
   /** As shown in the widget, e.g. "Victoria". */
