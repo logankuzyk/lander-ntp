@@ -1,4 +1,4 @@
-import { fireEvent, render, screen, waitFor, within } from '@testing-library/preact'
+import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/preact'
 import { useState } from 'preact/hooks'
 import { describe, expect, it, vi } from 'vitest'
 
@@ -239,6 +239,45 @@ describe('the Widgets section', () => {
       expect(row(/^Date/).getAttribute('aria-expanded')).toBe('true')
       expect(document.activeElement).toBe(position())
       expect(said()).toBe('Bottom right, first of two.')
+    })
+
+    it('keeps focus on the choice when the save is refused and the row goes back', async () => {
+      const initial = layoutOf({ id: 'a', slot: 'top-left', type: 'clock' })
+      let refuse = () => {}
+      function Page() {
+        const [layout, setLayout] = useState(initial)
+        return (
+          <EditModeProvider>
+            <WidgetsSection
+              commit={(next) => {
+                setLayout(next)
+                return new Promise((resolve) => {
+                  refuse = () => {
+                    setLayout(initial)
+                    resolve('rejected')
+                  }
+                })
+              }}
+              layout={layout}
+              loaded
+              onPageValueChange={() => {}}
+              onRemove={() => {}}
+              page={{ hour12: false }}
+              roomToMove={() => () => true}
+            />
+          </EditModeProvider>
+        )
+      }
+      render(<Page />)
+      fireEvent.click(row(/^Clock/))
+      fireEvent.click(position())
+      fireEvent.click(screen.getByRole('option', { name: 'Top right' }))
+      expect(rows()[0]?.[0]).toBe('Top right')
+      expect(document.activeElement).toBe(position())
+
+      await act(async () => refuse())
+      expect(rows()[0]?.[0]).toBe('Top left')
+      expect(document.activeElement).toBe(position())
     })
 
     it('shows the Slots with no room, which cannot be chosen', () => {

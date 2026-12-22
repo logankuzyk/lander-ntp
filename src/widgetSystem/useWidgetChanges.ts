@@ -78,13 +78,16 @@ export function useWidgetChanges({ canChange, commit, layout, loaded }: Options)
     if (result.ok && result.layout !== base) void save(base, result.layout)
   }
 
-  /** Whether it went there: not when `hasRoom` says there is none. */
-  const changePlace = (id: string, { index, slot }: Place, hasRoom: () => boolean): boolean => {
+  /** Whether it was saved there; null when it did not go, as when `hasRoom` says there is none. */
+  const changePlace = (
+    id: string,
+    { index, slot }: Place,
+    hasRoom: () => boolean,
+  ): Promise<boolean> | null => {
     const base = latest.current
     const result = move({ layout: base, readOnly: !canChange || !loaded }, id, slot, index, hasRoom)
-    if (!result.ok || result.layout === base) return false
-    void save(base, result.layout)
-    return true
+    if (!result.ok || result.layout === base) return null
+    return save(base, result.layout)
   }
 
   return { changeOptions, changePlace, changeSize }
