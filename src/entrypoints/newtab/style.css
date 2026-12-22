@@ -217,6 +217,12 @@ body {
   background: rgb(0 0 0 / 22%);
 }
 
+/* Let go here, the Widget goes back. */
+.slots__area[data-full='true'][data-target='true'] {
+  border-color: #ff5c5c;
+  background: rgb(190 18 18 / 42%);
+}
+
 @media (prefers-reduced-motion: reduce) {
   .slots__areas {
     animation: none;

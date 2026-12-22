@@ -1,8 +1,18 @@
 import { describe, expect, it } from 'vitest'
 
-import { checkLayout, type Slot } from '@/layout/slots'
+import type { ArrangeItem } from '@/layout/arrange'
+import { checkLayout, type Slot, SLOTS } from '@/layout/slots'
 
-import { canTake, fromTop, type Place, placeOf, placesIn, type Step, stepFrom } from './place'
+import {
+  canTake,
+  fromTop,
+  nearestWithRoom,
+  type Place,
+  placeOf,
+  placesIn,
+  type Step,
+  stepFrom,
+} from './place'
 
 const layoutOf = (...widgets: [id: string, slot: Slot][]) =>
   checkLayout({
@@ -78,6 +88,58 @@ describe('stepFrom', () => {
       'middle-left 0',
     ])
     expect(walk(layout, 'left', (slot) => slot === 'middle-right')).toEqual(['middle-right 0'])
+  })
+})
+
+describe('nearestWithRoom', () => {
+  it('is the place aimed at when it has room, else the nearest that has', () => {
+    const takes = (_: Slot, index?: number) => index === 0 || index === 3
+    const from = (index: number) => nearestWithRoom(takes, { index, slot: 'top-left' }, 3)?.index
+    expect([0, 1, 2, 3].map(from)).toEqual([0, 0, 3, 3])
+    expect(nearestWithRoom(() => false, { index: 1, slot: 'top-left' }, 3)).toBeNull()
+  })
+
+  it('finds a place in every Slot that is not full, on many pages', () => {
+    let seed = 5
+    const random = () =>
+      (seed = (Math.imul(seed, 1_103_515_245) + 12_345) & 0x7fffffff) / 0x7fffffff
+    const pick = <T>(from: readonly T[]) => from[Math.floor(random() * from.length)]!
+    const dial: ArrangeItem = { height: 81, quickDial: true, width: 74 }
+    const others = [
+      [288, 182],
+      [81, 63],
+      [210, 200],
+    ].map(([width, height]): ArrangeItem => ({ height: height!, quickDial: false, width: width! }))
+    let uneven = 0
+    for (let round = 0; round < 300; round++) {
+      const stacks: Partial<Record<Slot, ArrangeItem[]>> = {}
+      for (let count = 3 + Math.floor(random() * 6); count > 0; count--) {
+        const isDial = random() < 0.45
+        const slot = isDial ? 'bottom-centre' : pick(SLOTS)
+        ;(stacks[slot] ??= []).push(isDial ? dial : pick(others))
+      }
+      const slot = pick(Object.keys(stacks) as Slot[])
+      const from = { index: Math.floor(random() * stacks[slot]!.length), slot }
+      const page = { height: 450 + random() * 450, width: 500 + random() * 940 }
+      const asked = canTake({ page, stacks }, from, () => stacks[slot]![from.index])
+      const answers = new Map<string, boolean>()
+      const takes = (to: Slot, index?: number) => {
+        const key = `${to} ${index}`
+        if (!answers.has(key)) answers.set(key, asked(to, index))
+        return answers.get(key)!
+      }
+      for (const to of SLOTS.filter((one) => one !== slot)) {
+        const last = stacks[to]?.length ?? 0
+        const places = Array.from({ length: last + 1 }, (_, index) =>
+          nearestWithRoom(takes, { index, slot: to }, last),
+        )
+        expect(places.every((place) => (place !== null) === takes(to))).toBe(true)
+        expect(places.every((place) => !place || takes(to, place.index))).toBe(true)
+        if (takes(to) && places.some((place, index) => place?.index !== index)) uneven++
+      }
+    }
+    // The pages it is about: ones with room at some places in a Slot and not at others.
+    expect(uneven).toBeGreaterThan(5)
   })
 })
 

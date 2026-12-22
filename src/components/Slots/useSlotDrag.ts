@@ -6,12 +6,15 @@ import type { Arrangement } from '@/layout/arrange'
 import { type Layout, move, type Slot, SLOTS } from '@/layout/slots'
 
 import { indexAt, slotAt } from './aim'
-import { type CanTake, type Place, placeOf } from './place'
+import { type CanTake, nearestWithRoom, othersIn, type Place, placeOf } from './place'
 
 /** How far the pointer goes, in pixels, before a press is a drag: less is a click that wobbled. */
 const MOUSE_DISTANCE = 4
 /** A finger moves more than a mouse does while it only means to press. */
 const TOUCH_DISTANCE = 10
+/** The most a press on a Widget moves, and the longest it lasts, to press what it is on. */
+const CLICK_DISTANCE = 2
+const CLICK_MS = 500
 /** How near the top or bottom of a page that scrolls the pointer has it scroll along, in pixels. */
 const SCROLL_EDGE = 56
 /** The most it scrolls in a frame, at the very edge. */
@@ -29,8 +32,11 @@ export type Drag = { full: readonly Slot[]; id: string; target: Slot | null }
 
 /** A pointer press on a Widget, from its press to its release. */
 type Press = {
+  /** When the press began, and the furthest the pointer has been from there before a drag. */
+  began: number
   /** Set when the drag was called off (Escape, a cancelled pointer): the rest of it is ignored. */
   cancelled: boolean
+  far: number
   from: Place
   /** How far across and down the Widget the pointer holds it, each from 0 to 1. */
   grip: { x: number; y: number }
@@ -74,7 +80,10 @@ type Options = {
  *   get smaller for the Widget (see `fits`).
  * - Under reduced motion the Widget still follows the pointer; the gap and the landing are at once.
  * - The click a browser sends after a drag is swallowed once, so what was pressed to start one is
- *   not also pressed. A link does nothing in edit mode, dragged or not.
+ *   not also pressed. So is the click after a press that was held, or that moved too little to be a
+ *   drag. A link does nothing in edit mode, dragged or not.
+ * - A Slot that is not marked as full takes the Widget wherever in it the pointer is: aimed at an
+ *   index with no room, it goes to the nearest one that has it.
  */
 export function useSlotDrag({
   arrangementOf,
@@ -186,8 +195,13 @@ export function useSlotDrag({
       const { items } = arrangementOf(held.next).stacks[target]
       const own = at?.slot === target ? at.index : undefined
       const index = indexAt(point, target, items, isDial, own)
-      if (roomFor(latest.current, held.from)(target, index)) {
-        const moved = move({ layout: latest.current }, held.id, target, index, () => true)
+      const place = nearestWithRoom(
+        roomFor(latest.current, held.from),
+        { index, slot: target },
+        othersIn(latest.current, held.id, target),
+      )
+      if (place) {
+        const moved = move({ layout: latest.current }, held.id, target, place.index, () => true)
         if (moved.ok) next = moved.layout
       }
     }
@@ -268,7 +282,9 @@ export function useSlotDrag({
     const from = id && placeOf(latest.current, id)
     if (!item || !id || !from) return
     press.current = {
+      began: event.timeStamp,
       cancelled: false,
+      far: 0,
       from,
       grip: { x: 0, y: 0 },
       id,
@@ -303,7 +319,8 @@ export function useSlotDrag({
     if (held.cancelled) return
     if (!held.started) {
       const far = held.pointerType === 'touch' ? TOUCH_DISTANCE : MOUSE_DISTANCE
-      if (Math.hypot(event.clientX - held.x, event.clientY - held.y) < far) return
+      held.far = Math.max(held.far, Math.hypot(event.clientX - held.x, event.clientY - held.y))
+      if (held.far < far) return
       // From where the press was, so that the Widget is held by the point that was pressed.
       start(held)
       if (!held.started) return
@@ -317,7 +334,9 @@ export function useSlotDrag({
     const held = press.current
     if (!held || held.pointerId !== event.pointerId) return
     endPress()
-    if (!held.started) return
+    const isHeld = event.timeStamp - held.began > CLICK_MS
+    const isWobble = held.pointerType !== 'touch' && held.far > CLICK_DISTANCE
+    if (!held.started && !isHeld && !isWobble) return
     // The click that follows a drag is not a press of anything under the pointer.
     const swallow = (click: Event) => {
       click.stopPropagation()
@@ -325,11 +344,16 @@ export function useSlotDrag({
     }
     window.addEventListener('click', swallow, { capture: true, once: true })
     setTimeout(() => window.removeEventListener('click', swallow, true), 0)
-    if (held.cancelled) return
-    // Asked again: what there is room for may have changed while the pointer was still.
-    held.x = event.clientX
-    held.y = event.clientY
-    follow(held)
+    if (held.cancelled || !held.started) return
+    // Into the gap that is shown. Worked out again only if the pointer has moved since, or there is
+    // no room there any more: what there is room for may have changed while the pointer was still.
+    const gap = placeOf(held.next, held.id)
+    const isShown = event.clientX === held.x && event.clientY === held.y
+    if (!isShown || !gap || !roomFor(latest.current, held.from)(gap.slot, gap.index)) {
+      held.x = event.clientX
+      held.y = event.clientY
+      follow(held)
+    }
     land(held, held.next)
     if (held.next !== latest.current) commit?.(held.next)
   }

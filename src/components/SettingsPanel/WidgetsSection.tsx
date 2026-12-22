@@ -8,6 +8,7 @@ import { moved } from '@/components/Slots/keyAnnouncements'
 import {
   type CanTake,
   fromTop,
+  nearestWithRoom,
   othersIn,
   type Place,
   placeOf,
@@ -238,11 +239,12 @@ function Placing({
 }) {
   const place = placeOf(layout, id)
   // Measured on the page, so only when what is there has changed.
-  const full = useMemo(() => {
+  const { full, takes } = useMemo(() => {
     const takes = roomToMove(layout, id)
-    return Object.fromEntries(
+    const full = Object.fromEntries(
       SLOTS.filter((slot) => !takes(slot)).map((slot) => [slot, 'no room']),
     ) as Partial<Record<Slot, string>>
+    return { full, takes }
   }, [id, layout, roomToMove])
   if (!place) return null
 
@@ -273,7 +275,11 @@ function Placing({
           disabled={disabled}
           disabledReasons={full}
           label="Position"
-          onChange={(slot) => onMove({ index: othersIn(layout, id, slot), slot }, 'position')}
+          onChange={(slot) => {
+            const others = othersIn(layout, id, slot)
+            const last = { index: others, slot }
+            onMove(nearestWithRoom(takes, last, others) ?? last, 'position')
+          }}
           value={place.slot}
         />
       </div>
