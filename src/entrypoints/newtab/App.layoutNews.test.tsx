@@ -18,7 +18,7 @@ const UPDATES = [
   ['the Clock and the Weather on', PAGE_SEEDS.layoutNewsClockAndWeather],
   ['the Clock on and the Weather off', PAGE_SEEDS.layoutNewsClockOnly],
   ['the Clock off and a Weather waiting for a place', PAGE_SEEDS.layoutNewsWeatherOnly],
-  ['both off, an empty Grid', PAGE_SEEDS.layoutNewsBothOff],
+  ['both off, an empty page', PAGE_SEEDS.layoutNewsBothOff],
 ] as const
 
 /** The test DOM has no layout: everything is drawn where the Edit button is, above the foot. */
@@ -58,14 +58,14 @@ describe('App, with the update note about the Layout', () => {
     expect(within(note).queryByRole('button', { name: COPY['news.got-it'] })).toBeNull()
   })
 
-  it('is before the Grid and the Bottom bar in the Tab order, and takes no focus', async () => {
+  it('is before the Widgets and the Bottom bar in the Tab order, and takes no focus', async () => {
     await seedPage(PAGE_SEEDS.layoutNewsClockAndWeather)
     const { container } = render(<App />)
 
     const note = await screen.findByRole('note')
     const grid = await waitFor(() => {
-      const found = container.querySelector('.grid')
-      if (!found) throw new Error('no Grid yet')
+      const found = container.querySelector('.slots')
+      if (!found) throw new Error('nothing drawn yet')
       return found
     })
     const edit = screen.getByRole('button', { name: 'Edit' })
@@ -93,7 +93,7 @@ describe('App, with the update note about the Layout', () => {
     expect(details.isConnected).toBe(false)
   })
 
-  it('waits for the stored Layout before it is drawn, as the Grid does', async () => {
+  it('waits for the stored Layout before it is drawn, as the Widgets do', async () => {
     await seedPage(PAGE_SEEDS.layoutNewsClockAndWeather)
     // The Layout arrives after the settings and the record: the note is placed by it.
     const read = layoutItem.read
@@ -110,12 +110,12 @@ describe('App, with the update note about the Layout', () => {
     await screen.findByRole('button', { name: 'Edit' })
     await new Promise((resolve) => setTimeout(resolve, 50))
     expect(screen.queryByRole('note')).toBeNull()
-    expect(container.querySelector('.grid')).toBeNull()
+    expect(container.querySelector('.slots')).toBeNull()
 
     arrive()
 
     await screen.findByRole('note')
-    expect(container.querySelector('.grid')).not.toBeNull()
+    expect(container.querySelector('.slots')).not.toBeNull()
   })
 
   it('starts its walk, then shows the Widgets and backgrounds note once', async () => {
@@ -210,7 +210,7 @@ describe('App, with the update note about the Layout', () => {
     expect(screen.getByRole('button', { name: 'Edit' }).getAttribute('aria-pressed')).toBe('false')
   })
 
-  it('draws an empty Grid for both off, and the note says Add brings widgets back', async () => {
+  it('draws an empty page for both off, and the note says Add brings widgets back', async () => {
     await seedPage(PAGE_SEEDS.layoutNewsBothOff)
     const { container } = render(<App />)
 

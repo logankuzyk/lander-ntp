@@ -1,9 +1,10 @@
 import { createContext } from 'preact'
 import { useCallback, useContext, useEffect, useMemo, useRef, useState } from 'preact/hooks'
 
-import { nextInReadingOrder } from '@/layout/geometry'
-import { removeWidget, restoreWidget, settle } from '@/layout/ops'
-import type { Layout, PlacedWidget } from '@/layout/types'
+import { type Removed, remove as removeWidget, restore as restoreWidget } from '@/layout/slots'
+import type { Layout } from '@/layout/slots'
+import type { HasRoom } from '@/layout/slots/ops'
+import { nextInReadingOrder } from '@/layout/slots/readingOrder'
 
 import { accessibleName, unknownWidgetName } from './name'
 
@@ -49,12 +50,13 @@ type Pending = {
   /** There was no room to put it back. */
   noRoom?: boolean
   /** As it was stored: held here and nowhere else, so it is gone when the notice is. */
-  removed: PlacedWidget
+  removed: Removed['removed']
 }
 
 type RemovalOptions = {
   /** Saves the whole Layout (`useLayout`'s `commit`). */
   commit: (next: Layout) => void
+  hasRoom?: HasRoom
   /** The Layout, as `useLayout` gives it. */
   layout: Layout
   /** Whether the stored Layout has arrived: until it has, nothing is committed (see `useLayout`). */
@@ -98,6 +100,7 @@ function nameOf(layout: Layout, id: string): string {
  */
 export function useRemovalController({
   commit,
+  hasRoom = () => true,
   layout,
   loaded,
   readOnly,
@@ -125,7 +128,7 @@ export function useRemovalController({
       const result = removeWidget({ layout: base, readOnly: false }, id)
       if (!result.ok) return
       // After the Widget it was, in the order of the Layout as it was drawn.
-      const next = nextInReadingOrder(settle(base), id)
+      const next = nextInReadingOrder(base, id)
       const focus: FocusAfter = next === null ? 'controls' : { id: next }
       focusAfter.current = focus
       undone.current = null
@@ -144,7 +147,11 @@ export function useRemovalController({
 
   const undo = useCallback(() => {
     if (!pending || !available) return
-    const result = restoreWidget({ layout: latest.current, readOnly: false }, pending.removed)
+    const result = restoreWidget(
+      { layout: latest.current, readOnly: false },
+      pending.removed,
+      hasRoom,
+    )
     if (!result.ok) {
       count.current += 1
       // The Undo button the person pressed goes: focus goes on with the notice's Dismiss.
@@ -158,9 +165,9 @@ export function useRemovalController({
       commit(result.layout)
       undone.current = { failures: failuresNow.current, pending }
     }
-    focusAfter.current = { id: result.id }
+    focusAfter.current = { id: pending.removed.widget.id }
     setPending(null)
-  }, [available, commit, pending])
+  }, [available, commit, hasRoom, pending])
 
   const dismiss = useCallback(() => {
     // With focus on the notice, the notice taking itself away drops focus to the page, and the
@@ -178,14 +185,15 @@ export function useRemovalController({
   // The Widget is in the Layout again: put back from another tab, or the browser refused the
   // save and the stored Layout came back. There is nothing to undo.
   useEffect(() => {
-    if (pending && hasId(layout, pending.removed.id)) setPending(null)
+    if (pending && hasId(layout, pending.removed.widget.id)) setPending(null)
   }, [layout, pending])
 
   // Undo's own save was refused: a save has failed since, and the Widget is gone again. The
   // Undo is not spent; the page says why (the refused save outranks it) and offers it again.
   useEffect(() => {
     const last = undone.current
-    if (!last || saveFailures === last.failures || hasId(layout, last.pending.removed.id)) return
+    if (!last || saveFailures === last.failures || hasId(layout, last.pending.removed.widget.id))
+      return
     undone.current = null
     count.current += 1
     setPending({ ...last.pending, identity: `removed ${count.current}` })

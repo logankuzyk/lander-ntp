@@ -84,7 +84,7 @@ describe('the Add menu stories', () => {
     expect(fetchSpy).not.toHaveBeenCalled()
   })
 
-  it('NoRoom seeds a Grid with no free cell, so every item is unavailable', async () => {
+  it('NoRoom seeds a page whose Slots are all full, so every item is unavailable', async () => {
     await seed('NoRoom')
     render(<App />)
 
@@ -100,17 +100,17 @@ describe('the Add menu stories', () => {
     expect(fetchSpy).not.toHaveBeenCalled()
   })
 
-  it('SmallFits leaves Weather available when only its Small size fits', async () => {
-    await seed('SmallFits')
+  it('SomeFit seeds a page with room for a Clock and none for Bookmarks', async () => {
+    await seed('SomeFit')
     render(<App />)
 
     const menu = await openMenu()
+    const bookmarks = within(menu).getByRole('menuitem', { name: /^Bookmarks/ })
     const clock = within(menu).getByRole('menuitem', { name: /^Clock/ })
-    const weather = within(menu).getByRole('menuitem', { name: /^Weather/ })
 
-    expect(clock.getAttribute('aria-disabled')).toBe('true')
-    expect(clock.textContent).toContain('There is no room for a Clock.')
-    expect(weather.getAttribute('aria-disabled')).toBeNull()
+    expect(bookmarks.getAttribute('aria-disabled')).toBe('true')
+    expect(bookmarks.textContent).toContain('There is no room for a Bookmarks.')
+    expect(clock.getAttribute('aria-disabled')).toBeNull()
     expect(fetchSpy).not.toHaveBeenCalled()
   })
 
@@ -182,7 +182,7 @@ describe('the Add menu stories', () => {
   it('EmptyGrid seeds an update with the Clock and the Weather off, and a Clock can be added', async () => {
     await seed('EmptyGrid')
     const { container } = render(<App />)
-    await waitFor(() => expect(container.querySelector('.grid')).not.toBeNull())
+    await waitFor(() => expect(container.querySelector('.slots')).not.toBeNull())
     expect(container.querySelectorAll('.widget-box')).toHaveLength(0)
 
     const menu = await openMenu()

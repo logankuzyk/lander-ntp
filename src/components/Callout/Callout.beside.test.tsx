@@ -2,7 +2,7 @@ import { act, fireEvent, render, screen, waitFor, within } from '@testing-librar
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
 import { EditModeProvider, useEditMode } from '@/components/EditMode/useEditMode'
-import type { Layout } from '@/layout/types'
+import type { Layout } from '@/layout/slots'
 import { COPY } from '@/onboarding/copy'
 import { placeBeside } from '@/onboarding/placeBeside'
 import type { CalloutTarget } from '@/onboarding/target'
@@ -74,8 +74,8 @@ class FakeResizeObserver {
 }
 
 // Two Layouts: all the callout asks is whether it is the same one as before.
-const LAYOUT_A: Layout = { extra: {}, widgets: [] }
-const LAYOUT_B: Layout = { extra: {}, widgets: [] }
+const LAYOUT_A: Layout = { extra: {}, readOnly: false, widgets: [] }
+const LAYOUT_B: Layout = { extra: {}, readOnly: false, widgets: [] }
 
 const props = {
   action: { label: COPY['tour.next'], onClick: vi.fn() },
@@ -200,6 +200,20 @@ describe('a callout beside its target', () => {
       })
 
       expect(note()).toBeNull()
+    })
+
+    it('goes with the target when the page it is on scrolls', () => {
+      const target = addTarget('widget:clock', [600, 200, 800, 400])
+      draw('widget:clock')
+      const before = Number.parseFloat(note()!.style.top)
+
+      drawAt(target, [600, 160, 800, 360])
+      act(() => {
+        // What scrolls is something in the page, and a scroll is not heard above it.
+        document.body.dispatchEvent(new Event('scroll'))
+      })
+
+      expect(Number.parseFloat(note()!.style.top)).toBe(before - 40)
     })
 
     it('goes when the target is made invisible but still takes room', () => {

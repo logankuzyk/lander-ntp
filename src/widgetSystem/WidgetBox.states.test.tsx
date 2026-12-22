@@ -14,7 +14,6 @@ import {
 } from './source'
 import { LOADING_DELAY_MS, WidgetBox } from './WidgetBox'
 
-const RECT = { col: 5, h: 2, row: 4, w: 4 }
 const PAGE = { hour12: false }
 
 const MAX_AGE_MS = 60_000
@@ -87,7 +86,7 @@ function setup({
 }
 
 const draw = (definition: WidgetDefinition<Options, number, string>, options: unknown = {}) => (
-  <WidgetBox definition={definition} options={options} page={PAGE} rect={RECT} />
+  <WidgetBox definition={definition} options={options} page={PAGE} slot="middle-centre" />
 )
 
 /** Lets promises, and timers due within `ms` from now, run, inside `act`. */
@@ -272,7 +271,7 @@ describe('WidgetBox states: loading', () => {
       View: () => <p class="example">plain</p>,
     }
     const { container } = render(
-      <WidgetBox definition={plain} options={{}} page={PAGE} rect={RECT} />,
+      <WidgetBox definition={plain} options={{}} page={PAGE} slot="middle-centre" />,
     )
     expect(view(container)).toBe('plain')
     expect(panel(container)).toBeNull()
@@ -304,7 +303,7 @@ describe('WidgetBox states: a Need reported while a watched Source is running', 
         definition={definition}
         options={{ name: 'a', on: false }}
         page={PAGE}
-        rect={RECT}
+        slot="middle-centre"
       />,
     )
     await pass()
@@ -332,7 +331,7 @@ describe('WidgetBox states: a Need reported while a watched Source is running', 
         definition={definition}
         options={{ name: 'a', on: false }}
         page={PAGE}
-        rect={RECT}
+        slot="middle-centre"
       />,
     )
 
@@ -369,7 +368,7 @@ describe('WidgetBox states: a Need reported while a watched Source is running', 
         id="example-id"
         options={{ name: 'a', on: false }}
         page={PAGE}
-        rect={RECT}
+        slot="middle-centre"
       />,
     )
     await pass()

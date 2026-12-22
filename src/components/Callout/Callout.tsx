@@ -1,5 +1,5 @@
 import { CloseIcon } from '@/components/Popover/CloseIcon'
-import type { Layout } from '@/layout/types'
+import type { Layout } from '@/layout/slots'
 import { COPY } from '@/onboarding/copy'
 import type { CalloutTarget } from '@/onboarding/target'
 import { useLeave } from '@/onboarding/useLeave'

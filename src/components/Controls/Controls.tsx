@@ -4,7 +4,8 @@ import { AddMenu } from '@/components/AddMenu/AddMenu'
 import { useAddMenuControl } from '@/components/AddMenu/useAddMenuControl'
 import { READ_ONLY_UPDATE_NOTE } from '@/components/EditMode/copy'
 import { useEditMode } from '@/components/EditMode/useEditMode'
-import type { Layout } from '@/layout/types'
+import type { Layout } from '@/layout/slots'
+import type { HasRoom } from '@/layout/slots/ops'
 
 const isEditable = (target: EventTarget | null) =>
   target instanceof HTMLElement &&
@@ -21,6 +22,7 @@ const inPopover = (target: EventTarget | null) =>
 type ControlsProps = {
   /** True while the photo being faded in is still loading. */
   busy?: boolean
+  hasRoom?: HasRoom
   infoOpen?: boolean
   /** The Layout, which the Add menu adds to. */
   layout: Layout
@@ -43,6 +45,7 @@ type ControlsProps = {
  */
 export function Controls({
   busy,
+  hasRoom,
   infoOpen,
   layout,
   layoutLoaded,
@@ -110,6 +113,7 @@ export function Controls({
       {editing && (
         <AddMenu
           focusOnOpen={!shared?.quiet}
+          hasRoom={hasRoom}
           layout={layout}
           loaded={layoutLoaded}
           onCommit={onCommit}

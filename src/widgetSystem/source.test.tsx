@@ -204,7 +204,7 @@ describe('useSource', () => {
     expect(calls).toBe(4)
   })
 
-  it('unsubscribes when options change and when the Widget leaves the Grid', async () => {
+  it('unsubscribes when options change and when the Widget leaves the page', async () => {
     const listeners = new Set<() => void>()
     const source: WatchedSource<number, { folder: string }> = {
       kind: 'watched',

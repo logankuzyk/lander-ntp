@@ -1,6 +1,5 @@
 import type { Meta, StoryObj } from '@storybook/preact-vite'
 
-import type { Rect } from '@/layout/geometry'
 import { smallestSize } from '@/widgetSystem/definition'
 import { defaultOptions } from '@/widgetSystem/options'
 
@@ -13,19 +12,18 @@ const largest = clockDefinition.sizes.L
 const starting = clockDefinition.sizes.M
 const smallest = smallestSize(clockDefinition.sizes, defaultOptions(clockDefinition))
 
-/** The box a size takes on the Grid, centred as far as whole cells allow (12 by 8). */
-const centred = ({ h, w }: { h: number; w: number }): Rect => ({
-  col: 1 + Math.floor((12 - w) / 2),
-  h,
-  row: 1 + Math.floor((8 - h) / 2),
-  w,
+/** The page's box at a size, in the middle. */
+const centred = (cells: { h: number; w: number }) => ({
+  size: cells === smallest ? 'S' : cells === largest ? 'L' : 'M',
+  slot: 'middle-centre',
+  type: 'clock',
 })
 
 const startingSize = starting
 
 // The Clock is judged in its box, at the sizes the definition declares and in each of the four
 // fonts (the toolbar's Font menu), at 1440 by 900 and 1366 by 768 (the Viewport menu). The box is
-// the Grid's, so what the story fills is what the page gives a Clock of that size.
+// the page's own, so the story draws what the page does at that size.
 const meta = {
   args: { hour12: false, showDate: false, showSeconds: false },
   component: Clock,

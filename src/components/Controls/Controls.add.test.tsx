@@ -3,10 +3,8 @@ import { describe, expect, it, vi } from 'vitest'
 
 import { menuNote } from '@/components/AddMenu/availability'
 import { EditModeProvider } from '@/components/EditMode/useEditMode'
-import { checkLayout } from '@/layout/check'
-import { deriveLayout } from '@/layout/derive'
-import { addWidget } from '@/layout/ops'
-import type { Layout } from '@/layout/types'
+import { checkLayout, deriveLayout, type Layout, SLOTS } from '@/layout/slots'
+import type { HasRoom } from '@/layout/slots/ops'
 import { DEFAULT_SETTINGS } from '@/settings/schema'
 
 import { Controls } from './Controls'
@@ -20,29 +18,22 @@ const BOTH_OFF = deriveLayout({
   clock: { ...DEFAULT_SETTINGS.clock, enabled: false },
 })
 
-/** A stored Clock of any size, which the check keeps as it is. */
-const clock = (id: string, col: number, row: number, w: number, h = 4) => ({
-  col,
-  h,
-  id,
-  options: { showDate: false, showSeconds: false },
-  row,
-  type: 'clock',
-  w,
-})
-
-const storedLayout = (...widgets: ReturnType<typeof clock>[]): Layout =>
-  checkLayout({ v: 1, widgets })
-
 const renderControls = ({
   canChange = true,
+  hasRoom,
   layout = NEW_INSTALL,
   loaded = true,
-}: { canChange?: boolean; layout?: Layout; loaded?: boolean } = {}) => {
+}: {
+  canChange?: boolean
+  hasRoom?: HasRoom
+  layout?: Layout
+  loaded?: boolean
+} = {}) => {
   const onCommit = vi.fn()
   const tree = (current: Layout) => (
     <EditModeProvider canChange={canChange}>
       <Controls
+        hasRoom={hasRoom}
         layout={current}
         layoutLoaded={loaded}
         onCommit={onCommit}
@@ -326,16 +317,10 @@ describe('Controls, picking a Widget', () => {
 })
 
 describe('Controls, a Widget with no room', () => {
-  // Four Clocks cover the Grid: no cell is left for either.
-  const FULL = storedLayout(
-    clock('clock0aa', 1, 1, 8),
-    clock('clock0bb', 9, 1, 4),
-    clock('clock0cc', 1, 5, 8),
-    clock('clock0dd', 9, 5, 4),
-  )
+  const noRoom = () => false
 
   it('makes the item unavailable, still focusable, with the reason beside it', () => {
-    const { onCommit } = renderControls({ layout: FULL })
+    const { onCommit } = renderControls({ hasRoom: noRoom })
     openMenu()
 
     const weather = item(/Weather/)
@@ -355,16 +340,8 @@ describe('Controls, a Widget with no room', () => {
     expect(screen.queryByRole('menu')).not.toBeNull()
   })
 
-  it('allows the Weather when its Small size has room', () => {
-    const layout = storedLayout(
-      clock('clock0aa', 1, 1, 8),
-      clock('clock0bb', 9, 1, 4),
-      clock('clock0cc', 1, 5, 8),
-      clock('clock0ff', 9, 5, 1, 1),
-      clock('clock0dd', 11, 5, 2),
-      clock('clock0ee', 9, 7, 2, 2),
-    )
-    renderControls({ layout })
+  it('leaves the Widgets there is room for available', () => {
+    renderControls({ hasRoom: (_slot, { type }) => type === 'weather' })
     openMenu()
 
     expect(item(/Clock/).getAttribute('aria-disabled')).toBe('true')
@@ -372,7 +349,7 @@ describe('Controls, a Widget with no room', () => {
   })
 
   it('reads the reason once: in the item, not again as a description of it', () => {
-    renderControls({ layout: FULL })
+    renderControls({ hasRoom: noRoom })
     openMenu()
 
     const weather = item(/Weather/)
@@ -387,31 +364,16 @@ describe('Controls, at the Widget limit', () => {
 
   const LINE = "That's all 8 widgets. Remove one to add another."
 
-  const weather = (id: string, col: number, row: number) => ({
-    col,
-    h: 2,
-    id,
-    options: {},
-    row,
-    type: 'weather',
-    w: 2,
-  })
-
-  /** `n` Weathers along the top and bottom edges, with the middle free for more. */
+  /** `n` Weathers, each in a Slot of its own. */
   const weathers = (n: number): Layout =>
     checkLayout({
-      v: 1,
-      widgets: [
-        weather('weather1', 1, 1),
-        weather('weather2', 3, 1),
-        weather('weather3', 9, 1),
-        weather('weather4', 11, 1),
-        weather('weather5', 1, 7),
-        weather('weather6', 3, 7),
-        weather('weather7', 9, 7),
-        weather('weather8', 11, 7),
-        weather('weather9', 5, 7),
-      ].slice(0, n),
+      v: 2,
+      widgets: SLOTS.slice(0, n).map((slot, i) => ({
+        id: `weather${i + 1}`,
+        options: {},
+        slot,
+        type: 'weather',
+      })),
     })
 
   it('says nothing before the limit: seven widgets, every item available', () => {
@@ -455,11 +417,6 @@ describe('Controls, at the Widget limit', () => {
     expect(screen.queryByRole('menu')).not.toBeNull()
   })
 
-  it('has room for another at eight, so that the limit is what stops it', () => {
-    const result = addWidget({ layout: weathers(8), readOnly: false }, 'clock', undefined, null)
-    expect(result.ok).toBe(true)
-  })
-
   it('reads the line once: described by the menu, not again by each item or by a live region', () => {
     renderControls({ layout: weathers(8) })
     openMenu()
@@ -490,14 +447,8 @@ describe('Controls, at the Widget limit', () => {
     expect(view.onCommit).toHaveBeenCalledOnce()
   })
 
-  it('says the limit rather than no room when the Grid is full as well', () => {
-    const full = checkLayout({
-      v: 1,
-      widgets: Array.from({ length: 8 }, (_, i) =>
-        clock(`clock${i}`.padEnd(8, '0'), 1 + (i % 4) * 3, 1 + Math.floor(i / 4) * 4, 3),
-      ),
-    })
-    renderControls({ layout: full })
+  it('says the limit rather than no room when there is no room either', () => {
+    renderControls({ hasRoom: () => false, layout: weathers(8) })
     openMenu()
 
     expect(popup().textContent).toContain(LINE)
@@ -532,7 +483,7 @@ describe('Controls, when the Layout cannot be changed', () => {
     expect(onCommit).not.toHaveBeenCalled()
   })
 
-  it('offers a Clock on an empty Grid, as an update with the Clock off finds it', () => {
+  it('offers a Clock on an empty page, as an update with the Clock off finds it', () => {
     const { onCommit } = renderControls({ layout: BOTH_OFF })
     openMenu()
 

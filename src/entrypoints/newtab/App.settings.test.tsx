@@ -39,7 +39,7 @@ afterEach(() => {
 async function openSettings(settings: Settings = SETTINGS) {
   await settingsItem.setValue(settings)
   const view = render(<App />)
-  await waitFor(() => expect(view.container.querySelector('.grid')).not.toBeNull())
+  await waitFor(() => expect(view.container.querySelector('.slots')).not.toBeNull())
   fireEvent.click(screen.getByRole('button', { name: 'Settings' }))
   return within(await screen.findByRole('dialog', { name: 'Settings' }))
 }
@@ -76,7 +76,7 @@ describe('App, with the settings panel open', () => {
     expect(document.activeElement).toBe(done)
     expect(
       screen.getByText(
-        'Editing widgets. Tab moves between widgets. Enter picks one up; arrow keys move it, plus and minus change its size, Enter puts it down, Escape puts it back.',
+        'Editing widgets. Tab moves between widgets. O opens options. Delete removes a widget.',
       ),
     ).toBeTruthy()
   })

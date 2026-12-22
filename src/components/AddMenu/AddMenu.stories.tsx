@@ -55,7 +55,7 @@ export const NewWidgetMarked: Story = {
   },
 }
 
-/** No cell is free, so neither item can be picked: each says why, and can still be reached. */
+/** No Slot has room, so no item can be picked: each says why, and can still be reached. */
 export const NoRoom: Story = {
   beforeEach: () => seedPage(PAGE_SEEDS.addMenuNoRoom),
   play: async ({ canvasElement }) => {
@@ -64,9 +64,9 @@ export const NoRoom: Story = {
   },
 }
 
-/** Only the Weather's Small size fits, so Clock is unavailable and Weather can be added. */
-export const SmallFits: Story = {
-  beforeEach: () => seedPage(PAGE_SEEDS.addMenuSmallFits),
+/** Room for the smaller Widgets and none for the Bookmarks, which say so. */
+export const SomeFit: Story = {
+  beforeEach: () => seedPage(PAGE_SEEDS.addMenuSomeFit),
   play: async ({ canvasElement }) => {
     const canvas = await startEditing(canvasElement)
     await openAddMenu(canvas)
@@ -74,7 +74,7 @@ export const SmallFits: Story = {
 }
 
 /**
- * Eight Widgets, the Widget limit, with room on the Grid: the menu opens, and every item is
+ * Eight Widgets, the Widget limit, with room left: the menu opens, and every item is
  * unavailable, with the line beside its title saying why. No count is shown before this.
  */
 export const AtLimit: Story = {
@@ -94,7 +94,7 @@ export const AtLimit: Story = {
  */
 export const OverLimit: Story = {
   beforeEach: async () => {
-    await seedPage(PAGE_SEEDS.gridNineWidgets)
+    await seedPage(PAGE_SEEDS.slotsNineWidgets)
     return sendNothing()
   },
   play: async ({ canvasElement }) => {
@@ -143,9 +143,9 @@ export const AddedWeather: Story = {
   },
 }
 
-/** An update with the Clock and the Weather off: an empty Grid, and a Clock added from the menu. */
+/** An update with the Clock and the Weather off: an empty page, and a Clock added from the menu. */
 export const EmptyGrid: Story = {
-  beforeEach: () => seedPage(PAGE_SEEDS.gridEmpty),
+  beforeEach: () => seedPage(PAGE_SEEDS.slotsEmpty),
   play: async ({ canvasElement }) => {
     const canvas = await startEditing(canvasElement)
     await openAddMenu(canvas)

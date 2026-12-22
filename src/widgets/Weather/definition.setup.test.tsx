@@ -12,7 +12,6 @@ import { weatherDefinition } from './definition'
 // the tab is looked at or a permission changes. Drawn in a box of its own, with the browser's
 // answers made up here; nothing real is asked.
 
-const RECT = { col: 11, h: 2, row: 1, w: 2 }
 const PAGE = { hour12: false }
 const PLACE = { latitude: 48.43, longitude: -123.37, name: 'Victoria' }
 
@@ -76,7 +75,9 @@ function firefox(agreed: boolean) {
 }
 
 const draw = (options: object) =>
-  render(<WidgetBox definition={weatherDefinition} options={options} page={PAGE} rect={RECT} />)
+  render(
+    <WidgetBox definition={weatherDefinition} options={options} page={PAGE} slot="middle-centre" />,
+  )
 
 const button = (label: string) => screen.findByRole('button', { name: `Weather, ${label}` })
 const noButton = () => document.querySelector('.widget-setup') === null
@@ -357,8 +358,18 @@ describe('two Weathers on one page', () => {
     firefox(false)
     render(
       <>
-        <WidgetBox definition={weatherDefinition} options={PICKED} page={PAGE} rect={RECT} />
-        <WidgetBox definition={weatherDefinition} options={PICKED} page={PAGE} rect={RECT} />
+        <WidgetBox
+          definition={weatherDefinition}
+          options={PICKED}
+          page={PAGE}
+          slot="middle-centre"
+        />
+        <WidgetBox
+          definition={weatherDefinition}
+          options={PICKED}
+          page={PAGE}
+          slot="middle-centre"
+        />
       </>,
     )
     await waitFor(() =>

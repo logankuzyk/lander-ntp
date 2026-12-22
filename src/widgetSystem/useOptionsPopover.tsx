@@ -3,8 +3,8 @@ import { createContext } from 'preact'
 import { useCallback, useContext, useEffect, useMemo, useRef, useState } from 'preact/hooks'
 
 import { useEditMode } from '@/components/EditMode/useEditMode'
-import { setOptions, settle, setWidgetSize } from '@/layout/ops'
-import type { Layout, PlacedWidget } from '@/layout/types'
+import { setOptions, setSize } from '@/layout/slots'
+import type { Layout, PlacedWidget } from '@/layout/slots'
 
 import type { PageValueName, PageValues, WidgetSize } from './definition'
 import { widgetBox } from './focusBox'
@@ -100,7 +100,7 @@ type OptionsPopoverProviderProps = {
  * - A change to the Widget's options is the form's `writeOptions` result, laid over what is
  *   stored for the Widget (`setOptions`), and the whole Layout is committed in one save, which
  *   writes `sync:layout` and nothing else. The first one stores the Layout worked out from the
- *   settings, with the places Widgets are drawn at (`settle`, as every change does). A change
+ *   settings, with their Slots and stored order. A change
  *   that changes nothing is not saved. The Layout the next change starts from is the one just
  *   committed, not the one of the last render, so two changes in a row both land.
  * - A page-wide value goes to the page (`onPageValueChange`), not to the Layout.
@@ -154,16 +154,6 @@ export function OptionsPopoverProvider({
       )
     : undefined
   const target = widget?.kind === 'known' ? widget : null
-  const sizeDisabledReasons = target
-    ? (Object.fromEntries(
-        (['S', 'M', 'L'] as const).flatMap((size) => {
-          const result = setWidgetSize({ layout, readOnly: !canChange }, target.placed.id, size)
-          return !result.ok && result.reason === 'overlap'
-            ? [[size, 'No room next to another Widget.']]
-            : []
-        }),
-      ) as Partial<Record<WidgetSize, string>>)
-    : undefined
   // A Widget that goes (another device removed it) takes its options with it for good: were they
   // only hidden, they would come back, uninvited, if it came back with the same id (an undo).
   useEffect(() => {
@@ -177,13 +167,12 @@ export function OptionsPopoverProvider({
   const change = (id: string, next: Record<string, unknown>): Promise<boolean> => {
     if (!loaded) return Promise.resolve(false)
     const base = latest.current
-    const settled = settle(base)
-    const result = setOptions({ layout: settled, readOnly: !canChange }, id, next)
+    const result = setOptions({ layout: base, readOnly: !canChange }, id, next)
     if (!result.ok) return Promise.resolve(false)
-    // Nothing to save: no Widget moves to where it is drawn, and no option is different.
-    const was = placedIn(settled, id)?.options
+    // Nothing to save when no option is different.
+    const was = placedIn(base, id)?.options
     const now = placedIn(result.layout, id)?.options
-    if (settled === base && same(was, now)) return Promise.resolve(true)
+    if (same(was, now)) return Promise.resolve(true)
     latest.current = result.layout
     const outcome = commit(result.layout)
     return outcome && typeof (outcome as Promise<unknown>).then === 'function'
@@ -199,7 +188,7 @@ export function OptionsPopoverProvider({
   const changeSize = (id: string, size: WidgetSize) => {
     if (!loaded) return
     const base = latest.current
-    const result = setWidgetSize({ layout: base, readOnly: !canChange }, id, size)
+    const result = setSize({ layout: base, readOnly: !canChange }, id, size)
     if (!result.ok || result.layout === base) return
     latest.current = result.layout
     const outcome = commit(result.layout)
@@ -223,7 +212,7 @@ export function OptionsPopoverProvider({
       {opened && target && (
         <OptionsPopover
           box={boxOf(opened.id)}
-          cells={{ h: target.placed.h, w: target.placed.w }}
+          cells={target.definition.sizes.M}
           definition={target.definition}
           disabled={!canChange || !loaded}
           focusOption={opened.focusOption}
@@ -240,12 +229,7 @@ export function OptionsPopoverProvider({
           page={page}
           pageValuesDisabled={pageValuesDisabled}
           readOnly={!canChange}
-          size={(['S', 'M', 'L'] as const).find((name) => {
-            const cells = target.definition.sizes[name]
-            return cells.w === target.placed.w && cells.h === target.placed.h
-          })}
-          sizeCurrentLabel={`${target.placed.w} × ${target.placed.h} (current)`}
-          sizeDisabledReasons={sizeDisabledReasons}
+          size={target.placed.size ?? 'M'}
         />
       )}
     </OptionsPopoverContext.Provider>

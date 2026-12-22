@@ -2,39 +2,34 @@ import { act, render, screen } from '@testing-library/preact'
 import { useState } from 'preact/hooks'
 import { describe, expect, it, vi } from 'vitest'
 
-import { checkLayout } from '@/layout/check'
-import type { Layout } from '@/layout/types'
+import type { Slot } from '@/layout/slots'
+import { checkLayout } from '@/layout/slots'
+import type { Layout } from '@/layout/slots'
 
 import { useRemovalController } from './useRemoval'
 
 const clock = {
-  col: 5,
-  h: 2,
   id: 'clock0aa',
   options: { showDate: false, showSeconds: false },
-  row: 4,
+  slot: 'middle-centre',
   type: 'clock',
-  w: 4,
 }
-const LAYOUT = checkLayout({ v: 1, widgets: [clock] })
+const LAYOUT = checkLayout({ v: 2, widgets: [clock] })
 
 /** A Widget of a type this version does not know, and another of that type, and a third kind. */
-const future = (id: string, type: string, col: number) => ({
-  col,
-  h: 2,
+const future = (id: string, type: string, slot: Slot) => ({
   id,
   options: { colour: 'teal' },
-  row: 1,
+  slot,
   type,
-  w: 2,
 })
 const WITH_UNKNOWN = checkLayout({
-  v: 1,
+  v: 2,
   widgets: [
     clock,
-    future('futr0001', 'future-widget', 1),
-    future('futr0002', 'future-widget', 3),
-    future('futr0003', 'calendar', 7),
+    future('futr0001', 'future-widget', 'top-left'),
+    future('futr0002', 'future-widget', 'top-left'),
+    future('futr0003', 'calendar', 'top-centre'),
   ],
 })
 

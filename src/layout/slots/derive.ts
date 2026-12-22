@@ -1,10 +1,11 @@
 import type { Settings } from '@/settings/schema'
 import { unitFromSettings } from '@/widgets/Weather/units'
 
-import { DERIVED_IDS } from '../derive'
-import type { WaitingOptions } from '../types'
 import { checkLayout } from './check'
-import type { Layout, LayoutWidget } from './types'
+import type { Layout, LayoutWidget, WaitingOptions } from './types'
+
+/** Fixed, so that every device works out the same Layout from the same settings. */
+export const DERIVED_IDS = { clock: 'clock000', weather: 'weather0' } as const
 
 export function deriveLayout(settings: Settings): Layout {
   const widgets: LayoutWidget[] = []

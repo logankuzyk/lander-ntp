@@ -127,12 +127,12 @@ describe('the guided tour, from the welcome of a new install', () => {
     expect((await onboardingItem.getValue())?.welcomed).toBe(true)
   })
 
-  it('is before the Grid and the Bottom bar in the Tab order', async () => {
+  it('is before the Widgets and the Bottom bar in the Tab order', async () => {
     const { container } = await startTour()
 
     const grid = await waitFor(() => {
-      const found = container.querySelector('.grid')
-      if (!found) throw new Error('no Grid yet')
+      const found = container.querySelector('.slots')
+      if (!found) throw new Error('nothing drawn yet')
       return found
     })
     const edit = screen.getByRole('button', { name: 'Edit' })
@@ -144,7 +144,7 @@ describe('the guided tour, from the welcome of a new install', () => {
     await startTour()
 
     // The welcome was a modal: closing it drops focus to the page, and the note is before the
-    // Grid and the Bottom bar, so a keyboard would start after it. Next is where it carries on.
+    // Widgets and the Bottom bar, so a keyboard would start after it. Next is where it carries on.
     expect(document.activeElement).toBe(
       within(note()).getByRole('button', { name: COPY['tour.next'] }),
     )
@@ -765,16 +765,13 @@ describe('the tour for a page with the Clock and a Weather', () => {
 describe('the tour for a Layout that a newer version wrote, which cannot be changed', () => {
   const NEWER = {
     layout: {
-      v: 2,
+      v: 3,
       widgets: [
         {
-          col: 5,
-          h: 2,
           id: 'clock0aa',
           options: { showDate: false, showSeconds: false },
-          row: 4,
+          slot: 'middle-centre',
           type: 'clock',
-          w: 4,
         },
       ],
     },
@@ -802,7 +799,7 @@ describe('the tour for a Layout that a newer version wrote, which cannot be chan
   })
 })
 
-describe('the tour for an empty Grid', () => {
+describe('the tour for an empty page', () => {
   it('has the same three stops', async () => {
     await startTour(PAGE_SEEDS.tourEmptyGrid)
 

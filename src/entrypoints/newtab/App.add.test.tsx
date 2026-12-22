@@ -2,10 +2,12 @@ import { act, fireEvent, render, screen, waitFor, within } from '@testing-librar
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { fakeBrowser } from 'wxt/testing/fake-browser'
 
+import type { Slot } from '@/layout/slots'
 import { layoutItem } from '@/layout/storage'
 import { DEFAULT_SETTINGS, type Settings } from '@/settings/schema'
 import { settingsItem } from '@/settings/storage'
 import { makePlace, makeWeather } from '@/test/fixtures'
+import { PAGE_SEEDS } from '@/test/seed'
 import { cacheKey } from '@/weather/openMeteo'
 import { weatherSource } from '@/weather/weatherSource'
 
@@ -37,7 +39,7 @@ async function drawn(settings: Settings, layout?: unknown) {
   })
   if (layout) await fakeBrowser.storage.sync.set({ layout })
   const view = render(<App />)
-  await waitFor(() => expect(view.container.querySelector('.grid')).not.toBeNull())
+  await waitFor(() => expect(view.container.querySelector('.slots')).not.toBeNull())
   return view
 }
 
@@ -54,13 +56,10 @@ const writtenKeys = (set: { mock: { calls: unknown[][] } }) =>
 type Stored = {
   waiting?: Record<string, unknown>
   widgets: {
-    col: number
-    h: number
     id: string
     options: Record<string, unknown>
-    row: number
+    slot: string
     type: string
-    w: number
   }[]
 }
 
@@ -84,17 +83,16 @@ afterEach(() => {
 })
 
 describe('App, adding a Widget from the Add menu', () => {
-  it('adds a Weather in the free place nearest the middle', async () => {
+  it('adds a Weather to its home Slot, the top right', async () => {
     await drawn(v023({ clock: true, weather: false }))
     edit()
 
     add('Weather')
     await settled()
 
-    // The Clock's derived v0.2.3 size is on rows 4 to 5, so Weather's medium size lands above it.
     const box = await newestBox()
     expect(box.dataset.widget).toBe('weather')
-    expect([box.style.gridColumn, box.style.gridRow]).toEqual(['6 / span 2', '2 / span 2'])
+    expect(box.dataset.slot).toBe('top-right')
     expect(screen.queryByRole('dialog')).toBeNull()
   })
 
@@ -102,7 +100,7 @@ describe('App, adding a Widget from the Add menu', () => {
     // A new install: nothing stored, the defaults, and no place.
     await settingsItem.setValue(DEFAULT_SETTINGS)
     const { container } = render(<App />)
-    await waitFor(() => expect(container.querySelector('.grid')).not.toBeNull())
+    await waitFor(() => expect(container.querySelector('.slots')).not.toBeNull())
     edit()
 
     add('Weather')
@@ -125,23 +123,19 @@ describe('App, adding a Widget from the Add menu', () => {
     expect(document.activeElement).toBe(box)
   })
 
-  it('lets Escape close the Add menu before clearing the selected Widget', async () => {
+  it('lets Escape close the Add menu before it leaves edit mode', async () => {
     await drawn(v023({ clock: true, weather: true }))
     edit()
-    const clock = screen.getByRole('group', { name: 'Clock' })
-    fireEvent.click(clock)
     fireEvent.click(screen.getByRole('button', { name: 'Add' }))
     const menu = screen.getByRole('menu')
     const firstItem = within(menu).getAllByRole('menuitem')[0]!
 
     fireEvent.keyDown(firstItem, { key: 'Escape' })
     expect(screen.queryByRole('menu')).toBeNull()
-    expect(clock.dataset.selected).toBe('true')
     expect(screen.getByRole('button', { name: 'Done' })).toBeTruthy()
 
     fireEvent.keyDown(document.body, { key: 'Escape' })
-    expect(clock.dataset.selected).toBe('false')
-    expect(screen.getByRole('button', { name: 'Done' })).toBeTruthy()
+    expect(screen.getByRole('button', { name: 'Edit' })).toBeTruthy()
   })
 
   it('writes sync:layout once, and nothing else', async () => {
@@ -173,25 +167,8 @@ describe('App, adding a Widget from the Add menu', () => {
     expect(document.querySelectorAll('.widget-box[data-widget="weather"]')).toHaveLength(2)
   })
 
-  it('says there is no room when the Grid is full, and adds nothing', async () => {
-    const clock = (id: string, col: number, row: number, w: number) => ({
-      col,
-      h: 4,
-      id,
-      options: { showDate: false, showSeconds: false },
-      row,
-      type: 'clock',
-      w,
-    })
-    await drawn(v023({ clock: true, weather: true }), {
-      v: 1,
-      widgets: [
-        clock('clock0aa', 1, 1, 8),
-        clock('clock0bb', 9, 1, 4),
-        clock('clock0cc', 1, 5, 8),
-        clock('clock0dd', 9, 5, 4),
-      ],
-    })
+  it('says there is no room when every Slot is full, and adds nothing', async () => {
+    await drawn(v023({ clock: true, weather: true }), PAGE_SEEDS.addMenuNoRoom.layout)
     const set = vi.spyOn(fakeBrowser.storage.sync, 'set')
     edit()
 
@@ -203,6 +180,32 @@ describe('App, adding a Widget from the Add menu', () => {
       'There is no room for a Weather.',
     )
     expect(set).not.toHaveBeenCalled()
+  })
+
+  it('says what there is room for now in an open menu, as the window changes', async () => {
+    const observers: (() => void)[] = []
+    vi.stubGlobal(
+      'ResizeObserver',
+      class {
+        constructor(callback: () => void) {
+          observers.push(callback)
+        }
+        disconnect() {}
+        observe() {}
+        unobserve() {}
+      },
+    )
+    vi.stubGlobal('innerWidth', 1440)
+    vi.stubGlobal('innerHeight', 900)
+    await drawn(v023({ clock: true, weather: false }))
+    edit()
+    fireEvent.click(screen.getByRole('button', { name: 'Add' }))
+    const bookmarks = () => screen.getByRole('menuitem', { name: /^Bookmarks/ })
+    expect(bookmarks().getAttribute('aria-disabled')).toBeNull()
+
+    vi.stubGlobal('innerHeight', 400)
+    act(() => observers.forEach((callback) => callback()))
+    expect(bookmarks().getAttribute('aria-disabled')).toBe('true')
   })
 
   it('opens the menu with the A key in edit mode', async () => {
@@ -306,7 +309,7 @@ describe('App, adding back what an update from v0.2.3 left off', () => {
     expect(layout.waiting).toBeUndefined()
   })
 
-  it('adds both back when both were off, from an empty Grid, each from its own options', async () => {
+  it('adds both back when both were off, from an empty page, each from its own options', async () => {
     await drawn(v023({ clock: false, weather: false }))
     const settingsBefore = await stored('settings')
     const set = vi.spyOn(fakeBrowser.storage.sync, 'set')
@@ -325,7 +328,7 @@ describe('App, adding back what an update from v0.2.3 left off', () => {
     const layout = (await stored('layout')) as Stored
     expect(layout.widgets.map(({ type }) => type)).toEqual(['clock', 'weather'])
     expect(layout.waiting).toBeUndefined()
-    expect(layout.widgets[0]).toMatchObject({ col: 5, h: 2, row: 4, type: 'clock', w: 4 })
+    expect(layout.widgets[0]).toMatchObject({ slot: 'middle-centre', type: 'clock' })
     expect(await stored('settings')).toEqual(settingsBefore)
     expect(document.querySelectorAll('.widget-box')).toHaveLength(2)
   })
@@ -334,26 +337,23 @@ describe('App, adding back what an update from v0.2.3 left off', () => {
 describe('App, at the Widget limit', () => {
   const LINE = "That's all 8 widgets. Remove one to add another."
 
-  const weatherAt = (n: number, col: number, row: number) => ({
-    col,
-    h: 2,
+  const weatherAt = (n: number, slot: Slot) => ({
     id: `weather${n}`,
     options: {},
-    row,
+    slot,
     type: 'weather',
-    w: 2,
   })
 
   /** Eight Weathers along the top and bottom edges, the middle free; more when asked. */
   const storedWidgets = (...extra: unknown[]) => [
-    weatherAt(1, 1, 1),
-    weatherAt(2, 3, 1),
-    weatherAt(3, 9, 1),
-    weatherAt(4, 11, 1),
-    weatherAt(5, 1, 7),
-    weatherAt(6, 3, 7),
-    weatherAt(7, 9, 7),
-    weatherAt(8, 11, 7),
+    weatherAt(1, 'top-left'),
+    weatherAt(2, 'top-left'),
+    weatherAt(3, 'top-right'),
+    weatherAt(4, 'top-right'),
+    weatherAt(5, 'bottom-left'),
+    weatherAt(6, 'bottom-left'),
+    weatherAt(7, 'bottom-right'),
+    weatherAt(8, 'bottom-right'),
     ...extra,
   ]
 
@@ -367,7 +367,7 @@ describe('App, at the Widget limit', () => {
   }
 
   it('adds nothing at eight, says why in the menu, and writes nothing', async () => {
-    await drawn(v023({ clock: true, weather: true }), { v: 1, widgets: storedWidgets() })
+    await drawn(v023({ clock: true, weather: true }), { v: 2, widgets: storedWidgets() })
     const set = vi.spyOn(fakeBrowser.storage.sync, 'set')
     edit()
 
@@ -384,7 +384,7 @@ describe('App, at the Widget limit', () => {
 
   it('shows nothing before the limit: at seven the menu has no line', async () => {
     await drawn(v023({ clock: true, weather: true }), {
-      v: 1,
+      v: 2,
       widgets: storedWidgets().slice(0, 7),
     })
     edit()
@@ -397,8 +397,8 @@ describe('App, at the Widget limit', () => {
 
   it('loads nine whole, draws all nine, writes nothing, and keeps adding off', async () => {
     await drawn(v023({ clock: true, weather: true }), {
-      v: 1,
-      widgets: storedWidgets(weatherAt(9, 5, 7)),
+      v: 2,
+      widgets: storedWidgets(weatherAt(9, 'bottom-centre')),
     })
     const set = vi.spyOn(fakeBrowser.storage.sync, 'set')
     edit()
@@ -412,7 +412,7 @@ describe('App, at the Widget limit', () => {
   })
 
   it('adds again once one is removed, and stops again at eight', async () => {
-    await drawn(v023({ clock: true, weather: true }), { v: 1, widgets: storedWidgets() })
+    await drawn(v023({ clock: true, weather: true }), { v: 2, widgets: storedWidgets() })
     edit()
     removeWidgetBox('weather5')
     await settled()
@@ -430,10 +430,10 @@ describe('App, at the Widget limit', () => {
   })
 
   it('does not count a malformed Widget, which nothing on the page can remove', async () => {
-    const malformed = { col: 'x', h: 1, id: 'badbad00', options: {}, row: 1, type: 'clock', w: 1 }
+    const malformed = { id: 'badbad00', options: {}, slot: 'nowhere', type: 'clock' }
     // Seven Weathers that are drawn, and one that is not.
     await drawn(v023({ clock: true, weather: true }), {
-      v: 1,
+      v: 2,
       widgets: [...storedWidgets().slice(0, 7), malformed],
     })
     const set = vi.spyOn(fakeBrowser.storage.sync, 'set')

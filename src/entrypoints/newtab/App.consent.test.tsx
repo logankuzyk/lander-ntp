@@ -18,15 +18,12 @@ import { App } from './App'
 // another way into the place search, so it is held back too, and says why.
 
 const clock = {
-  col: 5,
-  h: 2,
   id: 'clock0aa',
   options: { showDate: false, showSeconds: false },
-  row: 4,
+  slot: 'middle-centre',
   type: 'clock',
-  w: 4,
 }
-const weather = { col: 11, h: 2, id: 'weather1', options: {}, row: 1, type: 'weather', w: 2 }
+const weather = { id: 'weather1', options: {}, slot: 'top-right', type: 'weather' }
 
 const VICTORIA = {
   admin1: 'British Columbia',
@@ -64,7 +61,7 @@ function firefox(agreed: boolean) {
 /** The page with a Weather that has no place, in edit mode, with its options open. */
 async function withOptionsOpen() {
   await settingsItem.setValue({ ...DEFAULT_SETTINGS, v: 1 })
-  await fakeBrowser.storage.sync.set({ layout: { v: 1, widgets: [clock, weather] } })
+  await fakeBrowser.storage.sync.set({ layout: { v: 2, widgets: [clock, weather] } })
   render(<App />)
   await screen.findByRole('group', { name: 'Weather' })
   fireEvent.click(screen.getByRole('button', { name: 'Edit' }))
@@ -215,7 +212,7 @@ describe('where focus goes when the options open at the place, on Firefox', () =
   it('is the place search after the Weather’s own "Choose a place" button is pressed', async () => {
     firefox(true)
     await settingsItem.setValue({ ...DEFAULT_SETTINGS, v: 1 })
-    await fakeBrowser.storage.sync.set({ layout: { v: 1, widgets: [clock, weather] } })
+    await fakeBrowser.storage.sync.set({ layout: { v: 2, widgets: [clock, weather] } })
     render(<App />)
 
     fireEvent.click(await screen.findByRole('button', { name: 'Weather, Choose a place' }))
@@ -228,7 +225,7 @@ describe('where focus goes when the options open at the place, on Firefox', () =
   it('is the place search after "Allow sending your place" is pressed and the place is next', async () => {
     firefox(false)
     await settingsItem.setValue({ ...DEFAULT_SETTINGS, v: 1 })
-    await fakeBrowser.storage.sync.set({ layout: { v: 1, widgets: [clock, weather] } })
+    await fakeBrowser.storage.sync.set({ layout: { v: 2, widgets: [clock, weather] } })
     render(<App />)
 
     fireEvent.click(
@@ -264,7 +261,7 @@ describe('the settings panel before the user has agreed to send a place, on Fire
     const { request } = firefox(false)
     await syncedOn(place)
     render(<App />)
-    await waitFor(() => expect(document.querySelector('.grid')).not.toBeNull())
+    await waitFor(() => expect(document.querySelector('.slots')).not.toBeNull())
     fireEvent.click(screen.getByRole('button', { name: 'Settings' }))
     const panel = await screen.findByRole('dialog', { name: 'Settings' })
 
@@ -298,7 +295,7 @@ describe('the settings panel before the user has agreed to send a place, on Fire
     await settingsItem.setValue({ ...DEFAULT_SETTINGS, v: 1 })
     await fakeBrowser.storage.sync.set({
       layout: {
-        v: 1,
+        v: 2,
         widgets: [clock, { ...weather, options: { followDevice: true, unit: 'celsius' } }],
       },
     })

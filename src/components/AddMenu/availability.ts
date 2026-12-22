@@ -1,6 +1,7 @@
 import { READ_ONLY_UPDATE_NOTE } from '@/components/EditMode/copy'
 import { canAdd, WIDGET_LIMIT } from '@/layout/limit'
-import { addWidget, type Editable } from '@/layout/ops'
+import { add, type Editable } from '@/layout/slots'
+import type { HasRoom } from '@/layout/slots/ops'
 
 /**
  * What the Add menu says beside its title, if anything: why nothing in it can be added. It is
@@ -44,13 +45,15 @@ export function itemState(
   name: string,
   note: string | null,
   unavailable: string | null = null,
+  hasRoom: HasRoom = () => true,
 ): ItemState {
   if (unavailable !== null) return { available: false, reason: unavailable }
   if (note !== null) return { available: false, reason: null }
-  const attempt = addWidget(editable, type)
+  const attempt = add(editable, type, hasRoom)
   if (attempt.ok) return { available: true }
   return {
     available: false,
-    reason: attempt.reason === 'no room' ? `There is no room for ${withArticle(name)}.` : null,
+    reason:
+      attempt.reason === 'no room anywhere' ? `There is no room for ${withArticle(name)}.` : null,
   }
 }

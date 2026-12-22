@@ -1,8 +1,8 @@
 import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/preact'
-import userEvent from '@testing-library/user-event'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { fakeBrowser } from 'wxt/testing/fake-browser'
 
+import type { Slot } from '@/layout/slots'
 import { DEFAULT_SETTINGS, type Settings } from '@/settings/schema'
 import { settingsItem } from '@/settings/storage'
 import { makePlace, makeWeather } from '@/test/fixtures'
@@ -28,30 +28,24 @@ const SETTINGS: Settings = {
   v: 1,
 }
 
-const clock = (id: string, col: number, options: Record<string, unknown> = {}) => ({
-  col,
-  h: 2,
+const clock = (id: string, slot: Slot, options: Record<string, unknown> = {}) => ({
   id,
   options: { showDate: false, showSeconds: false, ...options },
-  row: 4,
+  slot,
   type: 'clock',
-  w: 4,
 })
 
 const weather = (options: Record<string, unknown> = {}) => ({
-  col: 11,
-  h: 2,
   id: 'weather1',
   options: { place: PLACE, unit: 'celsius', ...options },
-  row: 1,
+  slot: 'top-right',
   type: 'weather',
-  w: 2,
 })
 
 /** Two Clocks and a Weather: the Weather in the top right corner, where an update puts it. */
 const THREE = {
-  v: 1,
-  widgets: [clock('clock0aa', 5), clock('clock0bb', 1), weather()],
+  v: 2,
+  widgets: [clock('clock0aa', 'middle-centre'), clock('clock0bb', 'middle-left'), weather()],
 }
 
 /** Draws the page, past its first load, with `layout` stored (none: worked out from settings). */
@@ -63,7 +57,7 @@ async function drawn(layout?: unknown, settings: Settings = SETTINGS) {
   })
   if (layout) await fakeBrowser.storage.sync.set({ layout })
   const view = render(<App />)
-  await waitFor(() => expect(view.container.querySelector('.grid')).not.toBeNull())
+  await waitFor(() => expect(view.container.querySelector('.slots')).not.toBeNull())
   return view
 }
 
@@ -120,46 +114,6 @@ describe('App, the options popover', () => {
       expect(optionsButton('Weather').getAttribute('aria-label')).toBe('Weather options')
       expect(screen.getByRole('dialog', { name: 'Weather, Victoria options' })).toBeTruthy()
       expect(screen.getByRole('heading', { name: 'Weather, Victoria options' })).toBeTruthy()
-    })
-
-    it('limits Weather line options to the cells the Widget currently occupies', async () => {
-      const user = userEvent.setup()
-      await drawn({
-        v: 1,
-        widgets: [
-          {
-            ...weather({ ...DEFAULT_SETTINGS.weather, place: PLACE, unit: 'celsius' }),
-            h: 1,
-            w: 1,
-          },
-        ],
-      })
-      edit()
-      open('Weather')
-
-      const extraLine = within(screen.getByRole('dialog')).getByRole('button', {
-        name: 'Show Conditions',
-      })
-      expect(extraLine.getAttribute('aria-disabled')).toBe('true')
-      expect(extraLine.getAttribute('aria-pressed')).toBe('false')
-      const descriptionId = extraLine.getAttribute('aria-describedby') ?? ''
-      const tooltip = () => document.getElementById(descriptionId)
-      expect(tooltip()?.getAttribute('role')).toBe('tooltip')
-      expect(tooltip()?.textContent).toBe('Make the Weather larger to show more lines.')
-      expect(tooltip()?.classList.contains('fields__tooltip--visible')).toBe(false)
-
-      fireEvent.mouseEnter(extraLine)
-      expect(tooltip()?.classList.contains('fields__tooltip--visible')).toBe(true)
-      fireEvent.mouseLeave(extraLine)
-      expect(tooltip()?.classList.contains('fields__tooltip--visible')).toBe(false)
-
-      within(screen.getByRole('dialog')).getByRole('button', { name: 'Reorder Conditions' }).focus()
-      await user.tab()
-      expect(document.activeElement).toBe(extraLine)
-      expect(extraLine.getAttribute('aria-describedby')).toBe(descriptionId)
-      expect(tooltip()?.textContent).toBe('Make the Weather larger to show more lines.')
-      fireEvent.click(extraLine)
-      expect(extraLine.getAttribute('aria-pressed')).toBe('false')
     })
 
     it('opens a dialog labelled with the Widget’s name, focus on its first option', async () => {
@@ -263,13 +217,8 @@ describe('App, the options popover', () => {
 
       fireEvent.keyDown(document.body, { key: 'Escape' })
       expect(dialog(WEATHER)).toBeNull()
-      expect(document.querySelector('[data-widget="weather"]')?.getAttribute('data-selected')).toBe(
-        'true',
-      )
       expect(screen.getByRole('button', { name: 'Done' })).toBeTruthy()
 
-      fireEvent.keyDown(document.activeElement ?? document.body, { key: 'Escape' })
-      expect(screen.getByRole('button', { name: 'Done' })).toBeTruthy()
       fireEvent.keyDown(document.activeElement ?? document.body, { key: 'Escape' })
       expect(screen.getByRole('button', { name: 'Edit' })).toBeTruthy()
     })
@@ -333,7 +282,7 @@ describe('App, the options popover', () => {
 
       await act(async () => {
         await fakeBrowser.storage.sync.set({
-          layout: { v: 1, widgets: [clock('clock0aa', 5)] },
+          layout: { v: 2, widgets: [clock('clock0aa', 'middle-centre')] },
         })
       })
 
@@ -389,13 +338,13 @@ describe('App, the options popover', () => {
 
     it('keeps the options of the Widgets it was not asked about, and keys it does not know', async () => {
       await drawn({
-        v: 1,
+        v: 2,
         widgets: [
           {
-            ...clock('clock0aa', 5),
+            ...clock('clock0aa', 'middle-centre'),
             options: { future: [1, 2], showDate: false, showSeconds: false },
           },
-          clock('clock0bb', 1, { showSeconds: true }),
+          clock('clock0bb', 'middle-left', { showSeconds: true }),
         ],
       })
       edit()
@@ -447,7 +396,7 @@ describe('App, the options popover', () => {
       await settled()
 
       const saved = (await stored('layout')) as { v: number; widgets: { type: string }[] }
-      expect(saved.v).toBe(1)
+      expect(saved.v).toBe(2)
       expect(saved.widgets.map(({ type }) => type).sort()).toEqual(['clock', 'weather'])
     })
 
@@ -464,34 +413,6 @@ describe('App, the options popover', () => {
       expect(set.mock.calls.length).toBeGreaterThan(0)
       expect(set.mock.calls.length).toBeLessThanOrEqual(2)
       expect(writtenKeys(set).every((keys) => keys === 'layout')).toBe(true)
-    })
-
-    it('saves the Widgets that were drawn away from their stored place where they were drawn', async () => {
-      // Two Clocks stored on the same cells: the page draws the second in the nearest free place.
-      await drawn({ v: 1, widgets: [clock('clock0aa', 5), clock('clock0bb', 5)] })
-      const place = (id: string) => {
-        const box = document.querySelector<HTMLElement>(`[data-widget-id="${id}"]`)
-        return [box?.style.gridColumn, box?.style.gridRow]
-      }
-      const drawnBefore = { first: place('clock0aa'), second: place('clock0bb') }
-      expect(drawnBefore.second).not.toEqual(['5 / span 4', '4 / span 2'])
-      edit()
-      openById('clock0aa')
-
-      fireEvent.click(within(screen.getByRole('dialog')).getByRole('switch', { name: 'Show date' }))
-      await settled()
-
-      const saved = (await stored('layout')) as {
-        widgets: { col: number; id: string; row: number }[]
-      }
-      const cells = (id: string) => {
-        const widget = saved.widgets.find((candidate) => candidate.id === id)
-        return [`${widget?.col} / span 4`, `${widget?.row} / span 2`]
-      }
-      // The displaced one is saved where it is drawn, not on row 4 where it was stored.
-      expect(cells('clock0bb')).toEqual(drawnBefore.second)
-      expect(cells('clock0aa')).toEqual(drawnBefore.first)
-      expect(place('clock0bb')).toEqual(drawnBefore.second)
     })
   })
 
@@ -594,7 +515,7 @@ describe('App, the options popover', () => {
 
   describe('when the Layout is from a newer version', () => {
     it('opens with its controls off and saves nothing', async () => {
-      await drawn({ v: 2, widgets: [clock('clock0aa', 5)] })
+      await drawn({ v: 3, widgets: [clock('clock0aa', 'middle-centre')] })
       edit()
       openById('clock0aa')
       const set = vi.spyOn(fakeBrowser.storage.sync, 'set')
@@ -610,7 +531,7 @@ describe('App, the options popover', () => {
     })
 
     it('leaves the 24-hour switch on, as it is the settings’, which can be changed', async () => {
-      await drawn({ v: 2, widgets: [clock('clock0aa', 5)] })
+      await drawn({ v: 3, widgets: [clock('clock0aa', 'middle-centre')] })
       edit()
       openById('clock0aa')
 

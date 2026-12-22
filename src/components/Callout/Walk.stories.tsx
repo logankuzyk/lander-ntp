@@ -5,7 +5,7 @@ import { expect, userEvent, within } from 'storybook/test'
 import { AddMenuControlProvider, useAddMenuControl } from '@/components/AddMenu/useAddMenuControl'
 import { EditModeProvider } from '@/components/EditMode/useEditMode'
 import { PhotoInfo } from '@/components/PhotoInfo/PhotoInfo'
-import type { Layout } from '@/layout/types'
+import type { Layout } from '@/layout/slots'
 import { type PageCallout, type TourStop } from '@/onboarding/callouts'
 import { COPY } from '@/onboarding/copy'
 import { onboardingItem } from '@/onboarding/storage'
@@ -13,7 +13,7 @@ import { makePhoto } from '@/test/fixtures'
 
 import { PageNews } from './PageNews'
 
-const layout: Layout = { extra: {}, widgets: [] }
+const layout: Layout = { extra: {}, readOnly: false, widgets: [] }
 const walk: readonly TourStop[] = [
   {
     body: COPY['tour-edit.body'],
