@@ -1,4 +1,4 @@
-import type { ArrangedItem } from '@/layout/arrange'
+import type { ArrangedItem, Box } from '@/layout/arrange'
 import { type Slot, SLOTS } from '@/layout/slots'
 
 type Point = { x: number; y: number }
@@ -22,12 +22,14 @@ export function slotAt({ x, y }: Point, content: { height: number; width: number
  *
  * `isDial` is whether the Widget is a Quick dial, which joins a row it is over or under: the row's
  * last line may have been the Widget's own, and is not there to be measured while it is held.
+ * `own` is the place kept for that dial, when it is in this stack: its line is as tall as it is.
  */
 export function indexAt(
   { x, y }: Point,
   slot: Slot,
   items: readonly ArrangedItem[],
   isDial = false,
+  own?: Box,
 ): number {
   const fromBottom = slot.startsWith('bottom-')
   return items.filter(({ box, quickDial }, index) => {
@@ -35,14 +37,22 @@ export function indexAt(
       // Quick dials in a middle column are side by side in lines, read as text is.
       const { bottom, top } = rowAround(items, index, isDial)
       if (y >= top && y < bottom) {
-        const isInLine = y >= box.y && y < box.y + box.height
-        return isInLine ? x > box.x + box.width / 2 : y >= box.y + box.height
+        const end = lineEnd(items, box, own)
+        return y >= box.y && y < end ? x > box.x + box.width / 2 : y >= end
       }
     }
     const middle = box.y + box.height / 2
     return fromBottom ? y < middle : y > middle
   }).length
 }
+
+/** The bottom of the line a Quick dial is in: that of its tallest, as they hang from one top edge. */
+const lineEnd = (items: readonly ArrangedItem[], { y }: Box, own?: Box) =>
+  Math.max(
+    ...[...items.filter(({ quickDial }) => quickDial).map(({ box }) => box), ...(own ? [own] : [])]
+      .filter((box) => box.y === y)
+      .map((box) => box.y + box.height),
+  )
 
 /**
  * From the top to the bottom of the row a Quick dial is in, which may be several lines. For a dial
