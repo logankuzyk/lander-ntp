@@ -1,5 +1,5 @@
-import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/preact'
-import { describe, expect, it, vi } from 'vitest'
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/preact'
+import { afterEach, describe, expect, it, vi } from 'vitest'
 import { browser } from 'wxt/browser'
 import { fakeBrowser } from 'wxt/testing/fake-browser'
 
@@ -11,7 +11,7 @@ import type { PhotoSettings } from '@/photos/rotation'
 import type { Photo } from '@/photos/schema'
 import { DEFAULT_SETTINGS, type Settings } from '@/settings/schema'
 import { makePhoto } from '@/test/fixtures'
-import { permissionEvents } from '@/test/permissions'
+import { device, permissionEvents } from '@/test/permissions'
 
 import { SettingsPanel } from './SettingsPanel'
 
@@ -68,9 +68,17 @@ const withPhotos = (changes: Partial<PhotoSettings>): Settings => ({
   photos: { ...settings.photos, ...changes },
 })
 
-const openSection = (name: string) => fireEvent.click(screen.getByRole('tab', { name }))
+const openSection = (name: string) =>
+  fireEvent.click(within(screen.getByRole('tablist')).getByRole('tab', { name }))
 
 describe('SettingsPanel', () => {
+  afterEach(() => {
+    cleanup()
+    vi.unstubAllEnvs()
+    vi.unstubAllGlobals()
+    vi.restoreAllMocks()
+  })
+
   it('shows the required Storage permission on its Permissions page', async () => {
     await fakeBrowser.storage.sync.clear()
     renderPanel()
@@ -108,7 +116,7 @@ describe('SettingsPanel', () => {
       events.fire('onAdded')
       return true as never
     })
-    vi.spyOn(browser.permissions, 'remove').mockImplementation(async () => {
+    const remove = vi.spyOn(browser.permissions, 'remove').mockImplementation(async () => {
       granted = false
       events.fire('onRemoved')
       return true
@@ -122,7 +130,46 @@ describe('SettingsPanel', () => {
     expect(await screen.findByRole('button', { name: 'Revoke Bookmarks' })).toBeTruthy()
 
     fireEvent.click(screen.getByRole('button', { name: 'Revoke Bookmarks' }))
+    expect(remove).toHaveBeenCalledWith({ permissions: ['bookmarks'] })
     expect(await screen.findByRole('button', { name: 'Grant Bookmarks' })).toBeTruthy()
+  })
+
+  it('shows and updates the browser managed Location state', async () => {
+    const currentLocation = device('granted')
+    renderPanel()
+    openSection('Permissions')
+
+    const row = screen.getByText('Location').closest('li')!
+    expect(await within(row).findByText('Granted')).toBeTruthy()
+    expect(within(row).getByText('Changed in browser site settings')).toBeTruthy()
+
+    act(() => currentLocation.set('denied'))
+
+    expect(await within(row).findByText('Blocked')).toBeTruthy()
+    expect(within(row).queryByRole('button', { name: 'Grant Location' })).toBeNull()
+  })
+
+  it('shows, revokes, and tracks the Firefox Weather place permission', async () => {
+    vi.stubEnv('BROWSER', 'firefox')
+    const events = permissionEvents()
+    let granted = true
+    vi.spyOn(browser.permissions, 'contains').mockImplementation(async (details) =>
+      JSON.stringify(details).includes('locationInfo') ? granted : false,
+    )
+    const remove = vi.spyOn(browser.permissions, 'remove').mockImplementation(async (details) => {
+      granted = false
+      events.fire('onRemoved')
+      return JSON.stringify(details).includes('locationInfo')
+    })
+    renderPanel()
+    openSection('Permissions')
+
+    const row = screen.getByText('Weather place').closest('li')!
+    expect(await within(row).findByText('Granted')).toBeTruthy()
+    fireEvent.click(within(row).getByRole('button', { name: 'Revoke Weather place' }))
+
+    expect(remove).toHaveBeenCalledWith({ data_collection: ['locationInfo'] })
+    expect(await within(row).findByRole('button', { name: 'Grant Weather place' })).toBeTruthy()
   })
 
   describe('Favourites only', () => {
