@@ -326,8 +326,8 @@ describe('Controls, a Widget with no room', () => {
     const weather = item(/Weather/)
     expect(weather.getAttribute('aria-disabled')).toBe('true')
     expect(weather.getAttribute('disabled')).toBeNull()
-    expect(weather.textContent).toContain('There is no room for a Weather.')
-    expect(item(/Clock/).textContent).toContain('There is no room for a Clock.')
+    expect(weather.textContent).toContain('There is no room on the page.')
+    expect(item(/Clock/).textContent).toContain('There is no room on the page.')
     // Focus can reach it, so the reason is read.
     weather.focus()
     expect(document.activeElement).toBe(weather)
@@ -354,7 +354,7 @@ describe('Controls, a Widget with no room', () => {
 
     const weather = item(/Weather/)
     expect(weather.getAttribute('aria-describedby')).toBeNull()
-    expect(weather.textContent).toContain('There is no room for a Weather.')
+    expect(weather.textContent).toContain('There is no room on the page.')
   })
 })
 

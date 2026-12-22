@@ -96,6 +96,27 @@ describe('App, adding a Widget from the Add menu', () => {
     expect(screen.queryByRole('dialog')).toBeNull()
   })
 
+  it.each([
+    ['Clock', 'middle-centre'],
+    ['Analog clock', 'middle-centre'],
+    ['Date', 'middle-centre'],
+    ['Bookmarks', 'top-left'],
+    ['Weather', 'top-right'],
+  ])('adds a %s to its home Slot, %s, at the end of the stack there', async (name, slot) => {
+    vi.stubGlobal('innerWidth', 1440)
+    vi.stubGlobal('innerHeight', 900)
+    await drawn(v023({ clock: true, weather: true }))
+    edit()
+
+    add(name)
+    await settled()
+
+    const box = await newestBox()
+    expect(box.dataset.slot).toBe(slot)
+    const { widgets } = (await stored('layout')) as Stored
+    expect(widgets.filter((widget) => widget.slot === slot).at(-1)?.id).toBe(box.dataset.widgetId)
+  })
+
   it('shows the setup button for a Weather that has no place', async () => {
     // A new install: nothing stored, the defaults, and no place.
     await settingsItem.setValue(DEFAULT_SETTINGS)
@@ -177,7 +198,7 @@ describe('App, adding a Widget from the Add menu', () => {
     await settled()
 
     expect(screen.getByRole('menuitem', { name: /Weather/ }).textContent).toContain(
-      'There is no room for a Weather.',
+      'There is no room on the page.',
     )
     expect(set).not.toHaveBeenCalled()
   })
