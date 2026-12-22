@@ -28,15 +28,20 @@ type MatrixProps = {
 }
 
 function Matrix({ draw }: MatrixProps) {
+  // `.app` clips what is larger than the window, so the matrix scrolls by itself.
   return (
     <div
       class="matrix"
       style={{
         alignItems: 'center',
+        boxSizing: 'border-box',
         columnGap: '3rem',
         display: 'grid',
         gridTemplateColumns: 'repeat(3, max-content)',
         justifyItems: 'center',
+        maxHeight: '100vh',
+        maxWidth: '100vw',
+        overflow: 'auto',
         padding: '2rem',
         rowGap: '3rem',
       }}
