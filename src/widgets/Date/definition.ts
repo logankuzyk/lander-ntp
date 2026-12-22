@@ -6,6 +6,7 @@ import { Date, type DateLook } from './Date'
 import { type DateFormat, firstDayOfWeek, type WeekStart } from './dateParts'
 
 export type DateOptions = {
+  bold: boolean
   format: DateFormat
   look: DateLook
   showYear: boolean
@@ -68,6 +69,7 @@ export const dateDefinition: WidgetDefinition<DateOptions> = {
       label: 'Week numbers',
       when: drawsWeeks,
     },
+    { control: 'switch', default: true, id: 'bold', label: 'Bold' },
   ],
   type: 'date',
   View: DateView,

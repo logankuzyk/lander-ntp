@@ -35,6 +35,8 @@ type Story = StoryObj<typeof meta>
 export const Starting: Story = {}
 export const LineLongWithYear: Story = { args: { format: 'long', showYear: true } }
 
+export const LineNotBold: Story = { args: { bold: false } }
+
 export const DayCard: Story = { args: { look: 'card' } }
 export const DayCardLongWithYear: Story = {
   args: { format: 'long', look: 'card', showYear: true },
@@ -54,6 +56,7 @@ export const Largest: Story = {
   parameters: { box: { ...BOX, size: 'L' } },
 }
 
+export const MonthNotBold: Story = { args: { bold: false, look: 'month' } }
 export const Month: Story = { args: { look: 'month' } }
 export const MonthLongWithYear: Story = {
   args: { format: 'long', look: 'month', showYear: true },

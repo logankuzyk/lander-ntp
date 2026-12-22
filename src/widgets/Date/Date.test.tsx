@@ -164,4 +164,14 @@ describe('Date Widget', () => {
     expect(get).not.toHaveBeenCalled()
     expect(set).not.toHaveBeenCalled()
   })
+
+  it.each(['line', 'card', 'week', 'month'] as const)(
+    'has no bold text in %s without Bold',
+    (look) => {
+      const { container, rerender } = render(<Date {...options} look={look} />)
+      expect(container.querySelector('.date--regular')).toBeNull()
+      rerender(<Date {...options} bold={false} look={look} />)
+      expect(container.firstElementChild?.classList.contains('date--regular')).toBe(true)
+    },
+  )
 })
