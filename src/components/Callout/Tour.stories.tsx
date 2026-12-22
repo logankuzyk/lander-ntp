@@ -6,6 +6,7 @@ import { App } from '@/entrypoints/newtab/App'
 import { COPY } from '@/onboarding/copy'
 import { PAGE_SEEDS, seedPage } from '@/test/seed'
 
+import { asFirefox } from '../../../.storybook/browserStubs'
 import { takeTour } from '../../../.storybook/takeTour'
 
 // The guided tour a new install is offered by the welcome, each stop as a person reaches it: the
@@ -42,12 +43,28 @@ const newInstall = async () => {
 /** The welcome: "Show me around" starts the tour, Skip does not. */
 export const Welcome: Story = { beforeEach: newInstall }
 
-/** Stop 1 of 3: beside the Edit button, with the page not yet in edit mode. */
+/**
+ * Stop 1 of 3: beside the Edit button, with the page not yet in edit mode. In Chrome, as here, it
+ * ends with how to hide the bar Chrome can draw under the page.
+ */
 export const Edit: Story = {
   beforeEach: newInstall,
   play: async ({ canvasElement }) => {
     await takeTour(canvasElement)
   },
+}
+
+/** The same stop in Firefox, which has no such bar to say anything about. */
+export const EditInFirefox: Story = {
+  beforeEach: async () => {
+    const chromeAgain = asFirefox({ consented: true })
+    const fetchAgain = await newInstall()
+    return () => {
+      fetchAgain()
+      chromeAgain()
+    }
+  },
+  play: Edit.play,
 }
 
 /**
