@@ -4,6 +4,7 @@ import { fn, userEvent, within } from 'storybook/test'
 
 import { favouritesItem } from '@/backdrop/favourites'
 import { DEFAULT_BACKGROUND } from '@/backdrop/storage'
+import { createFakeBookmarksPort } from '@/bookmarks/fake'
 import { onboardingItem } from '@/onboarding/storage'
 import { SETTINGS_TOUR } from '@/onboarding/tour'
 import type { Settings } from '@/settings/schema'
@@ -47,6 +48,7 @@ type Props = Parameters<typeof SettingsPanel>[0]
 function Stateful({ onBackgroundChange, onChange, settings: initial, ...props }: Props) {
   const [settings, setSettings] = useState(initial)
   const [background, setBackground] = useState(props.background ?? DEFAULT_BACKGROUND)
+  const [permissionsBookmarks] = useState(createFakeBookmarksPort)
   // Follow the Controls panel when it hands over new settings.
   useEffect(() => setSettings(initial), [initial])
 
@@ -62,6 +64,10 @@ function Stateful({ onBackgroundChange, onChange, settings: initial, ...props }:
         setSettings(next)
         onChange(next)
       }}
+      permissionsBookmarks={props.permissionsBookmarks ?? permissionsBookmarks}
+      permissionsConsentState={props.permissionsConsentState ?? false}
+      permissionsFirefox={props.permissionsFirefox ?? false}
+      permissionsLocationState={props.permissionsLocationState ?? 'prompt'}
       settings={settings}
     />
   )
@@ -158,6 +164,72 @@ export const FromNewerVersion: Story = {
 }
 
 export const Photo: Story = { args: { background: { ...DEFAULT_BACKGROUND, kind: 'photo' } } }
+
+const permissions = { initialSection: 'permissions' as const }
+
+export const PermissionsGranted: Story = {
+  args: {
+    ...permissions,
+    permissionsBookmarks: createFakeBookmarksPort({ granted: true }),
+    permissionsConsentState: true,
+    permissionsFirefox: true,
+    permissionsLocationState: 'granted',
+  },
+}
+
+export const PermissionsNoneGranted: Story = {
+  args: {
+    ...permissions,
+    permissionsBookmarks: createFakeBookmarksPort(),
+    permissionsConsentState: false,
+    permissionsFirefox: true,
+    permissionsLocationState: 'prompt',
+  },
+}
+
+export const PermissionsLocationBlocked: Story = {
+  args: {
+    ...permissions,
+    permissionsBookmarks: createFakeBookmarksPort(),
+    permissionsFirefox: false,
+    permissionsLocationState: 'denied',
+  },
+}
+
+export const PermissionsFirefoxWithConsent: Story = {
+  args: {
+    ...permissions,
+    permissionsBookmarks: createFakeBookmarksPort({ granted: true }),
+    permissionsConsentState: true,
+    permissionsFirefox: true,
+    permissionsLocationState: 'prompt',
+  },
+}
+
+export const PermissionsFirefoxWithoutConsent: Story = {
+  args: {
+    ...permissions,
+    permissionsBookmarks: createFakeBookmarksPort(),
+    permissionsConsentState: false,
+    permissionsFirefox: true,
+    permissionsLocationState: 'prompt',
+  },
+}
+
+export const PermissionsRefusal: Story = {
+  args: {
+    ...permissions,
+    permissionsBookmarks: {
+      ...createFakeBookmarksPort(),
+      request: async () => false,
+    },
+    permissionsFirefox: false,
+    permissionsLocationState: 'prompt',
+  },
+  play: async ({ canvasElement }) => {
+    await userEvent.click(within(canvasElement).getByRole('button', { name: 'Grant Bookmarks' }))
+  },
+}
 
 export const Colour: Story = { args: { background: { ...DEFAULT_BACKGROUND, kind: 'colour' } } }
 

@@ -3,6 +3,7 @@ import { useEffect, useId, useMemo, useRef, useState } from 'preact/hooks'
 import { presentFavourites } from '@/backdrop/favourites'
 import { type Background, DEFAULT_BACKGROUND, displayKind } from '@/backdrop/storage'
 import { useFavourites } from '@/backdrop/useFavourites'
+import type { BookmarksPort } from '@/bookmarks/types'
 import { Callout } from '@/components/Callout/Callout'
 import { ColourPicker } from '@/components/ColourPicker/ColourPicker'
 import { MultiSelect } from '@/components/Dropdown/MultiSelect'
@@ -26,6 +27,7 @@ import { Choice } from '@/widgetSystem/controls/Choice'
 import { Switch } from '@/widgetSystem/controls/Switch'
 
 import { Gallery } from './Gallery'
+import { PermissionsSection, type PermissionState } from './PermissionsSection'
 
 const FREQUENCY_LABELS: Record<Frequency, string> = {
   '1h': 'Every hour',
@@ -49,6 +51,7 @@ const NEVER = 'never'
 const SECTIONS = [
   ['photos', 'Background'],
   ['general', 'General'],
+  ['permissions', 'Permissions'],
 ] as const
 
 export type SectionId = (typeof SECTIONS)[number][0]
@@ -318,6 +321,10 @@ type SettingsPanelProps = {
   onClose: () => void
   onPreviewColour?: (colour: string | null) => void
   onSelectPhoto?: (id: string) => void
+  permissionsBookmarks?: BookmarksPort
+  permissionsConsentState?: boolean
+  permissionsFirefox?: boolean
+  permissionsLocationState?: PermissionState
   /** Every photo in the manifest, for the gallery. */
   photos: readonly Photo[]
   /**
@@ -349,6 +356,10 @@ export function SettingsPanel({
   onClose,
   onPreviewColour,
   onSelectPhoto = () => {},
+  permissionsBookmarks,
+  permissionsConsentState,
+  permissionsFirefox,
+  permissionsLocationState,
   photos,
   readOnly = false,
   saveOutcome,
@@ -456,7 +467,7 @@ export function SettingsPanel({
         </button>
       </header>
 
-      {readOnly && (
+      {readOnly && section !== 'permissions' && (
         <p class="settings__note settings__readonly" id={readOnlyId}>
           {UPDATE_TO_CHANGE}
         </p>
@@ -499,32 +510,41 @@ export function SettingsPanel({
               {UPDATE_TO_CHANGE}
             </p>
           )}
-          <fieldset
-            aria-describedby={
-              readOnly || (section === 'photos' && backgroundReadOnly) ? readOnlyId : undefined
-            }
-            class="settings__fieldset"
-            disabled={
-              readOnly || (section === 'photos' && (backgroundReadOnly || !backgroundLoaded))
-            }
-          >
-            {section === 'photos' && (
-              <BackgroundSection
-                background={background}
-                currentId={currentId}
-                onChange={(next) => {
-                  if (backgroundLoaded) onBackgroundChange(next)
-                }}
-                onPreviewColour={onPreviewColour}
-                onSelectPhoto={onSelectPhoto}
-                onSettingsChange={onChange}
-                photos={photos}
-                saveOutcome={saveOutcome}
-                settings={known}
-              />
-            )}
-            {section === 'general' && <GeneralSection onChange={onChange} settings={known} />}
-          </fieldset>
+          {section === 'permissions' ? (
+            <PermissionsSection
+              bookmarks={permissionsBookmarks}
+              consentState={permissionsConsentState}
+              firefox={permissionsFirefox}
+              locationState={permissionsLocationState}
+            />
+          ) : (
+            <fieldset
+              aria-describedby={
+                readOnly || (section === 'photos' && backgroundReadOnly) ? readOnlyId : undefined
+              }
+              class="settings__fieldset"
+              disabled={
+                readOnly || (section === 'photos' && (backgroundReadOnly || !backgroundLoaded))
+              }
+            >
+              {section === 'photos' && (
+                <BackgroundSection
+                  background={background}
+                  currentId={currentId}
+                  onChange={(next) => {
+                    if (backgroundLoaded) onBackgroundChange(next)
+                  }}
+                  onPreviewColour={onPreviewColour}
+                  onSelectPhoto={onSelectPhoto}
+                  onSettingsChange={onChange}
+                  photos={photos}
+                  saveOutcome={saveOutcome}
+                  settings={known}
+                />
+              )}
+              {section === 'general' && <GeneralSection onChange={onChange} settings={known} />}
+            </fieldset>
+          )}
           {section === 'general' && <EditPointer onClose={onClose} />}
         </div>
       </div>

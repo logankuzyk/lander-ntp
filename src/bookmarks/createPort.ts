@@ -24,6 +24,7 @@ type PermissionsApi = {
   contains?: (details: PermissionDetails) => Promise<boolean>
   onAdded: BrowserEvent
   onRemoved: BrowserEvent
+  remove?: (details: PermissionDetails) => Promise<boolean>
   request?: (details: PermissionDetails) => Promise<boolean>
 }
 
@@ -54,6 +55,8 @@ export function createBookmarksPort({ bookmarks, permissions }: PortApis): Bookm
         ? { folderTitle: current.title, items: bookmarkItems(current) }
         : { need: 'folder' }
     },
+    remove: async () =>
+      permissions.remove ? Boolean(await permissions.remove(PERMISSION)) : false,
     request: async () =>
       permissions.request ? Boolean(await permissions.request(PERMISSION)) : false,
     watch: (onChange) => {

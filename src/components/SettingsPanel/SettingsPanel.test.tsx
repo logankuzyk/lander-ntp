@@ -1,5 +1,6 @@
-import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/preact'
-import { describe, expect, it, vi } from 'vitest'
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/preact'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { browser } from 'wxt/browser'
 import { fakeBrowser } from 'wxt/testing/fake-browser'
 
 import { favouritesItem } from '@/backdrop/favourites'
@@ -10,6 +11,8 @@ import type { PhotoSettings } from '@/photos/rotation'
 import type { Photo } from '@/photos/schema'
 import { DEFAULT_SETTINGS, type Settings } from '@/settings/schema'
 import { makePhoto } from '@/test/fixtures'
+import { device, permissionEvents } from '@/test/permissions'
+import { BOOKMARKS_PERMISSION_REFUSAL_TEXT } from '@/widgets/Bookmarks/definition'
 
 import { SettingsPanel } from './SettingsPanel'
 
@@ -29,14 +32,18 @@ const renderPanel = ({
   background = DEFAULT_BACKGROUND,
   backgroundLoaded = true,
   backgroundReadOnly = false,
+  initialSection,
   overrides = {},
   photos = PHOTOS,
+  readOnly = false,
 }: {
   background?: Background
   backgroundLoaded?: boolean
   backgroundReadOnly?: boolean
+  initialSection?: 'general' | 'permissions' | 'photos'
   overrides?: Partial<Settings>
   photos?: Photo[]
+  readOnly?: boolean
 } = {}) => {
   const onChange = vi.fn()
   const onBackgroundChange = vi.fn()
@@ -49,12 +56,14 @@ const renderPanel = ({
       backgroundLoaded={backgroundLoaded}
       backgroundReadOnly={backgroundReadOnly}
       currentId="a"
+      initialSection={initialSection}
       onBackgroundChange={onBackgroundChange}
       onChange={onChange}
       onClose={onClose}
       onPreviewColour={onPreviewColour}
       onSelectPhoto={onSelectPhoto}
       photos={photos}
+      readOnly={readOnly}
       settings={{ ...settings, ...overrides }}
     />,
   )
@@ -66,9 +75,223 @@ const withPhotos = (changes: Partial<PhotoSettings>): Settings => ({
   photos: { ...settings.photos, ...changes },
 })
 
-const openSection = (name: string) => fireEvent.click(screen.getByRole('tab', { name }))
+const openSection = (name: string) =>
+  fireEvent.click(within(screen.getByRole('tablist')).getByRole('tab', { name }))
 
 describe('SettingsPanel', () => {
+  beforeEach(() => {
+    permissionEvents()
+    vi.spyOn(browser.permissions, 'contains').mockResolvedValue(false as never)
+    vi.spyOn(browser.permissions, 'remove').mockImplementation(async () => true as never)
+  })
+
+  afterEach(() => {
+    cleanup()
+    vi.unstubAllEnvs()
+    vi.unstubAllGlobals()
+    vi.restoreAllMocks()
+  })
+
+  it('shows the required Storage permission on its Permissions page', async () => {
+    await fakeBrowser.storage.sync.clear()
+    renderPanel()
+
+    openSection('Permissions')
+
+    expect(await screen.findByRole('list')).toBeTruthy()
+    expect(screen.getByText('Storage')).toBeTruthy()
+    expect(screen.getByText('Required')).toBeTruthy()
+    expect(
+      screen.getByText('Keeps settings and caches on this device and in browser sync.'),
+    ).toBeTruthy()
+    expect(screen.queryByRole('button', { name: /Storage/ })).toBeNull()
+  })
+
+  it('does not show the settings update note on Permissions when stored data is newer', () => {
+    renderPanel({ initialSection: 'permissions', readOnly: true })
+
+    expect(screen.queryByText('Update Lander to change this.')).toBeNull()
+    expect(screen.getByText('Storage')).toBeTruthy()
+  })
+
+  it('explains a refused Bookmarks grant and clears the explanation on retry', async () => {
+    let answerRetry: (granted: boolean) => void = () => {}
+    const request = vi
+      .spyOn(browser.permissions, 'request')
+      .mockResolvedValueOnce(false as never)
+      .mockImplementationOnce(
+        () =>
+          new Promise((resolve) => {
+            answerRetry = resolve
+          }),
+      )
+    renderPanel({ initialSection: 'permissions' })
+
+    const button = await screen.findByRole('button', { name: 'Grant Bookmarks' })
+    fireEvent.click(button)
+
+    const refusal = await screen.findByText('Access was denied. Press to try again.')
+    expect(button.getAttribute('aria-describedby')).toBe(refusal.id)
+    expect(within(button.closest('li')!).getByText('Not granted')).toBeTruthy()
+
+    fireEvent.click(button)
+    expect(request).toHaveBeenCalledTimes(2)
+    expect(screen.queryByText('Access was denied. Press to try again.')).toBeNull()
+    expect(button.hasAttribute('aria-describedby')).toBe(false)
+    await act(async () => answerRetry(false))
+  })
+
+  it('lets the user grant and revoke Bookmarks access from Permissions', async () => {
+    await fakeBrowser.storage.sync.clear()
+    let granted = false
+    const events = permissionEvents()
+    for (const name of [
+      'onChanged',
+      'onChildrenReordered',
+      'onCreated',
+      'onImportBegan',
+      'onImportEnded',
+      'onMoved',
+      'onRemoved',
+    ] as const) {
+      vi.spyOn(browser.bookmarks[name], 'addListener').mockImplementation(() => {})
+      vi.spyOn(browser.bookmarks[name], 'removeListener').mockImplementation(() => {})
+    }
+    vi.spyOn(browser.permissions, 'contains').mockImplementation(async () => granted as never)
+    const request = vi.spyOn(browser.permissions, 'request').mockImplementation(async () => {
+      granted = true
+      events.fire('onAdded')
+      return true as never
+    })
+    const remove = vi
+      .spyOn(browser.permissions, 'remove')
+      .mockRejectedValueOnce(new Error('remove failed'))
+      .mockImplementation(async () => {
+        granted = false
+        return true
+      })
+    renderPanel()
+    openSection('Permissions')
+
+    const grant = await screen.findByRole('button', { name: 'Grant Bookmarks' })
+    fireEvent.click(grant)
+    expect(request).toHaveBeenCalledWith({ permissions: ['bookmarks'] })
+    expect(await screen.findByRole('button', { name: 'Revoke Bookmarks' })).toBeTruthy()
+    expect(screen.queryByText('Access was denied. Press to try again.')).toBeNull()
+    await act(async () => new Promise<void>((resolve) => setTimeout(resolve, 150)))
+
+    fireEvent.click(screen.getByRole('button', { name: 'Revoke Bookmarks' }))
+    await act(() => Promise.resolve())
+    expect(screen.getByRole('button', { name: 'Revoke Bookmarks' })).toBeTruthy()
+
+    fireEvent.click(screen.getByRole('button', { name: 'Revoke Bookmarks' }))
+    expect(remove).toHaveBeenCalledWith({ permissions: ['bookmarks'] })
+    expect(await screen.findByRole('button', { name: 'Grant Bookmarks' })).toBeTruthy()
+  })
+
+  it('shows and updates the browser managed Location state', async () => {
+    const currentLocation = device('granted')
+    renderPanel()
+    openSection('Permissions')
+
+    const row = screen.getByText('Location').closest('li')!
+    expect(await within(row).findByText('Granted')).toBeTruthy()
+    expect(within(row).getByText("Change this in your browser's site settings.")).toBeTruthy()
+
+    act(() => currentLocation.set('denied'))
+
+    expect(await within(row).findByText('Blocked')).toBeTruthy()
+    expect(within(row).queryByRole('button', { name: 'Grant Location' })).toBeNull()
+  })
+
+  it('shows the browser-reported Location state after a refused prompt', async () => {
+    const currentLocation = device('prompt')
+    currentLocation.getCurrentPosition.mockImplementation((_success, error) => {
+      currentLocation.status.state = 'denied'
+      error?.()
+    })
+    renderPanel()
+    openSection('Permissions')
+
+    const row = screen.getByText('Location').closest('li')!
+    fireEvent.click(await within(row).findByRole('button', { name: 'Grant Location' }))
+
+    expect(await within(row).findByText('Blocked')).toBeTruthy()
+  })
+
+  it('shows, revokes, and tracks the Firefox Weather place permission', async () => {
+    vi.stubEnv('BROWSER', 'firefox')
+    let granted = true
+    vi.spyOn(browser.permissions, 'contains').mockImplementation(async (details) =>
+      JSON.stringify(details).includes('locationInfo') ? granted : false,
+    )
+    const remove = vi.spyOn(browser.permissions, 'remove').mockImplementation(async (details) => {
+      granted = false
+      return JSON.stringify(details).includes('locationInfo')
+    })
+    renderPanel()
+    openSection('Permissions')
+
+    const row = screen.getByText('Weather place').closest('li')!
+    expect(await within(row).findByText('Granted')).toBeTruthy()
+    fireEvent.click(within(row).getByRole('button', { name: 'Revoke Weather place' }))
+
+    expect(remove).toHaveBeenCalledWith({ data_collection: ['locationInfo'] })
+    expect(await within(row).findByRole('button', { name: 'Grant Weather place' })).toBeTruthy()
+  })
+
+  it('updates Weather place when Firefox consent is removed outside the page', async () => {
+    vi.stubEnv('BROWSER', 'firefox')
+    const events = permissionEvents()
+    let granted = true
+    vi.spyOn(browser.permissions, 'contains').mockImplementation(
+      async (details) => JSON.stringify(details).includes('locationInfo') && granted,
+    )
+    renderPanel({ initialSection: 'permissions' })
+    const row = screen.getByText('Weather place').closest('li')!
+    await within(row).findByRole('button', { name: 'Revoke Weather place' })
+
+    granted = false
+    act(() => events.fire('onRemoved'))
+
+    expect(await within(row).findByRole('button', { name: 'Grant Weather place' })).toBeTruthy()
+    expect(within(row).getByText('Not granted')).toBeTruthy()
+  })
+
+  it('keeps the Firefox permission state after a rejected action and clears refusal on retry', async () => {
+    vi.stubEnv('BROWSER', 'firefox')
+    const events = permissionEvents()
+    let granted = false
+    vi.spyOn(browser.permissions, 'contains').mockImplementation(async (details) =>
+      JSON.stringify(details).includes('locationInfo') ? granted : false,
+    )
+    const request = vi
+      .spyOn(browser.permissions, 'request')
+      .mockRejectedValueOnce(new Error('request failed'))
+      .mockImplementationOnce(async () => {
+        granted = true
+        events.fire('onAdded')
+        return true as never
+      })
+    renderPanel()
+    openSection('Permissions')
+
+    const row = screen.getByText('Weather place').closest('li')!
+    const button = within(row).getByRole('button', { name: 'Grant Weather place' })
+    fireEvent.click(button)
+    const refusal = await within(row).findByText(BOOKMARKS_PERMISSION_REFUSAL_TEXT)
+    expect(button.getAttribute('aria-describedby')).toBe(refusal.id)
+
+    fireEvent.click(button)
+    expect(request).toHaveBeenCalledTimes(2)
+    expect(await within(row).findByRole('button', { name: 'Revoke Weather place' })).toBeTruthy()
+    expect(within(row).queryByText(BOOKMARKS_PERMISSION_REFUSAL_TEXT)).toBeNull()
+
+    vi.spyOn(browser.permissions, 'remove').mockRejectedValueOnce(new Error('remove failed'))
+    fireEvent.click(within(row).getByRole('button', { name: 'Revoke Weather place' }))
+    expect(await within(row).findByRole('button', { name: 'Revoke Weather place' })).toBeTruthy()
+  })
+
   describe('Favourites only', () => {
     it('can turn Favourites only on while a photo is held', async () => {
       await fakeBrowser.storage.sync.clear()
@@ -225,7 +448,7 @@ describe('SettingsPanel', () => {
       renderPanel()
 
       const tabs = screen.getAllByRole('tab')
-      expect(tabs.map((tab) => tab.textContent)).toEqual(['Background', 'General'])
+      expect(tabs.map((tab) => tab.textContent)).toEqual(['Background', 'General', 'Permissions'])
       expect(screen.getByRole('tab', { selected: true }).textContent).toBe('Background')
       expect(screen.getByRole('tabpanel', { name: 'Background' })).toBeTruthy()
     })
@@ -252,7 +475,7 @@ describe('SettingsPanel', () => {
       expect(screen.getByRole('tab', { selected: true }).textContent).toBe('Background')
 
       fireEvent.keyDown(document.activeElement as HTMLElement, { key: 'End' })
-      expect(screen.getByRole('tab', { selected: true }).textContent).toBe('General')
+      expect(screen.getByRole('tab', { selected: true }).textContent).toBe('Permissions')
 
       fireEvent.keyDown(document.activeElement as HTMLElement, { key: 'ArrowDown' })
       expect(screen.getByRole('tab', { selected: true }).textContent).toBe('Background')

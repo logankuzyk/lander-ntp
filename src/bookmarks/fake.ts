@@ -40,6 +40,12 @@ export function createFakeBookmarksPort({
         ? { folderTitle: folder.title, items: bookmarkItems(folder) }
         : { need: 'folder' as const }
     },
+    remove: async () => {
+      if (!supported || !hasGrant) return false
+      hasGrant = false
+      notify(true)
+      return true
+    },
     request: async () => {
       if (supported) hasGrant = true
       notify(true)
