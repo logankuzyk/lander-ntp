@@ -21,6 +21,14 @@ function ClockView({ options, page }: WidgetViewProps<ClockOptions>) {
 }
 
 export const clockDefinition: WidgetDefinition<ClockOptions> = {
+  details: ({ showDate, showSeconds }) =>
+    showDate && showSeconds
+      ? 'With seconds and the date'
+      : showSeconds
+        ? 'With seconds'
+        : showDate
+          ? 'With the date'
+          : undefined,
   name: 'Clock',
   // The wording is copied from the settings panel; the page-wide switch comes last, as the
   // Weather's does. Defaults come from today's settings, so those cannot drift.

@@ -3,14 +3,14 @@ import { createContext } from 'preact'
 import { useCallback, useContext, useEffect, useMemo, useRef, useState } from 'preact/hooks'
 
 import { useEditMode } from '@/components/EditMode/useEditMode'
-import { setOptions, setSize } from '@/layout/slots'
-import type { Layout, PlacedWidget } from '@/layout/slots'
+import type { Layout } from '@/layout/slots'
 
-import type { PageValueName, PageValues, WidgetSize } from './definition'
+import type { PageValueName, PageValues } from './definition'
 import { widgetBox } from './focusBox'
 import { accessibleName } from './name'
 import { readOptions } from './options'
 import { OptionsPopover } from './OptionsPopover'
+import { useWidgetChanges } from './useWidgetChanges'
 
 /** What a Widget's box needs of the options popover: whether there is one, and how to open it. */
 export type OptionsPopoverControls = {
@@ -40,31 +40,6 @@ export const useOptionsPopover = () => useContext(OptionsPopoverContext)
 
 /** The Widget's box on the page, by the id it is stored under: found when it is needed. */
 const boxOf = (id: string) => () => widgetBox(id)
-
-/** The Widget this Layout stores under `id`, if this version can place it. */
-function placedIn(layout: Layout, id: string): PlacedWidget | undefined {
-  for (const widget of layout.widgets) {
-    if (widget.kind !== 'malformed' && widget.placed.id === id) return widget.placed
-  }
-  return undefined
-}
-
-const isRecord = (value: unknown): value is Record<string, unknown> =>
-  typeof value === 'object' && value !== null && !Array.isArray(value)
-
-/** Whether two stored values are the same, whatever order an object's keys are in. */
-function same(a: unknown, b: unknown): boolean {
-  if (Array.isArray(a) && Array.isArray(b)) {
-    return a.length === b.length && a.every((item, index) => same(item, b[index]))
-  }
-  if (isRecord(a) && isRecord(b)) {
-    const keys = Object.keys(a)
-    return (
-      keys.length === Object.keys(b).length && keys.every((key) => key in b && same(a[key], b[key]))
-    )
-  }
-  return a === b
-}
 
 type OpenOptions = {
   /** Whether it was opened in edit mode: leaving edit mode closes only what it opened. */
@@ -97,12 +72,7 @@ type OptionsPopoverProviderProps = {
  * and closing are the page's business, so the boxes (inside `children`) ask for them through
  * `useOptionsPopover`; where a change goes is this component's:
  *
- * - A change to the Widget's options is the form's `writeOptions` result, laid over what is
- *   stored for the Widget (`setOptions`), and the whole Layout is committed in one save, which
- *   writes `sync:layout` and nothing else. The first one stores the Layout worked out from the
- *   settings, with their Slots and stored order. A change
- *   that changes nothing is not saved. The Layout the next change starts from is the one just
- *   committed, not the one of the last render, so two changes in a row both land.
+ * - A change to the Widget's options or size goes to the Layout (see `useWidgetChanges`).
  * - A page-wide value goes to the page (`onPageValueChange`), not to the Layout.
  * - Nothing is committed before the stored Layout has arrived, or while it may not be changed
  *   (a newer version wrote it): the popover then shows the options with every control off.
@@ -160,46 +130,7 @@ export function OptionsPopoverProvider({
     if (opened && !target) close()
   }, [close, opened, target])
 
-  // What each change starts from: the Layout as of the last change made, so a second change
-  // before the page has drawn the first still has it. Each render brings it up to date.
-  const latest = useRef(layout)
-  latest.current = layout
-  const change = (id: string, next: Record<string, unknown>): Promise<boolean> => {
-    if (!loaded) return Promise.resolve(false)
-    const base = latest.current
-    const result = setOptions({ layout: base, readOnly: !canChange }, id, next)
-    if (!result.ok) return Promise.resolve(false)
-    // Nothing to save when no option is different.
-    const was = placedIn(base, id)?.options
-    const now = placedIn(result.layout, id)?.options
-    if (same(was, now)) return Promise.resolve(true)
-    latest.current = result.layout
-    const outcome = commit(result.layout)
-    return outcome && typeof (outcome as Promise<unknown>).then === 'function'
-      ? (outcome as Promise<string>).then((saved) => {
-          if (saved !== 'saved' && saved !== 'superseded' && latest.current === result.layout) {
-            latest.current = base
-          }
-          return saved === 'saved' || saved === 'superseded'
-        })
-      : Promise.resolve(true)
-  }
-
-  const changeSize = (id: string, size: WidgetSize) => {
-    if (!loaded) return
-    const base = latest.current
-    const result = setSize({ layout: base, readOnly: !canChange }, id, size)
-    if (!result.ok || result.layout === base) return
-    latest.current = result.layout
-    const outcome = commit(result.layout)
-    if (outcome && typeof (outcome as Promise<unknown>).then === 'function') {
-      void (outcome as Promise<string>).then((saved) => {
-        if (saved !== 'saved' && saved !== 'superseded' && latest.current === result.layout) {
-          latest.current = base
-        }
-      })
-    }
-  }
+  const { changeOptions, changeSize } = useWidgetChanges({ canChange, commit, layout, loaded })
 
   const controls = useMemo<OptionsPopoverControls>(
     () => ({ available: true, close, open, openId: target ? openedId : null, toggle }),
@@ -221,7 +152,7 @@ export function OptionsPopoverProvider({
             target.definition,
             readOptions(target.definition, target.placed.options),
           )}
-          onChange={(next) => change(opened.id, next)}
+          onChange={(next) => changeOptions(opened.id, next)}
           onClose={close}
           onPageValueChange={onPageValueChange}
           onSizeChange={(size) => changeSize(opened.id, size)}

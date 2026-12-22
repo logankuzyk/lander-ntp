@@ -348,6 +348,14 @@ export function App() {
               // An update's walk brings its own stops.
               tourAsks={!(entry.tour && entry.tour.stops)}
               tourProgress={entry.tour || undefined}
+              widgets={{
+                commit,
+                layout,
+                loaded: settingsLoaded && layoutLoaded,
+                onPageValueChange: setPageValue,
+                page: pageValues(settings),
+                pageValuesDisabled: !settingsLoaded || settingsReadOnly,
+              }}
             />
           )}
           {onboarding && !onboarding.welcomed && (

@@ -71,12 +71,11 @@ describe('settings panel stories', () => {
     expect(screen.getByRole('tabpanel').querySelector('fieldset[disabled]')).not.toBeNull()
   })
 
-  it('points to Edit in General, and in no other story has anything of the Clock or the Weather', () => {
+  it('has nothing of the Clock or the Weather in a story about the page', () => {
     renderStory('General')
 
-    expect(screen.getByText('Clock and Weather options are on the widgets now.')).toBeTruthy()
-    expect(screen.getByRole('button', { name: 'Edit' })).toBeTruthy()
     expect(screen.queryByRole('tab', { name: /clock|weather/i })).toBeNull()
+    expect(screen.queryByRole('button', { name: 'Arrange them on the page' })).toBeNull()
   })
 
   it('keeps the settings in state, so a switch responds', () => {

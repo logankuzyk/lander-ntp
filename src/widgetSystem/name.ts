@@ -1,6 +1,8 @@
 import type { Layout } from '@/layout/slots'
+import type { DrawableWidget } from '@/layout/slots/readingOrder'
 
 import type { DefinitionOf } from './definition'
+import { readOptions } from './options'
 
 /**
  * What a Widget's box is called to a screen reader, and what its frame says in edit mode: the
@@ -37,4 +39,38 @@ export function unknownWidgetName(layout: Layout, id: string): string {
   return ofType.length > 1
     ? `Unknown widget, ${type} ${ofType.indexOf(own) + 1}`
     : `Unknown widget, ${type}`
+}
+
+/** What a row of the settings' list says: the Widget's name, and what is chosen for it. */
+export type RowName = { name: string; summary: string }
+
+/**
+ * The rows of the settings' list, by the id of each Widget, for Widgets in the order they are
+ * listed. A Weather is told from another by its place and Bookmarks by their folder; only when
+ * nothing on two rows differs are they numbered ("Clock 1", "Clock 2").
+ */
+export function listNames(
+  layout: Layout,
+  widgets: readonly DrawableWidget[],
+): ReadonlyMap<string, RowName> {
+  const rows = widgets.map((widget) => {
+    if (widget.kind !== 'known') {
+      return {
+        id: widget.placed.id,
+        name: unknownWidgetName(layout, widget.placed.id),
+        summary: 'Needs a newer version of Lander',
+      }
+    }
+    const { definition, placed } = widget
+    const options = readOptions(definition, placed.options)
+    const summary = (definition.details ?? definition.summary)?.(options)?.trim() ?? ''
+    return { id: placed.id, name: definition.name, summary }
+  })
+  return new Map(
+    rows.map((row) => {
+      const alike = rows.filter(({ name, summary }) => name === row.name && summary === row.summary)
+      const name = alike.length > 1 ? `${row.name} ${alike.indexOf(row) + 1}` : row.name
+      return [row.id, { name, summary: row.summary }]
+    }),
+  )
 }

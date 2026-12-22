@@ -1,4 +1,5 @@
 import type { Slot } from '@/layout/slots'
+import { slotName } from '@/layout/slots/names'
 
 /**
  * What the page says, to people who cannot see it, while a Widget is picked up from the keyboard
@@ -17,13 +18,13 @@ const NUMBERS = ['one', 'two', 'three', 'four', 'five', 'six', 'seven', 'eight']
 const ordinal = (n: number) => ORDINALS[n - 1] ?? `number ${n}`
 const number = (n: number) => NUMBERS[n - 1] ?? String(n)
 
-/** "top left, second of three", or the Slot alone when nothing else is in it. */
+/** "Top left, second of three", or the Slot alone when nothing else is in it. */
 function where({ at, count, slot }: SpokenPlace): string {
-  const name = slot === 'middle-centre' ? 'middle' : slot.replace('-', ' ')
+  const name = slotName(slot)
   return count === 1 ? name : `${name}, ${ordinal(at)} of ${number(count)}`
 }
 
-const sentence = (text: string) => `${text[0]?.toUpperCase()}${text.slice(1)}.`
+const sentence = (text: string) => `${text}.`
 
 /** Said when a Widget is picked up: where it is and the keys that act on it. */
 export const pickedUp = (name: string, place: SpokenPlace) =>

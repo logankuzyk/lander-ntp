@@ -1354,9 +1354,94 @@ body {
   opacity: 0.55;
 }
 
-/* Under the section, a block clear of it, like the sections from each other. */
-.popover .settings__edit {
-  margin-top: var(--popover-block);
+/* The button to edit mode and then the list, a block apart as sections are. */
+.settings__widgets {
+  display: flex;
+  flex-direction: column;
+  align-items: stretch;
+  gap: var(--popover-block);
+}
+
+.settings__widgets > .settings__link {
+  align-self: start;
+}
+
+.settings__widgets section + section {
+  margin-top: 0;
+}
+
+.widget-list {
+  display: flex;
+  flex-direction: column;
+  gap: 0.25rem;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.widget-list__item {
+  /* Room for the row's focus ring when it is scrolled to the edge of the section. */
+  scroll-margin: 0.25rem;
+  border-radius: 0.5rem;
+  background: rgb(255 255 255 / 7%);
+}
+
+.widget-list__row {
+  display: flex;
+  align-items: center;
+  gap: 0.75rem;
+  width: 100%;
+  min-height: 2.25rem;
+  padding: 0.25rem 0.625rem;
+  border: 0;
+  border-radius: 0.5rem;
+  background: none;
+  color: inherit;
+  font: inherit;
+  text-align: left;
+}
+
+button.widget-list__row {
+  cursor: pointer;
+}
+
+button.widget-list__row:hover {
+  background: rgb(255 255 255 / 7%);
+}
+
+.widget-list__name {
+  flex: none;
+  max-width: 60%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.widget-list__summary {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  opacity: 0.65;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.widget-list__chevron {
+  flex: none;
+  margin-left: auto;
+  opacity: 0.65;
+}
+
+.widget-list__row[aria-expanded='true'] .widget-list__chevron {
+  transform: rotate(180deg);
+}
+
+/* Its rows as far apart as in the popover. */
+.widget-list__form {
+  display: flex;
+  flex-direction: column;
+  gap: var(--popover-gap);
+  padding: 0.25rem 0.625rem 0.75rem;
 }
 
 .settings__link {
