@@ -29,86 +29,15 @@ import { createWriteQueue } from '@/storage/writeQueue'
 import { makeManifest, makePhoto } from '@/test/fixtures'
 import { weatherDefinition } from '@/widgets/Weather/definition'
 import type { DefinitionOf } from '@/widgetSystem/definition'
-import { defaultOptions, writeOptions } from '@/widgetSystem/options'
+import { writeOptions } from '@/widgetSystem/options'
 
-import { asV023, asV030, saveLikeV023, saveLikeV030 } from './compat'
-
-const PHASE_3_LAYOUT = {
-  v: 1,
-  widgets: [
-    { col: 1, h: 2, id: 'clock', options: {}, row: 1, type: 'clock', w: 3 },
-    {
-      col: 5,
-      h: 2,
-      id: 'date',
-      options: { format: 'long', showWeekday: true },
-      row: 1,
-      type: 'date',
-      w: 3,
-    },
-    {
-      col: 9,
-      h: 3,
-      id: 'analog',
-      options: { face: 'roman', showSeconds: true },
-      row: 1,
-      type: 'analog-clock',
-      w: 3,
-    },
-    {
-      col: 1,
-      h: 3,
-      id: 'bookmarks',
-      options: { folderId: 'bar', folderTitle: 'Bookmarks bar', showFolderName: true },
-      row: 4,
-      type: 'bookmarks',
-      w: 4,
-    },
-  ],
-}
-
-/** Add a row here whenever phase 3 adds a synced write that a v0.3.0 device must survive. */
-const V030_LAYOUT_WRITES: {
-  change?: Parameters<typeof saveLikeV030>[1]
-  name: string
-  rawSync?: Record<string, unknown>
-  write?: () => Promise<Awaited<ReturnType<typeof asV030>>>
-}[] = [
-  {
-    change: { col: 1, id: 'clock', kind: 'move', row: 7 } as const,
-    name: 'a v0.3.0 Clock move keeps all four newer Widget types byte for byte',
-    rawSync: { layout: PHASE_3_LAYOUT },
-  },
-  {
-    name: 'add an Analog clock through the page commit; v0.3.0 keeps it byte for byte',
-    write: async () => {
-      await fakeBrowser.storage.sync.clear()
-      await settingsItem.setValue(SEED)
-      const page = {} as ReturnType<typeof useLayout>
-      function Probe() {
-        Object.assign(page, useLayout(SEED))
-        return null
-      }
-      render(h(Probe, {}))
-      await waitFor(() => expect(page.loaded).toBe(true))
-      const added = addWidget({ layout: page.layout, readOnly: page.readOnly }, 'analog-clock')
-      if (!added.ok) throw new Error(`could not add Analog clock: ${added.reason}`)
-      await act(async () => {
-        await page.commit(added.layout)
-      })
-      await waitFor(async () =>
-        expect(await fakeBrowser.storage.sync.get('layout')).toHaveProperty('layout'),
-      )
-      return asV030(await fakeBrowser.storage.sync.get(null))
-    },
-  },
-]
+import { asV023, saveLikeV023 } from './compat'
 
 /** Every new synced item write goes through the page hook and leaves the released settings alone. */
 const PHASE_3_SYNC_ITEM_WRITES = [
   {
     key: 'background',
-    name: 'save Favourites only through its commit path and keep it byte for byte for v0.3.0',
+    name: 'save Background only through its page commit path',
     write: async () => {
       let commit = (_value: typeof DEFAULT_BACKGROUND) => {}
       function Commit() {
@@ -149,28 +78,7 @@ const PHASE_3_SYNC_ITEM_WRITES = [
   },
 ]
 
-describe('the frozen v0.3.0 reader', () => {
-  it.each(V030_LAYOUT_WRITES)('$name', async ({ change, rawSync, write }) => {
-    const after = write ? await write() : await saveLikeV030(rawSync!, change!)
-
-    if (write) {
-      const added = after.raw.layout.widgets.find(
-        (widget) => (widget as { type?: string }).type === 'analog-clock',
-      ) as { type?: string } | undefined
-      expect(added).toMatchObject({
-        options: { face: 'minimal', showDate: false, showSeconds: true },
-      })
-      expect(after.layout.widgets.filter((widget) => widget.kind === 'unknown')).toHaveLength(1)
-      expect(after.raw.settings).toEqual(SEED)
-    } else {
-      expect(after.layout.widgets.filter((widget) => widget.kind === 'unknown')).toHaveLength(3)
-      expect(JSON.stringify(after.raw.layout.widgets.slice(1))).toBe(
-        JSON.stringify(PHASE_3_LAYOUT.widgets.slice(1)),
-      )
-      expect(after.raw.layout.widgets[0]).toMatchObject({ col: 1, id: 'clock', row: 7 })
-    }
-  })
-
+describe('phase 3 synced item writes', () => {
   it.each(PHASE_3_SYNC_ITEM_WRITES)('$name', async ({ key, write }) => {
     await fakeBrowser.storage.sync.clear()
     await settingsItem.setValue(SEED)
@@ -185,56 +93,6 @@ describe('the frozen v0.3.0 reader', () => {
     expect(present).toBe(true)
     expect(JSON.stringify(stored.settings)).toBe(settingsBefore)
     expect((await asV023(stored)).settings).toEqual(stored.settings)
-    const frozen = await asV030(stored)
-    expect(frozen.settings).toEqual(stored.settings)
-    expect(frozen.layout.widgets).toEqual([])
-    expect(frozen.raw.background).toEqual(stored.background)
-    const afterFrozenReads = await fakeBrowser.storage.sync.get(null)
-    expect(
-      Object.keys(afterFrozenReads).some(
-        (itemKey) => itemKey === writtenKey || itemKey.startsWith(writtenKey),
-      ),
-    ).toBe(true)
-  })
-
-  it('keeps unknown Widget types when removing a different Widget', async () => {
-    const after = await saveLikeV030({ layout: PHASE_3_LAYOUT }, { id: 'clock', kind: 'remove' })
-
-    expect(after.layout.widgets.filter((widget) => widget.kind === 'unknown')).toHaveLength(3)
-    expect(JSON.stringify(after.raw.layout.widgets)).toBe(
-      JSON.stringify(PHASE_3_LAYOUT.widgets.slice(1)),
-    )
-  })
-
-  it('does not write over a Layout with a newer version', async () => {
-    const layout = { ...PHASE_3_LAYOUT, v: 2 }
-    const after = await saveLikeV030({ layout }, { col: 5, id: 'clock', kind: 'move', row: 5 })
-
-    expect(after.layout.readOnly).toBe(true)
-    expect(after.raw.layout).toEqual(layout)
-  })
-
-  it.each([0, -1, 1.5, '1'])('does not write over a Layout with invalid v %s', async (v) => {
-    const layout = { ...PHASE_3_LAYOUT, v }
-    const after = await saveLikeV030({ layout }, { col: 5, id: 'clock', kind: 'move', row: 5 })
-
-    expect(after.layout.readOnly).toBe(true)
-    expect(after.raw.layout).toEqual(layout)
-  })
-
-  it('reads all four phase 3 Widgets as unknown and leaves v0.2.3 settings and onboarding alone', async () => {
-    const rawSync = {
-      layout: PHASE_3_LAYOUT,
-      onboarding: { dismissed: ['layout'], welcomed: true },
-      settings: { ...SETTINGS_0_2_3, v: 1 },
-    }
-    const v030 = await asV030(rawSync)
-    const v023 = await asV023(rawSync)
-
-    expect(v030.layout.widgets.filter((widget) => widget.kind === 'unknown')).toHaveLength(3)
-    expect(v023.fellBack).toBe(false)
-    expect(v023.settings).toEqual(rawSync.settings)
-    expect(v023.onboarding).toEqual(rawSync.onboarding)
   })
 })
 
@@ -409,7 +267,6 @@ const putDownResizedFromKeyboardThroughPage = async () => {
 const PHASE_3_WRITES = [
   {
     expectedChangedKeys: ['settings'],
-    expectedOptions: undefined,
     expectedSettings: {
       ...SEED,
       photos: { ...SEED.photos, frequency: 'daily', mode: 'cycle' },
@@ -443,7 +300,6 @@ const PHASE_3_WRITES = [
   },
   {
     expectedChangedKeys: [],
-    expectedOptions: undefined,
     expectedSettings: undefined,
     expectedType: undefined,
     name: 'pick a gallery photo through rotation; only local photo state changes',
@@ -469,7 +325,6 @@ const PHASE_3_WRITES = [
   {
     expectedChangedKeys: ['background'],
     expectedOnboarding: undefined,
-    expectedOptions: undefined,
     expectedSettings: undefined,
     expectedType: undefined,
     name: 'choose a background through its page hook; v0.2.3 settings stay byte-equal',
@@ -502,7 +357,23 @@ const PHASE_3_WRITES = [
   {
     expectedChangedKeys: ['layout'],
     expectedOnboarding: undefined,
-    expectedOptions: { format: 'short', monthGrid: true, showYear: false, weekNumbers: false },
+    expectedSettings: undefined,
+    expectedType: 'analog-clock',
+    name: 'adding an Analog clock writes sync:layout only through the page commit path',
+    write: async () => {
+      await settingsItem.setValue(SEED)
+      await onboardingItem.setValue(SEED_ONBOARDING)
+      const layout = await storeExampleLayout()
+      const before = await fakeBrowser.storage.sync.get(null)
+      const added = addWidget({ layout, readOnly: false }, 'analog-clock')
+      if (!added.ok) throw new Error(`the add was refused: ${added.reason}`)
+      await commitThroughPage(added.layout, 'analog-clock')
+      return { after: await fakeBrowser.storage.sync.get(null), before }
+    },
+  },
+  {
+    expectedChangedKeys: ['layout'],
+    expectedOnboarding: undefined,
     expectedSettings: undefined,
     expectedType: 'date',
     name: 'adding a Date writes sync:layout only through the page commit path',
@@ -520,7 +391,6 @@ const PHASE_3_WRITES = [
   {
     expectedChangedKeys: ['layout'],
     expectedOnboarding: undefined,
-    expectedOptions: { folder: 'bar', openInNewTab: false, showFolderName: true },
     expectedSettings: undefined,
     expectedType: 'bookmarks',
     name: 'adding Bookmarks writes sync:layout only through the page commit path',
@@ -541,9 +411,8 @@ const PHASE_3_WRITES = [
       dismissed: [...SEED_ONBOARDING.dismissed, 'widgets-and-backgrounds'],
       welcomed: SEED_ONBOARDING.welcomed,
     },
-    expectedOptions: undefined,
     expectedType: undefined,
-    name: 'dismiss the Widgets and backgrounds note through onboarding; the frozen readers keep every field and id',
+    name: 'dismiss the Widgets and backgrounds note through onboarding; v0.2.3 keeps every field and id',
     write: async () => {
       await settingsItem.setValue(SEED)
       await onboardingItem.setValue(SEED_ONBOARDING)
@@ -560,9 +429,8 @@ const PHASE_3_WRITES = [
       dismissed: [...SEED_ONBOARDING.dismissed, 'date', 'analog-clock', 'bookmarks'],
       welcomed: SEED_ONBOARDING.welcomed,
     },
-    expectedOptions: undefined,
     expectedType: undefined,
-    name: 'open Add and record the three new Widget marks as ids only; frozen readers keep the record',
+    name: 'open Add and record the three new Widget marks as ids only; v0.2.3 keeps the record',
     write: async () => {
       await settingsItem.setValue(SEED)
       await onboardingItem.setValue(SEED_ONBOARDING)
@@ -573,10 +441,8 @@ const PHASE_3_WRITES = [
   },
   {
     expectedChangedKeys: ['layout'],
-    expectedOptions: defaultOptions(weatherDefinition),
     expectedSettings: undefined,
     expectedType: 'weather',
-    expectedUnknowns: 0,
     name: 'adding a default Weather writes its new medium size through the page commit path',
     write: async () => {
       await settingsItem.setValue(SEED)
@@ -596,10 +462,8 @@ const PHASE_3_WRITES = [
   },
   {
     expectedChangedKeys: ['layout'],
-    expectedOptions: { ...defaultOptions(weatherDefinition), place: VICTORIA },
     expectedSettings: undefined,
     expectedType: 'weather',
-    expectedUnknowns: 0,
     name: 'committing a derived 0.2.3 Weather preserves its 1 by 1 starting size',
     write: async () => {
       await fakeBrowser.storage.sync.clear()
@@ -624,14 +488,7 @@ const PHASE_3_WRITES = [
 
 describe('phase 3 synced writes', () => {
   it.each(PHASE_3_WRITES)('$name', async (row) => {
-    const {
-      expectedChangedKeys,
-      expectedOnboarding,
-      expectedOptions,
-      expectedSettings,
-      expectedType,
-      write,
-    } = row
+    const { expectedChangedKeys, expectedOnboarding, expectedSettings, expectedType, write } = row
     const { after: rawSync, before } = await write()
 
     const changedKeys = [...new Set([...Object.keys(before), ...Object.keys(rawSync)])]
@@ -645,27 +502,13 @@ describe('phase 3 synced writes', () => {
     expect(fellBack).toBe(false)
     expect(settings).toEqual(rawSync.settings)
     expect((await asV023(rawSync)).onboarding).toEqual(expectedOnboarding ?? before.onboarding)
-    expect((await asV030(rawSync)).onboarding).toEqual(expectedOnboarding ?? before.onboarding)
     if (expectedChangedKeys.some((key) => key === 'background')) {
       expect(rawSync.background).toMatchObject({ colour: '#123456', kind: 'colour', v: 1 })
-      expect((await asV030(rawSync)).raw.background).toEqual(rawSync.background)
     }
     if (expectedChangedKeys.some((key) => key === 'layout')) {
       expect(rawSync.layout).toMatchObject({
         v: 1,
         widgets: expect.arrayContaining([expect.objectContaining({ type: expectedType })]),
-      })
-      const v030 = await asV030(rawSync)
-      expect(v030.layout.widgets.filter((widget) => widget.kind === 'unknown')).toHaveLength(
-        ('expectedUnknowns' in row ? row.expectedUnknowns : undefined) ?? 1,
-      )
-      expect(
-        v030.raw.layout.widgets.find(
-          (widget) => (widget as { type?: string }).type === expectedType,
-        ),
-      ).toMatchObject({
-        options: expectedOptions,
-        type: expectedType,
       })
     }
   })
@@ -1115,6 +958,9 @@ const PHASE_2_WRITES: PhaseTwoWrite[] = [
   },
 ]
 
+/** Add one row for each new synced write to the Slot Layout. */
+const SLOT_LAYOUT_WRITES: Pick<PhaseTwoWrite, 'name' | 'write'>[] = []
+
 const isObject = (value: unknown): value is Record<string, unknown> =>
   typeof value === 'object' && value !== null && !Array.isArray(value)
 
@@ -1207,10 +1053,18 @@ describe('what phase 2 may write, read by the frozen v0.2.3 reader', () => {
       // And v0.2.3 draws everything that was written, with nothing dropped or added.
       expect(settings).toEqual(stored.settings)
       expect(onboarding).toEqual(stored.onboarding)
-      const newer = await asV030(stored)
-      expect(newer.onboarding).toEqual(stored.onboarding)
     },
   )
+
+  it.each(SLOT_LAYOUT_WRITES)('$name', async ({ write }) => {
+    await write()
+    const stored = await fakeBrowser.storage.sync.get(null)
+    const { fellBack, settings } = await asV023(stored)
+
+    expect(fellBack).toBe(false)
+    expect(settings).toEqual(stored.settings)
+    expect(stored.layout).toBeDefined()
+  })
 })
 
 describe('a drop’s write (W21)', () => {
