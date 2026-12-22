@@ -196,6 +196,8 @@ export function restore(
 ): Changed | Refused {
   const blocked = mutable(editable)
   if (blocked) return blocked
+  if (idsOf(editable.layout).includes(removed.widget.id))
+    return { layout: editable.layout, ok: true }
   let slot = removed.widget.slot
   if (!hasRoom(slot, removed.widget)) {
     const nearest = slotsNear(slot).find((candidate) =>

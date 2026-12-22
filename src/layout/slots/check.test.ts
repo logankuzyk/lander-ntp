@@ -56,6 +56,12 @@ describe('checkLayout', () => {
 
     expect(layout.widgets.map((widget) => widget.kind)).toEqual(['malformed', 'malformed', 'known'])
   })
+
+  it.each(['future', 0])('keeps an invalid stored version %s read-only', (v) => {
+    const layout = checkLayout({ v, widgets: [] })
+    expect(layout.readOnly).toBe(true)
+    expect(add({ layout }, 'clock', () => true)).toEqual({ ok: false, reason: 'read only' })
+  })
 })
 
 describe('fromCells', () => {
@@ -168,6 +174,32 @@ describe('Slot changes', () => {
     expect(next.ok && next.layout.widgets.at(-1)).toMatchObject({ placed: { slot: 'middle-left' } })
   })
 
+  it('uses an own waiting key even when its value is falsy', () => {
+    const layout = checkLayout({ v: 2, waiting: { clock: false }, widgets: [] })
+    const added = add({ layout }, 'clock', room)
+    expect(added.ok && added.layout.waiting).toBeUndefined()
+  })
+
+  it('uses the Weather home Slot and refuses an add at exactly the Widget limit', () => {
+    const weather = add(
+      { layout: checkLayout({ v: 2, widgets: [] }) },
+      'weather',
+      (slot) => slot === 'top-right',
+    )
+    expect(weather.ok && weather.layout.widgets[0]).toMatchObject({ placed: { slot: 'top-right' } })
+
+    const eight = checkLayout({
+      v: 2,
+      widgets: Array.from({ length: 8 }, (_, index) => ({
+        id: `limit${index}`,
+        options: {},
+        slot: 'top-left',
+        type: 'future',
+      })),
+    })
+    expect(add({ layout: eight }, 'clock', room)).toEqual({ ok: false, reason: 'at limit' })
+  })
+
   it('moves within drawable order, refuses a full different Slot, and returns the same Layout for no change', () => {
     const before = checkLayout({
       v: 2,
@@ -219,6 +251,24 @@ describe('Slot changes', () => {
     expect(medium.ok && storedLayout(medium.layout).widgets[0]).not.toHaveProperty('size')
     const changed = setOptions({ layout: before }, 'clock000', { showDate: true })
     expect(changed.ok && storedLayout(changed.layout).widgets[0]?.options.showDate).toBe(true)
+  })
+
+  it('restores to the nearest Slot with room and leaves an existing id alone', () => {
+    const removedWidget = {
+      id: 'clock000',
+      options: { showDate: false, showSeconds: false },
+      slot: 'middle-centre' as const,
+      type: 'clock',
+    }
+    const empty = checkLayout({ v: 2, widgets: [] })
+    const removed = remove({ layout: checkLayout({ v: 2, widgets: [removedWidget] }) }, 'clock000')
+    if (!removed.ok) return
+    const nearest = restore({ layout: empty }, removed.removed, (slot) => slot === 'top-centre')
+    expect(nearest.ok && storedLayout(nearest.layout).widgets[0]?.slot).toBe('top-centre')
+
+    const existing = checkLayout({ v: 2, widgets: [removedWidget] })
+    const returned = restore({ layout: existing }, removed.removed, room)
+    expect(returned.ok && returned.layout).toBe(existing)
   })
 
   it('keeps eight Quick dials with long labels and URLs below the sync item limit with 1 KB spare', () => {

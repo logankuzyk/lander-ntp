@@ -55,7 +55,7 @@ export function checkLayout(raw: unknown, registry: Registry = widgetDefinition)
   })
   return {
     extra,
-    readOnly: typeof v === 'number' && v > 2,
+    readOnly: v !== undefined && (typeof v !== 'number' || !Number.isInteger(v) || v < 1 || v > 2),
     ...(waiting === undefined ? {} : { waiting: waiting as Layout['waiting'] }),
     widgets: checked,
   }
