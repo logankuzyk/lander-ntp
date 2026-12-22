@@ -71,6 +71,12 @@ export const SmallWindow: Story = {
   globals: { viewport: { isRotated: false, value: 'phone390' } },
 }
 
+/** A tall Widget at the side and a wide one in the middle, at a phone's width: one under the other. */
+export const SmallWindowCrossing: Story = {
+  beforeEach: seeded(PAGE_SEEDS.slotsCrossing),
+  globals: { viewport: { isRotated: false, value: 'phone390' } },
+}
+
 /** Too short even at the smallest scale: the page scrolls, under a Bottom bar that stays put. */
 export const Scrolls: Story = {
   beforeEach: seeded(PAGE_SEEDS.slotsFullColumn),

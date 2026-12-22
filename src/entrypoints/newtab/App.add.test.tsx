@@ -182,6 +182,32 @@ describe('App, adding a Widget from the Add menu', () => {
     expect(set).not.toHaveBeenCalled()
   })
 
+  it('says what there is room for now in an open menu, as the window changes', async () => {
+    const observers: (() => void)[] = []
+    vi.stubGlobal(
+      'ResizeObserver',
+      class {
+        constructor(callback: () => void) {
+          observers.push(callback)
+        }
+        disconnect() {}
+        observe() {}
+        unobserve() {}
+      },
+    )
+    vi.stubGlobal('innerWidth', 1440)
+    vi.stubGlobal('innerHeight', 900)
+    await drawn(v023({ clock: true, weather: false }))
+    edit()
+    fireEvent.click(screen.getByRole('button', { name: 'Add' }))
+    const bookmarks = () => screen.getByRole('menuitem', { name: /^Bookmarks/ })
+    expect(bookmarks().getAttribute('aria-disabled')).toBeNull()
+
+    vi.stubGlobal('innerHeight', 400)
+    act(() => observers.forEach((callback) => callback()))
+    expect(bookmarks().getAttribute('aria-disabled')).toBe('true')
+  })
+
   it('opens the menu with the A key in edit mode', async () => {
     await drawn(v023({ clock: true, weather: true }))
     edit()

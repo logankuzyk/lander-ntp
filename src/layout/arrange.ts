@@ -32,6 +32,7 @@ export type Change = {
 
 type Demand = { gap: number; size: number }
 type AxisStack = { groups: readonly Demand[] }
+type ThreeStacks = [AxisStack, AxisStack, AxisStack]
 type AxisLayout = { minimumLength: number; scale: number }
 type Measure = {
   groups: ArrangeItem[][]
@@ -56,11 +57,7 @@ function slot(row: Row, column: Column): Slot {
  * The scale and smallest required length for three stacks aligned on one axis. The middle one is
  * centred `offset` past the middle of what is available.
  */
-function axisLayout(
-  [start, middle, end]: [AxisStack, AxisStack, AxisStack],
-  available: number,
-  offset = 0,
-): AxisLayout {
+function axisLayout([start, middle, end]: ThreeStacks, available: number, offset = 0): AxisLayout {
   let scale = 1
   let minimumLength = 0
   /** `size * scale + gap` fits in `share` of what is available, less `taken`. */
@@ -157,10 +154,7 @@ function verticalAxis(measurement: Measure): AxisStack {
   }
 }
 
-function columnStacks(
-  column: Column,
-  measures: Record<Slot, Measure>,
-): [AxisStack, AxisStack, AxisStack] {
+function columnStacks(column: Column, measures: Record<Slot, Measure>): ThreeStacks {
   return [
     verticalAxis(measures[slot('top', column)]),
     verticalAxis(measures[slot('middle', column)]),
@@ -168,7 +162,7 @@ function columnStacks(
   ]
 }
 
-function rowStacks(row: Row, measures: Record<Slot, Measure>): [AxisStack, AxisStack, AxisStack] {
+function rowStacks(row: Row, measures: Record<Slot, Measure>): ThreeStacks {
   return [
     { groups: measures[slot(row, 'left')].widths },
     { groups: measures[slot(row, 'centre')].widths },
@@ -179,6 +173,38 @@ function rowStacks(row: Row, measures: Record<Slot, Measure>): [AxisStack, AxisS
 function emptyStack(): ArrangedStack {
   return { box: { height: 0, width: 0, x: 0, y: 0 }, items: [], scale: 1 }
 }
+
+type Place = [row: Row, column: Column]
+
+/** Every two stacks that share neither a column nor a row, and each pair as if they did. */
+function crossingPairs(measures: Record<Slot, Measure>) {
+  const none: AxisStack = { groups: [] }
+  const places = ROWS.flatMap((row) => COLUMNS.map((column): Place => [row, column]))
+  const drawn = places.filter(([row, column]) => measures[slot(row, column)].groups.length > 0)
+  return drawn.flatMap((first, index) =>
+    drawn.slice(index + 1).flatMap((second) => {
+      if (first[0] === second[0] || first[1] === second[1]) return []
+      const pick = <T>(all: readonly T[], at: 0 | 1, axis: (measurement: Measure) => AxisStack) =>
+        all.map((one) => {
+          const place = [first, second].find((each) => (each[at] as unknown) === one)
+          return place ? axis(measures[slot(...place)]) : none
+        }) as ThreeStacks
+      return [
+        {
+          asColumn: pick(ROWS, 0, verticalAxis),
+          asRow: pick(COLUMNS, 1, ({ widths }) => ({ groups: widths })),
+          first,
+          second,
+        },
+      ]
+    }),
+  )
+}
+
+/** Whether two boxes have a gap between them, one way or the other. */
+const isApart = (a: Box, b: Box) =>
+  Math.max(a.x - (b.x + b.width), b.x - (a.x + a.width)) >= STACK_GAP - EPSILON ||
+  Math.max(a.y - (b.y + b.height), b.y - (a.y + a.height)) >= STACK_GAP - EPSILON
 
 export function arrange(input: ArrangeInput): Arrangement {
   const items = Object.fromEntries(SLOTS.map((name) => [name, input.stacks[name] ?? []])) as Record<
@@ -213,38 +239,76 @@ export function arrange(input: ArrangeInput): Arrangement {
   const { height, middle = height / 2, width } = input.page
   const offset = middle - height / 2
   const content = { height, width }
+  const down = (stacks: ThreeStacks) =>
+    axisLayout(stacks, Math.max(0, content.height - 2 * PAGE_MARGIN.y), offset)
+  const across = (stacks: ThreeStacks) =>
+    axisLayout(stacks, Math.max(0, content.width - 2 * PAGE_MARGIN.x))
+
   for (const column of COLUMNS) {
-    const result = axisLayout(
-      columnStacks(column, measures),
-      Math.max(0, content.height - 2 * PAGE_MARGIN.y),
-      offset,
-    )
-    content.height = Math.max(content.height, result.minimumLength + 2 * PAGE_MARGIN.y)
+    const { minimumLength } = down(columnStacks(column, measures))
+    content.height = Math.max(content.height, minimumLength + 2 * PAGE_MARGIN.y)
   }
   for (const row of ROWS) {
-    const result = axisLayout(
-      rowStacks(row, measures),
-      Math.max(0, content.width - 2 * PAGE_MARGIN.x),
-    )
-    content.width = Math.max(content.width, result.minimumLength + 2 * PAGE_MARGIN.x)
+    const { minimumLength } = across(rowStacks(row, measures))
+    content.width = Math.max(content.width, minimumLength + 2 * PAGE_MARGIN.x)
+  }
+  const crossing = crossingPairs(measures)
+  for (const { asColumn, asRow } of crossing) {
+    // Not even side by side at the smallest scale: one goes under the other, and the page scrolls
+    // down for it, which is the way a page is read.
+    if (across(asRow).minimumLength + 2 * PAGE_MARGIN.x <= content.width) continue
+    const { minimumLength } = down(asColumn)
+    content.height = Math.max(content.height, minimumLength + 2 * PAGE_MARGIN.y)
   }
 
   const columns = Object.fromEntries(
-    COLUMNS.map((column) => [
-      column,
-      axisLayout(
-        columnStacks(column, measures),
-        Math.max(0, content.height - 2 * PAGE_MARGIN.y),
-        offset,
-      ).scale,
-    ]),
+    COLUMNS.map((column) => [column, down(columnStacks(column, measures)).scale]),
   ) as Record<Column, number>
   const rows = Object.fromEntries(
-    ROWS.map((row) => [
-      row,
-      axisLayout(rowStacks(row, measures), Math.max(0, content.width - 2 * PAGE_MARGIN.x)).scale,
-    ]),
+    ROWS.map((row) => [row, across(rowStacks(row, measures)).scale]),
   ) as Record<Row, number>
+
+  /** The box of a stack at the scale its column and row have now. */
+  const boxOf = (row: Row, column: Column): Box => {
+    const { height: tall, heightGap, widths } = measures[slot(row, column)]
+    const scale = Math.min(columns[column], rows[row])
+    const box = {
+      height: tall * scale + heightGap,
+      width: Math.max(0, ...widths.map(({ gap, size }) => size * scale + gap)),
+    }
+    return {
+      ...box,
+      x:
+        column === 'left'
+          ? PAGE_MARGIN.x
+          : column === 'right'
+            ? content.width - PAGE_MARGIN.x - box.width
+            : (content.width - box.width) / 2,
+      y:
+        row === 'top'
+          ? PAGE_MARGIN.y
+          : row === 'bottom'
+            ? content.height - PAGE_MARGIN.y - box.height
+            : (content.height - box.height) / 2 + offset,
+    }
+  }
+
+  // Two stacks that share neither a column nor a row can still meet. They shrink as if they shared
+  // whichever of the two keeps them bigger.
+  for (const { asColumn, asRow, first, second } of crossing) {
+    if (isApart(boxOf(...first), boxOf(...second))) continue
+    const under = down(asColumn)
+    const beside = across(asRow)
+    const canGoUnder = under.minimumLength + 2 * PAGE_MARGIN.y <= content.height + EPSILON
+    const canGoBeside = beside.minimumLength + 2 * PAGE_MARGIN.x <= content.width + EPSILON
+    if (canGoUnder && (!canGoBeside || under.scale >= beside.scale)) {
+      for (const [, column] of [first, second]) {
+        columns[column] = Math.min(columns[column], under.scale)
+      }
+    } else {
+      for (const [row] of [first, second]) rows[row] = Math.min(rows[row], beside.scale)
+    }
+  }
 
   const result = Object.fromEntries(SLOTS.map((name) => [name, emptyStack()])) as Record<
     Slot,
@@ -256,20 +320,7 @@ export function arrange(input: ArrangeInput): Arrangement {
       const measurement = measures[name]
       if (!measurement.groups.length) continue
       const scale = Math.min(columns[column], rows[row])
-      const width = Math.max(0, ...measurement.widths.map(({ gap, size }) => size * scale + gap))
-      const height = measurement.height * scale + measurement.heightGap
-      const x =
-        column === 'left'
-          ? PAGE_MARGIN.x
-          : column === 'right'
-            ? content.width - PAGE_MARGIN.x - width
-            : (content.width - width) / 2
-      const y =
-        row === 'top'
-          ? PAGE_MARGIN.y
-          : row === 'bottom'
-            ? content.height - PAGE_MARGIN.y - height
-            : (content.height - height) / 2 + offset
+      const { height, width, x, y } = boxOf(row, column)
       let groupY = row === 'bottom' ? y + height : y
       const placed: ArrangedItem[] = []
       for (const group of measurement.groups) {

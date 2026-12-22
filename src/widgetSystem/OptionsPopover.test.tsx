@@ -104,6 +104,20 @@ describe('OptionsPopover', () => {
     expect(screen.getByRole('dialog').dataset.side).toBe('left')
   })
 
+  it('goes with the Widget when the page it is on scrolls', () => {
+    sizeOf(320, 240)
+    const box = widgetBox({ bottom: 300, left: 500, right: 600, top: 200 })
+    draw(box)
+    const { style } = screen.getByRole('dialog')
+    const before = Number.parseFloat(style.top)
+
+    box.getBoundingClientRect = () => new DOMRect(500, 160, 100, 100)
+    // What scrolls is something in the page, and a scroll is not heard above it.
+    document.body.dispatchEvent(new Event('scroll'))
+
+    expect(Number.parseFloat(style.top)).toBe(before - 40)
+  })
+
   it('puts focus on the first option', () => {
     draw(widgetBox({ bottom: 300, left: 100, right: 300, top: 200 }))
 

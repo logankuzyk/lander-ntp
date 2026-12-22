@@ -115,6 +115,16 @@ describe('Slots', () => {
     })
   })
 
+  it('says which are Quick dials, which share a line in a middle column', () => {
+    const onMeasure = vi.fn()
+    const layout = checkLayout({
+      v: 2,
+      widgets: [{ id: 'dial', options: {}, slot: 'bottom-centre', type: 'quick-dial' }],
+    })
+    render(<Slots layout={layout} onMeasure={onMeasure} page={PAGE} />)
+    expect(onMeasure.mock.lastCall?.[0].stacks['bottom-centre'][0].quickDial).toBe(true)
+  })
+
   it('does not draw a malformed Widget, and draws an unknown one as needing an update', () => {
     const layout = checkLayout({
       v: 2,

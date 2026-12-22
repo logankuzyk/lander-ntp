@@ -388,6 +388,20 @@ export const PAGE_SEEDS = {
     },
   },
 
+  /** A tall Widget at the side and a wide one in the middle: they share no column and no row. */
+  slotsCrossing: {
+    layout: {
+      v: 2,
+      widgets: [
+        { id: 'books001', options: {}, slot: 'top-left', type: 'bookmarks' },
+        clockIn('middle-centre', 'clock0aa', true),
+        weatherIn('bottom-right', 'weather1'),
+      ],
+    },
+    onboarding: { dismissed: SEEN_NEWS, welcomed: true },
+    settings: WEATHER_SETTINGS,
+    weather: makeWeather({ temperature: 13.4 }),
+  },
   /** A stored Layout of eight Widgets: four Clocks and four Weathers, all for one place. */
   slotsEightWidgets: {
     layout: EIGHT_WIDGETS,
