@@ -1,19 +1,19 @@
 # Lander NTP
 
-A new tab page that shows a full-screen photo or solid colour Background with Widgets on a Grid.
+A new tab page that shows a full-screen photo or solid colour Background with Widgets stacked in Slots.
 
 ## Language
 
 **Widget**:
-Something the user places on the Grid and configures, such as a Clock or Weather.
+Something the user places in a Slot and configures, such as a Clock or Weather.
 _Avoid_: Component, tile, card
 
-**Grid**:
-The 12 by 8 area of the page where Widgets are placed and aligned. It excludes the Bottom bar.
-_Avoid_: Canvas, board
+**Slot**:
+One of the nine places on the page where Widgets are put and stacked. While dragging, each Slot's outline lights up. It excludes the Bottom bar.
+_Avoid_: spot, zone, region
 
 **Layout**:
-The Widgets a user has placed on the Grid, with their places, sizes and options. It is one synced item and is the same on every device.
+The Widgets a user has placed in Slots, with each Widget's Slot and order, size and options. It is one synced item and is the same on every device.
 _Avoid_: Arrangement, dashboard
 
 **Bottom bar**:
@@ -21,11 +21,11 @@ The fixed strip along the bottom of the page holding the photo credit and the pa
 _Avoid_: Footer, controls, toolbar
 
 **Edit mode**:
-How the page is while the user arranges it: the Grid shows a dot at every cell corner and each Widget sits in a frame with its name. Entered with the Edit button in the Bottom bar or the E key, and left with Done, E or Escape. It belongs to the open tab and is never stored, so every new tab starts out of it.
+How the page is while the user arranges it: each Widget sits in a frame with its name, and Slots light up while dragging. Entered with the Edit button in the Bottom bar or the E key, and left with Done, E or Escape. It belongs to the open tab and is never stored, so every new tab starts out of it.
 _Avoid_: Design mode, layout mode
 
 **Add menu**:
-The menu opened by Add in the Bottom bar while in Edit mode. It lists Widgets that can be added to the Grid and explains when an item is unavailable.
+The menu opened by Add in the Bottom bar while in Edit mode. It lists Widgets that can be added to the Layout and explains when an item is unavailable because the Widget limit is reached or no Slot has room.
 _Avoid_: Widget picker
 
 **Options popover**:
@@ -33,7 +33,7 @@ A Widget's options shown in a popover beside it. It opens from the Widget's opti
 _Avoid_: Settings panel
 
 **Size**:
-One of a Widget's three declared sizes, Small, Medium or Large. A new Widget starts at Medium. In Edit mode, `-` and `+` choose the next available smaller or larger size.
+One of a Widget's three declared scales, Small, Medium or Large. Each scale sets the Widget's type and icons. A new Widget starts at Medium.
 
 **Need**:
 Something that must be true before a Widget can show its content, such as a granted permission or chosen place. A Widget lists its Needs in order.
@@ -56,7 +56,7 @@ Options carried over from the settings (or the defaults) for a Widget type that 
 _Avoid_: Pending options
 
 **Widget limit**:
-The number of Widgets the user may place on the Grid at once (8). Each Widget the page draws counts as one, at any size; one that is kept but never drawn (malformed, or with no free place) does not, since it has no × to remove it by. A Layout already over it loads whole; only adding stops.
+The number of Widgets the user may place in Slots at once (8). Each drawable Widget counts as one, at any size. A malformed Widget that is kept but not drawn does not count. A Layout already over the limit loads whole; only adding stops.
 _Avoid_: Cap, quota
 
 **Background**:
