@@ -507,6 +507,22 @@ describe('OptionsForm', () => {
       const credit = screen.getByRole('link', { name: 'Weather data by Open-Meteo.com' })
       expect(credit.getAttribute('href')).toBe('https://open-meteo.com/')
     })
+
+    it('shows Automatic first and saves a manual unit choice', () => {
+      const options = defaultOptions(weatherDefinition)
+      const { onChange } = draw({ definition: weatherDefinition, options })
+      const units = screen.getByRole('combobox', { name: 'Units' })
+
+      expect(units.textContent).toBe('Automatic')
+      fireEvent.click(units)
+      expect(screen.getAllByRole('option').map((option) => option.textContent)).toEqual([
+        'Automatic',
+        'Celsius',
+        'Fahrenheit',
+      ])
+      fireEvent.click(screen.getByRole('option', { name: 'Celsius' }))
+      expect(onChange).toHaveBeenCalledWith({ ...options, unit: 'celsius' })
+    })
   })
 
   describe('the credit', () => {

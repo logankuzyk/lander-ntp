@@ -1,8 +1,9 @@
 import { useEffect, useId, useRef, useState } from 'preact/hooks'
 
 import { useEditMode } from '@/components/EditMode/useEditMode'
-import { addWidget } from '@/layout/ops'
-import type { Layout } from '@/layout/types'
+import { add } from '@/layout/slots'
+import type { Layout } from '@/layout/slots'
+import type { HasRoom } from '@/layout/slots/ops'
 import { MARKS } from '@/onboarding/callouts'
 import { NewMark } from '@/onboarding/NewMark'
 import { onboardingItem } from '@/onboarding/storage'
@@ -18,6 +19,7 @@ type AddMenuProps = {
    * and its Next button is to keep focus).
    */
   focusOnOpen?: boolean
+  hasRoom?: HasRoom
   /** The Layout, as `useLayout` gives it. */
   layout: Layout
   /** Whether the stored Layout has arrived: until it has, nothing is added (see `useLayout`). */
@@ -59,6 +61,7 @@ const ITEM = '[role="menuitem"]'
  */
 export function AddMenu({
   focusOnOpen = true,
+  hasRoom = () => true,
   layout,
   loaded,
   onCommit,
@@ -155,7 +158,7 @@ export function AddMenu({
   }, [said])
 
   const pick = (type: string, name: string) => {
-    const result = addWidget(editable, type)
+    const result = add(editable, type, hasRoom)
     if (!result.ok) return
     onOpenChange(false)
     added.current = { id: result.id, seen: false }
@@ -256,7 +259,7 @@ export function AddMenu({
                 marked={newMarks.has(type)}
                 name={name}
                 onPick={() => pick(type, name)}
-                state={itemState(editable, type, name, note, unavailable?.() ?? null)}
+                state={itemState(editable, type, name, note, unavailable?.() ?? null, hasRoom)}
                 type={type}
               />
             ))}

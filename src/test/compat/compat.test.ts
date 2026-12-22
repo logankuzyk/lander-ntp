@@ -6,13 +6,19 @@ import { fakeBrowser } from 'wxt/testing/fake-browser'
 import { DEFAULT_BACKGROUND } from '@/backdrop/storage'
 import { useBackground } from '@/backdrop/useBackground'
 import { useFavourites } from '@/backdrop/useFavourites'
-import { drop, dropKeys, move, nudge, pickUp, pickUpKeys } from '@/components/EditMode/moveSession'
-import { checkLayout } from '@/layout/check'
-import { deriveLayout } from '@/layout/derive'
 import { EXAMPLE_LAYOUT_JSON, exampleLayout } from '@/layout/fixtures'
-import { addWidget, removeWidget, restoreWidget, setOptions, setWidgetSize } from '@/layout/ops'
+import { checkLayout } from '@/layout/slots'
+import { deriveLayout } from '@/layout/slots'
+import {
+  add,
+  remove as removeWidget,
+  restore as restoreWidget,
+  setOptions,
+  setSize as setWidgetSize,
+  storedLayout,
+} from '@/layout/slots'
+import type { Layout } from '@/layout/slots'
 import { layoutItem } from '@/layout/storage'
-import type { Layout } from '@/layout/types'
 import { useLayout } from '@/layout/useLayout'
 import { answerWelcome } from '@/onboarding/answerWelcome'
 import { MARKS, NEWS } from '@/onboarding/callouts'
@@ -237,33 +243,6 @@ const sizeWidgetThroughPage = async () => {
   await commitThroughPage(changed.layout, 'clock')
 }
 
-/** Changes a picked-up Clock's size, puts it down, and commits through the page's Layout hook. */
-const putDownResizedFromKeyboardThroughPage = async () => {
-  await fakeBrowser.storage.sync.clear()
-  await settingsItem.setValue(SEED)
-  await onboardingItem.setValue(SEED_ONBOARDING)
-  const layout = await storeExampleLayout()
-  const original = pickUpKeys({ layout, readOnly: false }, clockOf(layout).id)
-  if (!original) throw new Error('the Clock could not be picked up')
-  const resized = setWidgetSize({ layout, readOnly: false }, original.id, 'S')
-  if (!resized.ok) throw new Error(`the size change was refused: ${resized.reason}`)
-  const clock = clockOf(resized.layout)
-  const session = {
-    ...original,
-    place: { ...original.place, h: clock.h, w: clock.w },
-  }
-  const next = dropKeys(session, { layout, readOnly: false })
-  if (!next) throw new Error('the put-down after resizing was refused')
-  await commitThroughPage(next, 'clock')
-  const saved = await layoutItem.getValue()
-  const placed = saved?.widgets.find(
-    (widget) => widget.kind === 'known' && widget.placed.id === original.id,
-  )
-  if (placed?.kind !== 'known' || placed.placed.w !== clock.w || placed.placed.h !== clock.h) {
-    throw new Error('the resized Clock was not saved')
-  }
-}
-
 const PHASE_3_WRITES = [
   {
     expectedChangedKeys: ['settings'],
@@ -365,7 +344,7 @@ const PHASE_3_WRITES = [
       await onboardingItem.setValue(SEED_ONBOARDING)
       const layout = await storeExampleLayout()
       const before = await fakeBrowser.storage.sync.get(null)
-      const added = addWidget({ layout, readOnly: false }, 'analog-clock')
+      const added = add({ layout, readOnly: false }, 'analog-clock', () => true)
       if (!added.ok) throw new Error(`the add was refused: ${added.reason}`)
       await commitThroughPage(added.layout, 'analog-clock')
       return { after: await fakeBrowser.storage.sync.get(null), before }
@@ -382,7 +361,7 @@ const PHASE_3_WRITES = [
       await onboardingItem.setValue(SEED_ONBOARDING)
       const layout = await storeExampleLayout()
       const before = await fakeBrowser.storage.sync.get(null)
-      const added = addWidget({ layout, readOnly: false }, 'date')
+      const added = add({ layout, readOnly: false }, 'date', () => true)
       if (!added.ok) throw new Error(`the add was refused: ${added.reason}`)
       await commitThroughPage(added.layout, 'date')
       return { after: await fakeBrowser.storage.sync.get(null), before }
@@ -399,7 +378,7 @@ const PHASE_3_WRITES = [
       await onboardingItem.setValue(SEED_ONBOARDING)
       const layout = await storeExampleLayout()
       const before = await fakeBrowser.storage.sync.get(null)
-      const added = addWidget({ layout, readOnly: false }, 'bookmarks')
+      const added = add({ layout, readOnly: false }, 'bookmarks', () => true)
       if (!added.ok) throw new Error(`the add was refused: ${added.reason}`)
       await commitThroughPage(added.layout, 'bookmarks')
       return { after: await fakeBrowser.storage.sync.get(null), before }
@@ -443,18 +422,23 @@ const PHASE_3_WRITES = [
     expectedChangedKeys: ['layout'],
     expectedSettings: undefined,
     expectedType: 'weather',
-    name: 'adding a default Weather writes its new medium size through the page commit path',
+    name: 'adding a default Weather writes its home Slot, and no size for Medium, through the page commit path',
     write: async () => {
       await settingsItem.setValue(SEED)
       await onboardingItem.setValue(SEED_ONBOARDING)
-      const layout = checkLayout({ v: 1, widgets: [] })
+      const layout = checkLayout({ v: 2, widgets: [] })
       await layoutItem.setValue(layout)
-      const added = addWidget({ layout, readOnly: false }, 'weather')
+      const added = add({ layout, readOnly: false }, 'weather', () => true)
       if (!added.ok) throw new Error(`the add was refused: ${added.reason}`)
       const weather = added.layout.widgets.find(
         (widget) => widget.kind === 'known' && widget.placed.id === added.id,
       )
-      expect(weather?.kind === 'known' && weather.placed).toMatchObject({ h: 2, w: 2 })
+      expect(weather?.kind === 'known' && weather.placed).toEqual({
+        id: added.id,
+        options: expect.anything(),
+        slot: 'top-right',
+        type: 'weather',
+      })
       const before = await fakeBrowser.storage.sync.get(null)
       await commitThroughPage(added.layout, 'weather')
       return { after: await fakeBrowser.storage.sync.get(null), before }
@@ -464,7 +448,7 @@ const PHASE_3_WRITES = [
     expectedChangedKeys: ['layout'],
     expectedSettings: undefined,
     expectedType: 'weather',
-    name: 'committing a derived 0.2.3 Weather preserves its 1 by 1 starting size',
+    name: 'committing a derived 0.2.3 Weather stores its Slot',
     write: async () => {
       await fakeBrowser.storage.sync.clear()
       const settings = {
@@ -478,9 +462,9 @@ const PHASE_3_WRITES = [
       await commitThroughPage(derived, 'weather', settings)
       const after = await fakeBrowser.storage.sync.get(null)
       const storedWeather = (
-        after.layout as { widgets: { h: number; type: string; w: number }[] }
+        after.layout as { widgets: { slot: string; type: string }[] }
       ).widgets.find((widget) => widget.type === 'weather')
-      expect(storedWeather).toMatchObject({ h: 1, w: 1 })
+      expect(storedWeather).toMatchObject({ slot: 'top-right' })
       return { after, before }
     },
   },
@@ -507,15 +491,12 @@ describe('phase 3 synced writes', () => {
     }
     if (expectedChangedKeys.some((key) => key === 'layout')) {
       expect(rawSync.layout).toMatchObject({
-        v: 1,
+        v: 2,
         widgets: expect.arrayContaining([expect.objectContaining({ type: expectedType })]),
       })
     }
   })
 })
-
-const LEFT = { cols: -1, rows: 0 }
-const DOWN = { cols: 0, rows: 1 }
 
 /** The Clock of the example Layout. */
 function clockOf(layout: Layout) {
@@ -524,23 +505,6 @@ function clockOf(layout: Layout) {
   )
   if (clock?.kind !== 'known') throw new Error('the example Layout has a Clock')
   return clock.placed
-}
-
-/**
- * What a person does at the keyboard, with the real session the page uses: picks the Clock up,
- * presses arrow keys to move it, and puts it down. The
- * Layout the put-down hands to `commit`.
- */
-function putDownFromKeyboard(
-  layout: Layout,
-  keys: { by: { cols: number; rows: number } }[],
-): Layout {
-  const held = pickUpKeys({ layout, readOnly: false }, clockOf(layout).id)
-  if (!held) throw new Error('the Clock could not be picked up')
-  const moved = keys.reduce((session, { by }) => nudge(session, by), held)
-  const next = dropKeys(moved, { layout, readOnly: false })
-  if (!next) throw new Error('the put-down was refused')
-  return next
 }
 
 const changeOnboarding = (change: (record: Onboarding) => Onboarding) => async () =>
@@ -558,7 +522,7 @@ type PhaseTwoWrite = {
   fromNoRecord?: boolean
   /**
    * The write is to `sync:layout` and nothing else: `sync:settings` and `sync:onboarding` are
-   * exactly as they were, and the Layout is stored with `v: 1`.
+   * exactly as they were, and the Layout is stored with `v: 2`.
    */
   layoutOnly?: boolean
   name: string
@@ -726,7 +690,11 @@ const PHASE_2_WRITES: PhaseTwoWrite[] = [
       const removed = removeWidget({ layout, readOnly: false }, clock.placed.id)
       if (!removed.ok) throw new Error(`the removal was refused: ${removed.reason}`)
       await layoutItem.setValue(removed.layout)
-      const restored = restoreWidget({ layout: removed.layout, readOnly: false }, removed.removed)
+      const restored = restoreWidget(
+        { layout: removed.layout, readOnly: false },
+        removed.removed,
+        () => true,
+      )
       if (!restored.ok) throw new Error(`the undo was refused: ${restored.reason}`)
       await layoutItem.setValue(restored.layout)
       expect(
@@ -743,9 +711,13 @@ const PHASE_2_WRITES: PhaseTwoWrite[] = [
     layoutOnly: true,
     name: 'add a Clock or a Weather from the Add menu (addWidget: sync:layout alone, never clock.enabled)',
     write: async () => {
-      const first = addWidget({ layout: await storeExampleLayout(), readOnly: false }, 'weather')
+      const first = add(
+        { layout: await storeExampleLayout(), readOnly: false },
+        'weather',
+        () => true,
+      )
       if (!first.ok) throw new Error(`the add was refused: ${first.reason}`)
-      const second = addWidget({ layout: first.layout, readOnly: false }, 'clock')
+      const second = add({ layout: first.layout, readOnly: false }, 'clock', () => true)
       if (!second.ok) throw new Error(`the add was refused: ${second.reason}`)
       await layoutItem.setValue(second.layout)
     },
@@ -754,7 +726,7 @@ const PHASE_2_WRITES: PhaseTwoWrite[] = [
     layoutOnly: true,
     name: 'add a Date Widget (addWidget and commit: sync:layout only)',
     write: async () => {
-      const added = addWidget({ layout: await storeExampleLayout(), readOnly: false }, 'date')
+      const added = add({ layout: await storeExampleLayout(), readOnly: false }, 'date', () => true)
       if (!added.ok) throw new Error(`the add was refused: ${added.reason}`)
       await commitThroughPage(added.layout, 'date')
     },
@@ -766,7 +738,7 @@ const PHASE_2_WRITES: PhaseTwoWrite[] = [
       // The Layout worked out from settings stored by v0.2.3 with the Clock off keeps its options.
       const derived = deriveLayout({ ...SEED, clock: { ...SEED.clock, enabled: false } })
       expect(derived.waiting).toHaveProperty('clock')
-      const added = addWidget({ layout: derived, readOnly: false }, 'clock')
+      const added = add({ layout: derived, readOnly: false }, 'clock', () => true)
       if (!added.ok) throw new Error(`the add was refused: ${added.reason}`)
       expect(added.layout.waiting).not.toHaveProperty('clock')
       await layoutItem.setValue(added.layout)
@@ -800,6 +772,22 @@ const PHASE_2_WRITES: PhaseTwoWrite[] = [
       if (weather?.kind !== 'known') throw new Error('the example Layout has a Weather')
       const options = writeOptions(weatherDefinition, weather.placed.options, {
         unit: 'fahrenheit',
+      })
+      const changed = setOptions({ layout, readOnly: false }, weather.placed.id, options)
+      if (!changed.ok) throw new Error(`the change was refused: ${changed.reason}`)
+      return changed.layout
+    }),
+  },
+  {
+    layoutOnly: true,
+    name: 'choose Automatic for a Weather (writeOptions then setOptions: sync:layout alone)',
+    write: changeLayout((layout) => {
+      const weather = layout.widgets.find(
+        (widget) => widget.kind === 'known' && widget.placed.type === 'weather',
+      )
+      if (weather?.kind !== 'known') throw new Error('the example Layout has a Weather')
+      const options = writeOptions(weatherDefinition, weather.placed.options, {
+        unit: 'automatic',
       })
       const changed = setOptions({ layout, readOnly: false }, weather.placed.id, options)
       if (!changed.ok) throw new Error(`the change was refused: ${changed.reason}`)
@@ -855,54 +843,8 @@ const PHASE_2_WRITES: PhaseTwoWrite[] = [
   },
   {
     layoutOnly: true,
-    name: 'drag a Widget to a new place (W21: one drop, sync:layout alone, nothing in sync:settings)',
-    write: changeLayout((layout) => {
-      // The Clock, grabbed at its top left corner, one cell left and one down: as a drop makes it.
-      const clock = layout.widgets.find(
-        (widget) => widget.kind === 'known' && widget.placed.type === 'clock',
-      )
-      if (clock?.kind !== 'known') throw new Error('the example Layout has a Clock')
-      const { col, row } = clock.placed
-      const held = pickUp({ layout, readOnly: false }, clock.placed.id, {
-        col: col - 1,
-        row: row - 1,
-      })
-      if (!held) throw new Error('the Clock could not be picked up')
-      const next = drop(move(held, { col: col - 2, row }), { layout, readOnly: false })
-      if (!next) throw new Error('the drop was refused')
-      // It did move: a row that saved a Layout nothing had changed in would prove nothing.
-      const after = next.widgets.find(
-        (widget) => widget.kind === 'known' && widget.placed.id === clock.placed.id,
-      )
-      if (after?.kind !== 'known' || after.placed.col !== col - 1 || after.placed.row !== row + 1) {
-        throw new Error('the drop did not move the Clock')
-      }
-      return next
-    }),
-  },
-  {
-    layoutOnly: true,
     name: 'change a Widget size through the page Layout commit (sync:layout alone)',
     write: sizeWidgetThroughPage,
-  },
-  {
-    layoutOnly: true,
-    name: 'move a Widget from the keyboard (W23: pick up, arrows, put down is one write to sync:layout alone)',
-    write: changeLayout((layout) => {
-      const next = putDownFromKeyboard(layout, [{ by: LEFT }, { by: DOWN }, { by: DOWN }])
-      // It did move: a row that saved a Layout nothing had changed in would prove nothing.
-      const after = clockOf(next)
-      const before = clockOf(layout)
-      if (after.col !== before.col - 1 || after.row !== before.row + 2) {
-        throw new Error('the put-down did not move the Clock')
-      }
-      return next
-    }),
-  },
-  {
-    layoutOnly: true,
-    name: 'put down a Widget after changing its size while picked up: sync:layout alone',
-    write: putDownResizedFromKeyboardThroughPage,
   },
   {
     name: 'the shared 24-hour switch in a popover, after a first Layout write: clock.hour12 only',
@@ -959,7 +901,33 @@ const PHASE_2_WRITES: PhaseTwoWrite[] = [
 ]
 
 /** Add one row for each new synced write to the Slot Layout. */
-const SLOT_LAYOUT_WRITES: Pick<PhaseTwoWrite, 'name' | 'write'>[] = []
+const SLOT_LAYOUT_WRITES = [
+  {
+    change: (layout: Layout) => setOptions({ layout }, clockOf(layout).id, { showSeconds: true }),
+    name: 'options',
+  },
+  { change: (layout: Layout) => setWidgetSize({ layout }, clockOf(layout).id, 'L'), name: 'size' },
+  { change: (layout: Layout) => add({ layout }, 'date', () => true), name: 'add' },
+  { change: (layout: Layout) => removeWidget({ layout }, clockOf(layout).id), name: 'remove' },
+  {
+    change: (layout: Layout) => {
+      const removed = removeWidget({ layout }, clockOf(layout).id)
+      if (!removed.ok) throw new Error(removed.reason)
+      return restoreWidget({ layout: removed.layout }, removed.removed, () => true)
+    },
+    name: 'restore',
+  },
+  {
+    change: (layout: Layout) => add({ layout }, 'clock', () => true),
+    name: 'waiting options used',
+    waiting: true,
+  },
+  {
+    change: (layout: Layout) => setOptions({ layout }, 'converted', { showDate: true }),
+    converted: true,
+    name: 'first write after conversion',
+  },
+]
 
 const isObject = (value: unknown): value is Record<string, unknown> =>
   typeof value === 'object' && value !== null && !Array.isArray(value)
@@ -1018,7 +986,7 @@ describe('what phase 2 may write, read by the frozen v0.2.3 reader', () => {
       if (layoutOnly) {
         expect(stored.settings).toEqual(SEED)
         expect(stored.onboarding).toEqual(SEED_ONBOARDING)
-        expect(stored.layout).toHaveProperty('v', 1)
+        expect(stored.layout).toHaveProperty('v', 2)
       }
       if (onboardingOnly) {
         expect(stored.settings).toEqual(SEED)
@@ -1056,42 +1024,38 @@ describe('what phase 2 may write, read by the frozen v0.2.3 reader', () => {
     },
   )
 
-  it.each(SLOT_LAYOUT_WRITES)('$name', async ({ write }) => {
-    await write()
+  it.each(SLOT_LAYOUT_WRITES)('Slot Layout: $name', async (row) => {
+    const raw = row.converted
+      ? {
+          v: 1,
+          widgets: [{ col: 5, h: 2, id: 'converted', options: {}, row: 4, type: 'clock', w: 4 }],
+        }
+      : row.waiting
+        ? storedLayout(deriveLayout({ ...SEED, clock: { ...SEED.clock, enabled: false } }))
+        : exampleLayout()
+    await fakeBrowser.storage.sync.set({ layout: raw })
+    const before = await fakeBrowser.storage.sync.get(null)
+    const set = vi.spyOn(fakeBrowser.storage.sync, 'set')
+    const { result, unmount } = renderHook(() => useLayout(SEED))
+    await waitFor(() => expect(result.current.loaded).toBe(true))
+    expect(set).not.toHaveBeenCalled()
+    const changed = row.change(result.current.layout)
+    if (!changed.ok) throw new Error(changed.reason)
+    await act(async () => {
+      await result.current.commit(changed.layout)
+    })
     const stored = await fakeBrowser.storage.sync.get(null)
-    const { fellBack, settings } = await asV023(stored)
-
-    expect(fellBack).toBe(false)
-    expect(settings).toEqual(stored.settings)
-    expect(stored.layout).toBeDefined()
-  })
-})
-
-describe('a drop’s write (W21)', () => {
-  it('stores the moved Layout and leaves sync:settings and sync:onboarding byte-equal, readable by v0.2.3', async () => {
-    await settingsItem.setValue(SEED)
-    await onboardingItem.setValue(SEED_ONBOARDING)
-    const before = await storeExampleLayout()
-    const clock = before.widgets.find(
-      (widget) => widget.kind === 'known' && widget.placed.type === 'clock',
-    )
-    if (clock?.kind !== 'known') throw new Error('the example Layout has a Clock')
-    const { col, id, row } = clock.placed
-    const held = pickUp({ layout: before, readOnly: false }, id, { col: col - 1, row: row - 1 })
-    if (!held) throw new Error('the Clock could not be picked up')
-    const next = drop(move(held, { col: col - 2, row }), { layout: before, readOnly: false })
-    if (!next) throw new Error('the drop was refused')
-
-    await layoutItem.setValue(next)
-    const stored = await fakeBrowser.storage.sync.get(null)
-
-    expect(stored.settings).toEqual(SEED)
-    expect(stored.onboarding).toEqual(SEED_ONBOARDING)
-    const moved = (stored.layout as { widgets: { col: number; id: string; row: number }[] }).widgets
-    expect(moved.find((widget) => widget.id === id)).toMatchObject({ col: col - 1, row: row + 1 })
+    expect(set.mock.calls.map(([items]) => Object.keys(items))).toEqual([['layout']])
+    expect(stored.layout).toEqual(storedLayout(changed.layout))
+    expect(stored.layout).toHaveProperty('v', 2)
+    expect(stored.settings).toEqual(before.settings)
+    expect(stored.onboarding).toEqual(before.onboarding)
     const { fellBack, settings } = await asV023(stored)
     expect(fellBack).toBe(false)
-    expect(settings).toEqual(stored.settings)
+    expect(settings).toEqual(before.settings)
+    if (row.waiting) expect(changed.layout.waiting?.clock).toBeUndefined()
+    unmount()
+    set.mockRestore()
   })
 })
 
@@ -1111,7 +1075,7 @@ describe('the options popover’s writes', () => {
     expect(settings.clock.hour12).toBe(!SEED.clock.hour12)
     expect(settings.clock).toEqual({ ...SEED.clock, hour12: !SEED.clock.hour12 })
     // And the Layout is there, for the devices that read it.
-    expect(stored.layout).toHaveProperty('v', 1)
+    expect(stored.layout).toHaveProperty('v', 2)
   })
 })
 

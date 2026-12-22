@@ -2,7 +2,7 @@ import { fireEvent, render, screen } from '@testing-library/preact'
 import { describe, expect, it, vi } from 'vitest'
 
 import { EditModeProvider } from '@/components/EditMode/useEditMode'
-import { deriveLayout } from '@/layout/derive'
+import { deriveLayout } from '@/layout/slots'
 import { DEFAULT_SETTINGS } from '@/settings/schema'
 
 import { Controls } from './Controls'

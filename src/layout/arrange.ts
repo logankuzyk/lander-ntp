@@ -1,24 +1,18 @@
-/** The nine Slots, in reading order. */
-export const SLOTS = [
-  'top-left',
-  'top-centre',
-  'top-right',
-  'middle-left',
-  'middle-centre',
-  'middle-right',
-  'bottom-left',
-  'bottom-centre',
-  'bottom-right',
-] as const
+import { type Slot, SLOTS } from './slots/types'
 
-export type Slot = (typeof SLOTS)[number]
+export { SLOTS } from './slots/types'
+export type { Slot } from './slots/types'
 export type Column = 'centre' | 'left' | 'right'
 export type Row = 'bottom' | 'middle' | 'top'
 export type Box = { height: number; width: number; x: number; y: number }
 export type ArrangeItem = { height: number; quickDial: boolean; width: number }
 /** Items are ordered from their Slot's edge: bottom first for bottom Slots, top first otherwise. */
 export type ArrangeInput = {
-  page: { height: number; width: number }
+  /**
+   * The room there is, and the line the middle row is centred on: half way down unless it says.
+   * The page's own middle is lower than that, as the Bottom bar is outside its `height`.
+   */
+  page: { height: number; middle?: number; width: number }
   stacks: Partial<Record<Slot, readonly ArrangeItem[]>>
 }
 export type ArrangedItem = { box: Box; quickDial: boolean; scale: number }
@@ -38,6 +32,7 @@ export type Change = {
 
 type Demand = { gap: number; size: number }
 type AxisStack = { groups: readonly Demand[] }
+type ThreeStacks = [AxisStack, AxisStack, AxisStack]
 type AxisLayout = { minimumLength: number; scale: number }
 type Measure = {
   groups: ArrangeItem[][]
@@ -47,7 +42,8 @@ type Measure = {
 }
 
 export const STACK_GAP = 24
-export const PAGE_MARGIN = 20
+/** From the page's sides, and from its top and the Bottom bar: where v0.2.3 had the Weather. */
+export const PAGE_MARGIN = { x: 20, y: 16 } as const
 export const MIN_SCALE = 0.6
 const COLUMNS: Column[] = ['left', 'centre', 'right']
 const ROWS: Row[] = ['top', 'middle', 'bottom']
@@ -57,51 +53,36 @@ function slot(row: Row, column: Column): Slot {
   return `${row}-${column}` as Slot
 }
 
-/** The scale and smallest required length for three stacks aligned on one axis. */
-function axisLayout(stacks: [AxisStack, AxisStack, AxisStack], available: number): AxisLayout {
-  const [start, middle, end] = stacks.map(({ groups }) => groups) as [
-    readonly Demand[],
-    readonly Demand[],
-    readonly Demand[],
-  ]
+/**
+ * The scale and smallest required length for three stacks aligned on one axis. The middle one is
+ * centred `offset` past the middle of what is available.
+ */
+function axisLayout([start, middle, end]: ThreeStacks, available: number, offset = 0): AxisLayout {
   let scale = 1
   let minimumLength = 0
-  const constraint = (room: number, size: number, gap: number) => {
-    minimumLength = Math.max(minimumLength, size * MIN_SCALE + gap)
-    if (size > 0) scale = Math.min(scale, (room - gap) / size)
+  /** `size * scale + gap` fits in `share` of what is available, less `taken`. */
+  const constrain = ({ gap, size }: Demand, share = 1, taken = 0) => {
+    minimumLength = Math.max(minimumLength, (size * MIN_SCALE + gap + taken) / share)
+    if (size > 0) scale = Math.min(scale, (available * share - taken - gap) / size)
   }
-  const pair = (a: Demand, b: Demand, room: number) =>
-    constraint(room, a.size + b.size, a.gap + b.gap)
-  const single = (group: Demand, room: number) => constraint(room, group.size, group.gap)
 
-  for (const group of start) single(group, available)
-  for (const group of middle) single(group, available)
-  for (const group of end) single(group, available)
-  if (middle.length) {
-    for (const side of start) {
-      for (const centre of middle) {
-        const slope = side.size + centre.size / 2
-        const fixed = side.gap + STACK_GAP + centre.gap / 2
-        constraint(available / 2, slope, fixed)
-        minimumLength = Math.max(minimumLength, 2 * (slope * MIN_SCALE + fixed))
-      }
-    }
-    for (const side of end) {
-      for (const centre of middle) {
-        const slope = side.size + centre.size / 2
-        const fixed = side.gap + STACK_GAP + centre.gap / 2
-        constraint(available / 2, slope, fixed)
-        minimumLength = Math.max(minimumLength, 2 * (slope * MIN_SCALE + fixed))
-      }
-    }
-  } else {
-    for (const first of start) {
-      for (const last of end) {
-        pair(first, last, available - STACK_GAP)
-        minimumLength = Math.max(
-          minimumLength,
-          (first.size + last.size) * MIN_SCALE + first.gap + last.gap + STACK_GAP,
-        )
+  for (const group of [...start.groups, ...end.groups]) constrain(group)
+  for (const centre of middle.groups) {
+    constrain(centre, 1, 2 * Math.abs(offset))
+    // Each side has half of what is available, and half of the middle stack is in it.
+    const beside = (side: Demand, taken: number) =>
+      constrain(
+        { gap: side.gap + STACK_GAP + centre.gap / 2, size: side.size + centre.size / 2 },
+        1 / 2,
+        taken,
+      )
+    for (const side of start.groups) beside(side, -offset)
+    for (const side of end.groups) beside(side, offset)
+  }
+  if (!middle.groups.length) {
+    for (const first of start.groups) {
+      for (const last of end.groups) {
+        constrain({ gap: first.gap + last.gap + STACK_GAP, size: first.size + last.size })
       }
     }
   }
@@ -113,7 +94,7 @@ function maxDemand(groups: readonly Demand[]): number {
 }
 
 function dialRoom(pageWidth: number, left: Measure, right: Measure): number {
-  const usable = Math.max(0, pageWidth - PAGE_MARGIN * 2)
+  const usable = Math.max(0, pageWidth - PAGE_MARGIN.x * 2)
   const leftWidth = maxDemand(left.widths)
   const rightWidth = maxDemand(right.widths)
   let room = usable
@@ -173,10 +154,7 @@ function verticalAxis(measurement: Measure): AxisStack {
   }
 }
 
-function columnStacks(
-  column: Column,
-  measures: Record<Slot, Measure>,
-): [AxisStack, AxisStack, AxisStack] {
+function columnStacks(column: Column, measures: Record<Slot, Measure>): ThreeStacks {
   return [
     verticalAxis(measures[slot('top', column)]),
     verticalAxis(measures[slot('middle', column)]),
@@ -184,7 +162,7 @@ function columnStacks(
   ]
 }
 
-function rowStacks(row: Row, measures: Record<Slot, Measure>): [AxisStack, AxisStack, AxisStack] {
+function rowStacks(row: Row, measures: Record<Slot, Measure>): ThreeStacks {
   return [
     { groups: measures[slot(row, 'left')].widths },
     { groups: measures[slot(row, 'centre')].widths },
@@ -195,6 +173,38 @@ function rowStacks(row: Row, measures: Record<Slot, Measure>): [AxisStack, AxisS
 function emptyStack(): ArrangedStack {
   return { box: { height: 0, width: 0, x: 0, y: 0 }, items: [], scale: 1 }
 }
+
+type Place = [row: Row, column: Column]
+
+/** Every two stacks that share neither a column nor a row, and each pair as if they did. */
+function crossingPairs(measures: Record<Slot, Measure>) {
+  const none: AxisStack = { groups: [] }
+  const places = ROWS.flatMap((row) => COLUMNS.map((column): Place => [row, column]))
+  const drawn = places.filter(([row, column]) => measures[slot(row, column)].groups.length > 0)
+  return drawn.flatMap((first, index) =>
+    drawn.slice(index + 1).flatMap((second) => {
+      if (first[0] === second[0] || first[1] === second[1]) return []
+      const pick = <T>(all: readonly T[], at: 0 | 1, axis: (measurement: Measure) => AxisStack) =>
+        all.map((one) => {
+          const place = [first, second].find((each) => (each[at] as unknown) === one)
+          return place ? axis(measures[slot(...place)]) : none
+        }) as ThreeStacks
+      return [
+        {
+          asColumn: pick(ROWS, 0, verticalAxis),
+          asRow: pick(COLUMNS, 1, ({ widths }) => ({ groups: widths })),
+          first,
+          second,
+        },
+      ]
+    }),
+  )
+}
+
+/** Whether two boxes have a gap between them, one way or the other. */
+const isApart = (a: Box, b: Box) =>
+  Math.max(a.x - (b.x + b.width), b.x - (a.x + a.width)) >= STACK_GAP - EPSILON ||
+  Math.max(a.y - (b.y + b.height), b.y - (a.y + a.height)) >= STACK_GAP - EPSILON
 
 export function arrange(input: ArrangeInput): Arrangement {
   const items = Object.fromEntries(SLOTS.map((name) => [name, input.stacks[name] ?? []])) as Record<
@@ -226,35 +236,79 @@ export function arrange(input: ArrangeInput): Arrangement {
     }),
   ) as Record<Slot, Measure>
 
-  const content = { ...input.page }
+  const { height, middle = height / 2, width } = input.page
+  const offset = middle - height / 2
+  const content = { height, width }
+  const down = (stacks: ThreeStacks) =>
+    axisLayout(stacks, Math.max(0, content.height - 2 * PAGE_MARGIN.y), offset)
+  const across = (stacks: ThreeStacks) =>
+    axisLayout(stacks, Math.max(0, content.width - 2 * PAGE_MARGIN.x))
+
   for (const column of COLUMNS) {
-    const result = axisLayout(
-      columnStacks(column, measures),
-      Math.max(0, content.height - 2 * PAGE_MARGIN),
-    )
-    content.height = Math.max(content.height, result.minimumLength + 2 * PAGE_MARGIN)
+    const { minimumLength } = down(columnStacks(column, measures))
+    content.height = Math.max(content.height, minimumLength + 2 * PAGE_MARGIN.y)
   }
   for (const row of ROWS) {
-    const result = axisLayout(
-      rowStacks(row, measures),
-      Math.max(0, content.width - 2 * PAGE_MARGIN),
-    )
-    content.width = Math.max(content.width, result.minimumLength + 2 * PAGE_MARGIN)
+    const { minimumLength } = across(rowStacks(row, measures))
+    content.width = Math.max(content.width, minimumLength + 2 * PAGE_MARGIN.x)
+  }
+  const crossing = crossingPairs(measures)
+  for (const { asColumn, asRow } of crossing) {
+    // Not even side by side at the smallest scale: one goes under the other, and the page scrolls
+    // down for it, which is the way a page is read.
+    if (across(asRow).minimumLength + 2 * PAGE_MARGIN.x <= content.width) continue
+    const { minimumLength } = down(asColumn)
+    content.height = Math.max(content.height, minimumLength + 2 * PAGE_MARGIN.y)
   }
 
   const columns = Object.fromEntries(
-    COLUMNS.map((column) => [
-      column,
-      axisLayout(columnStacks(column, measures), Math.max(0, content.height - 2 * PAGE_MARGIN))
-        .scale,
-    ]),
+    COLUMNS.map((column) => [column, down(columnStacks(column, measures)).scale]),
   ) as Record<Column, number>
   const rows = Object.fromEntries(
-    ROWS.map((row) => [
-      row,
-      axisLayout(rowStacks(row, measures), Math.max(0, content.width - 2 * PAGE_MARGIN)).scale,
-    ]),
+    ROWS.map((row) => [row, across(rowStacks(row, measures)).scale]),
   ) as Record<Row, number>
+
+  /** The box of a stack at the scale its column and row have now. */
+  const boxOf = (row: Row, column: Column): Box => {
+    const { height: tall, heightGap, widths } = measures[slot(row, column)]
+    const scale = Math.min(columns[column], rows[row])
+    const box = {
+      height: tall * scale + heightGap,
+      width: Math.max(0, ...widths.map(({ gap, size }) => size * scale + gap)),
+    }
+    return {
+      ...box,
+      x:
+        column === 'left'
+          ? PAGE_MARGIN.x
+          : column === 'right'
+            ? content.width - PAGE_MARGIN.x - box.width
+            : (content.width - box.width) / 2,
+      y:
+        row === 'top'
+          ? PAGE_MARGIN.y
+          : row === 'bottom'
+            ? content.height - PAGE_MARGIN.y - box.height
+            : (content.height - box.height) / 2 + offset,
+    }
+  }
+
+  // Two stacks that share neither a column nor a row can still meet. They shrink as if they shared
+  // whichever of the two keeps them bigger.
+  for (const { asColumn, asRow, first, second } of crossing) {
+    if (isApart(boxOf(...first), boxOf(...second))) continue
+    const under = down(asColumn)
+    const beside = across(asRow)
+    const canGoUnder = under.minimumLength + 2 * PAGE_MARGIN.y <= content.height + EPSILON
+    const canGoBeside = beside.minimumLength + 2 * PAGE_MARGIN.x <= content.width + EPSILON
+    if (canGoUnder && (!canGoBeside || under.scale >= beside.scale)) {
+      for (const [, column] of [first, second]) {
+        columns[column] = Math.min(columns[column], under.scale)
+      }
+    } else {
+      for (const [row] of [first, second]) rows[row] = Math.min(rows[row], beside.scale)
+    }
+  }
 
   const result = Object.fromEntries(SLOTS.map((name) => [name, emptyStack()])) as Record<
     Slot,
@@ -266,20 +320,7 @@ export function arrange(input: ArrangeInput): Arrangement {
       const measurement = measures[name]
       if (!measurement.groups.length) continue
       const scale = Math.min(columns[column], rows[row])
-      const width = Math.max(0, ...measurement.widths.map(({ gap, size }) => size * scale + gap))
-      const height = measurement.height * scale + measurement.heightGap
-      const x =
-        column === 'left'
-          ? PAGE_MARGIN
-          : column === 'right'
-            ? content.width - PAGE_MARGIN - width
-            : (content.width - width) / 2
-      const y =
-        row === 'top'
-          ? PAGE_MARGIN
-          : row === 'bottom'
-            ? content.height - PAGE_MARGIN - height
-            : (content.height - height) / 2
+      const { height, width, x, y } = boxOf(row, column)
       let groupY = row === 'bottom' ? y + height : y
       const placed: ArrangedItem[] = []
       for (const group of measurement.groups) {

@@ -8,7 +8,6 @@ import type { WidgetDefinition } from './definition'
 import type { Need } from './needs'
 import { WidgetBox } from './WidgetBox'
 
-const RECT = { col: 5, h: 2, row: 4, w: 4 }
 const PAGE = { hour12: false }
 
 type Options = { allowed: boolean; named: boolean }
@@ -36,7 +35,13 @@ const settle = (act_: () => void = () => {}) =>
 const draw = (definition: WidgetDefinition<Options>, options: unknown = {}, id?: string) =>
   render(
     <EditModeProvider>
-      <WidgetBox definition={definition} id={id} options={options} page={PAGE} rect={RECT} />
+      <WidgetBox
+        definition={definition}
+        id={id}
+        options={options}
+        page={PAGE}
+        slot="middle-centre"
+      />
     </EditModeProvider>,
   )
 
@@ -121,7 +126,7 @@ describe('the setup button', () => {
       const { container } = render(
         <EditModeProvider>
           <Edit />
-          <WidgetBox definition={example([need])} options={{}} page={PAGE} rect={RECT} />
+          <WidgetBox definition={example([need])} options={{}} page={PAGE} slot="middle-centre" />
         </EditModeProvider>,
       )
       expect(container.querySelectorAll('.widget-setup')).toHaveLength(1)
@@ -361,7 +366,7 @@ describe('the setup button', () => {
         <>
           <input aria-label="Elsewhere" />
           <EditModeProvider>
-            <WidgetBox definition={example([need])} options={{}} page={PAGE} rect={RECT} />
+            <WidgetBox definition={example([need])} options={{}} page={PAGE} slot="middle-centre" />
           </EditModeProvider>
         </>,
       )
@@ -383,7 +388,7 @@ describe('the setup button', () => {
       render(
         <EditModeProvider>
           <Edit />
-          <WidgetBox definition={example([need])} options={{}} page={PAGE} rect={RECT} />
+          <WidgetBox definition={example([need])} options={{}} page={PAGE} slot="middle-centre" />
         </EditModeProvider>,
       )
       fireEvent.click(screen.getByText('enter'))
@@ -479,12 +484,17 @@ describe('the setup button', () => {
       }
       const definition = example([need])
       const view = render(
-        <WidgetBox definition={definition} options={{}} page={PAGE} rect={RECT} />,
+        <WidgetBox definition={definition} options={{}} page={PAGE} slot="middle-centre" />,
       )
       expect(view.container.querySelector('.widget-setup')).not.toBeNull()
 
       view.rerender(
-        <WidgetBox definition={definition} options={{ named: true }} page={PAGE} rect={RECT} />,
+        <WidgetBox
+          definition={definition}
+          options={{ named: true }}
+          page={PAGE}
+          slot="middle-centre"
+        />,
       )
 
       expect(view.container.querySelector('.widget-setup')).toBeNull()
@@ -508,7 +518,7 @@ describe('the setup button', () => {
       const { container } = render(
         <EditModeProvider>
           <Enter />
-          <WidgetBox definition={example([need])} options={{}} page={PAGE} rect={RECT} />
+          <WidgetBox definition={example([need])} options={{}} page={PAGE} slot="middle-centre" />
         </EditModeProvider>,
       )
 

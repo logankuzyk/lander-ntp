@@ -15,7 +15,7 @@ export type PageFacts = {
   menu: CalloutTarget | null
   /** Whether a Widget is waiting for the person to set it up (it shows a setup button). */
   setup: boolean
-  /** The target of the first Widget on the page, such as `widget:clock`; null for an empty Grid. */
+  /** The target of the first Widget on the page, such as `widget:clock`; null for an empty page. */
   widget: CalloutTarget | null
 }
 

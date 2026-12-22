@@ -98,7 +98,7 @@ describe('planTour', () => {
     expect(plan.total).toBe(2)
   })
 
-  it('has the same stops for a page with no widget (an empty Grid)', () => {
+  it('has the same stops for a page with no widget (an empty page)', () => {
     const plan = planTour({ canChange: true, menu: 'menu:clock', setup: false, widget: null })
 
     expect(ids(plan.page)).toEqual(['tour-edit', 'tour-add'])

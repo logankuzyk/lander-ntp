@@ -50,7 +50,7 @@ describe('the update note stories', () => {
       expect(note.textContent).toContain(COPY['news-layout.title'])
       expect(note.textContent).toContain(COPY['news-layout.body'])
       expect(note.classList.contains('callout--beside')).toBe(true)
-      await waitFor(() => expect(container.querySelector('.grid')).not.toBeNull())
+      await waitFor(() => expect(container.querySelector('.slots')).not.toBeNull())
       expect(container.querySelectorAll('[data-callout-target="widget:clock"]')).toHaveLength(
         clocks,
       )
@@ -58,12 +58,12 @@ describe('the update note stories', () => {
     },
   )
 
-  it('BothOff has an empty Grid', async () => {
+  it('BothOff has an empty page', async () => {
     await seed('BothOff')
     const { container } = render(<App />)
 
     await screen.findByRole('note')
-    await waitFor(() => expect(container.querySelector('.grid')).not.toBeNull())
+    await waitFor(() => expect(container.querySelector('.slots')).not.toBeNull())
     expect(container.querySelector('.widget-box')).toBeNull()
   })
 

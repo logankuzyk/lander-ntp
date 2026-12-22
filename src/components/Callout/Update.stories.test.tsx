@@ -76,7 +76,7 @@ describe('the phase three update stories', () => {
       expect(menu.querySelector(`[data-callout-target="menu:${type}"] .new-mark`)).toBeTruthy()
     }
     expect(vi.mocked(fetch)).not.toHaveBeenCalled()
-    expect(container.querySelector('.grid')).toBeTruthy()
+    expect(container.querySelector('.slots')).toBeTruthy()
   })
 
   it('WidgetsAtLimit still opens Add and shows the Widget limit line', async () => {

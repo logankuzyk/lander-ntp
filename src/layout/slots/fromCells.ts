@@ -1,4 +1,4 @@
-import { checkLayout, isLayoutReadable } from './check'
+import { checkLayout, isLayoutReadable, type Registry } from './check'
 import { type Layout, type Slot, SLOTS } from './types'
 
 const isRecord = (value: unknown): value is Record<string, unknown> =>
@@ -38,10 +38,10 @@ function converted(widget: unknown): Record<string, unknown> | null {
 }
 
 /** Converts the phase 3 cell Layout to Slots. Cell centres on a third boundary go right/down. */
-export function fromCells(raw: unknown): Layout {
-  if (!isLayoutReadable(raw)) return checkLayout(raw)
+export function fromCells(raw: unknown, registry?: Registry): Layout {
+  if (!isLayoutReadable(raw)) return checkLayout(raw, registry)
   if (!isRecord(raw) || (raw.v !== undefined && raw.v !== 1) || !Array.isArray(raw.widgets))
-    return checkLayout(raw)
+    return checkLayout(raw, registry)
   const originalWidgets = raw.widgets as unknown[]
   const valid = originalWidgets.map(converted)
   const positioned = valid.flatMap((widget, index) =>
@@ -65,5 +65,5 @@ export function fromCells(raw: unknown): Layout {
       .map(({ widget }) => widget)
   })
   const malformed = valid.flatMap((widget, index) => (widget ? [] : [originalWidgets[index]]))
-  return checkLayout({ ...raw, v: 2, widgets: [...sorted, ...malformed] })
+  return checkLayout({ ...raw, v: 2, widgets: [...sorted, ...malformed] }, registry)
 }

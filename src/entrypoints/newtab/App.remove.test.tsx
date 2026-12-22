@@ -2,9 +2,11 @@ import { act, fireEvent, render, screen, waitFor, within } from '@testing-librar
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { fakeBrowser } from 'wxt/testing/fake-browser'
 
+import type { Slot } from '@/layout/slots'
 import { DEFAULT_SETTINGS, type Settings } from '@/settings/schema'
 import { settingsItem } from '@/settings/storage'
 import { makePlace, makeWeather } from '@/test/fixtures'
+import { PAGE_SEEDS } from '@/test/seed'
 import { cacheKey } from '@/weather/openMeteo'
 import { weatherSource } from '@/weather/weatherSource'
 
@@ -14,36 +16,35 @@ const PLACE = makePlace()
 
 const SETTINGS: Settings = { ...DEFAULT_SETTINGS, v: 1 }
 
-const clock = (id: string, col: number, options: Record<string, unknown> = {}) => ({
-  col,
-  h: 2,
+const clock = (id: string, slot: Slot, options: Record<string, unknown> = {}) => ({
   id,
   options: { showDate: false, showSeconds: false, ...options },
-  row: 4,
+  slot,
   type: 'clock',
-  w: 4,
 })
 
 const weather = {
-  col: 11,
-  h: 2,
   id: 'weather1',
   options: { place: PLACE, unit: 'celsius' },
-  row: 1,
+  slot: 'top-right',
   type: 'weather',
-  w: 2,
 }
 
 /** In reading order: the Weather in the corner, the Clock on the left, the Clock in the middle. */
 const THREE = {
-  v: 1,
-  widgets: [clock('clock0aa', 5, { showSeconds: true }), clock('clock0bb', 1), weather],
+  v: 2,
+  widgets: [
+    clock('clock0aa', 'middle-centre', { showSeconds: true }),
+    clock('clock0bb', 'middle-left'),
+    weather,
+  ],
 }
 
 type StoredLayout = { v: number; waiting?: unknown; widgets: { id: string; options: unknown }[] }
 
 /** Draws the page, past its first load, with `layout` stored (none: worked out from settings). */
 async function drawn(layout?: unknown, settings: Settings = SETTINGS) {
+  vi.stubGlobal('innerWidth', 1920)
   await settingsItem.setValue(settings)
   await weatherSource.cache.set(cacheKey(PLACE, 'celsius'), {
     data: makeWeather(),
@@ -51,7 +52,7 @@ async function drawn(layout?: unknown, settings: Settings = SETTINGS) {
   })
   if (layout) await fakeBrowser.storage.sync.set({ layout })
   const view = render(<App />)
-  await waitFor(() => expect(view.container.querySelector('.grid')).not.toBeNull())
+  await waitFor(() => expect(view.container.querySelector('.slots')).not.toBeNull())
   return view
 }
 
@@ -107,7 +108,7 @@ describe('App, removing a Widget', () => {
     })
 
     it('is not there when a newer version wrote the Layout, which nothing here may change', async () => {
-      await drawn({ v: 2, widgets: THREE.widgets })
+      await drawn({ v: 3, widgets: THREE.widgets })
       edit()
 
       expect(present('clock0aa')).toBe(true)
@@ -224,7 +225,7 @@ describe('App, removing a Widget', () => {
     })
 
     it('does nothing while a newer version’s Layout is shown', async () => {
-      await drawn({ v: 2, widgets: THREE.widgets })
+      await drawn({ v: 3, widgets: THREE.widgets })
       edit()
       const set = vi.spyOn(fakeBrowser.storage.sync, 'set')
 
@@ -370,7 +371,7 @@ describe('App, removing a Widget', () => {
       expect(await stored('settings')).toEqual(settingsBefore)
     })
 
-    it('puts it in the nearest free place when another device took its own meanwhile', async () => {
+    it('puts it back at its place in the stack when another device put one there meanwhile', async () => {
       await drawn(THREE)
       edit()
       remove('clock0aa')
@@ -378,7 +379,14 @@ describe('App, removing a Widget', () => {
       // Another device put a Clock where the removed one was.
       await act(async () => {
         await fakeBrowser.storage.sync.set({
-          layout: { v: 1, widgets: [clock('other000', 5), clock('clock0bb', 1), weather] },
+          layout: {
+            v: 2,
+            widgets: [
+              clock('other000', 'middle-centre'),
+              clock('clock0bb', 'middle-left'),
+              weather,
+            ],
+          },
         })
       })
       await waitFor(() => expect(present('other000')).toBe(true))
@@ -387,9 +395,9 @@ describe('App, removing a Widget', () => {
       await settled()
 
       expect(present('clock0aa')).toBe(true)
-      const restored = (await storedWidget('clock0aa')) as unknown as { col: number; row: number }
-      expect([restored.col, restored.row]).toEqual([5, 2])
-      expect(await storedWidget('other000')).toMatchObject({ col: 5, row: 4 })
+      const middle = document.querySelectorAll<HTMLElement>('[data-slot="middle-centre"]')
+      expect([...middle].map((box) => box.dataset.widgetId)).toEqual(['clock0aa', 'other000'])
+      expect(await storedWidget('other000')).toMatchObject({ slot: 'middle-centre' })
     })
 
     it('says so, and writes nothing, when there is no room left to put it back', async () => {
@@ -399,13 +407,10 @@ describe('App, removing a Widget', () => {
       await settled()
       await act(async () => {
         await fakeBrowser.storage.sync.set({
-          layout: {
-            v: 1,
-            widgets: [{ ...clock('everything', 1), col: 1, h: 8, row: 1, w: 12 }],
-          },
+          layout: PAGE_SEEDS.addMenuNoRoom.layout,
         })
       })
-      await waitFor(() => expect(present('everything')).toBe(true))
+      await waitFor(() => expect(present('books-left')).toBe(true))
       const set = vi.spyOn(fakeBrowser.storage.sync, 'set')
 
       undo()
@@ -418,26 +423,23 @@ describe('App, removing a Widget', () => {
 
     it('puts the Widget back even when the Layout is at the Widget limit again (LR-12)', async () => {
       // Eight Weathers along the top and bottom edges, the middle free.
-      const weatherAt = (n: number, col: number, row: number) => ({
-        col,
-        h: 2,
+      const weatherAt = (n: number, slot: Slot) => ({
         id: `weather${n}`,
         options: { place: PLACE, unit: 'celsius' },
-        row,
+        slot,
         type: 'weather',
-        w: 2,
       })
       await drawn({
-        v: 1,
+        v: 2,
         widgets: [
-          weatherAt(1, 1, 1),
-          weatherAt(2, 3, 1),
-          weatherAt(3, 9, 1),
-          weatherAt(4, 11, 1),
-          weatherAt(5, 1, 7),
-          weatherAt(6, 3, 7),
-          weatherAt(7, 9, 7),
-          weatherAt(8, 11, 7),
+          weatherAt(1, 'top-left'),
+          weatherAt(2, 'top-left'),
+          weatherAt(3, 'top-right'),
+          weatherAt(4, 'top-right'),
+          weatherAt(5, 'bottom-left'),
+          weatherAt(6, 'bottom-left'),
+          weatherAt(7, 'bottom-right'),
+          weatherAt(8, 'bottom-right'),
         ],
       })
       edit()
@@ -581,7 +583,9 @@ describe('App, removing a Widget', () => {
       remove('clock0aa')
       await settled()
       await act(async () => {
-        await fakeBrowser.storage.sync.set({ layout: { v: 2, widgets: [clock('newer000', 5)] } })
+        await fakeBrowser.storage.sync.set({
+          layout: { v: 3, widgets: [clock('newer000', 'middle-centre')] },
+        })
       })
       await waitFor(() => expect(present('newer000')).toBe(true))
       const set = vi.spyOn(fakeBrowser.storage.sync, 'set')

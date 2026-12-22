@@ -54,7 +54,7 @@ export const WeatherOnly: Story = {
 }
 
 /**
- * Both off: an empty Grid over the photo, as before. The note is the same one, and says Add
+ * Both off: an empty page over the photo, as before. The note is the same one, and says Add
  * brings widgets back.
  */
 export const BothOff: Story = {

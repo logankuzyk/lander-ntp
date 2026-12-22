@@ -3,7 +3,12 @@ import * as v from 'valibot'
 import type { DefinitionOf, OptionDescription } from './definition'
 
 const PlaceSchema = v.nullable(
-  v.looseObject({ latitude: v.number(), longitude: v.number(), name: v.string() }),
+  v.looseObject({
+    countryCode: v.optional(v.string()),
+    latitude: v.number(),
+    longitude: v.number(),
+    name: v.string(),
+  }),
 )
 
 /** One thing to store: the key it is stored under, what it starts as, and what it must be. */

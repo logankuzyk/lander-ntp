@@ -3,8 +3,8 @@ import { afterEach, describe, expect, it, vi } from 'vitest'
 import { fakeBrowser } from 'wxt/testing/fake-browser'
 import { storage } from 'wxt/utils/storage'
 
-import { checkLayout } from '@/layout/check'
-import type { Layout } from '@/layout/types'
+import { checkLayout } from '@/layout/slots'
+import type { Layout } from '@/layout/slots'
 import { makePlace, makeWeather } from '@/test/fixtures'
 import { devicePosition } from '@/weather/deviceLocation'
 import { weatherSource } from '@/weather/weatherSource'
@@ -29,19 +29,16 @@ const KEY = {
 }
 
 const weather = (id: string, options: Record<string, unknown>) => ({
-  col: 1,
-  h: 2,
   id,
   options: { ...defaultOptions(weatherDefinition), unit: 'celsius', ...options },
-  row: 1,
+  slot: 'top-left',
   type: 'weather',
-  w: 2,
 })
 
 /** A Layout of Weathers at these places (or following the device, for `'device'`). */
 const layoutAt = (...places: ('device' | typeof VICTORIA)[]): Layout =>
   checkLayout({
-    v: 1,
+    v: 2,
     widgets: places.map((place, index) =>
       weather(`weather${index}`, place === 'device' ? { followDevice: true } : { place }),
     ),

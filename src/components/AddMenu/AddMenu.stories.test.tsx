@@ -3,6 +3,10 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
 import { App } from '@/entrypoints/newtab/App'
 import { onboardingItem } from '@/onboarding/storage'
+import { makePlace, makeWeather } from '@/test/fixtures'
+import { seedReading } from '@/test/seed'
+import { weatherSource } from '@/weather/weatherSource'
+import { effectiveUnit } from '@/widgets/Weather/units'
 import { WIDGETS } from '@/widgetSystem/registry'
 
 import * as stories from './AddMenu.stories'
@@ -80,7 +84,7 @@ describe('the Add menu stories', () => {
     expect(fetchSpy).not.toHaveBeenCalled()
   })
 
-  it('NoRoom seeds a Grid with no free cell, so every item is unavailable', async () => {
+  it('NoRoom seeds a page whose Slots are all full, so every item is unavailable', async () => {
     await seed('NoRoom')
     render(<App />)
 
@@ -96,17 +100,17 @@ describe('the Add menu stories', () => {
     expect(fetchSpy).not.toHaveBeenCalled()
   })
 
-  it('SmallFits leaves Weather available when only its Small size fits', async () => {
-    await seed('SmallFits')
+  it('SomeFit seeds a page with room for a Clock and none for Bookmarks', async () => {
+    await seed('SomeFit')
     render(<App />)
 
     const menu = await openMenu()
+    const bookmarks = within(menu).getByRole('menuitem', { name: /^Bookmarks/ })
     const clock = within(menu).getByRole('menuitem', { name: /^Clock/ })
-    const weather = within(menu).getByRole('menuitem', { name: /^Weather/ })
 
-    expect(clock.getAttribute('aria-disabled')).toBe('true')
-    expect(clock.textContent).toContain('There is no room for a Clock.')
-    expect(weather.getAttribute('aria-disabled')).toBeNull()
+    expect(bookmarks.getAttribute('aria-disabled')).toBe('true')
+    expect(bookmarks.textContent).toContain('There is no room for a Bookmarks.')
+    expect(clock.getAttribute('aria-disabled')).toBeNull()
     expect(fetchSpy).not.toHaveBeenCalled()
   })
 
@@ -149,6 +153,12 @@ describe('the Add menu stories', () => {
     render(<App />)
 
     const menu = await openMenu()
+    await waitFor(async () => expect(await weatherSource.cache.keys()).toEqual([]))
+    await seedReading(
+      makePlace(),
+      effectiveUnit('automatic', makePlace()),
+      makeWeather({ temperature: 13.4 }),
+    )
     fireEvent.click(within(menu).getByRole('menuitem', { name: 'Weather' }))
 
     const weather = await screen.findByRole('group', { name: 'Weather, Victoria' })
@@ -172,7 +182,7 @@ describe('the Add menu stories', () => {
   it('EmptyGrid seeds an update with the Clock and the Weather off, and a Clock can be added', async () => {
     await seed('EmptyGrid')
     const { container } = render(<App />)
-    await waitFor(() => expect(container.querySelector('.grid')).not.toBeNull())
+    await waitFor(() => expect(container.querySelector('.slots')).not.toBeNull())
     expect(container.querySelectorAll('.widget-box')).toHaveLength(0)
 
     const menu = await openMenu()

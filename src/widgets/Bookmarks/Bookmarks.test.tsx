@@ -9,7 +9,6 @@ import { WidgetBox } from '@/widgetSystem/WidgetBox'
 
 import { createBookmarksDefinition } from './definition'
 
-const RECT = { col: 1, h: 4, row: 1, w: 6 }
 const PAGE = { hour12: false }
 const TREE = [
   {
@@ -182,7 +181,7 @@ describe('the Bookmarks Widget', () => {
         definition={createBookmarksDefinition(port)}
         options={{ folder: 'bar', openInNewTab: false, showFolderName: true }}
         page={PAGE}
-        rect={RECT}
+        slot="middle-centre"
       />,
     )
 
@@ -191,7 +190,7 @@ describe('the Bookmarks Widget', () => {
     expect(links[0]?.getAttribute('title')).toBe('https://example.com/one')
     expect(links[0]?.hasAttribute('target')).toBe(false)
     expect(document.querySelector('.bookmarks__items')?.getAttribute('style')).toContain(
-      '--bookmarks-columns: 3; --bookmarks-rows: 7',
+      '--bookmarks-columns: 1; --bookmarks-rows: 7',
     )
     expect(screen.getByText('Bookmarks bar')).toBeTruthy()
   })
@@ -208,6 +207,10 @@ describe('the Bookmarks Widget', () => {
                 { id: 'two', title: 'Two bookmark', url: 'https://example.com/two' },
                 { id: 'three', title: 'Three bookmark', url: 'https://example.com/three' },
                 { id: 'four', title: 'Four bookmark', url: 'https://example.com/four' },
+                { id: 'five', title: 'Five bookmark', url: 'https://example.com/five' },
+                { id: 'six', title: 'Six bookmark', url: 'https://example.com/six' },
+                { id: 'seven', title: 'Seven bookmark', url: 'https://example.com/seven' },
+                { id: 'eight', title: 'Eight bookmark', url: 'https://example.com/eight' },
               ],
               folderType: 'bookmarks-bar',
               id: 'bar',
@@ -224,11 +227,11 @@ describe('the Bookmarks Widget', () => {
         definition={createBookmarksDefinition(port)}
         options={{ folder: 'bar', openInNewTab: false, showFolderName: true }}
         page={PAGE}
-        rect={{ col: 1, h: 2, row: 1, w: 2 }}
+        slot="middle-centre"
       />,
     )
 
-    expect(await screen.findAllByRole('link')).toHaveLength(2)
+    expect(await screen.findAllByRole('link')).toHaveLength(6)
     expect(screen.getByText('+2 more')).toBeTruthy()
     expect(document.querySelector('.bookmarks__tile')).toBeTruthy()
     expect(rule('.bookmarks')).not.toContain('height: 100%')
@@ -248,7 +251,7 @@ describe('the Bookmarks Widget', () => {
         definition={createBookmarksDefinition(port)}
         options={{ folder: 'bar', openInNewTab: false, showFolderName: false }}
         page={PAGE}
-        rect={RECT}
+        slot="middle-centre"
       />,
     )
 
@@ -269,7 +272,7 @@ describe('the Bookmarks Widget', () => {
         definition={createBookmarksDefinition(port)}
         options={{ folder: 'bar', openInNewTab: false, showFolderName: false }}
         page={PAGE}
-        rect={RECT}
+        slot="middle-centre"
       />,
     )
 
@@ -286,7 +289,7 @@ describe('the Bookmarks Widget', () => {
         definition={createBookmarksDefinition(port)}
         options={{ folder: 'bar', openInNewTab: true, showFolderName: false }}
         page={PAGE}
-        rect={RECT}
+        slot="middle-centre"
       />,
     )
 
@@ -302,7 +305,7 @@ describe('the Bookmarks Widget', () => {
         definition={createBookmarksDefinition(port)}
         options={{ folder: 'bar', openInNewTab: false, showFolderName: true }}
         page={PAGE}
-        rect={RECT}
+        slot="middle-centre"
       />,
     )
     const button = await screen.findByRole('button', {
@@ -329,7 +332,7 @@ describe('the Bookmarks Widget', () => {
         definition={createBookmarksDefinition(port)}
         options={{ folder: 'bar', openInNewTab: false, showFolderName: true }}
         page={PAGE}
-        rect={RECT}
+        slot="middle-centre"
       />,
     )
 
@@ -349,7 +352,7 @@ describe('the Bookmarks Widget', () => {
         definition={createBookmarksDefinition(port)}
         options={{ folder: 'bar', openInNewTab: false, showFolderName: true }}
         page={PAGE}
-        rect={RECT}
+        slot="middle-centre"
       />,
     )
 
@@ -382,7 +385,7 @@ describe('the Bookmarks Widget', () => {
         definition={createBookmarksDefinition(port)}
         options={{ folder: 'bar', openInNewTab: false, showFolderName: true }}
         page={PAGE}
-        rect={RECT}
+        slot="middle-centre"
       />,
     )
 
@@ -410,7 +413,7 @@ describe('the Bookmarks Widget', () => {
         definition={createBookmarksDefinition(port)}
         options={{ folder: 'bar', openInNewTab: false, showFolderName: true }}
         page={PAGE}
-        rect={RECT}
+        slot="middle-centre"
       />,
     )
 
@@ -436,7 +439,7 @@ describe('the Bookmarks Widget', () => {
           showFolderName: true,
         }}
         page={PAGE}
-        rect={RECT}
+        slot="middle-centre"
       />,
     )
 
@@ -459,7 +462,7 @@ describe('the Bookmarks Widget', () => {
         definition={createBookmarksDefinition(empty)}
         options={{ folder: 'bar', openInNewTab: false, showFolderName: false }}
         page={PAGE}
-        rect={{ ...RECT, h: 2, w: 2 }}
+        slot="middle-centre"
       />,
     )
     expect(await screen.findByText('This folder is empty')).toBeTruthy()
@@ -485,13 +488,13 @@ describe('the Bookmarks Widget', () => {
         definition={createBookmarksDefinition(overflow)}
         options={{ folder: 'bar', openInNewTab: false, showFolderName: false }}
         page={PAGE}
-        rect={{ ...RECT, h: 2, w: 2 }}
+        slot="middle-centre"
       />,
     )
     await waitFor(() =>
-      expect(document.querySelector('.bookmarks__more')?.textContent).toBe('+7 more'),
+      expect(document.querySelector('.bookmarks__more')?.textContent).toBe('+3 more'),
     )
-    expect(screen.getAllByRole('link')).toHaveLength(3)
+    expect(screen.getAllByRole('link')).toHaveLength(7)
   })
 
   it('does not navigate when a bookmark is pressed in edit mode', async () => {
@@ -515,7 +518,7 @@ describe('the Bookmarks Widget', () => {
             definition={definition}
             options={{ folder: 'bar', openInNewTab: false, showFolderName: false }}
             page={PAGE}
-            rect={RECT}
+            slot="middle-centre"
           />
         </>
       )
@@ -546,7 +549,7 @@ describe('the Bookmarks Widget', () => {
         definition={createBookmarksDefinition(port)}
         options={{ folder: 'bar', openInNewTab: false, showFolderName: true }}
         page={PAGE}
-        rect={RECT}
+        slot="middle-centre"
       />,
     )
     expect(
@@ -567,7 +570,7 @@ describe('the Bookmarks Widget', () => {
             showFolderName: true,
           }}
           page={PAGE}
-          rect={RECT}
+          slot="middle-centre"
         />
         <WidgetBox
           definition={createBookmarksDefinition(port)}
@@ -578,7 +581,7 @@ describe('the Bookmarks Widget', () => {
             showFolderName: true,
           }}
           page={PAGE}
-          rect={{ ...RECT, row: 4 }}
+          slot="middle-centre"
         />
       </>,
     )

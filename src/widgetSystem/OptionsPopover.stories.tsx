@@ -1,7 +1,7 @@
 import type { Meta, StoryObj } from '@storybook/preact-vite'
 
 import { App } from '@/entrypoints/newtab/App'
-import { addWidget } from '@/layout/ops'
+import { add } from '@/layout/slots'
 import { layoutItem } from '@/layout/storage'
 import { PAGE_SEEDS, seedPage } from '@/test/seed'
 import { dateDefinition } from '@/widgets/Date/definition'
@@ -35,7 +35,7 @@ function sendNothing() {
 /** The Clock in the middle: its three switches open to its right, the Clock in view. */
 export const ClockBeside: Story = {
   beforeEach: async () => {
-    await seedPage(PAGE_SEEDS.gridUpdatedClockAndWeather)
+    await seedPage(PAGE_SEEDS.slotsUpdatedClockAndWeather)
     return sendNothing()
   },
   play: async ({ canvasElement }) => {
@@ -50,7 +50,7 @@ export const Date: Story = {
     await seedPage(PAGE_SEEDS.optionsWeatherBeside)
     const layout = await layoutItem.getValue()
     if (!layout) throw new Error('the seeded Layout is missing')
-    const added = addWidget({ layout, readOnly: false }, dateDefinition.type)
+    const added = add({ layout }, dateDefinition.type, () => true)
     if (!added.ok) throw new Error(`the Date add was refused: ${added.reason}`)
     await layoutItem.setValue(added.layout)
     return sendNothing()
@@ -76,7 +76,7 @@ export const WeatherBeside: Story = {
 /** A Weather at the right edge (where an update puts it): the popover flips to its left. */
 export const WeatherFlipped: Story = {
   beforeEach: async () => {
-    await seedPage(PAGE_SEEDS.gridUpdatedClockAndWeather)
+    await seedPage(PAGE_SEEDS.slotsUpdatedClockAndWeather)
     return sendNothing()
   },
   play: async ({ canvasElement }) => {

@@ -1,7 +1,5 @@
 import type { Meta, StoryObj } from '@storybook/preact-vite'
-import type { JSX } from 'preact'
 
-import { COLS, ROWS } from '@/layout/geometry'
 import { EXAMPLE_SIZES } from '@/test/fixtures'
 import { PAGE_SEEDS, seedPage } from '@/test/seed'
 
@@ -17,8 +15,7 @@ import {
 } from './source'
 import { WidgetBox } from './WidgetBox'
 
-// A made-up Widget in each state its box can draw instead of its View, side by side on the Grid,
-// each in a box of 3 by 3 cells. Nothing here asks the network: the source's request either
+// A made-up Widget in each state its box can draw instead of its View, side by side. Nothing here asks the network: the source's request either
 // never answers or fails, and a switched-off source is not asked at all. The loading box
 // appears after about 400 ms. The Weather's own are in Weather/Loading, Failed and Off.
 const meta = { decorators: [withPage], title: 'WidgetBox/States' } satisfies Meta
@@ -67,23 +64,10 @@ const PAGE = { hour12: false }
 /** Loading, failed and switched off, left to right. */
 export const Timed: Story = {
   render: () => (
-    <div
-      class="grid"
-      style={{ '--cols': String(COLS), '--rows': String(ROWS) } as JSX.CSSProperties}
-    >
-      <WidgetBox
-        definition={LOADING}
-        options={{}}
-        page={PAGE}
-        rect={{ col: 1, h: 3, row: 3, w: 3 }}
-      />
-      <WidgetBox
-        definition={FAILED}
-        options={{}}
-        page={PAGE}
-        rect={{ col: 5, h: 3, row: 3, w: 3 }}
-      />
-      <WidgetBox definition={OFF} options={{}} page={PAGE} rect={{ col: 9, h: 3, row: 3, w: 3 }} />
+    <div class="widget-stories" style={{ display: 'flex', gap: '2rem' }}>
+      <WidgetBox definition={LOADING} options={{}} page={PAGE} slot="middle-centre" />
+      <WidgetBox definition={FAILED} options={{}} page={PAGE} slot="middle-centre" />
+      <WidgetBox definition={OFF} options={{}} page={PAGE} slot="middle-centre" />
     </div>
   ),
 }
@@ -119,21 +103,13 @@ const NEED_REPORTED: WidgetDefinition<Options, number, undefined> = {
   },
 }
 
-const seed = () => seedPage(PAGE_SEEDS.gridEmpty)
+const seed = () => seedPage(PAGE_SEEDS.slotsEmpty)
 
 export const Watched: Story = {
   beforeEach: seed,
   render: () => (
-    <div
-      class="grid"
-      style={{ '--cols': String(COLS), '--rows': String(ROWS) } as JSX.CSSProperties}
-    >
-      <WidgetBox
-        definition={WATCHED}
-        options={{}}
-        page={PAGE}
-        rect={{ col: 5, h: 3, row: 3, w: 3 }}
-      />
+    <div class="widget-stories" style={{ display: 'flex', gap: '2rem' }}>
+      <WidgetBox definition={WATCHED} options={{}} page={PAGE} slot="middle-centre" />
     </div>
   ),
 }
@@ -141,16 +117,13 @@ export const Watched: Story = {
 export const NeedReportedWhileRunning: Story = {
   beforeEach: seed,
   render: () => (
-    <div
-      class="grid"
-      style={{ '--cols': String(COLS), '--rows': String(ROWS) } as JSX.CSSProperties}
-    >
+    <div class="widget-stories" style={{ display: 'flex', gap: '2rem' }}>
       <WidgetBox
         definition={NEED_REPORTED}
         id="example-id"
         options={{}}
         page={PAGE}
-        rect={{ col: 5, h: 3, row: 3, w: 3 }}
+        slot="middle-centre"
       />
     </div>
   ),

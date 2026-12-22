@@ -1,8 +1,9 @@
-import { render, waitFor } from '@testing-library/preact'
+import { act, render, waitFor } from '@testing-library/preact'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 
 import { devicePosition } from './deviceLocation'
 import { useDevicePosition } from './useDevicePosition'
+import { MAX_AGE_MS } from './weatherSource'
 
 const HERE = { latitude: 48.43, longitude: -123.37 }
 const AWAY = { latitude: 49.28, longitude: -123.12 }
@@ -28,25 +29,114 @@ function device(coords = HERE) {
 }
 
 /** Answers the name lookup with a town, and counts the lookups. */
-function naming(city: string) {
-  const fetch = vi.fn(() => Promise.resolve({ json: () => Promise.resolve({ city }), ok: true }))
+function naming(city: string, countryCode?: string) {
+  const fetch = vi.fn(() =>
+    Promise.resolve({ json: () => Promise.resolve({ city, countryCode }), ok: true }),
+  )
   vi.stubGlobal('fetch', fetch)
   return fetch
 }
 
 afterEach(() => {
   vi.unstubAllGlobals()
+  vi.useRealTimers()
 })
 
 describe('useDevicePosition', () => {
   it('finds, names and remembers the position for a Weather that follows the device', async () => {
     device()
-    naming('Victoria')
+    naming('Victoria', 'CA')
 
     const { container } = render(<Probe />)
 
     await waitFor(() => expect(everyShown(container)).toEqual(['Victoria 48.43']))
-    expect(await devicePosition.getValue()).toEqual({ ...HERE, name: 'Victoria' })
+    expect(await devicePosition.getValue()).toEqual({
+      ...HERE,
+      countryCode: 'CA',
+      name: 'Victoria',
+    })
+  })
+
+  it('looks up an old named position without a country code exactly once', async () => {
+    vi.useFakeTimers()
+    const locate = device()
+    const fetch = naming('Victoria', 'CA')
+    await devicePosition.setValue({ ...HERE, name: 'Victoria' })
+
+    const first = render(<Probe />)
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(0)
+    })
+
+    expect(await devicePosition.getValue()).toEqual({
+      ...HERE,
+      countryCode: 'CA',
+      name: 'Victoria',
+    })
+    expect(fetch).toHaveBeenCalledTimes(1)
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(MAX_AGE_MS)
+    })
+    expect(locate).toHaveBeenCalledTimes(2)
+    expect(fetch).toHaveBeenCalledTimes(1)
+    first.unmount()
+
+    render(<Probe />)
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(0)
+    })
+    expect(locate).toHaveBeenCalledTimes(3)
+    expect(fetch).toHaveBeenCalledTimes(1)
+  })
+
+  it('remembers a lookup with no country and does not ask again nearby', async () => {
+    vi.useFakeTimers()
+    const locate = device()
+    const fetch = naming('Victoria')
+    await devicePosition.setValue({ ...HERE, name: 'Victoria' })
+    const first = render(<Probe />)
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(0)
+    })
+
+    expect(await devicePosition.getValue()).toEqual({
+      ...HERE,
+      countryCode: null,
+      name: 'Victoria',
+    })
+    expect(fetch).toHaveBeenCalledTimes(1)
+    fetch.mockClear()
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(MAX_AGE_MS * 2)
+    })
+    expect(locate).toHaveBeenCalledTimes(3)
+    expect(fetch).not.toHaveBeenCalled()
+    first.unmount()
+
+    render(<Probe />)
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(0)
+    })
+    expect(locate).toHaveBeenCalledTimes(4)
+    expect(fetch).not.toHaveBeenCalled()
+  })
+
+  it('keeps the cached name when the country lookup fails', async () => {
+    vi.useFakeTimers()
+    device()
+    const fetch = vi.fn().mockRejectedValue(new TypeError('Failed to fetch'))
+    vi.stubGlobal('fetch', fetch)
+    const oldPosition = { ...HERE, name: 'Victoria' }
+    await devicePosition.setValue(oldPosition)
+
+    const { container } = render(<Probe />)
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(0)
+    })
+
+    expect(fetch).toHaveBeenCalledTimes(1)
+    expect(everyShown(container)).toEqual(['Victoria 48.43'])
+    expect(await devicePosition.getValue()).toEqual(oldPosition)
   })
 
   it('locates the device and looks up its town once for two Weathers that follow it', async () => {
@@ -106,7 +196,7 @@ describe('useDevicePosition', () => {
     goes.unmount()
 
     // Settings pick the position again, as they do while a tab is open.
-    await devicePosition.setValue({ ...AWAY, name: 'Vancouver' })
+    await devicePosition.setValue({ ...AWAY, countryCode: 'CA', name: 'Vancouver' })
 
     await waitFor(() => expect(everyShown(stays.container)).toEqual(['Vancouver 49.28']))
   })
@@ -122,7 +212,7 @@ describe('useDevicePosition', () => {
     )
     await waitFor(() => expect(everyShown(container)).toEqual(['Victoria 48.43', 'Victoria 48.43']))
 
-    await devicePosition.setValue({ ...AWAY, name: 'Vancouver' })
+    await devicePosition.setValue({ ...AWAY, countryCode: 'CA', name: 'Vancouver' })
 
     await waitFor(() =>
       expect(everyShown(container)).toEqual(['Vancouver 49.28', 'Vancouver 49.28']),

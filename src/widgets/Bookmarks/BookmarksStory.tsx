@@ -1,5 +1,6 @@
 import { createFakeBookmarksPort } from '@/bookmarks/fake'
 import type { BookmarkNode, BookmarksPort } from '@/bookmarks/types'
+import type { WidgetSize } from '@/widgetSystem/definition'
 import { WidgetBox } from '@/widgetSystem/WidgetBox'
 
 import { createBookmarksDefinition } from './definition'
@@ -62,15 +63,15 @@ function portFor(mode: StoryMode): BookmarksPort {
 }
 
 export function BookmarksStory({
-  cells,
   mode,
   openInNewTab = false,
   showFolderName = true,
+  size,
 }: {
-  cells: { h: number; w: number }
   mode: StoryMode
   openInNewTab?: boolean
   showFolderName?: boolean
+  size?: WidgetSize
 }) {
   const definition = createBookmarksDefinition(portFor(mode), () => STORY_ICON)
   const options = {
@@ -78,14 +79,13 @@ export function BookmarksStory({
     openInNewTab,
     showFolderName,
   }
-  const rect = {
-    col: 1 + Math.floor((12 - cells.w) / 2),
-    ...cells,
-    row: 1 + Math.floor((8 - cells.h) / 2),
-  }
   return (
-    <div class="grid" style={{ '--cols': '12', '--rows': '8' }}>
-      <WidgetBox definition={definition} options={options} page={{ hour12: false }} rect={rect} />
-    </div>
+    <WidgetBox
+      definition={definition}
+      options={options}
+      page={{ hour12: false }}
+      size={size}
+      slot="top-left"
+    />
   )
 }

@@ -23,7 +23,7 @@ export const OnDarkColour: Story = page(PAGE_SEEDS.everyWidgetOnDarkColour)
 /** Every Widget over a light colour, where the page uses dark ink. */
 export const OnLightColour: Story = page(PAGE_SEEDS.everyWidgetOnLightColour)
 
-/** Every Widget in Edit mode over a light colour, including the dot grid and frames. */
+/** Every Widget in Edit mode over a light colour, including the frames. */
 export const EditingOnLightColour: Story = {
   ...page(PAGE_SEEDS.everyWidgetEditingOnLightColour),
   play: async ({ canvasElement }) => {

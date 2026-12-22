@@ -1,7 +1,7 @@
 import type { Meta, StoryObj } from '@storybook/preact-vite'
 import { fn, userEvent, within } from 'storybook/test'
 
-import { deriveLayout } from '@/layout/derive'
+import { deriveLayout } from '@/layout/slots'
 import type { Settings } from '@/settings/schema'
 import { settingsItem } from '@/settings/storage'
 import { useStorageItem } from '@/settings/useStorageItem'

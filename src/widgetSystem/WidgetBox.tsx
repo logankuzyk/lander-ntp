@@ -1,8 +1,9 @@
-import type { ComponentChildren } from 'preact'
+import type { ComponentChildren, JSX } from 'preact'
 import { useEffect, useRef, useState } from 'preact/hooks'
 
 import { useEditMode } from '@/components/EditMode/useEditMode'
-import { COLS, type Rect, ROWS } from '@/layout/geometry'
+import { FIXED_REM, SCALE } from '@/components/Slots/naturalSize'
+import type { Slot } from '@/layout/slots'
 
 import type {
   Cells,
@@ -10,6 +11,7 @@ import type {
   StateMessages,
   TimedWidgetSource,
   WidgetDefinition,
+  WidgetSize,
   WidgetSource,
   WidgetViewProps,
 } from './definition'
@@ -22,25 +24,15 @@ import { useOptionsPopover } from './useOptionsPopover'
 import { useRemoval } from './useRemoval'
 import { WidgetState } from './WidgetState'
 
-/**
- * A Widget picked up from the keyboard (see `useGridKeys`), in the place it is held at: `allowed`
- * where it could be put down, `refused` where it could not (over another Widget).
- */
-export type HeldState = 'allowed' | 'refused'
-
 type WidgetBoxProps<O, R, C> = {
   definition: WidgetDefinition<O, R, C>
-  /** Picked up from the keyboard: see `Box`. */
-  held?: HeldState
   /** The id it is stored under, which its Options button opens its options by. */
   id?: string
-  onFocus?: () => void
   /** What is stored for this Widget, which may be missing or wrong; the definition reads it. */
   options: unknown
   page: PageValues
-  /** The cells the Widget is drawn in: as the Grid says, not as stored. */
-  rect: Rect
-  selected?: boolean
+  size?: WidgetSize
+  slot?: Slot
 }
 
 /** O on its own: not a held key, and not with a modifier (those are the browser's). */
@@ -61,38 +53,20 @@ const isRemoveKey = (event: KeyboardEvent) =>
   !event.metaKey &&
   !event.shiftKey
 
-/**
- * The box a Widget sits in, on the Grid: the cells of its place, a size container for the
- * Widget to lay itself out in (see `.widget-box` in the page's styles), its content centred.
- * `widget` names what it holds, for a test or a rule in the styles to find it by.
- *
- * The box is a group named `name` (see `accessibleName`: "Weather, Victoria"), in and out of
- * edit mode. The name is fixed text, not a live region: a reader says it on reaching the box and
- * never when what is inside changes, such as the Clock's time. In edit mode the box is also a
- * frame, a tab stop with the name drawn in it. The boxes are in reading order in the document
- * (see Grid), which is the order Tab takes. A box given an `id` also has an Options button at
- * its top left, which opens the Widget's options in a popover beside it (see
- * `OptionsPopoverProvider`), and so does O pressed on the frame. A box with an id or a stored
- * place id also has a remove button at its top right, which takes it out of the Layout (see
- * `useRemovalController`), as does Delete pressed on the frame. The Grid hears the drag on the box (see `useGridMove`).
- */
+/** A Widget's natural content and edit frame, aligned to its Slot's side. */
 export function Box({
   children,
-  held,
   id,
   label,
   name,
-  onFocus,
   optionsLabel,
   placedId,
-  rect,
   removeLabel,
-  selected = false,
+  size = 'M',
+  slot = 'middle-centre',
   widget,
 }: {
   children?: ComponentChildren
-  /** The Widget is picked up from the keyboard (see `useGridKeys`): lifted above the others. */
-  held?: HeldState
   /** Gives the box an Options button. Not for a Widget that has no options to open. */
   id?: string
   /**
@@ -102,18 +76,17 @@ export function Box({
   label?: string | null
   /** What people call it, such as "Clock" or "Weather, Victoria": read out, and drawn in edit mode. */
   name: string
-  onFocus?: () => void
   /**
    * What the Options button is called: "Weather options", the Widget's type and not its summary,
    * as the button is read inside the box's group, which has the full name. By default the box's.
    */
   optionsLabel?: string
-  /** The id a box with no `id` of its own is stored under, so that it can be dragged (see Grid). */
+  /** The id a box with no `id` of its own is stored under, for removal. */
   placedId?: string
-  rect: Rect
   /** What the remove button is called, on the same terms as `optionsLabel`: "Remove Weather". */
   removeLabel?: string
-  selected?: boolean
+  size?: WidgetSize
+  slot?: Slot
   widget: string
 }) {
   const { editing } = useEditMode()
@@ -121,15 +94,9 @@ export function Box({
   const removal = useRemoval()
   const optionsId = editing && options.available ? id : undefined
   const removeId = editing && removal.available ? (id ?? placedId) : undefined
-  // Only a Widget with an id has sizes to resize between (a type this version does not know has
-  // none), and only where the Layout may be changed. Whether it can be pressed is the Grid's say
-  // (`grid--movable`), which also needs somewhere to save the result.
-  // Spread rather than written out: only while editing is the box a tab stop, and where O opens
-  // the Widget's options and Delete removes it (on the frame or its own buttons: a key typed
-  // into anything else is that thing's).
+  const fixed = FIXED_REM[widget]
   const frame = editing
     ? {
-        onFocus,
         onKeyDown:
           optionsId === undefined && removeId === undefined
             ? undefined
@@ -153,22 +120,24 @@ export function Box({
   return (
     <div
       aria-label={name}
-      class={held ? 'widget-box widget-box--held' : 'widget-box'}
-      data-at-bottom={rect.row + rect.h - 1 === ROWS ? 'true' : undefined}
-      data-at-left={rect.col === 1 ? 'true' : undefined}
-      data-at-right={rect.col + rect.w - 1 === COLS ? 'true' : undefined}
-      data-at-top={rect.row === 1 ? 'true' : undefined}
+      class="widget-box"
       // What a callout points at (see onboarding/target): a Widget by its type.
       data-callout-target={`widget:${widget}`}
-      data-refused={held === 'refused' ? 'true' : undefined}
-      data-selected={String(selected)}
+      data-size={size}
+      data-slot={slot}
       data-widget={widget}
       data-widget-id={id ?? placedId}
       role="group"
-      style={{
-        gridColumn: `${rect.col} / span ${rect.w}`,
-        gridRow: `${rect.row} / span ${rect.h}`,
-      }}
+      style={
+        {
+          '--widget-size': SCALE[size],
+          ...(fixed && {
+            containerType: 'size',
+            height: `calc(${fixed.height}rem * var(--widget-size))`,
+            width: `calc(${fixed.width}rem * var(--widget-size))`,
+          }),
+        } as JSX.CSSProperties
+      }
       {...frame}
     >
       {children}
@@ -279,6 +248,8 @@ type SourcedViewProps<O, R, C> = {
   needs: WidgetDefinition<O, R, C>['needs']
   options: O
   page: PageValues
+  size: WidgetSize
+  slot: Slot
   source: WidgetSource<O, R, C>
   View: WidgetDefinition<O, R, C>['View']
 }
@@ -300,6 +271,8 @@ function SourcedView<O, R, C>({
   needs,
   options,
   page,
+  size,
+  slot,
   source,
   View,
 }: SourcedViewProps<O, R, C>) {
@@ -313,6 +286,8 @@ function SourcedView<O, R, C>({
         needs={needs}
         options={options}
         page={page}
+        size={size}
+        slot={slot}
         source={source}
         View={View}
       />
@@ -325,6 +300,8 @@ function SourcedView<O, R, C>({
       name={name}
       options={options}
       page={page}
+      size={size}
+      slot={slot}
       source={source}
       View={View}
     />
@@ -341,6 +318,8 @@ function TimedSourcedView<O, R, C>({
   name,
   options,
   page,
+  size,
+  slot,
   source,
   View,
 }: TimedSourcedViewProps<O, R, C>) {
@@ -353,7 +332,15 @@ function TimedSourcedView<O, R, C>({
   if (status === 'ready') {
     // `ready` is a reading to show; the check keeps the types honest.
     return reading === null ? null : (
-      <View cells={cells} context={context} options={options} page={page} reading={reading} />
+      <View
+        cells={cells}
+        context={context}
+        options={options}
+        page={page}
+        reading={reading}
+        size={size}
+        slot={slot}
+      />
     )
   }
   if (status === 'loading' && !waited) return null
@@ -372,6 +359,8 @@ function WatchedSourcedView<O, R, C>({
   needs,
   options,
   page,
+  size,
+  slot,
   source,
   View,
 }: WatchedSourcedViewProps<O, R, C>) {
@@ -403,6 +392,8 @@ function WatchedSourcedView<O, R, C>({
         options={options}
         page={page}
         reading={state.reading}
+        size={size}
+        slot={slot}
       />
     )
   }
@@ -411,7 +402,7 @@ function WatchedSourcedView<O, R, C>({
 }
 
 /**
- * Draws a Widget in its box on the Grid: its View, with its options read from what is stored
+ * Draws a Widget in its box in a Slot: its View, with its options read from what is stored
  * and the page's values. The box is always there, because it is the Widget's place; what is
  * in it is nothing while its needs are first checked, and while one is unmet that has no words
  * or action; if it has them, the setup button (see `SetupButton`), in and out of edit mode. Once
@@ -421,32 +412,30 @@ function WatchedSourcedView<O, R, C>({
  */
 export function WidgetBox<O, R, C>({
   definition,
-  held,
   id,
-  onFocus,
   options,
   page,
-  rect,
-  selected,
+  size = 'M',
+  slot = 'middle-centre',
 }: WidgetBoxProps<O, R, C>) {
   return (
     <Box
-      held={held}
       id={id}
       name={accessibleName(definition, readOptions(definition, options))}
-      onFocus={onFocus}
       optionsLabel={`${definition.name} options`}
-      rect={rect}
       removeLabel={`Remove ${definition.name}`}
-      selected={selected}
+      size={size}
+      slot={slot}
       widget={definition.type}
     >
       <Contents
-        cells={{ h: rect.h, w: rect.w }}
+        cells={definition.sizes.M}
         definition={definition}
         id={id}
         options={options}
         page={page}
+        size={size}
+        slot={slot}
       />
     </Box>
   )
@@ -462,8 +451,12 @@ function Contents<O, R, C>({
   id,
   options,
   page,
-}: Omit<WidgetBoxProps<O, R, C>, 'held' | 'rect'> & {
+  size,
+  slot,
+}: WidgetBoxProps<O, R, C> & {
   cells: Cells
+  size: WidgetSize
+  slot: Slot
 }) {
   const { messages, name, source, View } = definition
   const read = readOptions(definition, options)
@@ -526,12 +519,14 @@ function Contents<O, R, C>({
         needs={definition.needs}
         options={read}
         page={page}
+        size={size}
+        slot={slot}
         source={source}
         View={View}
       />
     )
   }
   // No source, so no reading or context: they are the `undefined` that `R` and `C` default to.
-  const props = { cells, options: read, page } as WidgetViewProps<O, R, C>
+  const props = { cells, options: read, page, size, slot } as WidgetViewProps<O, R, C>
   return <View {...props} />
 }

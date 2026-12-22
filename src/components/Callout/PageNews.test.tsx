@@ -3,13 +3,13 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
 import { AddMenuControlProvider } from '@/components/AddMenu/useAddMenuControl'
 import { EditModeProvider } from '@/components/EditMode/useEditMode'
-import type { Layout } from '@/layout/types'
+import type { Layout } from '@/layout/slots'
 import type { PageCallout } from '@/onboarding/callouts'
 import { COPY } from '@/onboarding/copy'
 
 import { PageNews } from './PageNews'
 
-const layout: Layout = { extra: {}, widgets: [] }
+const layout: Layout = { extra: {}, readOnly: false, widgets: [] }
 const news: PageCallout = {
   actionLabel: COPY['news.show-me'],
   body: 'A three stop walk.',

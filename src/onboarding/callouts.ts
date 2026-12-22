@@ -59,7 +59,7 @@ export type PageState = {
 /**
  * A stop of the tour on the page itself: placed beside its target like a piece of news. Next
  * brings the page to the next stop's `show`, so each stop is seen as it is described; nothing on
- * the Grid changes.
+ * the Layout changes.
  */
 export type PageTourStop = CalloutBase & {
   /**
@@ -175,7 +175,7 @@ const WIDGETS_AND_BACKGROUNDS_WALK: readonly TourStop[] = [
  * `layout` is the note for the update that put the page on a Layout. It sits at the Edit
  * button, which is always on the page once the Bottom bar has drawn, so it is not held back by a
  * missing target. Its words have to be true of every page that update leaves, down to one with
- * the Clock and the Weather both off, which is an empty Grid as before. The Weather's old news,
+ * the Clock and the Weather both off, which is an empty page as before. The Weather's old news,
  * "New: weather", opened a settings tab that is gone now the Weather's options are on the widget,
  * so it was removed; its id stays in the `dismissed` list of anyone who saw it, and harms nothing
  * there. Do not reuse `weather` as an id.

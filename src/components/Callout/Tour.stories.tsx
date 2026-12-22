@@ -188,7 +188,7 @@ export const ClockAndWeather: Story = {
   },
 }
 
-/** An empty Grid: the same three stops (2 of 3 is Add). */
+/** An empty page: the same three stops (2 of 3 is Add). */
 export const EmptyGrid: Story = {
   beforeEach: async () => {
     await seedPage(PAGE_SEEDS.tourEmptyGrid)
@@ -208,16 +208,13 @@ export const NewerLayout: Story = {
     await seedPage(PAGE_SEEDS.newInstall)
     await fakeBrowser.storage.sync.set({
       layout: {
-        v: 2,
+        v: 3,
         widgets: [
           {
-            col: 5,
-            h: 2,
             id: 'clock0aa',
             options: { showDate: false, showSeconds: false },
-            row: 4,
+            slot: 'middle-centre',
             type: 'clock',
-            w: 4,
           },
         ],
       },

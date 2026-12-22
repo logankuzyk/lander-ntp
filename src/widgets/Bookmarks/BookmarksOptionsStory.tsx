@@ -1,7 +1,7 @@
 import { useEffect } from 'preact/hooks'
 
 import { createFakeBookmarksPort } from '@/bookmarks/fake'
-import type { Layout, PlacedWidget } from '@/layout/types'
+import type { Layout, PlacedWidget } from '@/layout/slots'
 import { OptionsPopoverProvider, useOptionsPopover } from '@/widgetSystem/useOptionsPopover'
 import { WidgetBox } from '@/widgetSystem/WidgetBox'
 
@@ -34,21 +34,20 @@ export function BookmarksOptionsStory({ folderMissing = false }: { folderMissing
   })
   const definition = createBookmarksDefinition(port)
   const placed: PlacedWidget = {
-    col: 5,
-    h: 3,
     id: 'bookmarks-story',
     options,
-    row: 3,
+
+    slot: 'middle-centre',
     type: 'bookmarks',
-    w: 2,
   }
   const layout: Layout = {
     extra: {},
+    readOnly: false,
     widgets: [{ definition, kind: 'known', options, placed }],
   }
   const page = { hour12: false }
   return (
-    <div class="grid" style={{ '--cols': '12', '--rows': '8' }}>
+    <div>
       <OptionsPopoverProvider
         commit={() => undefined}
         layout={layout}
@@ -64,7 +63,7 @@ export function BookmarksOptionsStory({ folderMissing = false }: { folderMissing
           id={placed.id}
           options={options}
           page={page}
-          rect={placed}
+          slot="middle-centre"
         />
       </OptionsPopoverProvider>
     </div>

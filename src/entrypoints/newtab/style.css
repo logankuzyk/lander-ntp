@@ -51,75 +51,43 @@ body {
 }
 
 /*
- * The Grid: 12 columns by 8 rows over the page, outside the Bottom bar. The cells stretch with
- * the window, so one Layout fits every window. The insets are 16px at the top and 20px at the
- * sides, as the Weather sat from the top right corner, and 72px below, which keeps the Bottom
- * bar's buttons (2.5rem tall, 1rem up) outside it.
+ * The nine Slots: the page above the Bottom bar's buttons (2.5rem tall, 1rem up). It scrolls when its Widgets do not fit at the smallest scale; the
+ * Background and the Bottom bar stay where they are.
  */
-.grid {
+.slots {
   position: absolute;
-  inset: 16px 20px 72px;
-  display: grid;
-  grid-template-columns: repeat(var(--cols), minmax(0, 1fr));
-  grid-template-rows: repeat(var(--rows), minmax(0, 1fr));
+  inset: 0 0 3.5rem;
+  overflow: auto;
 }
 
-/*
- * A Widget's box: the cells of its place, a size container for the Widget to lay itself out in
- * (a later change makes the Widget fill it), and its content centred.
- */
-.widget-box {
+/* Hidden until the Widgets have been measured and put in place (see Slots), before the paint. */
+.slots__content {
   position: relative;
-  container-type: size;
-  display: grid;
-  /*
-   * The tracks too, not only the item in them: the implicit track grows from the left edge when
-   * its content is wider than the box, so with place-items alone the overflow runs only right
-   * (and only down), and the content is off-centre by half of it.
-   */
-  justify-content: center;
-  align-content: center;
-  place-items: center;
-  min-width: 0;
-  min-height: 0;
+  visibility: hidden;
 }
 
-/*
- * Edit mode: a wash over the Grid, a dot at every cell corner (13 by 9, drawn by Grid from the
- * geometry), and a frame on each Widget. They fade in, and not under reduced motion. The wash
- * and the dots come before the boxes in the document, and the boxes are positioned so they
- * paint above them in that order: nothing here dims or covers a Widget.
- */
-.grid--editing {
-  border-radius: 0.375rem;
-}
-
-.grid--editing::before {
-  content: '';
+.slots__item {
   position: absolute;
-  inset: 0;
-  border-radius: inherit;
-  background: rgb(0 0 0 / 22%);
-  pointer-events: none;
-  animation: edit-appear 200ms ease-out;
+  transform-origin: top left;
 }
 
-.grid__dots {
-  position: absolute;
-  inset: 0;
-  width: 100%;
-  height: 100%;
-  /* The dots on the Grid's edges are half outside it. */
-  overflow: visible;
-  pointer-events: none;
-  animation: edit-appear 200ms ease-out;
+/* A Widget's box is as big as its content, which lines up on its Slot's side. */
+.widget-box {
+  --widget-align: center;
+  --widget-size: 1;
+  position: relative;
+  width: max-content;
+  text-align: center;
 }
 
-/* The page ink fills each dot and draws the frame over either a photo or a solid colour. */
-.grid__dots circle {
-  fill: var(--page-fg);
-  stroke: var(--page-fg);
-  stroke-width: 1px;
+.widget-box[data-slot$='left'] {
+  --widget-align: start;
+  text-align: left;
+}
+
+.widget-box[data-slot$='right'] {
+  --widget-align: end;
+  text-align: right;
 }
 
 @keyframes edit-appear {
@@ -129,114 +97,46 @@ body {
 }
 
 /*
- * A Widget's frame. The Options and remove buttons paint over the top corners, and the name stays
- * at the bottom left.
+ * Edit mode: a frame on each Widget, drawn around it so that the Widget keeps its size and place.
+ * The Options and remove buttons sit on its top corners, and the name under it. It fades
+ * in, and not under reduced motion.
  */
-.grid--editing .widget-box {
-  position: relative;
-  border-radius: 0.5rem;
-  background: rgb(255 255 255 / 6%);
-  box-shadow: 0 0 0 1px rgb(0 0 0 / 35%);
+.slots--editing .widget-box {
   outline: none;
 }
 
-.grid--editing .widget-box[data-selected='true'] {
-  outline: 3px solid var(--page-fg);
-  outline-offset: -2px;
-  /* A dark line outside the white ring, so it shows on a bright photo too. */
-  box-shadow: 0 0 0 1px rgb(0 0 0 / 60%);
+.slots--editing .widget-box::before {
+  content: '';
+  position: absolute;
+  inset: -0.5rem;
+  border-radius: 0.5rem;
+  background: rgb(255 255 255 / 6%);
+  box-shadow: 0 0 0 1px rgb(0 0 0 / 35%);
+  outline: 1px solid color-mix(in srgb, var(--page-fg) 45%, transparent);
+  outline-offset: -1px;
+  pointer-events: none;
+  animation: edit-appear 200ms ease-out;
 }
 
-.grid--editing .widget-box:focus-visible:not([data-selected='true']) {
+.slots--editing .widget-box:focus-visible::before {
   outline: 2px solid var(--page-fg);
   outline-offset: -2px;
-  /* A thinner ring marks keyboard focus without looking like a selected Widget. */
+  /* A dark line outside the ring, so it shows on a bright photo too. */
   box-shadow: 0 0 0 1px rgb(0 0 0 / 60%);
-}
-
-/*
- * Dragging a Widget (see useGridMove). Where it can be dragged (edit mode, on a Layout that can be
- * changed) a touch is the Widget's and not the page's, or the browser would scroll or zoom
- * instead, and a press must not start selecting the text inside it. A press that moves takes the
- * pointer for the box, which the script lifts above the others and moves by a transform, one whole
- * cell at a time. The transform glides from cell to cell, and jumps under reduced motion.
- */
-.grid--movable .widget-box {
-  cursor: grab;
-  touch-action: none;
-  user-select: none;
-  -webkit-touch-callout: none;
-  -webkit-user-select: none;
-}
-
-.widget-box.widget-box--moving {
-  z-index: 2;
-  cursor: grabbing;
-  transition: transform 100ms var(--photo-ease);
-  box-shadow:
-    0 0 0 1px rgb(0 0 0 / 45%),
-    0 0.5rem 1.5rem rgb(0 0 0 / 40%);
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .widget-box.widget-box--moving {
-    transition: none;
+  .slots--editing .widget-box::before {
+    animation: none;
   }
-}
-
-/*
- * A Widget picked up from the keyboard (see useGridKeys): it is drawn in the cells it would be put
- * down in, one step at a time, so it lays itself out at the size it will be, and is lifted above
- * the others it may be moved over. Its outline (below) says whether it may be put down there. It
- * keeps the focus ring the frame has, which is how a keyboard sees which Widget is in the air.
- */
-.widget-box.widget-box--held {
-  z-index: 2;
-  box-shadow:
-    0 0 0 1px rgb(0 0 0 / 45%),
-    0 0.5rem 1.5rem rgb(0 0 0 / 40%);
-}
-
-/*
- * Where it is refused the focus ring is dashed and red as well: the ring is drawn over the edge of
- * the outline below, which is the dashed one, so that the refusal shows without the red wash.
- */
-.grid--editing .widget-box.widget-box--held[data-refused='true']:focus-visible {
-  outline-color: rgb(255 99 99);
-  outline-style: dashed;
-}
-
-/*
- * Where the Widget being dragged will land: its cells, outlined, under the Widget (it comes
- * before the boxes, which are positioned, so they paint above it). Red where the place is
- * refused, and dashed as well, so that it does not depend on seeing red. It never takes a press:
- * the pointer is the box's.
- */
-.grid__ghost {
-  position: relative;
-  box-sizing: border-box;
-  border-radius: 0.5rem;
-  pointer-events: none;
-}
-
-.grid__ghost[data-valid='true'] {
-  border: 2px solid rgb(255 255 255 / 90%);
-  background: rgb(255 255 255 / 14%);
-  box-shadow: 0 0 0 1px rgb(0 0 0 / 40%);
-}
-
-.grid__ghost[data-valid='false'] {
-  border: 2px dashed rgb(255 99 99);
-  background: rgb(220 38 38 / 30%);
-  box-shadow: 0 0 0 1px rgb(0 0 0 / 55%);
 }
 
 .widget-box__name {
   position: absolute;
-  bottom: 0.375rem;
-  left: 0.375rem;
-  /* Keep the name clear of the Options and remove buttons. */
-  max-width: calc(100% - 3rem);
+  /* On the frame's lower edge, and within the page's own margin at the foot of the page. */
+  bottom: -1rem;
+  left: 1rem;
+  max-width: 12rem;
   padding: 0 0.5rem;
   overflow: hidden;
   border-radius: 999px;
@@ -249,16 +149,22 @@ body {
   pointer-events: none;
 }
 
+.widget-box[data-slot$='right'] .widget-box__name {
+  right: 1rem;
+  left: auto;
+}
+
 /*
- * The Options button, in the top left corner a frame keeps for it, and the remove button, in the
- * top right: round, dark enough to read on a bright photo, and bigger to hit than they look (the
+ * The Options button, on the frame's top left corner, and the remove button, on its top right,
+ * where they cover as little of the Widget as they can: round, dark enough to read on a bright photo, and bigger to hit than they look (the
  * ring is 1.75rem, the icon 14px).
  */
 .widget-box__options,
 .widget-box__remove {
   position: absolute;
-  top: 0.375rem;
-  left: 0.375rem;
+  z-index: 2;
+  top: -0.875rem;
+  left: -0.875rem;
   display: grid;
   width: 1.75rem;
   height: 1.75rem;
@@ -274,7 +180,7 @@ body {
 }
 
 .widget-box__remove {
-  right: 0.375rem;
+  right: -0.875rem;
   left: auto;
 }
 
@@ -291,48 +197,7 @@ body {
   box-shadow: 0 0 0 1px rgb(0 0 0 / 60%);
 }
 
-.widget-box__options,
-.widget-box__remove {
-  z-index: 2;
-}
-
-/*
- * A box under 72px wide (the Weather's smallest on a phone: 2 columns of a 390px window) has no
- * room for both buttons at full size, and they would sit on each other. They shrink to fit, and
- * keep clear of one another.
- */
-@container (max-width: 4.5rem) {
-  .widget-box__options,
-  .widget-box__remove {
-    top: 0.25rem;
-    width: 1.25rem;
-    height: 1.25rem;
-  }
-
-  /*
-   * The corner buttons shrink to fit, and keep clear of one another.
-   */
-  .widget-box__name {
-    bottom: 2.125rem;
-    left: 0.25rem;
-    max-width: calc(100% - 0.5rem);
-  }
-
-  .widget-box__options {
-    left: 0.25rem;
-  }
-
-  .widget-box__remove {
-    right: 0.25rem;
-  }
-}
-
 @media (prefers-reduced-motion: reduce) {
-  .grid--editing::before,
-  .grid__dots {
-    animation: none;
-  }
-
   .widget-box__options,
   .widget-box__remove {
     transition: none;
@@ -443,10 +308,10 @@ body {
   max-width: 100%;
   max-height: 100%;
   overflow: hidden;
-  padding: clamp(0.375rem, 7cqmin, 0.875rem) clamp(0.5rem, 9cqmin, 1rem);
+  padding: 0.875rem 1rem;
   font-size: 0.875rem;
   line-height: 1.25;
-  text-align: center;
+  text-align: inherit;
   text-wrap: balance;
 }
 
@@ -477,15 +342,15 @@ body {
   max-height: 100%;
   overflow: hidden;
   /* In ems, so the padding follows the type down on a narrow window. */
-  padding: clamp(0.25em, 7cqmin, 1em) clamp(0.375em, 9cqmin, 1.15em);
+  padding: 1em 1.15em;
   border: 1px solid rgb(255 255 255 / 25%);
   color: inherit;
   font: inherit;
   /* 0.875rem from about 93px wide up (the Weather's smallest box on a 600px window, or any
      laptop's), then smaller with the box, so the widest word still fits a 58px box (390px). */
-  font-size: clamp(0.5rem, 15cqw, 0.875rem);
+  font-size: 0.875rem;
   line-height: 1.25;
-  text-align: center;
+  text-align: inherit;
   text-wrap: balance;
   cursor: pointer;
   transition:
@@ -542,7 +407,7 @@ body {
  * tall enough to hold that; shorter boxes cannot clear both.
  */
 @container (min-height: 7.75rem) {
-  .grid--editing .widget-setup {
+  .slots--editing .widget-setup {
     max-height: calc(100% - 4rem);
     margin-block: 2.25rem 1.75rem;
   }
@@ -550,7 +415,7 @@ body {
 
 /* A short box (the smallest, on a short window) has no room for the full padding as well. */
 @container (min-height: 7.75rem) and (max-height: 9rem) {
-  .grid--editing .widget-setup {
+  .slots--editing .widget-setup {
     padding-block: 0.25em;
   }
 }
@@ -566,62 +431,23 @@ body {
 }
 
 /* Clock */
-
-/*
- * The Clock fills its box, with no cap. Its size is the largest at which the reading fits both
- * ways: across (100cqw over how wide the reading is, in ems) and down (100cqh over how tall,
- * in ems). The reading's width is worked out from how many digits and colons it draws, at the
- * widest of the four fonts' digits and colons (measured, so the other fonts fit with room to
- * spare), because CSS cannot ask a font. The time and the date are in ems of this size, so they
- * scale together and stay centred as one.
- */
 .clock {
-  /*
-   * A digit's advance, once the time's -0.02em letter-spacing has taken its share, is 0.58 em
-   * (Geist Mono) to 0.60 em (System). 0.61 is that plus up to 5% of slack, which is why Geist
-   * Mono fills 96% of the box across.
-   */
-  --clock-digit: 0.61;
-  --clock-colon: 0.58; /* em: Geist Mono's colon, as wide as a digit */
-  --clock-digits: 4;
-  --clock-colons: 1;
-  --clock-lines: 1.05; /* em tall: the time alone */
-
   display: grid;
-  justify-items: center;
-  gap: 0.04em;
-  font-size: min(
-    calc(
-      100cqw / (var(--clock-digits) * var(--clock-digit) + var(--clock-colons) * var(--clock-colon))
-    ),
-    calc(100cqh / var(--clock-lines))
-  );
-  text-align: center;
-}
-
-/* HH:MM:SS: two more digits and one more colon. */
-.clock--seconds {
-  --clock-digits: 6;
-  --clock-colons: 2;
-}
-
-/* The date under the time: 0.04em of gap and one line at 0.17em. */
-.clock--date {
-  --clock-lines: 1.3;
+  justify-items: var(--widget-align);
+  gap: calc(0.25rem * var(--widget-size));
 }
 
 .clock__time {
-  font-size: 1em;
+  font-size: calc(clamp(4rem, 16vw, 9rem) * var(--widget-size));
   font-weight: 500;
   font-variant-numeric: tabular-nums;
   letter-spacing: -0.02em;
   line-height: 1.05;
+  white-space: nowrap;
 }
 
 .clock__date {
-  /* In ems of the time (v0.2.3's was about 0.155), but never under 12px: the smallest box holds it. */
-  font-size: max(0.17em, 0.75rem);
-  line-height: 1.2;
+  font-size: calc(clamp(1rem, 2.2vw, 1.4rem) * var(--widget-size));
   opacity: 0.9;
 }
 
@@ -843,7 +669,7 @@ body {
  * room beside them at all. It moves up to the line above them, where it has the window's width.
  */
 @media (max-width: 30rem) {
-  .grid--editing ~ .credit {
+  .slots--editing ~ .credit {
     bottom: 4.25rem;
     max-width: calc(100% - 3rem);
   }
@@ -884,29 +710,21 @@ body {
   color: #fff;
 }
 
-/*
- * Weather: fills its box, with no cap. Its type is the largest at which what it draws fits both
- * ways: across (100cqw over how wide the widest row is, in ems) and down (100cqh over how tall
- * all the rows are). The Weather works the two out from what it draws (see Weather/fit.ts) and
- * sets them as --weather-width and --weather-height, because CSS cannot ask a font how wide a
- * line is. Everything inside is in ems of this size, so it scales as one and stays centred in
- * the box (which centres what is wider than itself, too). A line wider than the box is cut short
- * rather than spill out of it, and on a narrow window the type is small rather than clipped.
- */
+/* Weather keeps its released Medium type, aligned with its Slot. */
 .weather {
   display: grid;
-  justify-items: end;
-  gap: 0.4em;
-  max-width: 100cqw;
-  font-size: min(100cqw / var(--weather-width), 100cqh / var(--weather-height));
-  text-align: right;
+  justify-items: var(--widget-align);
+  gap: calc(0.375rem * var(--widget-size));
+  max-width: calc(20rem * var(--widget-size));
+  font-size: calc(0.875rem * var(--widget-size));
+  text-align: inherit;
 }
 
 .weather__now {
   display: flex;
   align-items: center;
-  gap: 0.25em;
-  font-size: 2.5em;
+  gap: calc(0.5rem * var(--widget-size));
+  font-size: calc(2.25rem * var(--widget-size));
   font-weight: 500;
   font-variant-numeric: tabular-nums;
   letter-spacing: -0.02em;
@@ -925,8 +743,8 @@ body {
 
 .weather__details {
   display: grid;
-  justify-items: end;
-  gap: 0.125em;
+  justify-items: var(--widget-align);
+  gap: calc(0.125rem * var(--widget-size));
   min-width: 0;
   max-width: 100%;
   margin: 0;

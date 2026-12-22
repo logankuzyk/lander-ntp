@@ -10,11 +10,12 @@ import { PageNews } from '@/components/Callout/PageNews'
 import { PageTour } from '@/components/Callout/PageTour'
 import { Controls } from '@/components/Controls/Controls'
 import { EditModeProvider } from '@/components/EditMode/useEditMode'
-import { Grid } from '@/components/Grid/Grid'
 import { Notice } from '@/components/Notice/Notice'
 import { PhotoCredit } from '@/components/PhotoCredit/PhotoCredit'
 import { PhotoInfo } from '@/components/PhotoInfo/PhotoInfo'
 import { type SectionId, SettingsPanel } from '@/components/SettingsPanel/SettingsPanel'
+import { Slots } from '@/components/Slots/Slots'
+import { useSlotRoom } from '@/components/Slots/useSlotRoom'
 import { Welcome } from '@/components/Welcome/Welcome'
 import { useLayout } from '@/layout/useLayout'
 import { answerWelcome } from '@/onboarding/answerWelcome'
@@ -84,8 +85,10 @@ export function App() {
   // newer device may have a Weather. A local clean-up: it writes nothing to the synced storage,
   // and nothing to the Layout.
   // Taking a Widget out and putting it back. Its Undo is the page's one notice, below.
+  const { hasRoom, onMeasure } = useSlotRoom()
   const removal = useRemovalController({
     commit,
+    hasRoom,
     layout,
     loaded: settingsLoaded && layoutLoaded,
     readOnly: layoutReadOnly,
@@ -138,7 +141,7 @@ export function App() {
   }, [photoBackground, popover])
 
   // Out of the way while a popover has the corner, and until the welcome has been answered.
-  // A note at a thing on the page is placed by the Layout, so it waits for it as the Grid does.
+  // A note at a thing on the page is placed by the Layout, so it waits for it as the Widgets do.
   // Not alongside the tour, which is the one note a new install sees.
   const news = useNews(
     (popover === null || (walkingNews && popover === 'info')) && layoutLoaded && !touring
@@ -227,7 +230,7 @@ export function App() {
             />
           )}
           {/*
-          News is before the Grid and the Bottom bar in the document, so a keyboard comes to it
+          News is before the Widgets and the Bottom bar in the document, so a keyboard comes to it
           first; it takes no focus when it appears. One about the settings sits at a fixed spot
           (`callout--<section>`). One about a thing on the page is placed beside it by script and
           is not drawn while the thing is not there, so it is placed again when the Layout moves
@@ -269,7 +272,7 @@ export function App() {
           {/*
           The guided tour of the page, in the same place in the document as the news, so with the
           same Tab order; its notes take no focus either. It waits for the Layout, as the news
-          does, and for the settings: the stops it has depend on what the Grid draws.
+          does, and for the settings: the stops it has depend on what the page draws.
         */}
           {touring && settingsLoaded && layoutLoaded && popover !== 'settings' && (
             <PageTour
@@ -312,7 +315,7 @@ export function App() {
           >
             <RemovalProvider value={removal.controls}>
               {settingsLoaded && layoutLoaded && (
-                <Grid commit={commit} layout={layout} page={pageValues(settings)} />
+                <Slots layout={layout} onMeasure={onMeasure} page={pageValues(settings)} />
               )}
             </RemovalProvider>
           </OptionsPopoverProvider>
@@ -362,6 +365,7 @@ export function App() {
           />
           <Controls
             busy={photoLoading}
+            hasRoom={hasRoom}
             infoOpen={popover === 'info'}
             layout={layout}
             layoutLoaded={settingsLoaded && layoutLoaded}

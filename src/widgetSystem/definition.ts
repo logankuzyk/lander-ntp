@@ -1,5 +1,6 @@
 import type { ComponentType } from 'preact'
 
+import type { Slot } from '@/layout/slots'
 import type { Place } from '@/settings/schema'
 
 import type { Need } from './needs'
@@ -181,12 +182,14 @@ export function smallestSize(sizes: WidgetSizes, _options?: unknown): Cells {
  * the `context` its `useQuery` carried along; for one without, both are undefined.
  */
 export type WidgetViewProps<O, R = undefined, C = undefined> = {
-  /** The whole cells the Grid draws this Widget in. */
+  /** Temporary: the Widget's Medium cells until its View uses size. */
   cells: Cells
   context: C
   options: O
   page: PageValues
   reading: R
+  size: WidgetSize
+  slot: Slot
 }
 
 /** What `useQuery` gives: what to load, and anything else the View needs from working that out. */

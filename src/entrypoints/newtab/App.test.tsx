@@ -534,15 +534,14 @@ describe('App', () => {
   })
 })
 
-describe('App, on the Grid', () => {
+describe('App, with its Widgets', () => {
   const PLACE = { latitude: 48.44, longitude: -123.35, name: 'Victoria' }
 
-  /** Each box on the page as [type, column, row]: where CSS grid is told to put it. */
+  /** Each box on the page as [type, Slot]. */
   const boxes = (container: ParentNode) =>
     [...container.querySelectorAll<HTMLElement>('.widget-box')].map((box) => [
       box.dataset.widget,
-      box.style.gridColumn,
-      box.style.gridRow,
+      box.dataset.slot,
     ])
 
   const settingsWith = (settings: {
@@ -561,20 +560,20 @@ describe('App, on the Grid', () => {
       fetchedAt: Date.now(),
     })
 
-  /** Waits until the page has drawn the Grid, which it does once settings and Layout are known. */
+  /** Waits until the page has drawn the Slots, which it does once settings and Layout are known. */
   const drawn = async (container: ParentNode) => {
-    await waitFor(() => expect(container.querySelector('.grid')).not.toBeNull())
+    await waitFor(() => expect(container.querySelector('.slots')).not.toBeNull())
   }
 
-  it('draws one Clock box at column 5, row 4, 4 by 2, on a new install', async () => {
+  it('draws the Clock alone in the middle on a new install', async () => {
     await seedPhotos()
     const { container } = render(<App />)
 
     await drawn(container)
-    expect(boxes(container)).toEqual([['clock', '5 / span 4', '4 / span 2']])
+    expect(boxes(container)).toEqual([['clock', 'middle-centre']])
   })
 
-  it('draws no Grid before the stored settings and Layout are known', async () => {
+  it('draws no Slots before the stored settings and Layout are known', async () => {
     await seedPhotos()
     // A Weather stored in the settings: drawn from the defaults first, it would not be there.
     await settingsItem.setValue(
@@ -583,7 +582,7 @@ describe('App, on the Grid', () => {
     await cacheReading()
     const { container } = render(<App />)
 
-    expect(container.querySelector('.grid')).toBeNull()
+    expect(container.querySelector('.slots')).toBeNull()
     expect(container.querySelector('.widget-box')).toBeNull()
 
     await drawn(container)
@@ -605,7 +604,7 @@ describe('App, on the Grid', () => {
   /** Long enough for everything that is not held to have arrived and been drawn. */
   const settle = () => act(() => new Promise((resolve) => setTimeout(resolve, 30)))
 
-  it('draws no Grid while the stored Layout is still being read, however soon the settings arrive', async () => {
+  it('draws no Slots while the stored Layout is still being read, however soon the settings arrive', async () => {
     await seedPhotos()
     const release = holdRead(layoutItem)
     const { container } = render(<App />)
@@ -613,27 +612,27 @@ describe('App, on the Grid', () => {
     await settle()
     // The settings are in (the photo credit and controls are not held back), the Layout is not.
     expect(screen.getByRole('button', { name: 'Settings' })).toBeTruthy()
-    expect(container.querySelector('.grid')).toBeNull()
+    expect(container.querySelector('.slots')).toBeNull()
 
     release()
     await drawn(container)
     vi.restoreAllMocks()
   })
 
-  it('draws no Grid while the stored settings are still being read, however soon the Layout arrives', async () => {
+  it('draws no Slots while the stored settings are still being read, however soon the Layout arrives', async () => {
     await seedPhotos()
     const release = holdRead(settingsItem)
     const { container } = render(<App />)
 
     await settle()
-    expect(container.querySelector('.grid')).toBeNull()
+    expect(container.querySelector('.slots')).toBeNull()
 
     release()
     await drawn(container)
     vi.restoreAllMocks()
   })
 
-  it('draws the Weather of an updated user at column 11, row 1, and the Clock where it was', async () => {
+  it('draws an updated user’s Weather in the top right Slot and the Clock in the middle', async () => {
     await seedPhotos()
     await settingsItem.setValue(
       settingsWith({ weather: { enabled: true, place: PLACE, unit: 'celsius' } }),
@@ -643,21 +642,21 @@ describe('App, on the Grid', () => {
 
     await drawn(container)
     expect(boxes(container)).toEqual([
-      ['weather', '12 / span 1', '1 / span 1'],
-      ['clock', '5 / span 4', '4 / span 2'],
+      ['weather', 'top-right'],
+      ['clock', 'middle-centre'],
     ])
   })
 
-  it('draws the Clock with seconds 6 wide, from column 4', async () => {
+  it('draws the Clock with seconds in the middle', async () => {
     await seedPhotos()
     await settingsItem.setValue(settingsWith({ clock: { showSeconds: true } }))
     const { container } = render(<App />)
 
     await drawn(container)
-    expect(boxes(container)).toEqual([['clock', '4 / span 6', '4 / span 2']])
+    expect(boxes(container)).toEqual([['clock', 'middle-centre']])
   })
 
-  it('draws an empty Grid when the Clock and the Weather are both off', async () => {
+  it('draws no Widget when the Clock and the Weather are both off', async () => {
     await seedPhotos()
     await settingsItem.setValue(settingsWith({ clock: { enabled: false } }))
     const { container } = render(<App />)
@@ -670,37 +669,14 @@ describe('App, on the Grid', () => {
     await seedPhotos()
     await fakeBrowser.storage.sync.set({
       layout: {
-        v: 1,
-        widgets: [{ col: 1, h: 2, id: 'aaaaaaaa', options: {}, row: 7, type: 'clock', w: 4 }],
+        v: 2,
+        widgets: [{ id: 'aaaaaaaa', options: {}, slot: 'bottom-left', type: 'clock' }],
       },
     })
     const { container } = render(<App />)
 
     await drawn(container)
-    expect(boxes(container)).toEqual([['clock', '1 / span 4', '7 / span 2']])
-  })
-
-  it('draws a stored Widget that sits on another in the free place nearest the middle', async () => {
-    await seedPhotos()
-    const clock = (id: string) => ({
-      col: 5,
-      h: 2,
-      id,
-      options: {},
-      row: 4,
-      type: 'clock',
-      w: 4,
-    })
-    await fakeBrowser.storage.sync.set({
-      layout: { v: 1, widgets: [clock('aaaaaaaa'), clock('bbbbbbbb')] },
-    })
-    const { container } = render(<App />)
-
-    await drawn(container)
-    expect(boxes(container)).toEqual([
-      ['clock', '5 / span 4', '2 / span 2'],
-      ['clock', '5 / span 4', '4 / span 2'],
-    ])
+    expect(boxes(container)).toEqual([['clock', 'bottom-left']])
   })
 
   it('writes nothing to sync storage: not on load, and not on a resize', async () => {
@@ -726,30 +702,29 @@ describe('App, in edit mode', () => {
   const drawnPage = async () => {
     await seedPhotos()
     const view = render(<App />)
-    await waitFor(() => expect(view.container.querySelector('.grid')).not.toBeNull())
+    await waitFor(() => expect(view.container.querySelector('.slots')).not.toBeNull())
     await currentPhotoSrc()
     return view
   }
 
-  it('starts every page out of it, with the Edit button not pressed and no dots', async () => {
+  it('starts every page out of it, with the Edit button not pressed and no frames', async () => {
     const { container } = await drawnPage()
 
     expect(editButton().getAttribute('aria-pressed')).toBe('false')
-    expect(container.querySelector('.grid--editing')).toBeNull()
-    expect(container.querySelector('.grid__dots')).toBeNull()
+    expect(container.querySelector('.slots--editing')).toBeNull()
   })
 
-  it('is entered with the Edit button and left with Done, which shows the dots over the Grid', async () => {
+  it('is entered with the Edit button and left with Done, which frames each Widget', async () => {
     const { container } = await drawnPage()
 
     fireEvent.click(editButton())
     expect(doneButton().getAttribute('aria-pressed')).toBe('true')
-    expect(container.querySelector('.grid--editing .grid__dots')).not.toBeNull()
+    expect(container.querySelector('.slots--editing')).not.toBeNull()
     expect(screen.getByRole('group', { name: 'Clock' }).getAttribute('tabindex')).toBe('0')
 
     fireEvent.click(doneButton())
     expect(editButton().getAttribute('aria-pressed')).toBe('false')
-    expect(container.querySelector('.grid__dots')).toBeNull()
+    expect(container.querySelector('.slots--editing')).toBeNull()
     // The box keeps its name (W20) but is no longer a tab stop.
     expect(screen.getByRole('group', { name: 'Clock' }).getAttribute('tabindex')).toBeNull()
   })
@@ -855,16 +830,16 @@ describe('App, in edit mode', () => {
     first.unmount()
 
     const { container } = render(<App />)
-    await waitFor(() => expect(container.querySelector('.grid')).not.toBeNull())
+    await waitFor(() => expect(container.querySelector('.slots')).not.toBeNull())
 
     expect(editButton().getAttribute('aria-pressed')).toBe('false')
   })
 
   it('can be entered while the Layout is from a newer version, which it does not save over', async () => {
     await seedPhotos()
-    await fakeBrowser.storage.sync.set({ layout: { v: 2, widgets: [] } })
+    await fakeBrowser.storage.sync.set({ layout: { v: 3, widgets: [] } })
     const { container } = render(<App />)
-    await waitFor(() => expect(container.querySelector('.grid')).not.toBeNull())
+    await waitFor(() => expect(container.querySelector('.slots')).not.toBeNull())
 
     fireEvent.click(editButton())
 
@@ -1035,26 +1010,20 @@ describe('App, when a change cannot be saved', () => {
 describe('App, when the Layout is from a newer version', () => {
   const UPDATE_TO_CHANGE = 'Update Lander to change this.'
   const NEWER_LAYOUT = {
-    v: 2,
+    v: 3,
     widgets: [
       {
-        col: 5,
-        h: 2,
         id: 'clock0001',
         options: { showDate: true, showSeconds: false },
-        row: 4,
+        slot: 'middle-centre',
         type: 'clock',
-        w: 4,
       },
       {
-        col: 1,
         future: { colour: 'blue' },
-        h: 2,
         id: 'future01',
         options: { future: true },
-        row: 1,
+        slot: 'top-left',
         type: 'calendar',
-        w: 2,
       },
     ],
   }
@@ -1079,7 +1048,6 @@ describe('App, when the Layout is from a newer version', () => {
     fireEvent.click(await screen.findByRole('button', { name: 'Edit' }))
     const done = screen.getByRole('button', { name: 'Done' })
     expect(done.parentElement?.textContent).toContain(UPDATE_TO_CHANGE)
-    expect(container.querySelector('.grid--movable')).toBeNull()
     expect(container.querySelector('.widget-box__remove')).toBeNull()
 
     fireEvent.click(await screen.findByRole('button', { name: 'Add' }))

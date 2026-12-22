@@ -15,10 +15,13 @@ import { weatherSource } from '@/weather/weatherSource'
 import type { SourceQuery, WidgetDefinition, WidgetViewProps } from '@/widgetSystem/definition'
 import type { Need } from '@/widgetSystem/needs'
 
+import { effectiveUnit, type WeatherUnit } from './units'
 import { Weather } from './Weather'
 
 /** What a Weather keeps of its own. The 12/24-hour switch is the page's, not the Weather's. */
-export type WeatherOptions = Pick<WeatherSettings, 'fields' | 'followDevice' | 'place' | 'unit'>
+export type WeatherOptions = Pick<WeatherSettings, 'fields' | 'followDevice' | 'place'> & {
+  unit: WeatherUnit
+}
 
 /** The name of the place the reading is for: the one the View draws. */
 type PlaceName = string
@@ -92,11 +95,12 @@ const deviceLocation: Need<WeatherOptions> = {
  * until there is a place, such as before the device's position is known.
  */
 function useWeatherQuery(options: WeatherOptions): SourceQuery<Reading, PlaceName> {
-  const { followDevice, unit } = options
+  const { followDevice } = options
   const position = useDevicePosition(followDevice)
   const found: Place | null = followDevice
     ? position && { ...position, name: position.name ?? CURRENT_LOCATION }
     : options.place
+  const unit = effectiveUnit(options.unit, found)
   return {
     // Not drawn without a reading, which needs a place; the empty name is never read.
     context: found?.name ?? '',
@@ -135,11 +139,12 @@ export const weatherDefinition: WidgetDefinition<WeatherOptions, Reading, PlaceN
     },
     {
       choices: [
+        { label: 'Automatic', value: 'automatic' },
         { label: 'Celsius', value: 'celsius' },
         { label: 'Fahrenheit', value: 'fahrenheit' },
       ],
       control: 'choice',
-      default: DEFAULT_SETTINGS.weather.unit,
+      default: 'automatic',
       id: 'unit',
       label: 'Units',
     },

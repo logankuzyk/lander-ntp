@@ -2,11 +2,11 @@ import { render, screen } from '@testing-library/preact'
 import { afterEach, describe, expect, it } from 'vitest'
 import { fakeBrowser } from 'wxt/testing/fake-browser'
 
-import type { Layout } from '@/layout/types'
+import type { Layout } from '@/layout/slots'
 
 import { AddMenu } from './AddMenu'
 
-const EMPTY: Layout = { extra: {}, widgets: [] }
+const EMPTY: Layout = { extra: {}, readOnly: false, widgets: [] }
 
 describe('the Add menu in a browser without Bookmarks support', () => {
   afterEach(() => {
