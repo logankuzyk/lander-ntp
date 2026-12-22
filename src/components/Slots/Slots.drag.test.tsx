@@ -343,6 +343,114 @@ describe('Slots, dragging a Widget', () => {
     )
   })
 
+  describe('a move with no button down, which is a release that has not been heard of', () => {
+    const drag = (...others: Placed[]) => {
+      vi.useFakeTimers()
+      const page = draw(layoutOf(['a', 'top-left'], ...others))
+      const clicked = vi.fn()
+      const button = itemOf('a').appendChild(document.createElement('button'))
+      button.addEventListener('click', clicked)
+      hold(button, [
+        [50, 40],
+        [1300, 100],
+      ])
+      return { ...page, button, clicked }
+    }
+    afterEach(() => {
+      // What a drag has left running, such as swallowing its click, is not the next test's.
+      vi.advanceTimersByTime(200)
+      pointer(document.body, 'pointerdown', [0, 0])
+      vi.useRealTimers()
+    })
+
+    // Chrome takes the pointer from the Widget first, then sends the move.
+    const signs: [string, string[]][] = [
+      ['a move', ['pointermove']],
+      ['the pointer being taken', ['lostpointercapture']],
+      ['both', ['lostpointercapture', 'pointermove', 'pointermove']],
+    ]
+    const letGo = (types: string[]) => {
+      for (const type of types) pointer(itemOf('a'), type, [1300, 120], { buttons: 0 })
+    }
+    const wait = (ms: number) => act(() => void vi.advanceTimersByTime(ms))
+
+    it.each(signs)('waits for the release after %s: it drops, and presses nothing', (_, types) => {
+      const { button, clicked, commit } = drag()
+      letGo(types)
+      wait(50)
+      expect(area('target')).toEqual([2])
+      pointer(itemOf('a'), 'pointerup', [1300, 120])
+      button.click()
+      wait(500)
+      expect(commit).toHaveBeenCalledTimes(1)
+      expect(order(commit.mock.calls[0]?.[0])).toEqual(['a@top-right'])
+      expect(clicked).not.toHaveBeenCalled()
+    })
+
+    it.each(signs)('goes on after %s when the button turns out to be down', (_, types) => {
+      const { commit } = drag()
+      const capture = vi.spyOn(itemOf('a'), 'setPointerCapture').mockImplementation(() => {})
+      letGo(types)
+      wait(50)
+      pointer(itemOf('a'), 'pointermove', [1300, 700])
+      wait(500)
+      expect(capture).toHaveBeenCalledTimes(1)
+      expect(area('target')).toEqual([8])
+      pointer(itemOf('a'), 'pointerup', [1300, 700])
+      expect(order(commit.mock.calls[0]?.[0])).toEqual(['a@bottom-right'])
+    })
+
+    it.each(signs)('lands it where it is shown when none comes after %s', (_, types) => {
+      const { button, clicked, commit } = drag()
+      letGo(types)
+      wait(150)
+      expect(document.querySelectorAll('.slots__area')).toHaveLength(0)
+      expect(order(commit.mock.calls[0]?.[0])).toEqual(['a@top-right'])
+      // Its click may still come, and presses nothing. The next one does.
+      pointer(itemOf('a'), 'pointerup', [1300, 120])
+      button.click()
+      expect(clicked).not.toHaveBeenCalled()
+      expect(commit).toHaveBeenCalledTimes(1)
+      pointer(button, 'pointerdown', [1300, 40])
+      pointer(button, 'pointerup', [1300, 40])
+      button.click()
+      expect(clicked).toHaveBeenCalledTimes(1)
+    })
+
+    it('does not end the next press, which can come while it waits', () => {
+      const { commit } = drag()
+      letGo(['lostpointercapture'])
+      wait(50)
+      pointer(itemOf('a'), 'pointerdown', [1300, 40])
+      expect(order(commit.mock.calls[0]?.[0])).toEqual(['a@top-right'])
+      wait(500)
+      pointer(itemOf('a'), 'pointermove', [50, 700])
+      expect(area('target')).toEqual([6])
+    })
+
+    it('does not take the click of a press somewhere else, which can come while it waits', () => {
+      const { commit } = drag()
+      letGo(['lostpointercapture'])
+      wait(50)
+      const done = screen.getByRole('button', { name: 'Done' })
+      pointer(done, 'pointerdown', [1300, 880])
+      pointer(done, 'pointerup', [1300, 880])
+      fireEvent.click(done)
+      expect(order(commit.mock.calls[0]?.[0])).toEqual(['a@top-right'])
+      expect(screen.getByRole('button', { name: 'Edit' })).toBeTruthy()
+    })
+
+    it('does not land where there is no room any more by then', () => {
+      HEIGHTS.tall = 500
+      const { commit } = drag(['tall', 'bottom-right'])
+      expect(area('full')).not.toContain(2)
+      letGo(['pointermove'])
+      HEIGHTS.tall = 780
+      wait(150)
+      expect(commit).not.toHaveBeenCalled()
+    })
+  })
+
   describe('a press that is not a drag', () => {
     const press = (init: { by?: number; ms?: number; pointerType?: string }) => {
       draw(layoutOf(['a', 'top-left']))
@@ -613,10 +721,11 @@ describe('Slots, dragging a Widget', () => {
       isBack(commit)
     })
 
-    it('the Widget losing the pointer puts it back, and its text losing it does not', () => {
+    it('the Widget losing the pointer as it is taken from the page puts it back, and its text losing it does not', () => {
       const { commit } = lifted()
       pointer(document.querySelector('.clock__time')!, 'lostpointercapture', [1300, 100])
       expect(document.querySelectorAll('.slots__area')).toHaveLength(9)
+      vi.spyOn(itemOf('a'), 'isConnected', 'get').mockReturnValue(false)
       pointer(itemOf('a'), 'lostpointercapture', [1300, 100])
       isBack(commit)
     })
@@ -634,12 +743,6 @@ describe('Slots, dragging a Widget', () => {
     it('leaving edit mode puts it back', () => {
       const { commit } = lifted()
       fireEvent.click(screen.getByRole('button', { name: 'Done' }))
-      isBack(commit)
-    })
-
-    it('a release that nothing saw ends it at the next move', () => {
-      const { commit } = lifted()
-      pointer(itemOf('a'), 'pointermove', [1300, 120], { buttons: 0 })
       isBack(commit)
     })
 
