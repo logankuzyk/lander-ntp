@@ -45,6 +45,7 @@ const SearchSchema = v.object({
       v.object({
         admin1: v.optional(v.string()),
         country: v.optional(v.string()),
+        country_code: v.optional(v.string()),
         id: v.number(),
         latitude: v.number(),
         longitude: v.number(),
@@ -102,6 +103,7 @@ export async function searchPlaces(name: string): Promise<PlaceResult[] | null> 
     id: result.id,
     label: [result.name, result.admin1, result.country].filter(Boolean).join(', '),
     place: {
+      ...(result.country_code ? { countryCode: result.country_code } : {}),
       latitude: round(result.latitude),
       longitude: round(result.longitude),
       name: result.name,

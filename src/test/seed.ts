@@ -16,6 +16,7 @@ import { settingsItem } from '@/settings/storage'
 import { cacheKey, type Weather } from '@/weather/openMeteo'
 import { weatherSource } from '@/weather/weatherSource'
 import { weatherDefinition } from '@/widgets/Weather/definition'
+import { effectiveUnit, unitFromSettings, type WeatherUnit } from '@/widgets/Weather/units'
 import { defaultOptions } from '@/widgetSystem/options'
 
 import { makeManifest, makePlace, makeWeather, STORY_PHOTOS } from './fixtures'
@@ -97,7 +98,8 @@ export async function seedPage({
   if (layout) await layoutItem.setValue(checkLayout(layout))
   if (rawLayout) await browser.storage.sync.set({ layout: rawLayout })
   if (weather) {
-    const { place, unit } = settings.weather
+    const { place } = settings.weather
+    const unit = effectiveUnit(unitFromSettings(settings.weather), place)
     if (!place) throw new Error('seedPage: a weather reading needs settings.weather.place')
     await weatherSource.cache.set(cacheKey(place, unit), { data: weather, fetchedAt: Date.now() })
   }
@@ -122,11 +124,17 @@ const GRID_WEATHER_SETTINGS: Settings = {
 }
 
 /** A Weather as the Layout stores it: the Victoria reading seeded above is the one it shows. */
-const weatherAt = (id: string, col: number, row: number, place: Place = makePlace()) => ({
+const weatherAt = (
+  id: string,
+  col: number,
+  row: number,
+  place: Place = makePlace(),
+  unit: WeatherUnit = 'celsius',
+) => ({
   col,
   h: 2,
   id,
-  options: { place, unit: 'celsius' },
+  options: { place, unit },
   row,
   type: 'weather',
   w: 2,
@@ -183,8 +191,8 @@ const FULL_OF_CLOCKS: StoredLayout = {
 }
 
 /**
- * An update from v0.2.3 with the Weather off but set up for Victoria (in degrees Celsius): its
- * options are kept as waiting, and the first Weather added starts from them.
+ * An update from v0.2.3 with the Weather off but set up for Victoria: its place is kept as
+ * waiting, and the first Weather added starts there with Automatic units.
  */
 const WEATHER_OFF_BUT_SET_UP: Settings = {
   ...DEFAULT_SETTINGS,
@@ -545,6 +553,10 @@ export const PAGE_SEEDS = {
   },
   /** Weather switched on with a place, showing a reading. */
   weatherOn: {
+    layout: {
+      v: 1,
+      widgets: [weatherAt('weather0', COLS - 1, 1, makePlace({ countryCode: 'CA' }), 'automatic')],
+    },
     onboarding: { dismissed: SEEN_NEWS, welcomed: true },
     settings: {
       ...DEFAULT_SETTINGS,

@@ -72,6 +72,17 @@ describe('weatherReadingsInUse', () => {
     ])
   })
 
+  it('uses the selected place country for an Automatic reading key', () => {
+    const layout = layoutOf([
+      weather('weather0', 1, {
+        place: { ...VICTORIA, countryCode: 'US' },
+        unit: 'automatic',
+      }),
+    ])
+
+    expect(weatherReadingsInUse(layout, null)).toEqual(['48.43,-123.37,fahrenheit'])
+  })
+
   it('is no key at all for a Layout with no Weather, and so every reading goes', () => {
     expect(weatherReadingsInUse(layoutOf([clock('clock000', 5)]), null)).toEqual([])
     expect(weatherReadingsInUse(layoutOf([]), null)).toEqual([])

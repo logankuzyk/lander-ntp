@@ -301,8 +301,8 @@ describe('App, adding back what an update from v0.2.3 left off', () => {
     const layout = (await stored('layout')) as Stored
     const weathers = layout.widgets.filter(({ type }) => type === 'weather')
     expect(weathers).toHaveLength(2)
-    expect(weathers[0]?.options).toMatchObject({ place: PLACE, unit: 'fahrenheit' })
-    expect(weathers[1]?.options).toMatchObject({ place: null })
+    expect(weathers[0]?.options).toMatchObject({ place: PLACE, unit: 'automatic' })
+    expect(weathers[1]?.options).toMatchObject({ place: null, unit: 'automatic' })
     expect(layout.waiting).toBeUndefined()
   })
 
