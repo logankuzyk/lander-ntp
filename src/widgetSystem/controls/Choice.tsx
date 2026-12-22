@@ -7,6 +7,7 @@ type ChoiceProps<T extends string> = {
   choices: readonly { label: string; value: T }[]
   /** Shows the choice but does not open: the value may not be changed. */
   disabled?: boolean
+  disabledReasons?: Partial<Record<T, string>>
   label: string
   onChange: (value: T) => void
   value: T
@@ -17,6 +18,7 @@ type ChoiceProps<T extends string> = {
 export function Choice<T extends string>({
   choices,
   disabled = false,
+  disabledReasons,
   label,
   onChange,
   value,
@@ -30,7 +32,10 @@ export function Choice<T extends string>({
         disabled={disabled}
         labelId={labelId}
         onChange={onChange}
-        options={choices.map((choice) => [choice.value, choice.label] as const)}
+        options={choices.map(
+          (choice) =>
+            [choice.value, choice.label, undefined, disabledReasons?.[choice.value]] as const,
+        )}
         value={value}
         valueLabel={valueLabel}
       />

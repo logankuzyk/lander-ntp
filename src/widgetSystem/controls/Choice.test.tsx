@@ -58,4 +58,22 @@ describe('Choice', () => {
     expect(screen.queryAllByRole('option')).toHaveLength(0)
     expect(onChange).not.toHaveBeenCalled()
   })
+
+  it('keeps a choice with a reason disabled in the menu', () => {
+    render(
+      <Choice
+        choices={UNITS}
+        disabledReasons={{ fahrenheit: 'No room next to Weather' }}
+        label="Units"
+        onChange={vi.fn()}
+        value="celsius"
+      />,
+    )
+
+    fireEvent.click(screen.getByRole('combobox', { name: 'Units' }))
+
+    const unavailable = screen.getByRole('option', { name: 'Fahrenheit — No room next to Weather' })
+    expect((unavailable as HTMLButtonElement).disabled).toBe(true)
+    expect(unavailable.getAttribute('aria-disabled')).toBe('true')
+  })
 })
