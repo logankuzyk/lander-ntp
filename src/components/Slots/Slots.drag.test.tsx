@@ -309,6 +309,69 @@ describe('Slots, dragging a Widget', () => {
     })
   })
 
+  describe('a Slot with room at some places only', () => {
+    // Between the dials the Widget makes two lines of their row, and three do not fit under `tall`.
+    const dials = () => {
+      HEIGHTS.tall = 500
+      return draw(
+        layoutOf(
+          ['a', 'top-left'],
+          ['tall', 'top-centre'],
+          ['one', 'bottom-centre', 'quick-dial'],
+          ['two', 'bottom-centre', 'quick-dial'],
+        ),
+      )
+    }
+
+    it.each([500, 610, 720, 830, 940])(
+      'takes the Widget wherever in it the pointer is let go, as it shows (at %s)',
+      (x) => {
+        const { commit } = dials()
+        hold(itemOf('a'), [
+          [50, 40],
+          [x, 700],
+          [x, 780],
+        ])
+        expect(area('full')).not.toContain(7)
+        expect(area('target')).toEqual([7])
+        const gap = [at('one'), at('two')]
+        pointer(itemOf('a'), 'pointerup', [x, 780])
+        expect(order(commit.mock.calls[0]?.[0])).toContain('a@bottom-centre')
+        // Where the page showed it, and no other place in the stack.
+        expect([at('one'), at('two')]).toEqual(gap)
+      },
+    )
+  })
+
+  describe('a press that is not a drag', () => {
+    const press = (init: { by?: number; ms?: number; pointerType?: string }) => {
+      draw(layoutOf(['a', 'top-left']))
+      const clicked = vi.fn()
+      const button = itemOf('a').appendChild(document.createElement('button'))
+      button.addEventListener('click', clicked)
+      const { by = 0, ms = 50, pointerType = 'mouse' } = init
+      const now = vi.spyOn(Event.prototype, 'timeStamp', 'get').mockReturnValue(1000)
+      pointer(button, 'pointerdown', [50, 40], { pointerType })
+      pointer(button, 'pointermove', [50 + by, 40], { pointerType })
+      now.mockReturnValue(1000 + ms)
+      pointer(button, 'pointerup', [50 + by, 40], { pointerType })
+      button.click()
+      return clicked.mock.calls.length
+    }
+
+    it('presses what it is on when it is short and still', () => {
+      expect(press({})).toBe(1)
+      expect(press({ by: 2 })).toBe(1)
+      expect(press({ by: 6, pointerType: 'touch' })).toBe(1)
+    })
+
+    it('presses nothing when it is held, or moves', async () => {
+      expect(press({ by: 3 })).toBe(0)
+      await new Promise((resolve) => setTimeout(resolve, 0))
+      expect(press({ ms: 600 })).toBe(0)
+    })
+  })
+
   describe('a Widget whose size is its Slot’s', () => {
     beforeEach(() => void (bySlot = true))
 
