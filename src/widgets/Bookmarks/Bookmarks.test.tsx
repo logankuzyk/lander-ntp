@@ -39,15 +39,6 @@ afterEach(() => {
 })
 
 describe('the Bookmarks Widget', () => {
-  it('declares its three sizes for the Grid', () => {
-    const definition = createBookmarksDefinition(createFakeBookmarksPort())
-    expect(definition.sizes).toEqual({
-      L: { h: 4, w: 4 },
-      M: { h: 4, w: 2 },
-      S: { h: 2, w: 2 },
-    })
-  })
-
   it('shows the stored folder name as soon as its options open', () => {
     const port = createFakeBookmarksPort({ granted: true, tree: TREE })
     render(
@@ -174,7 +165,7 @@ describe('the Bookmarks Widget', () => {
     expect(choices.map(({ label }) => label)).toContain('Reading')
   })
 
-  it('draws links in rows before columns and uses the URL as their title', async () => {
+  it('draws a link for each site and uses the URL as their title', async () => {
     const port = createFakeBookmarksPort({ granted: true, tree: TREE })
     render(
       <WidgetBox
@@ -189,59 +180,67 @@ describe('the Bookmarks Widget', () => {
     expect(links.map((link) => link.textContent)).toEqual(['One bookmark', 'Two bookmark'])
     expect(links[0]?.getAttribute('title')).toBe('https://example.com/one')
     expect(links[0]?.hasAttribute('target')).toBe(false)
-    expect(document.querySelector('.bookmarks__items')?.getAttribute('style')).toContain(
-      '--bookmarks-columns: 1; --bookmarks-rows: 7',
-    )
     expect(screen.getByText('Bookmarks bar')).toBeTruthy()
   })
 
-  it('fits its list to the WidgetBox and sizes each tile from its own box', async () => {
-    const port = createFakeBookmarksPort({
-      granted: true,
-      tree: [
-        {
-          children: [
-            {
-              children: [
-                { id: 'one', title: 'One bookmark', url: 'https://example.com/one' },
-                { id: 'two', title: 'Two bookmark', url: 'https://example.com/two' },
-                { id: 'three', title: 'Three bookmark', url: 'https://example.com/three' },
-                { id: 'four', title: 'Four bookmark', url: 'https://example.com/four' },
-                { id: 'five', title: 'Five bookmark', url: 'https://example.com/five' },
-                { id: 'six', title: 'Six bookmark', url: 'https://example.com/six' },
-                { id: 'seven', title: 'Seven bookmark', url: 'https://example.com/seven' },
-                { id: 'eight', title: 'Eight bookmark', url: 'https://example.com/eight' },
-              ],
-              folderType: 'bookmarks-bar',
-              id: 'bar',
-              title: 'Bookmarks bar',
-            },
-          ],
-          id: 'root',
-          title: '',
-        },
-      ],
-    })
-    render(
-      <WidgetBox
-        definition={createBookmarksDefinition(port)}
-        options={{ folder: 'bar', openInNewTab: false, showFolderName: true }}
-        page={PAGE}
-        slot="middle-centre"
-      />,
-    )
+  describe('how many it shows', () => {
+    const drawOf = async (count: number, atMost?: string) => {
+      const children = Array.from({ length: count }, (_, index) => ({
+        id: String(index),
+        title: `Bookmark ${index}`,
+        url: `https://example.com/${index}`,
+      }))
+      const port = createFakeBookmarksPort({
+        granted: true,
+        tree: [
+          {
+            children: [{ children, folderType: 'bookmarks-bar', id: 'bar', title: 'Bar' }],
+            id: 'root',
+            title: '',
+          },
+        ],
+      })
+      render(
+        <WidgetBox
+          definition={createBookmarksDefinition(port)}
+          options={{
+            folder: 'bar',
+            openInNewTab: false,
+            showFolderName: true,
+            ...(atMost && { atMost }),
+          }}
+          page={PAGE}
+          slot="top-left"
+        />,
+      )
+      const links = await screen.findAllByRole('link')
+      const list = document.querySelector<HTMLElement>('.bookmarks__items')!
+      return {
+        last: links.at(-1)?.textContent,
+        rows: list.style.getPropertyValue('--bookmarks-rows'),
+        shown: links.length,
+      }
+    }
 
-    expect(await screen.findAllByRole('link')).toHaveLength(6)
-    expect(screen.getByText('+2 more')).toBeTruthy()
-    expect(document.querySelector('.bookmarks__tile')).toBeTruthy()
-    expect(rule('.bookmarks')).not.toContain('height: 100%')
-    expect(rule('.bookmarks')).toContain('position: absolute')
-    expect(rule('.bookmarks')).toContain('inset: 0')
-    expect(rule('.bookmarks__tile')).toContain('container-type: size')
-    expect(rule('.bookmarks__tile .quick-dial')).toContain('width: 100%')
-    expect(rule('.bookmarks__tile .quick-dial')).toContain('height: 100%')
-    expect(rule('.bookmarks__tile .quick-dial')).toContain('font-size: clamp(10px, 33cqh, 22px)')
-    expect(rule('.widget-box')).toContain('position: relative')
+    it.each([
+      ['eight unless it says', 40, undefined, 8, '8'],
+      ['every one when there are fewer', 3, '8', 3, '3'],
+      ['sixteen, in columns of eight', 40, '16', 16, '8'],
+      ['all of them, in columns of eight', 40, 'all', 40, '8'],
+    ])('is %s', async (_name, count, atMost, shown, rows) => {
+      expect(await drawOf(count, atMost)).toEqual({
+        last: `Bookmark ${shown - 1}`,
+        rows,
+        shown,
+      })
+    })
+  })
+
+  it('goes down a column before it starts the next, lined up on the side of its Slot', () => {
+    expect(rule('.bookmarks__items')).toMatch(/grid-auto-flow:\s*column/)
+    expect(rule('.bookmarks__items')).toContain('repeat(var(--bookmarks-rows), auto)')
+    expect(rule('.bookmarks')).toMatch(/justify-items:\s*var\(--widget-align\)/)
+    expect(rule('.bookmarks')).toContain('var(--widget-size)')
   })
 
   it('draws each bookmark with the icon tile and label style', async () => {
@@ -446,7 +445,7 @@ describe('the Bookmarks Widget', () => {
     expect(await screen.findByRole('button', { name: 'Bookmarks, Choose a folder' })).toBeTruthy()
   })
 
-  it('shows an empty-folder message and a count for overflow', async () => {
+  it('says so when the folder is empty', async () => {
     const empty = createFakeBookmarksPort({
       granted: true,
       tree: [
@@ -457,7 +456,7 @@ describe('the Bookmarks Widget', () => {
         },
       ],
     })
-    const { unmount } = render(
+    render(
       <WidgetBox
         definition={createBookmarksDefinition(empty)}
         options={{ folder: 'bar', openInNewTab: false, showFolderName: false }}
@@ -466,35 +465,6 @@ describe('the Bookmarks Widget', () => {
       />,
     )
     expect(await screen.findByText('This folder is empty')).toBeTruthy()
-    unmount()
-
-    const items = Array.from({ length: 10 }, (_, index) => ({
-      id: String(index),
-      title: `Bookmark ${index}`,
-      url: `https://example.com/${index}`,
-    }))
-    const overflow = createFakeBookmarksPort({
-      granted: true,
-      tree: [
-        {
-          children: [{ children: items, folderType: 'bookmarks-bar', id: 'bar', title: 'Bar' }],
-          id: 'root',
-          title: '',
-        },
-      ],
-    })
-    render(
-      <WidgetBox
-        definition={createBookmarksDefinition(overflow)}
-        options={{ folder: 'bar', openInNewTab: false, showFolderName: false }}
-        page={PAGE}
-        slot="middle-centre"
-      />,
-    )
-    await waitFor(() =>
-      expect(document.querySelector('.bookmarks__more')?.textContent).toBe('+3 more'),
-    )
-    expect(screen.getAllByRole('link')).toHaveLength(7)
   })
 
   it('does not navigate when a bookmark is pressed in edit mode', async () => {

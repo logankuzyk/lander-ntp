@@ -58,6 +58,7 @@ export const NewWidgetMarked: Story = {
 /** No Slot has room, so no item can be picked: each says why, and can still be reached. */
 export const NoRoom: Story = {
   beforeEach: () => seedPage(PAGE_SEEDS.addMenuNoRoom),
+  globals: { viewport: { isRotated: false, value: 'short1366' } },
   play: async ({ canvasElement }) => {
     const canvas = await startEditing(canvasElement)
     await openAddMenu(canvas)
@@ -67,6 +68,7 @@ export const NoRoom: Story = {
 /** Room for the smaller Widgets and none for the Bookmarks, which say so. */
 export const SomeFit: Story = {
   beforeEach: () => seedPage(PAGE_SEEDS.addMenuSomeFit),
+  globals: { viewport: { isRotated: false, value: 'laptop1366' } },
   play: async ({ canvasElement }) => {
     const canvas = await startEditing(canvasElement)
     await openAddMenu(canvas)

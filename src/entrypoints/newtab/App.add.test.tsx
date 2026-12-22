@@ -224,7 +224,7 @@ describe('App, adding a Widget from the Add menu', () => {
     const bookmarks = () => screen.getByRole('menuitem', { name: /^Bookmarks/ })
     expect(bookmarks().getAttribute('aria-disabled')).toBeNull()
 
-    vi.stubGlobal('innerHeight', 400)
+    vi.stubGlobal('innerHeight', 300)
     act(() => observers.forEach((callback) => callback()))
     expect(bookmarks().getAttribute('aria-disabled')).toBe('true')
   })
