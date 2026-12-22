@@ -28,6 +28,7 @@ function DateView({ options }: WidgetViewProps<DateOptions>) {
 }
 
 export const dateDefinition: WidgetDefinition<DateOptions> = {
+  details: ({ look }) => LOOKS.find(({ value }) => value === look)?.label,
   name: 'Date',
   options: [
     { choices: LOOKS, control: 'choice', default: 'line', id: 'look', label: 'Look' },

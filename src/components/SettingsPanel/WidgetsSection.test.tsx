@@ -80,7 +80,7 @@ describe('the Widgets section', () => {
     )
     expect(rows()).toEqual([
       ['Top right', ['Weather, Victoria, °C']],
-      ['Centre', ['Date']],
+      ['Centre', ['Date, Line']],
       ['Bottom left', ['Clock, With the date', 'Clock']],
     ])
   })
