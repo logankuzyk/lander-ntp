@@ -170,7 +170,7 @@ const NO_ROOM = {
   v: 2,
   widgets: (['left', 'centre', 'right'] as const).flatMap((column) => [
     { id: `books-${column}`, options: {}, slot: `top-${column}`, type: 'bookmarks' },
-    { id: `analog-${column}`, options: {}, slot: `bottom-${column}`, type: 'analog-clock' },
+    { id: `more-${column}`, options: {}, slot: `bottom-${column}`, type: 'bookmarks' },
   ]),
 }
 
@@ -265,7 +265,7 @@ export const PAGE_SEEDS = {
   addMenuOpen: { onboarding: { dismissed: SEEN_NEWS, welcomed: true } },
   /** Bookmarks down each side and the middle: another does not fit, and smaller Widgets do. */
   addMenuSomeFit: {
-    layout: { ...NO_ROOM, widgets: NO_ROOM.widgets.filter(({ type }) => type === 'bookmarks') },
+    layout: { ...NO_ROOM, widgets: NO_ROOM.widgets.filter(({ slot }) => slot.startsWith('top-')) },
     onboarding: { dismissed: SEEN_NEWS, welcomed: true },
   },
   /** Weather off but set up for Victoria; the first Weather added starts from that. */

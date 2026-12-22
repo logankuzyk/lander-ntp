@@ -10,16 +10,24 @@ import { Slots } from './Slots'
 // The test DOM lays nothing out: every Widget is 200 by 100 unless it is in HEIGHTS, and the page
 // is 1440 by 844 above the Bottom bar.
 const HEIGHTS: Record<string, number> = {}
+/** Has every Widget half the size outside the middle Slot, as the clocks are. */
+let bySlot = false
 const remove = vi.fn()
 
 beforeEach(() => {
   remove.mockReset()
+  bySlot = false
   for (const id of Object.keys(HEIGHTS)) delete HEIGHTS[id]
-  vi.spyOn(HTMLElement.prototype, 'offsetWidth', 'get').mockReturnValue(200)
+  vi.spyOn(HTMLElement.prototype, 'offsetWidth', 'get').mockImplementation(function (
+    this: HTMLElement,
+  ) {
+    return bySlot && this.dataset.slot !== 'middle-centre' ? 100 : 200
+  })
   vi.spyOn(HTMLElement.prototype, 'offsetHeight', 'get').mockImplementation(function (
     this: HTMLElement,
   ) {
-    return HEIGHTS[this.dataset.widgetId ?? ''] ?? 100
+    const height = HEIGHTS[this.dataset.widgetId ?? ''] ?? 100
+    return bySlot && this.dataset.slot !== 'middle-centre' ? height / 2 : height
   })
   vi.stubGlobal('innerWidth', 1440)
   vi.stubGlobal('innerHeight', 900)
@@ -124,6 +132,20 @@ describe('Slots, moving a Widget from the keyboard', () => {
     expect(at('a')[0]).toBe(1220)
     press('ArrowRight')
     expect(said()).toBe('Middle right. No room further that way.')
+  })
+
+  it('draws a Widget at the size it has where it has got to, and as it was when put back', () => {
+    bySlot = true
+    draw(layoutOf(['a', 'middle-centre']))
+    pickUp('a')
+    expect(at('a')).toEqual([620, 400])
+    press('ArrowLeft')
+    // 100 by 50 there, on the left and centred on 450.
+    expect(frameOf('a').dataset.slot).toBe('middle-left')
+    expect(at('a')).toEqual([20, 425])
+    press('Escape')
+    expect(frameOf('a').dataset.slot).toBe('middle-centre')
+    expect(at('a')).toEqual([620, 400])
   })
 
   it('passes over a column with no room, which is marked', () => {

@@ -2,7 +2,6 @@ import type { JSX } from 'preact'
 import { useCallback, useEffect, useRef, useState } from 'preact/hooks'
 
 import { useEditMode } from '@/components/EditMode/useEditMode'
-import type { ArrangeInput } from '@/layout/arrange'
 import { type Layout, move, SLOTS } from '@/layout/slots'
 import { useOptionsPopover } from '@/widgetSystem/useOptionsPopover'
 
@@ -15,7 +14,7 @@ import {
   putDown,
   type SpokenPlace,
 } from './keyAnnouncements'
-import { canTake, fromTop, othersIn, type Place, placeOf, type Step, stepFrom } from './place'
+import { type CanTake, fromTop, othersIn, type Place, placeOf, type Step, stepFrom } from './place'
 import type { Drag } from './useSlotDrag'
 
 const STEPS: Record<string, Step | undefined> = {
@@ -39,10 +38,11 @@ type Held = {
 
 type Options = {
   commit?: (next: Layout) => void
-  inputOf: (layout: Layout) => ArrangeInput
   layout: Layout
   /** Brings a Widget into sight where `layout` has it, on a page that scrolls. */
   reveal: (layout: Layout, id: string) => void
+  /** Which Slots have room for the Widget at a place. */
+  roomFor: (layout: Layout, from: Place) => CanTake
   /** Draws the page as `layout` has it. `isAhead` says it is not what is stored. */
   show: (layout: Layout, lifted: string | null, isAhead?: boolean) => void
 }
@@ -63,7 +63,7 @@ const frameOf = (target: EventTarget | null) =>
  * - While it is up its keys are heard first and go no further, so that Escape does not also leave
  *   edit mode and no page shortcut acts behind it. Tab and the browser's own shortcuts are let be.
  */
-export function useSlotKeys({ commit, inputOf, layout, reveal, show }: Options) {
+export function useSlotKeys({ commit, layout, reveal, roomFor, show }: Options) {
   const { canChange, editing } = useEditMode()
   const popover = useOptionsPopover()
   const movable = commit !== undefined && editing && canChange
@@ -148,14 +148,14 @@ export function useSlotKeys({ commit, inputOf, layout, reveal, show }: Options) 
       place: from,
     }
     current.current = held
-    const takes = canTake(inputOf(latest.current), from)
+    const takes = roomFor(latest.current, from)
     setTarget({ full: SLOTS.filter((slot) => !takes(slot)), id, target: from.slot })
     show(held.next, null, true)
     setAnnouncement(pickedUp(held.name, spoken(held, from)))
   }
 
   const stepTo = (held: Held, step: Step) => {
-    const takes = canTake(inputOf(latest.current), held.from)
+    const takes = roomFor(latest.current, held.from)
     const place = stepFrom(latest.current, held.id, held.place, step, takes)
     const result =
       place && move({ layout: latest.current }, held.id, place.slot, place.index, () => true)
@@ -174,7 +174,7 @@ export function useSlotKeys({ commit, inputOf, layout, reveal, show }: Options) 
   const putDownNow = (held: Held) => {
     // Worked out again, in case the Layout has changed since the last step.
     const now = move({ layout: latest.current }, held.id, held.place.slot, held.place.index, () =>
-      canTake(inputOf(latest.current), held.from)(held.place.slot, held.place.index),
+      roomFor(latest.current, held.from)(held.place.slot, held.place.index),
     )
     letGo(now.ok ? now.layout : latest.current)
     if (!now.ok) {

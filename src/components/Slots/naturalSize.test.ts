@@ -28,6 +28,20 @@ describe('naturalSize', () => {
     })
   })
 
+  it('has the clocks half as big in any Slot but the middle one, and nothing else', () => {
+    const middle = naturalSize(widget('clock', { slot: 'middle-centre' }))
+    expect(naturalSize(widget('clock', { slot: 'top-centre' }))).toEqual({
+      height: middle.height / 2,
+      width: middle.width / 2,
+    })
+    // As tall as the Clock's time.
+    expect(naturalSize(widget('analog-clock', { slot: 'middle-centre' })).height).toBeCloseTo(151.2)
+    expect(naturalSize(widget('analog-clock', { slot: 'top-left' })).height).toBeCloseTo(75.6)
+    expect(naturalSize(widget('weather', { slot: 'middle-centre' }))).toEqual(
+      naturalSize(widget('weather')),
+    )
+  })
+
   it('has a Clock as wide as its digits, which follow the window up to 144 pixels', () => {
     const plain = naturalSize(widget('clock'))
     expect(naturalSize(widget('clock', { options: { showSeconds: true } })).width).toBeGreaterThan(

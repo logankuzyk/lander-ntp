@@ -7,12 +7,18 @@ import { rule } from '@/test/styles'
  * (in a real browser, on the built Storybook; the measurements are in the pull request).
  */
 describe('the Clock styles', () => {
-  it('draws the time and the date at v0.2.3’s size at Medium, and scales both with Size', () => {
-    expect(rule('.clock__time')).toContain(
-      'font-size: calc(clamp(4rem, 16vw, 9rem) * var(--widget-size))',
+  it('draws the time at v0.2.3’s size in the middle, half that elsewhere, and scales it with Size', () => {
+    expect(rule('.widget-box')).toMatch(
+      /--clock-digits:\s*calc\(clamp\(4rem, 16vw, 9rem\) \* var\(--clock-place\) \* var\(--widget-size\)\)/,
     )
-    expect(rule('.clock__date')).toContain(
-      'font-size: calc(clamp(1rem, 2.2vw, 1.4rem) * var(--widget-size))',
+    expect(rule('.widget-box')).toMatch(/--clock-place:\s*0\.5/)
+    expect(rule(".widget-box[data-slot='middle-centre']")).toMatch(/--clock-place:\s*1/)
+    expect(rule('.clock__time')).toMatch(/font-size:\s*var\(--clock-digits\)/)
+  })
+
+  it('draws the date the same way, but never smaller than the lines of a Weather', () => {
+    expect(rule('.clock__date').replace(/\s+/g, ' ')).toContain(
+      'max(0.875rem, clamp(1rem, 2.2vw, 1.4rem) * var(--clock-place)) * var(--widget-size)',
     )
   })
 

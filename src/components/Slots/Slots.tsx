@@ -2,8 +2,8 @@ import { useCallback, useLayoutEffect, useMemo, useRef } from 'preact/hooks'
 
 import { READ_ONLY_UPDATE_NOTE } from '@/components/EditMode/copy'
 import { useEditMode } from '@/components/EditMode/useEditMode'
-import { arrange, type ArrangeInput, PAGE_MARGIN } from '@/layout/arrange'
-import { type Layout, type Slot, SLOTS } from '@/layout/slots'
+import { arrange, type ArrangeInput, type ArrangeItem, PAGE_MARGIN } from '@/layout/arrange'
+import { type Layout, type PlacedWidget, type Slot, SLOTS } from '@/layout/slots'
 import { drawable } from '@/layout/slots/readingOrder'
 import type { PageValues } from '@/widgetSystem/definition'
 import { unknownWidgetName } from '@/widgetSystem/name'
@@ -11,7 +11,7 @@ import { Box, WidgetBox } from '@/widgetSystem/WidgetBox'
 import { WidgetState } from '@/widgetSystem/WidgetState'
 
 import { naturalSize } from './naturalSize'
-import { placeOf } from './place'
+import { type CanTake, canTake, type Place, placeOf } from './place'
 import { useSlotDrag } from './useSlotDrag'
 import { useSlotKeys } from './useSlotKeys'
 
@@ -36,6 +36,9 @@ const stackOf = (layout: Layout, slot: Slot) =>
  * size and put where `arrange` says, scaled by a transform, which changes neither its natural size
  * nor what is measured next. A page too small for its Widgets at the smallest scale scrolls.
  *
+ * A Widget's Slot can change its size (a clock is bigger in the middle), and only its box's
+ * `data-slot` does that, so one that is on the move is given the Slot it would land in.
+ *
  * They are in the document in reading order, whatever order their stacks are stored in, so Tab and
  * a screen reader go over them as the eye does.
  */
@@ -51,37 +54,59 @@ export function Slots({ commit, layout, onMeasure, page }: SlotsProps) {
    */
   const shown = useRef({ isAhead: false, layout, lifted: null as string | null })
 
-  const inputOf = useCallback((of: Layout): ArrangeInput => {
-    const root = viewport.current
-    return {
-      page: {
-        height: root?.clientHeight || window.innerHeight - 56,
-        middle: window.innerHeight / 2,
-        width: root?.clientWidth || window.innerWidth,
-      },
-      stacks: Object.fromEntries(
-        SLOTS.map((slot) => [
-          slot,
-          stackOf(of, slot).map(({ placed }) => {
-            const box = items.current.get(placed.id)?.firstElementChild as HTMLElement | null
-            const guess = naturalSize(placed)
-            return {
-              height: box?.offsetHeight || guess.height,
-              quickDial: placed.type === 'quick-dial',
-              width: box?.offsetWidth || guess.width,
-            }
-          }),
-        ]),
-      ),
+  const boxOf = (id: string) => items.current.get(id)?.firstElementChild as HTMLElement | null
+
+  /** A Widget's natural size in the Slot it is said to be in, whichever it is drawn in now. */
+  const measured = useCallback((placed: PlacedWidget): ArrangeItem => {
+    const box = boxOf(placed.id)
+    const drawnIn = box?.dataset.slot
+    if (box && drawnIn !== placed.slot) box.dataset.slot = placed.slot
+    const guess = naturalSize(placed)
+    const size = {
+      height: box?.offsetHeight || guess.height,
+      quickDial: placed.type === 'quick-dial',
+      width: box?.offsetWidth || guess.width,
     }
+    if (box && drawnIn !== placed.slot) box.dataset.slot = drawnIn
+    return size
   }, [])
+
+  const inputOf = useCallback(
+    (of: Layout): ArrangeInput => {
+      const root = viewport.current
+      return {
+        page: {
+          height: root?.clientHeight || window.innerHeight - 56,
+          middle: window.innerHeight / 2,
+          width: root?.clientWidth || window.innerWidth,
+        },
+        stacks: Object.fromEntries(
+          SLOTS.map((slot) => [slot, stackOf(of, slot).map(({ placed }) => measured(placed))]),
+        ),
+      }
+    },
+    [measured],
+  )
   const arrangementOf = useCallback((of: Layout) => arrange(inputOf(of)), [inputOf])
+
+  /** Which Slots have room for the Widget at a place. */
+  const roomFor = useCallback(
+    (of: Layout, from: Place): CanTake => {
+      const placed = stackOf(of, from.slot)[from.index]?.placed
+      return canTake(inputOf(of), from, (slot) => placed && measured({ ...placed, slot }))
+    },
+    [inputOf, measured],
+  )
 
   const show = useCallback(
     (next: Layout, lifted: string | null, isAhead = lifted !== null) => {
       shown.current = { isAhead, layout: next, lifted }
       const canvas = content.current
       if (!canvas) return
+      for (const { placed } of drawable(next)) {
+        const box = boxOf(placed.id)
+        if (box && box.dataset.slot !== placed.slot) box.dataset.slot = placed.slot
+      }
       const { page } = inputOf(next)
       const { content: size, stacks } = arrangementOf(next)
       // Only then: a Widget dragged past the edge of the page must not make it scroll.
@@ -137,13 +162,13 @@ export function Slots({ commit, layout, onMeasure, page }: SlotsProps) {
     arrangementOf,
     commit: save,
     content,
-    inputOf,
     layout,
+    roomFor,
     show,
     viewport,
   })
 
-  const keys = useSlotKeys({ commit: save, inputOf, layout, reveal, show })
+  const keys = useSlotKeys({ commit: save, layout, reveal, roomFor, show })
   const moving = drag ?? keys.target
 
   // Before the paint, so that nothing is seen out of place.
