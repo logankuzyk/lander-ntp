@@ -450,7 +450,12 @@ describe('SettingsPanel', () => {
       renderPanel()
 
       const tabs = screen.getAllByRole('tab')
-      expect(tabs.map((tab) => tab.textContent)).toEqual(['Background', 'General', 'Permissions'])
+      expect(tabs.map((tab) => tab.textContent)).toEqual([
+        'Background',
+        'Widgets',
+        'General',
+        'Permissions',
+      ])
       expect(screen.getByRole('tab', { selected: true }).textContent).toBe('Background')
       expect(screen.getByRole('tabpanel', { name: 'Background' })).toBeTruthy()
     })
@@ -470,8 +475,8 @@ describe('SettingsPanel', () => {
       const photos = screen.getByRole('tab', { name: 'Background' })
 
       fireEvent.keyDown(photos, { key: 'ArrowDown' })
-      expect(document.activeElement).toBe(screen.getByRole('tab', { name: 'General' }))
-      expect(screen.getByRole('tab', { selected: true }).textContent).toBe('General')
+      expect(document.activeElement).toBe(screen.getByRole('tab', { name: 'Widgets' }))
+      expect(screen.getByRole('tab', { selected: true }).textContent).toBe('Widgets')
 
       fireEvent.keyDown(document.activeElement as HTMLElement, { key: 'Home' })
       expect(screen.getByRole('tab', { selected: true }).textContent).toBe('Background')

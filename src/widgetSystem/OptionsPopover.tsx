@@ -3,13 +3,12 @@ import { useEffect, useLayoutEffect, useRef } from 'preact/hooks'
 import { READ_ONLY_UPDATE_NOTE } from '@/components/EditMode/copy'
 import { CloseIcon } from '@/components/Popover/CloseIcon'
 import { usePopover } from '@/components/Popover/usePopover'
-import { Choice } from '@/widgetSystem/controls/Choice'
 
 import type { Cells, PageValueName, PageValues, WidgetSize } from './definition'
 import { focusBox } from './focusBox'
-import { OptionsForm } from './OptionsForm'
 import { placeBeside } from './placeBeside'
 import type { AnyWidgetDefinition } from './registry'
+import { WidgetForm } from './WidgetForm'
 
 type OptionsPopoverProps = {
   /** The Widget's box on the page, which the popover sits beside and gives focus back to. */
@@ -43,7 +42,7 @@ type OptionsPopoverProps = {
 /**
  * A Widget's options, in a non-modal dialog beside its box, so that the Widget stays in view
  * while it changes (see `placeBeside`). One column; it scrolls inside only when the window is
- * too short to hold it. It is the form (`OptionsForm`) and nothing else: whoever draws it saves
+ * too short to hold it. It is the form (`WidgetForm`) and nothing else: whoever draws it saves
  * the changes, as they are made.
  *
  * Focus goes to the first option on opening and back to the Widget on closing. Escape, the ×
@@ -66,7 +65,7 @@ export function OptionsPopover({
   page,
   pageValuesDisabled = disabled,
   readOnly = false,
-  size = 'M',
+  size,
 }: OptionsPopoverProps) {
   const title = `${name} options`
   // Focus goes back to the Widget's setup button if it is still there (it opened this, or there
@@ -145,30 +144,19 @@ export function OptionsPopover({
         {readOnly && (
           <p class="settings__note options-popover__readonly">{READ_ONLY_UPDATE_NOTE}</p>
         )}
-        <OptionsForm
+        <WidgetForm
           cells={cells}
           definition={definition}
           disabled={disabled}
           focusOption={focusOption ?? definition.options[0]?.id}
           onChange={onChange}
           onPageValueChange={onPageValueChange}
+          onSizeChange={onSizeChange}
           options={options}
           page={page}
           pageValuesDisabled={pageValuesDisabled}
+          size={size}
         />
-        {onSizeChange && (
-          <Choice<WidgetSize>
-            choices={[
-              { label: 'Small', value: 'S' },
-              { label: 'Medium', value: 'M' },
-              { label: 'Large', value: 'L' },
-            ]}
-            disabled={disabled}
-            label="Size"
-            onChange={onSizeChange}
-            value={size}
-          />
-        )}
       </div>
     </aside>
   )

@@ -7,8 +7,7 @@ import { makePlace } from '@/test/fixtures'
 
 import { SettingsPanel } from './SettingsPanel'
 
-// The Clock and the Weather are set up on their widgets. The panel keeps the photo and the font,
-// and says where the rest went.
+// Widgets are arranged on the page: their section has the way to edit mode, whatever it lists.
 
 const settings: Settings = {
   ...DEFAULT_SETTINGS,
@@ -42,35 +41,34 @@ const open = (props: { readOnly?: boolean } = {}) => {
       <Page onClose={onClose} {...props} />
     </EditModeProvider>,
   )
-  fireEvent.click(screen.getByRole('tab', { name: 'General' }))
+  fireEvent.click(screen.getByRole('tab', { name: 'Widgets' }))
   return { onClose }
 }
 
 const panel = () => within(screen.getByRole('dialog', { name: 'Settings' }))
 
-describe('SettingsPanel, now the Clock and the Weather are on their widgets', () => {
-  it('has the pointer line and an Edit button in General', () => {
+describe('SettingsPanel, the way to edit mode', () => {
+  it('is at the top of Widgets', () => {
     open()
 
-    const section = within(screen.getByRole('tabpanel', { name: 'General' }))
-    expect(section.getByText('Clock and Weather options are on the widgets now.')).toBeTruthy()
-    expect(section.getByRole('button', { name: 'Edit' })).toBeTruthy()
+    const section = within(screen.getByRole('tabpanel', { name: 'Widgets' }))
+    expect(section.getAllByRole('button')[0]?.textContent).toBe('Arrange them on the page')
   })
 
-  it('has the pointer line in General only', () => {
+  it.each(['Background', 'General'])('is not in %s', (name) => {
     open()
-    fireEvent.click(screen.getByRole('tab', { name: 'Background' }))
+    fireEvent.click(screen.getByRole('tab', { name }))
 
-    expect(screen.queryByText(/options are on the widgets now/)).toBeNull()
+    expect(screen.queryByRole('button', { name: 'Arrange them on the page' })).toBeNull()
   })
 
-  it('closes the panel and enters edit mode with the Edit button', () => {
+  it('closes the panel and enters edit mode with the button', () => {
     const { onClose } = open()
     expect(screen.getByRole('button', { name: 'Edit mode' }).getAttribute('aria-pressed')).toBe(
       'false',
     )
 
-    fireEvent.click(panel().getByRole('button', { name: 'Edit' }))
+    fireEvent.click(panel().getByRole('button', { name: 'Arrange them on the page' }))
 
     expect(onClose).toHaveBeenCalledTimes(1)
     expect(screen.getByRole('button', { name: 'Edit mode' }).getAttribute('aria-pressed')).toBe(
@@ -81,15 +79,15 @@ describe('SettingsPanel, now the Clock and the Weather are on their widgets', ()
   it('leaves focus on the page button that now reads Done, not on the panel that closed', () => {
     open()
 
-    fireEvent.click(panel().getByRole('button', { name: 'Edit' }))
+    fireEvent.click(panel().getByRole('button', { name: 'Arrange them on the page' }))
 
     expect(document.activeElement).toBe(screen.getByRole('button', { name: 'Edit mode' }))
   })
 
-  it('still lets the Edit button be used when the settings are from a newer version', () => {
+  it('still lets the button be used when the settings are from a newer version', () => {
     // It changes no setting, so the fieldset that turns the others off does not hold it.
     const { onClose } = open({ readOnly: true })
-    const edit = panel().getByRole('button', { name: 'Edit' })
+    const edit = panel().getByRole('button', { name: 'Arrange them on the page' })
 
     expect(edit.closest('fieldset')).toBeNull()
     fireEvent.click(edit)
@@ -100,7 +98,7 @@ describe('SettingsPanel, now the Clock and the Weather are on their widgets', ()
     )
   })
 
-  it('has no section, switch or control for the Clock or the Weather, even with the Weather on', () => {
+  it('has no section, switch or control for the Clock or the Weather, in the sections about the page', () => {
     open()
 
     for (const name of ['Background', 'General']) {

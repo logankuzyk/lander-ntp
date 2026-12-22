@@ -8,7 +8,6 @@ import { Callout } from '@/components/Callout/Callout'
 import { ColourPicker } from '@/components/ColourPicker/ColourPicker'
 import { MultiSelect } from '@/components/Dropdown/MultiSelect'
 import { READ_ONLY_UPDATE_NOTE } from '@/components/EditMode/copy'
-import { useEditMode } from '@/components/EditMode/useEditMode'
 import { CloseIcon } from '@/components/Popover/CloseIcon'
 import { useGrowOnScroll } from '@/components/Popover/useGrowOnScroll'
 import { usePopover } from '@/components/Popover/usePopover'
@@ -30,6 +29,7 @@ import { Switch } from '@/widgetSystem/controls/Switch'
 
 import { Gallery } from './Gallery'
 import { PermissionsSection, type PermissionState } from './PermissionsSection'
+import { ArrangeButton, WidgetsSection, type WidgetsSectionProps } from './WidgetsSection'
 
 const FREQUENCY_LABELS: Record<Frequency, string> = {
   '1h': 'Every hour',
@@ -49,9 +49,9 @@ const UPDATE_TO_CHANGE = READ_ONLY_UPDATE_NOTE
 /** The "Change photo" choice that pins the photo on screen. */
 const NEVER = 'never'
 
-/** The Clock and the Weather are set up on their widgets (edit mode), not here. */
 const SECTIONS = [
   ['photos', 'Background'],
+  ['widgets', 'Widgets'],
   ['general', 'General'],
   ['permissions', 'Permissions'],
 ] as const
@@ -264,33 +264,6 @@ function GeneralSection({ onChange, settings }: SectionProps) {
 }
 
 /**
- * Where the Clock's and the Weather's options went. The button is the Bottom bar's Edit button
- * from here: it closes the panel and enters edit mode, where every widget has its Options. It
- * changes no setting, so it sits outside the fieldset that a newer version's settings turn off.
- */
-function EditPointer({ onClose }: { onClose: () => void }) {
-  const { enter } = useEditMode()
-
-  return (
-    <p class="settings__note settings__edit">
-      Clock and Weather options are on the widgets now.{' '}
-      <button
-        class="settings__link"
-        onClick={() => {
-          enter()
-          // The panel is about to go, with focus in it; the page's button reads Done now.
-          document.querySelector<HTMLElement>('[data-edit-toggle]')?.focus()
-          onClose()
-        }}
-        type="button"
-      >
-        Edit
-      </button>
-    </p>
-  )
-}
-
-/**
  * The settings without any cycled tag that no photo carries. They may have been synced from a
  * device with a newer manifest, or the photos may have lost them; either way they filter
  * nothing and there is no chip to clear them by. Every section writes from these, so the next
@@ -346,6 +319,8 @@ type SettingsPanelProps = {
    * the panel's stops are counted alone.
    */
   tourProgress?: { before: number; total: number }
+  /** The Widgets on the page, for their section. */
+  widgets?: WidgetsSectionProps
 }
 
 /** Settings, in the popover corner above the controls. Opened with the gear button. */
@@ -371,6 +346,7 @@ export function SettingsPanel({
   tour = [],
   tourAsks = true,
   tourProgress,
+  widgets,
 }: SettingsPanelProps) {
   const known = useKnownTags(settings, photos)
   const readOnlyId = useId()
@@ -387,6 +363,8 @@ export function SettingsPanel({
   const [asking, setAsking] = useState(false)
   const leaveAnswer = useRef<'leave' | 'stay' | null>(null)
   const stop = step === null ? undefined : tour[step]
+  // These two are not the settings': whether they can be changed is not up to who wrote those.
+  const isOwn = section === 'permissions' || section === 'widgets'
   useEffect(() => {
     if (asking || !leaveAnswer.current) return
     const choice = leaveAnswer.current
@@ -490,7 +468,7 @@ export function SettingsPanel({
         </button>
       </header>
 
-      {readOnly && section !== 'permissions' && (
+      {readOnly && !isOwn && (
         <p class="settings__note settings__readonly" id={readOnlyId}>
           {UPDATE_TO_CHANGE}
         </p>
@@ -533,14 +511,21 @@ export function SettingsPanel({
               {UPDATE_TO_CHANGE}
             </p>
           )}
-          {section === 'permissions' ? (
+          {section === 'widgets' && (
+            <div class="settings__widgets">
+              <ArrangeButton onClose={onClose} />
+              {widgets && <WidgetsSection {...widgets} />}
+            </div>
+          )}
+          {section === 'permissions' && (
             <PermissionsSection
               bookmarks={permissionsBookmarks}
               consentState={permissionsConsentState}
               firefox={permissionsFirefox}
               locationState={permissionsLocationState}
             />
-          ) : (
+          )}
+          {!isOwn && (
             <fieldset
               aria-describedby={
                 readOnly || (section === 'photos' && backgroundReadOnly) ? readOnlyId : undefined
@@ -568,7 +553,6 @@ export function SettingsPanel({
               {section === 'general' && <GeneralSection onChange={onChange} settings={known} />}
             </fieldset>
           )}
-          {section === 'general' && <EditPointer onClose={onClose} />}
         </div>
       </div>
       {asking && (

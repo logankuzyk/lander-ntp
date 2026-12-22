@@ -15,8 +15,8 @@ import { SettingsPanel } from './SettingsPanel'
 
 /**
  * Every setting written out, so neither the browser's locale nor a later change to the defaults
- * moves a story. Photos are cycling. The clock and the weather are the page's, not the panel's:
- * their options are on the widgets, so the panel shows nothing of them whatever they are set to.
+ * moves a story. Photos are cycling. What these say of the clock and the weather is for a page with
+ * no Layout stored: the panel's Widgets are the Layout's (see WidgetsSection.stories).
  */
 const SETTINGS: Settings = {
   clock: { enabled: true, hour12: false, showDate: false, showSeconds: false },
@@ -137,7 +137,7 @@ export const PhotoHeld: Story = {
   },
 }
 
-/** The font, and the line that points to Edit for the Clock's and the Weather's options. */
+/** The font. */
 export const General: Story = { args: { initialSection: 'general' } }
 
 /** An unseen Photos tab, with the mark recorded when the tab is opened. */
