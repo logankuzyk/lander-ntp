@@ -12,6 +12,7 @@ import type { Photo } from '@/photos/schema'
 import { DEFAULT_SETTINGS, type Settings } from '@/settings/schema'
 import { makePhoto } from '@/test/fixtures'
 import { device, permissionEvents } from '@/test/permissions'
+import { rule } from '@/test/styles'
 import { BOOKMARKS_PERMISSION_REFUSAL_TEXT } from '@/widgets/Bookmarks/definition'
 
 import { SettingsPanel } from './SettingsPanel'
@@ -661,42 +662,21 @@ describe('SettingsPanel', () => {
       expect(onChange).toHaveBeenCalledWith({ ...settings, dim: false })
     })
 
-    it('grows before it scrolls, holding the top in place', () => {
+    it('is as tall as there is room for whatever is in it, and leaves the wheel to the browser', () => {
       renderPanel()
-      const dialog = screen.getByRole('dialog', { name: 'Settings' })
+      expect(rule('.settings')).toMatch(/\sheight:\s*calc\(100vh - 5\.5rem\)/)
+      expect(rule('.settings__body')).toMatch(/overflow-y:\s*auto/)
+
+      const wheel = new WheelEvent('wheel', { cancelable: true, deltaY: 450 })
+      screen.getByRole('tabpanel').dispatchEvent(wheel)
+      expect(wheel.defaultPrevented).toBe(false)
+    })
+
+    it('starts each section from its top', () => {
+      renderPanel()
       const body = screen.getByRole('tabpanel')
-      // No layout here: a 1000px section showing 200px, in a popover capped at 800px.
-      const grown = () => parseFloat(body.style.getPropertyValue('--popover-grow') || '0')
-      dialog.style.maxHeight = '800px'
-      Object.defineProperty(dialog, 'offsetHeight', { get: () => 300 + grown() })
-      Object.defineProperty(body, 'clientHeight', { get: () => 200 + grown() })
-      Object.defineProperty(body, 'scrollHeight', { value: 1000 })
-      Object.defineProperty(body, 'scrollTop', { value: 0, writable: true })
-
-      const first = new WheelEvent('wheel', { cancelable: true, deltaY: 450 })
-      body.dispatchEvent(first)
-
-      expect(first.defaultPrevented).toBe(true)
-      expect(grown()).toBe(450)
-      expect(body.scrollTop).toBe(0)
-
-      // 50px short of the cap: the rest of the wheel scrolls.
-      body.dispatchEvent(new WheelEvent('wheel', { cancelable: true, deltaY: 100 }))
-      expect(grown()).toBe(500)
-      expect(body.scrollTop).toBe(50)
-
-      // At the cap, and scrolling up, the browser scrolls as usual.
-      const atCap = new WheelEvent('wheel', { cancelable: true, deltaY: 100 })
-      body.dispatchEvent(atCap)
-      const up = new WheelEvent('wheel', { cancelable: true, deltaY: -100 })
-      body.dispatchEvent(up)
-      expect(atCap.defaultPrevented).toBe(false)
-      expect(up.defaultPrevented).toBe(false)
-      expect(grown()).toBe(500)
-
-      // Another section starts at rest again.
+      body.scrollTop = 200
       openSection('General')
-      expect(grown()).toBe(0)
       expect(body.scrollTop).toBe(0)
     })
   })
