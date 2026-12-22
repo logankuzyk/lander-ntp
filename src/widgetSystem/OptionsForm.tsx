@@ -177,6 +177,7 @@ export function OptionsForm({
   const form = useRef<HTMLDivElement>(null)
   const headings = useId()
   const read: Record<string, unknown> = readOptions(definition, options)
+  const shown = definition.options.filter(({ when }) => when === undefined || when(read))
 
   // A change from a control that waited on the browser (the place, following the device) is made
   // on the options as they are when it comes, not as they were at the click, and not at all if
@@ -337,7 +338,7 @@ export function OptionsForm({
 
   return (
     <div class={disabled ? 'options-form options-form--disabled' : 'options-form'} ref={form}>
-      {definition.options.map((option) => (
+      {shown.map((option) => (
         <div class="options-form__option" data-option={option.id} key={option.id}>
           <NeedGate definition={definition} option={option} options={read}>
             {(held, whyId) => control(option, held, whyId)}

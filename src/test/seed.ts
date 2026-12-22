@@ -187,7 +187,7 @@ const VANCOUVER = makePlace({ latitude: 49.28, longitude: -123.12, name: 'Vancou
 
 const DATE_OPTIONS = {
   format: 'short',
-  monthGrid: true,
+  look: 'line',
   showYear: false,
   weekNumbers: false,
   weekStartsOn: 'monday',

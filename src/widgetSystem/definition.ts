@@ -28,6 +28,11 @@ type OptionBase = {
    * there. Each id must name one of the Widget's needs.
    */
   needs?: readonly string[]
+  /**
+   * Whether the option has anything to do with what else is chosen; the form leaves it out when it
+   * has not, and what is stored for it stays. Asked with the options as the Widget reads them.
+   */
+  when?: (options: Record<string, unknown>) => boolean
 }
 
 /** On or off. */
