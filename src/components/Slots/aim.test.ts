@@ -75,6 +75,34 @@ describe('indexAt', () => {
     expect([at(items[0]!.box.y - 5), at(895)]).toEqual([3, 0])
   })
 
+  it.each(['top-centre', 'middle-centre', 'bottom-centre'] as const)(
+    'has a dial join the row it is over or under, in %s',
+    (slot) => {
+      const items = arrange({
+        page: { height: 900, width: 300 },
+        stacks: { [slot]: [item(), item(true), item(true), item(true), item()] },
+      }).stacks[slot].items
+      const dials = items.slice(1, 4).map(({ box }) => box)
+      const top = Math.min(...dials.map(({ y }) => y))
+      const bottom = Math.max(...dials.map(({ height, y }) => y + height))
+      const at = (y: number) => indexAt({ x: 150, y }, slot, items, true)
+      // In the gap over the row, before its first; in the one under it, after its last.
+      expect([at(top - 5), at(bottom + 5)]).toEqual([1, 4])
+      // Past the middle of its neighbour, on the other side of that.
+      const ends = [at(top - 24 - 60), at(bottom + 24 + 60)]
+      expect(ends).toEqual(slot === 'bottom-centre' ? [5, 0] : [0, 5])
+    },
+  )
+
+  it('leaves a dial that was the last line of a row where it was, when it is picked up', () => {
+    const stack = [item(true), item(true), item(true)]
+    const page = { height: 900, width: 300 }
+    const all = arrange({ page, stacks: { 'bottom-centre': stack } }).stacks['bottom-centre'].items
+    const { box } = all[2]!
+    const point = { x: box.x + 50, y: box.y + 50 }
+    expect(indexAt(point, 'bottom-centre', all.slice(0, 2), true)).toBe(2)
+  })
+
   it('stacks Quick dials like anything else at the sides', () => {
     const items = drawnIn('top-left', [item(true), item(true)])
     expect(indexAt({ x: 119, y: 20 }, 'top-left', items)).toBe(0)
