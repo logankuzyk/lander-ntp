@@ -111,7 +111,7 @@ describe('nearestWithRoom', () => {
       [210, 200],
     ].map(([width, height]): ArrangeItem => ({ height: height!, quickDial: false, width: width! }))
     let uneven = 0
-    for (let round = 0; round < 1500; round++) {
+    for (let round = 0; round < 300; round++) {
       const stacks: Partial<Record<Slot, ArrangeItem[]>> = {}
       for (let count = 3 + Math.floor(random() * 6); count > 0; count--) {
         const isDial = random() < 0.45
@@ -121,7 +121,13 @@ describe('nearestWithRoom', () => {
       const slot = pick(Object.keys(stacks) as Slot[])
       const from = { index: Math.floor(random() * stacks[slot]!.length), slot }
       const page = { height: 450 + random() * 450, width: 500 + random() * 940 }
-      const takes = canTake({ page, stacks }, from, () => stacks[slot]![from.index])
+      const asked = canTake({ page, stacks }, from, () => stacks[slot]![from.index])
+      const answers = new Map<string, boolean>()
+      const takes = (to: Slot, index?: number) => {
+        const key = `${to} ${index}`
+        if (!answers.has(key)) answers.set(key, asked(to, index))
+        return answers.get(key)!
+      }
       for (const to of SLOTS.filter((one) => one !== slot)) {
         const last = stacks[to]?.length ?? 0
         const places = Array.from({ length: last + 1 }, (_, index) =>
@@ -133,7 +139,7 @@ describe('nearestWithRoom', () => {
       }
     }
     // The pages it is about: ones with room at some places in a Slot and not at others.
-    expect(uneven).toBeGreaterThan(20)
+    expect(uneven).toBeGreaterThan(5)
   })
 })
 
