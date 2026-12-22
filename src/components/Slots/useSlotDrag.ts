@@ -284,9 +284,6 @@ export function useSlotDrag({
     if (event.button !== 0 || !event.isPrimary) return
     const held = press.current
     if (held && !held.cancelled && held.pointerId !== event.pointerId) return
-    // The same pointer pressing again: the release of the last was missed. It is over.
-    if (waiting.current !== undefined) missed()
-    else if (held) cancel()
     if (target.closest(OWN_PRESS)) return
     const item = target.closest<HTMLElement>('[data-slot-item]')
     const id = item?.dataset.slotItem
@@ -312,6 +309,8 @@ export function useSlotDrag({
     // the page, before a drag has taken it, and a release there must still end the press.
     listening.current?.abort()
     const { signal } = (listening.current = new AbortController())
+    const again = { capture: true, signal }
+    document.addEventListener('pointerdown', (down) => live.current.pressedAgain(down), again)
     document.addEventListener('pointermove', (moved) => live.current.move(moved), { signal })
     document.addEventListener('pointerup', (up) => live.current.up(up), { signal })
     document.addEventListener('pointercancel', (stop) => live.current.stop(stop), { signal })
@@ -400,6 +399,20 @@ export function useSlotDrag({
     if (held?.started && !held.cancelled) drop(held)
   }
 
+  /**
+   * The same pointer pressing again, on anything: the release of the last press was missed, and it is
+   * over before this one is heard by what it is on.
+   */
+  const onPressedAgain = (event: PointerEvent) => {
+    if (press.current?.pointerId !== event.pointerId) return
+    if (waiting.current !== undefined) {
+      missed()
+      return
+    }
+    cancel()
+    endPress()
+  }
+
   const onPointerUp = (event: PointerEvent) => {
     const held = press.current
     if (!held || held.pointerId !== event.pointerId) return
@@ -428,6 +441,7 @@ export function useSlotDrag({
     carryOn,
     missed,
     move: onPointerMove,
+    pressedAgain: onPressedAgain,
     scrollAlong,
     stop: onPointerCancel,
     up: onPointerUp,

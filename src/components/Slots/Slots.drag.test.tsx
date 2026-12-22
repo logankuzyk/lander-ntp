@@ -428,6 +428,18 @@ describe('Slots, dragging a Widget', () => {
       expect(area('target')).toEqual([6])
     })
 
+    it('does not take the click of a press somewhere else, which can come while it waits', () => {
+      const { commit } = drag()
+      letGo(['lostpointercapture'])
+      wait(50)
+      const done = screen.getByRole('button', { name: 'Done' })
+      pointer(done, 'pointerdown', [1300, 880])
+      pointer(done, 'pointerup', [1300, 880])
+      fireEvent.click(done)
+      expect(order(commit.mock.calls[0]?.[0])).toEqual(['a@top-right'])
+      expect(screen.getByRole('button', { name: 'Edit' })).toBeTruthy()
+    })
+
     it('does not land where there is no room any more by then', () => {
       HEIGHTS.tall = 500
       const { commit } = drag(['tall', 'bottom-right'])
