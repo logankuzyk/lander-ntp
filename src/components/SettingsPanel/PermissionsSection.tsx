@@ -141,7 +141,7 @@ export function PermissionsSection({
     <ul class="permissions">
       <li class="permissions__row">
         <div>
-          <strong>Storage</strong>
+          <span>Storage</span>
           <p>Keeps settings and caches on this device and in browser sync.</p>
         </div>
         <span>Required</span>
@@ -149,13 +149,14 @@ export function PermissionsSection({
       {bookmarksAccess.isSupported() && (
         <li class="permissions__row">
           <div>
-            <strong>Bookmarks</strong>
+            <span>Bookmarks</span>
             <p>Lets the Bookmarks Widget read this device's bookmarks.</p>
           </div>
           <span>{bookmarks ? 'Granted' : 'Not granted'}</span>
           <button
             aria-describedby={refused === 'bookmarks' ? bookmarksRefusalId : undefined}
             aria-label={`${bookmarks ? 'Revoke' : 'Grant'} Bookmarks`}
+            class="chip"
             onClick={bookmarks ? revokeBookmarks : grantBookmarks}
             type="button"
           >
@@ -168,14 +169,14 @@ export function PermissionsSection({
       )}
       <li class="permissions__row">
         <div>
-          <strong>Location</strong>
+          <span>Location</span>
           <p>Lets Weather use your current location.</p>
         </div>
         <span>
           {location === 'granted' ? 'Granted' : location === 'denied' ? 'Blocked' : 'Not granted'}
         </span>
         {location === 'prompt' ? (
-          <button aria-label="Grant Location" onClick={grantLocation} type="button">
+          <button aria-label="Grant Location" class="chip" onClick={grantLocation} type="button">
             Grant
           </button>
         ) : (
@@ -187,13 +188,14 @@ export function PermissionsSection({
       {firefox && (
         <li class="permissions__row">
           <div>
-            <strong>Weather place</strong>
+            <span>Weather place</span>
             <p>Lets Weather send your place to its forecast service.</p>
           </div>
           <span>{consent ? 'Granted' : 'Not granted'}</span>
           <button
             aria-describedby={refused === 'locationInfo' ? consentRefusalId : undefined}
             aria-label={`${consent ? 'Revoke' : 'Grant'} Weather place`}
+            class="chip"
             onClick={consent ? revokeConsent : grantConsent}
             type="button"
           >

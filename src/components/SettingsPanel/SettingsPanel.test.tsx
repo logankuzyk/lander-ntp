@@ -177,6 +177,7 @@ describe('SettingsPanel', () => {
     fireEvent.click(grant)
     expect(request).toHaveBeenCalledWith({ permissions: ['bookmarks'] })
     expect(await screen.findByRole('button', { name: 'Revoke Bookmarks' })).toBeTruthy()
+    expect(screen.queryByText('Access was denied. Press to try again.')).toBeNull()
     await act(async () => new Promise<void>((resolve) => setTimeout(resolve, 150)))
 
     fireEvent.click(screen.getByRole('button', { name: 'Revoke Bookmarks' }))
