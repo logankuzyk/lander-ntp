@@ -26,6 +26,7 @@ export function IconControl({
   value: string | null
 }) {
   const input = useRef<HTMLInputElement>(null)
+  const changeButton = useRef<HTMLButtonElement>(null)
   const [pending, setPending] = useState<string | null>(null)
   const [error, setError] = useState('')
   const [isBusy, setIsBusy] = useState(false)
@@ -59,6 +60,10 @@ export function IconControl({
   const save = async (id: string | null) => {
     // A new icon stays when this fails: a later save may still name it. If none does, `pruneIcons` clears it away.
     if (!saveSucceeded(await onChange(id))) throw new Error("Couldn't save that Layout change.")
+    // The pressed button goes with what it changed, and the focus goes to the one that stays.
+    const active = document.activeElement
+    const isOurs = input.current?.parentElement?.contains(active)
+    if (!active || active === document.body || isOurs) changeButton.current?.focus()
     if (value) await releaseIcon(value)
   }
   const choose = (file: File) =>
@@ -108,6 +113,7 @@ export function IconControl({
             class="icon-editor__button"
             disabled={disabled}
             onClick={() => !isBusy && input.current?.click()}
+            ref={changeButton}
             title="Change icon"
             type="button"
           >
