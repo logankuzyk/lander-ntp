@@ -19,13 +19,21 @@ export function slotAt({ x, y }: Point, content: { height: number; width: number
  * point is past, counting from the Slot's edge. `items` are the others in the stack, as they are
  * drawn now. One that has made way has gone further from the point, so the gap that opens for the
  * Widget never moves the point to the other side of what it was measured against.
+ *
+ * `isDial` is whether the Widget is a Quick dial, which joins a row it is over or under: the row's
+ * last line may have been the Widget's own, and is not there to be measured while it is held.
  */
-export function indexAt({ x, y }: Point, slot: Slot, items: readonly ArrangedItem[]): number {
+export function indexAt(
+  { x, y }: Point,
+  slot: Slot,
+  items: readonly ArrangedItem[],
+  isDial = false,
+): number {
   const fromBottom = slot.startsWith('bottom-')
   return items.filter(({ box, quickDial }, index) => {
     if (quickDial && slot.endsWith('-centre')) {
       // Quick dials in a middle column are side by side in lines, read as text is.
-      const { bottom, top } = rowAround(items, index)
+      const { bottom, top } = rowAround(items, index, isDial)
       if (y >= top && y < bottom) {
         const isInLine = y >= box.y && y < box.y + box.height
         return isInLine ? x > box.x + box.width / 2 : y >= box.y + box.height
@@ -36,15 +44,24 @@ export function indexAt({ x, y }: Point, slot: Slot, items: readonly ArrangedIte
   }).length
 }
 
-/** From the top to the bottom of the row a Quick dial is in, which may be several lines. */
-function rowAround(items: readonly ArrangedItem[], index: number) {
+/**
+ * From the top to the bottom of the row a Quick dial is in, which may be several lines. For a dial
+ * that may join it, as far as the middle of what is over and under the row, or the page's edge.
+ */
+function rowAround(items: readonly ArrangedItem[], index: number, isJoinable: boolean) {
   let first = index
   let last = index
   while (items[first - 1]?.quickDial) first--
   while (items[last + 1]?.quickDial) last++
   const boxes = items.slice(first, last + 1).map(({ box }) => box)
+  const bottom = Math.max(...boxes.map(({ height, y }) => y + height))
+  const top = Math.min(...boxes.map(({ y }) => y))
+  if (!isJoinable) return { bottom, top }
+  const middles = [items[first - 1], items[last + 1]].flatMap((next) =>
+    next ? [next.box.y + next.box.height / 2] : [],
+  )
   return {
-    bottom: Math.max(...boxes.map(({ height, y }) => y + height)),
-    top: Math.min(...boxes.map(({ y }) => y)),
+    bottom: Math.min(Infinity, ...middles.filter((middle) => middle >= bottom)),
+    top: Math.max(-Infinity, ...middles.filter((middle) => middle < top)),
   }
 }
