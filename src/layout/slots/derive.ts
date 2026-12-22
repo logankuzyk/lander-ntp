@@ -1,0 +1,44 @@
+import type { Settings } from '@/settings/schema'
+
+import type { WaitingOptions } from '../types'
+import { checkLayout } from './check'
+import type { Layout, LayoutWidget } from './types'
+
+const ids = { clock: 'clock000', weather: 'weather0' } as const
+
+export function deriveLayout(settings: Settings): Layout {
+  const widgets: LayoutWidget[] = []
+  const waiting: WaitingOptions = {}
+  const clock = { showDate: settings.clock.showDate, showSeconds: settings.clock.showSeconds }
+  const weather = structuredClone({
+    fields: settings.weather.fields,
+    followDevice: settings.weather.followDevice,
+    place: settings.weather.place,
+    unit: settings.weather.unit,
+  })
+
+  if (settings.clock.enabled) {
+    widgets.push(
+      checkLayout({
+        v: 2,
+        widgets: [{ id: ids.clock, options: clock, slot: 'middle-centre', type: 'clock' }],
+      }).widgets[0]!,
+    )
+  } else waiting.clock = clock
+
+  if (settings.weather.enabled) {
+    widgets.push(
+      checkLayout({
+        v: 2,
+        widgets: [{ id: ids.weather, options: weather, slot: 'top-right', type: 'weather' }],
+      }).widgets[0]!,
+    )
+  } else waiting.weather = weather
+
+  return {
+    extra: {},
+    readOnly: false,
+    ...(Object.keys(waiting).length === 0 ? {} : { waiting }),
+    widgets,
+  }
+}
