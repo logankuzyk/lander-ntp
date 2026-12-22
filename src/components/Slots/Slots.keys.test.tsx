@@ -148,6 +148,18 @@ describe('Slots, moving a Widget from the keyboard', () => {
     expect(at('a')).toEqual([620, 400])
   })
 
+  it('leaves a Widget as it was after a key that had nowhere to take it', () => {
+    bySlot = true
+    HEIGHTS.a = 400
+    HEIGHTS.b = 1500
+    HEIGHTS.c = 1500
+    draw(layoutOf(['a', 'middle-centre'], ['b', 'top-left'], ['c', 'top-right']))
+    pickUp('a')
+    press('ArrowLeft')
+    expect(said()).toBe('Middle. No room further that way.')
+    expect(frameOf('a').dataset.slot).toBe('middle-centre')
+  })
+
   it('passes over a column with no room, which is marked', () => {
     HEIGHTS.tall = 750
     draw(layoutOf(['a', 'top-left'], ['tall', 'top-centre']))

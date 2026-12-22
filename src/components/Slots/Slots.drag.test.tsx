@@ -139,6 +139,22 @@ describe('Slots, dragging a Widget', () => {
     expect(at('a')).toEqual([700 - 30, 500 - 24])
   })
 
+  it('is held by that point on a page that has shrunk, too', () => {
+    // Two of 500 and a gap, in the 812 there is.
+    HEIGHTS.a = 500
+    HEIGHTS.b = 500
+    draw(layoutOf(['a', 'top-left'], ['b', 'top-left']))
+    const scale = Number(/scale\(([\d.]+)\)/.exec(itemOf('a').style.transform)?.[1])
+    expect(scale).toBeLessThan(0.9)
+    const [left, top] = at('a') as [number, number]
+    hold(itemOf('a'), [
+      [left + 60, top + 90],
+      [left + 100, top + 100],
+    ])
+    expect(at('a')[0]).toBeCloseTo(left + 40, 1)
+    expect(at('a')[1]).toBeCloseTo(top + 10, 1)
+  })
+
   it('shows the nine areas from the start of a drag, with the one under the pointer bright', () => {
     draw(layoutOf(['a', 'top-left']))
     pointer(itemOf('a'), 'pointerdown', [50, 40])
