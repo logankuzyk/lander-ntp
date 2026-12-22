@@ -1085,16 +1085,13 @@ body {
   display: flex;
   flex-direction: column;
   width: min(40rem, calc(100% - 2.5rem));
-  /* The section area gives way first, so the header always fits. */
-  max-height: calc(100vh - 5.5rem);
-  /* A third of the window at rest, whichever section is open, with a floor for very short
-     windows. */
-  --settings-base: max(100vh / 3, 7.5rem);
+  /* All there is above the Bottom bar, whichever section is open. */
+  height: calc(100vh - 5.5rem);
 }
 
 .settings__layout {
   display: flex;
-  flex: 0 1 auto;
+  flex: 1;
   gap: var(--popover-block);
   min-height: 0;
 }
@@ -1138,10 +1135,8 @@ body {
 .settings__body {
   flex: 1;
   min-width: 0;
-  /* The same height for every section, so the panel doesn't change size between them. A long
-     one grows by --popover-grow as it is scrolled (see Popover/useGrowOnScroll), up to the
-     cap, and goes back when the section changes. */
-  height: calc(var(--settings-base) + var(--popover-grow, 0px));
+  /* A long section scrolls under the header, and in a column (a narrow window) under the tabs. */
+  min-height: 0;
   margin: -0.25rem -0.5rem -0.25rem 0;
   padding: 0.25rem 0.5rem 0.25rem 0.25rem;
   overflow-y: auto;
@@ -2533,13 +2528,12 @@ button.chip:hover {
   position: static;
 }
 
-/* Below this width the settings panel (40rem and the margins beside it) reaches the photo
-   credit's side, and a photo's details (20rem) do from about 38rem. The note moves to the top
-   of the page for as long as one is open, so it never lands on the panel the person is using:
-   below the clock and the weather, above the panel. A Widget's options popover is not one of
-   them: it sits by its Widget, and the note at the top would cover its title. */
+/* Below this width a photo's details (20rem) reach the photo credit's side. The note moves to the top
+   of the page for as long as they are open, so it never lands on them. The settings have all the
+   height there is, so there it stays at the foot of the panel; and a Widget's options popover sits
+   by its Widget, where the note at the top would cover its title. */
 @media (max-width: 60rem) {
-  .popover:not(.options-popover) ~ .notice {
+  .photo-info ~ .notice {
     top: 6rem;
     bottom: auto;
   }

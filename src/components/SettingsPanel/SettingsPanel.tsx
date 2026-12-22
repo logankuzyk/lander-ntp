@@ -9,7 +9,6 @@ import { ColourPicker } from '@/components/ColourPicker/ColourPicker'
 import { MultiSelect } from '@/components/Dropdown/MultiSelect'
 import { READ_ONLY_UPDATE_NOTE } from '@/components/EditMode/copy'
 import { CloseIcon } from '@/components/Popover/CloseIcon'
-import { useGrowOnScroll } from '@/components/Popover/useGrowOnScroll'
 import { usePopover } from '@/components/Popover/usePopover'
 import { Welcome } from '@/components/Welcome/Welcome'
 import type { SettingsStop } from '@/onboarding/callouts'
@@ -381,7 +380,6 @@ export function SettingsPanel({
     () => container.current,
     () => setAsking(true),
   )
-  const resetGrowth = useGrowOnScroll(container, body)
   useEffect(() => {
     if (carryingOn) container.current?.querySelector<HTMLElement>('.callout__action')?.focus()
     // Once, as it opens.
@@ -392,7 +390,7 @@ export function SettingsPanel({
   // has a stop for moves it there.
   const show = (id: SectionId) => {
     setSection(id)
-    resetGrowth()
+    if (body.current) body.current.scrollTop = 0
     const index = tour.findIndex((callout) => callout.section === id)
     if (index !== -1) setStep((at) => (at === null ? null : index))
   }

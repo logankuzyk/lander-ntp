@@ -15,7 +15,7 @@ describe('the options popover styles', () => {
 
     expect(afterAPopover.length).toBeGreaterThan(0)
     for (const selector of afterAPopover) {
-      expect(selector.trim()).toBe('.popover:not(.options-popover) ~ .notice')
+      expect(selector.trim()).toBe('.photo-info ~ .notice')
     }
   })
 
