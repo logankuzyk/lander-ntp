@@ -1,7 +1,6 @@
 import { act, render } from '@testing-library/preact'
 import { describe, expect, it, vi } from 'vitest'
 
-import { EXAMPLE_SIZES } from '@/test/fixtures'
 import { clockDefinition } from '@/widgets/Clock/definition'
 
 import type { WidgetDefinition, WidgetViewProps } from './definition'
@@ -24,7 +23,6 @@ describe('WidgetBox', () => {
     const definition: WidgetDefinition<Record<string, never>> = {
       name: 'Example',
       options: [],
-      sizes: EXAMPLE_SIZES,
       type: 'example',
       View: ({ size, slot }) => {
         received.push({ size, slot })
@@ -143,7 +141,6 @@ describe('WidgetBox', () => {
       name: 'Example',
       needs: [{ id: 'a', met: () => false }],
       options: [{ control: 'switch', default: false, id: 'on', label: 'On' }],
-      sizes: EXAMPLE_SIZES,
       type: 'example',
       View: () => <p class="example" />,
     }
@@ -161,7 +158,6 @@ describe('WidgetBox', () => {
         { control: 'switch', default: true, id: 'flag', label: 'Flag' },
         { control: 'switch', default: false, id: 'other', label: 'Other' },
       ],
-      sizes: EXAMPLE_SIZES,
       type: 'example',
       View: ({ options }) => {
         seen.push(options)
@@ -208,7 +204,6 @@ describe('WidgetBox with needs', () => {
     name: 'Example',
     needs,
     options: [{ control: 'switch', default: false, id: 'on', label: 'On' }],
-    sizes: EXAMPLE_SIZES,
     type: 'example',
     View: ({ options }) => <p class="example">{options.on ? 'on' : 'off'}</p>,
   })
@@ -414,7 +409,6 @@ describe('WidgetBox with a source', () => {
         label: 'Name',
       },
     ],
-    sizes: EXAMPLE_SIZES,
     source: {
       source: from,
       useQuery: (options) => {

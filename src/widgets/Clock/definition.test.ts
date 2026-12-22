@@ -73,12 +73,4 @@ describe('the Clock definition', () => {
   it('has no credit to give', () => {
     expect(clockDefinition.credit).toBeUndefined()
   })
-
-  it('declares exactly three fixed sizes, with the medium size as its starting size', () => {
-    expect(clockDefinition.sizes).toEqual({
-      L: { h: 2, w: 6 },
-      M: { h: 2, w: 4 },
-      S: { h: 2, w: 2 },
-    })
-  })
 })

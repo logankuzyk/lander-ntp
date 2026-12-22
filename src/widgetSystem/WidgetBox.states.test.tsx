@@ -1,8 +1,6 @@
 import { act, render } from '@testing-library/preact'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
-import { EXAMPLE_SIZES } from '@/test/fixtures'
-
 import type { StateMessages, WidgetDefinition } from './definition'
 import type { Need } from './needs'
 import {
@@ -71,7 +69,6 @@ function setup({
       },
       { control: 'switch', default: false, id: 'on', label: 'On' },
     ],
-    sizes: EXAMPLE_SIZES,
     source: {
       source,
       useQuery: (options) => ({
@@ -266,7 +263,6 @@ describe('WidgetBox states: loading', () => {
     const plain: WidgetDefinition<Options> = {
       name: 'Plain',
       options: [],
-      sizes: EXAMPLE_SIZES,
       type: 'plain',
       View: () => <p class="example">plain</p>,
     }
@@ -289,7 +285,6 @@ describe('WidgetBox states: a Need reported while a watched Source is running', 
     const definition: WidgetDefinition<Options, typeof reading, undefined> = {
       name: 'Example',
       options: [],
-      sizes: EXAMPLE_SIZES,
       source: { kind: 'watched', source },
       type: 'example',
       View: ({ reading }) => (
@@ -321,7 +316,6 @@ describe('WidgetBox states: a Need reported while a watched Source is running', 
     const definition: WidgetDefinition<Options, number, undefined> = {
       name: 'Example',
       options: [],
-      sizes: EXAMPLE_SIZES,
       source: { kind: 'watched', source },
       type: 'example',
       View: ({ reading }) => <p class="example">{reading}</p>,
@@ -357,7 +351,6 @@ describe('WidgetBox states: a Need reported while a watched Source is running', 
       name: 'Example',
       needs: [need],
       options: [],
-      sizes: EXAMPLE_SIZES,
       source: { kind: 'watched', source },
       type: 'example',
       View: ({ reading }) => <p class="example">{reading}</p>,

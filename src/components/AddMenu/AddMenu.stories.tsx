@@ -146,7 +146,7 @@ export const AddedWeather: Story = {
 }
 
 /** An update with the Clock and the Weather off: an empty page, and a Clock added from the menu. */
-export const EmptyGrid: Story = {
+export const EmptyPage: Story = {
   beforeEach: () => seedPage(PAGE_SEEDS.slotsEmpty),
   play: async ({ canvasElement }) => {
     const canvas = await startEditing(canvasElement)

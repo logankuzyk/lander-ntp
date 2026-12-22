@@ -598,7 +598,7 @@ export const PAGE_SEEDS = {
     weather: makeWeather({ temperature: 13.4 }),
   },
   /** The first tab after installing, with both off: the welcome over an empty page. */
-  tourEmptyGrid: {
+  tourEmptyPage: {
     pending: { dismissed: SEEN_ON_INSTALL, welcomed: false },
     settings: { ...DEFAULT_SETTINGS, clock: { ...DEFAULT_SETTINGS.clock, enabled: false } },
   },

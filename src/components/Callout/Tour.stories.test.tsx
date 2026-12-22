@@ -60,7 +60,7 @@ const STOPS = [
   ['BackgroundStop', COPY['tour-photos.title'], COPY['tour-photos.body'], '3 of 3'],
   ['Setup', COPY['tour-add.title'], COPY['tour-add.body'], '2 of 3'],
   ['ClockAndWeather', COPY['tour-add.title'], COPY['tour-add.body'], '2 of 3'],
-  ['EmptyGrid', COPY['tour-add.title'], COPY['tour-add.body'], '2 of 3'],
+  ['EmptyPage', COPY['tour-add.title'], COPY['tour-add.body'], '2 of 3'],
   ['NewerLayout', COPY['tour-edit.title'], COPY['tour-edit.read-only-body'], '1 of 2'],
 ] as const
 

@@ -152,22 +152,14 @@ export type OptionDescription =
   | SwitchOption
   | TextOption
 
-/** A size on the Grid, in whole cells. */
-export type Cells = { h: number; w: number }
-
-/** A Widget's three available sizes on the Grid, in whole cells. */
-export type WidgetSizes = { L: Cells; M: Cells; S: Cells }
-
-/** The size choice a Widget may have. */
-export type WidgetSize = keyof WidgetSizes
+/** How big a Widget is, as a scale of its type and icons. */
+export type WidgetSize = 'L' | 'M' | 'S'
 
 /**
  * What a View is given. A Widget with a source also gets the `reading` the source loaded and
  * the `context` its `useQuery` carried along; for one without, both are undefined.
  */
 export type WidgetViewProps<O, R = undefined, C = undefined> = {
-  /** Temporary: the Widget's Medium cells until its View uses size. */
-  cells: Cells
   context: C
   options: O
   page: PageValues
@@ -251,8 +243,6 @@ export type WidgetDefinition<O, R = undefined, C = undefined> = {
    */
   onDiscard?: (options: Record<string, unknown>) => void
   options: readonly OptionDescription[]
-  /** The three sizes it may have on the Grid. */
-  sizes: WidgetSizes
   /**
    * Where its data comes from. Run once every need is met; the View is drawn only with a
    * reading, and without one the box says why (see `messages`). Defined once, not rebuilt on

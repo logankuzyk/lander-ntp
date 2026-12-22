@@ -119,7 +119,6 @@ describe('the Weather Widget', () => {
   const draw = (fields: WeatherOptions['fields'], reading = READING) => {
     const { container } = render(
       <View
-        cells={weatherDefinition.sizes.M}
         context="Victoria"
         options={{ ...options, fields }}
         page={{ hour12: false }}

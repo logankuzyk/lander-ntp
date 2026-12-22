@@ -801,7 +801,7 @@ describe('the tour for a Layout that a newer version wrote, which cannot be chan
 
 describe('the tour for an empty page', () => {
   it('has the same three stops', async () => {
-    await startTour(PAGE_SEEDS.tourEmptyGrid)
+    await startTour(PAGE_SEEDS.tourEmptyPage)
 
     expect(progress()).toBe('1 of 3')
     press(COPY['tour.next'])

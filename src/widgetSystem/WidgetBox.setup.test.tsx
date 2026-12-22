@@ -2,7 +2,6 @@ import { act, fireEvent, render, screen } from '@testing-library/preact'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 
 import { EditModeProvider, useEditMode } from '@/components/EditMode/useEditMode'
-import { EXAMPLE_SIZES } from '@/test/fixtures'
 
 import type { WidgetDefinition } from './definition'
 import type { Need } from './needs'
@@ -20,7 +19,6 @@ const example = (needs: readonly Need<Options>[]): WidgetDefinition<Options> => 
     { control: 'switch', default: false, id: 'allowed', label: 'Allowed' },
     { control: 'switch', default: false, id: 'named', label: 'Named' },
   ],
-  sizes: EXAMPLE_SIZES,
   type: 'example',
   View: () => <p class="example">ready</p>,
 })

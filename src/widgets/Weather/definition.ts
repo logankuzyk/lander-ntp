@@ -157,7 +157,6 @@ export const weatherDefinition: WidgetDefinition<WeatherOptions, Reading, PlaceN
     // Label and value are opposite: checked means hour12 is false, so a form inverts it.
     { control: 'switch', id: 'hour12', invert: true, label: '24-hour time', shared: 'hour12' },
   ],
-  sizes: { L: { h: 2, w: 4 }, M: { h: 2, w: 2 }, S: { h: 1, w: 1 } },
   source: { source: weatherSource, useQuery: useWeatherQuery },
   // From the options alone, as following the device is: the name of the place it is at is
   // looked up later, and a name that changed when it arrived would be announced again.

@@ -1,6 +1,5 @@
 import type { Meta, StoryObj } from '@storybook/preact-vite'
 
-import { EXAMPLE_SIZES } from '@/test/fixtures'
 import { PAGE_SEEDS, seedPage } from '@/test/seed'
 
 import { withPage } from '../../.storybook/withPage'
@@ -48,7 +47,6 @@ function exampleDefinition(
   return {
     name: 'Example',
     options: [],
-    sizes: EXAMPLE_SIZES,
     source: { source, useQuery: () => ({ context: undefined, query: { fetch, key: 'example' } }) },
     type: 'example',
     View: ({ reading }) => <p>{reading}</p>,
@@ -81,7 +79,6 @@ const watchedSource: WatchedSource<number, Options> = {
 const WATCHED: WidgetDefinition<Options, number, undefined> = {
   name: 'Example',
   options: [],
-  sizes: EXAMPLE_SIZES,
   source: { kind: 'watched', source: watchedSource },
   type: 'example',
   View: ({ reading }) => <p>{reading}</p>,

@@ -69,7 +69,6 @@ export const dateDefinition: WidgetDefinition<DateOptions> = {
       when: drawsWeeks,
     },
   ],
-  sizes: { L: { h: 4, w: 4 }, M: { h: 2, w: 4 }, S: { h: 2, w: 2 } },
   type: 'date',
   View: DateView,
 }

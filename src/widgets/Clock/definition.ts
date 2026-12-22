@@ -48,13 +48,6 @@ export const clockDefinition: WidgetDefinition<ClockOptions> = {
     // Label and value are opposite: checked means hour12 is false, so a form inverts it.
     { control: 'switch', id: 'hour12', invert: true, label: '24-hour time', shared: 'hour12' },
   ],
-  // The centred sizes are even in both directions so the Clock can sit at the Grid's centre.
-  // It fills its box, so these smaller widths and heights set its type from the room it gets.
-  sizes: {
-    L: { h: 2, w: 6 },
-    M: { h: 2, w: 4 },
-    S: { h: 2, w: 2 },
-  },
   type: 'clock',
   View: ClockView,
 }
