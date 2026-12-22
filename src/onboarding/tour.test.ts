@@ -1,5 +1,6 @@
-import { describe, expect, it } from 'vitest'
+import { afterEach, describe, expect, it, vi } from 'vitest'
 
+import { NEWS } from './callouts'
 import { COPY } from './copy'
 import { planTour } from './tour'
 
@@ -46,6 +47,37 @@ describe('planTour', () => {
         `${COPY['tour-add.body']} ${COPY['tour-add.setup']}`,
       )
     }
+  })
+
+  describe('Chrome’s own bar', () => {
+    const facts = {
+      canChange: true,
+      menu: 'menu:clock',
+      setup: false,
+      widget: 'widget:clock',
+    } as const
+    const editBody = (...args: Parameters<typeof planTour>) => planTour(...args).page[0]?.body
+
+    afterEach(() => vi.unstubAllEnvs())
+
+    it('is in the Edit stop of a new install in Chrome, after what the stop says', () => {
+      vi.stubEnv('BROWSER', 'chrome')
+      expect(editBody(facts)).toBe(`${COPY['tour-edit.body']} ${COPY['tour-edit.chrome-bar']}`)
+    })
+
+    it.each(['edge', 'firefox'])('is not there in %s, which draws no such bar', (browser) => {
+      vi.stubEnv('BROWSER', browser)
+      expect(editBody(facts)).toBe(COPY['tour-edit.body'])
+    })
+
+    it('is not in an update’s walk, nor where the Layout cannot be changed', () => {
+      vi.stubEnv('BROWSER', 'chrome')
+      const walk = NEWS.find(({ id }) => id === 'layout')
+      expect(editBody(facts, walk && 'walk' in walk ? walk.walk : undefined)).toBe(
+        COPY['tour-edit.body'],
+      )
+      expect(editBody({ ...facts, canChange: false })).toBe(COPY['tour-edit.read-only-body'])
+    })
   })
 
   it('points the Add stop at the first item of the Add menu, which the stop opens', () => {
@@ -129,7 +161,7 @@ describe('planTour', () => {
         ({ id }) => id === 'tour-edit',
       )
 
-      expect(edit?.body).toBe(COPY['tour-edit.body'])
+      expect(edit?.body).toContain(COPY['tour-edit.body'])
     })
 
     it('still has the Edit stop with edit mode off', () => {

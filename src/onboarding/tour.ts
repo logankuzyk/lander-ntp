@@ -46,7 +46,8 @@ export const SETTINGS_TOUR: readonly SettingsStop[] = TOUR.filter(isSettingsStop
 
 const bodyOf = (stop: PageTourStop, facts: PageFacts) => {
   if (!facts.canChange && stop.readOnlyBody) return stop.readOnlyBody
-  return stop.unlessSetup ? `${stop.body} ${stop.unlessSetup}` : stop.body
+  const more = import.meta.env.BROWSER === 'chrome' ? stop.inChrome : undefined
+  return [stop.body, more, stop.unlessSetup].filter(Boolean).join(' ')
 }
 
 /**

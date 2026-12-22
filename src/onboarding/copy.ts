@@ -46,6 +46,10 @@ export const COPY = {
   'tour-add.title': 'Add a widget',
   // New install and update walk, beside Edit before Edit mode begins; 16rem maximum.
   'tour-edit.body': 'Press Edit to move, resize, add and remove widgets.',
+  // New install tour in Chrome, at the end of the Edit stop, which is just over the bar Chrome can
+  // draw under the page; 16rem maximum.
+  'tour-edit.chrome-bar':
+    'If Chrome shows a bar below the page, right-click it and choose “Hide footer on new tab page”.',
   // New install tour only when Layout cannot be changed; beside Edit; 16rem maximum.
   'tour-edit.read-only-body':
     'Your layout was saved by a newer version of Lander, maybe on another device. Update Lander to edit it here.',
