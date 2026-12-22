@@ -2,8 +2,9 @@ import { fireEvent, render, screen } from '@testing-library/preact'
 import { describe, expect, it, vi } from 'vitest'
 
 import { EditModeProvider, useEditMode } from '@/components/EditMode/useEditMode'
-import { checkLayout } from '@/layout/check'
-import type { Layout } from '@/layout/types'
+import type { Slot } from '@/layout/slots'
+import { checkLayout } from '@/layout/slots'
+import type { Layout } from '@/layout/slots'
 
 import { OptionsPopoverProvider, useOptionsPopover } from './useOptionsPopover'
 
@@ -58,20 +59,17 @@ vi.mock('./OptionsForm', async () => {
   }
 })
 
-const clock = (id: string, col: number, row = 4) => ({
-  col,
-  h: 2,
+const clock = (id: string, slot: Slot) => ({
   id,
   options: { showDate: false, showSeconds: false },
-  row,
+  slot,
   type: 'clock',
-  w: 4,
 })
 
-const layoutOf = (...ids: [string, number][]): Layout =>
-  checkLayout({ v: 1, widgets: ids.map(([id, col]) => clock(id, col)) })
+const layoutOf = (...ids: [string, Slot][]): Layout =>
+  checkLayout({ v: 2, widgets: ids.map(([id, slot]) => clock(id, slot)) })
 
-const ONE = layoutOf(['clock0aa', 5])
+const ONE = layoutOf(['clock0aa', 'middle-centre'])
 const NONE = layoutOf()
 
 type HarnessProps = {
@@ -130,7 +128,7 @@ const isOpen = () => screen.queryByRole('dialog') !== null
 
 describe('OptionsPopoverProvider', () => {
   describe('what a change commits', () => {
-    it('commits one declared size for a legacy-sized Widget', () => {
+    it('commits a size in one save, and leaves Medium unsaid', () => {
       const commit = vi.fn()
       render(harness({ commit }))
       press('open')
@@ -141,7 +139,7 @@ describe('OptionsPopoverProvider', () => {
       expect(commit).toHaveBeenCalledTimes(1)
       const [next] = commit.mock.calls[0] as [Layout]
       const [widget] = next.widgets
-      expect(widget?.kind === 'known' && widget.placed).toMatchObject({ h: 2, w: 2 })
+      expect(widget?.kind === 'known' && widget.placed).toMatchObject({ size: 'S' })
     })
 
     it('commits the Layout with the change made, once', () => {

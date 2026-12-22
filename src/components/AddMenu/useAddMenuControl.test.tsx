@@ -3,7 +3,7 @@ import { describe, expect, it, vi } from 'vitest'
 
 import { Controls } from '@/components/Controls/Controls'
 import { EditModeProvider, useEditMode } from '@/components/EditMode/useEditMode'
-import { deriveLayout } from '@/layout/derive'
+import { deriveLayout } from '@/layout/slots'
 import { DEFAULT_SETTINGS } from '@/settings/schema'
 
 import { type AddMenuControl, AddMenuControlProvider, useAddMenuControl } from './useAddMenuControl'

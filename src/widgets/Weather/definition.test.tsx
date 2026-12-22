@@ -2,8 +2,8 @@ import { act, render, screen, waitFor, within } from '@testing-library/preact'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { browser } from 'wxt/browser'
 
-import { Grid } from '@/components/Grid/Grid'
-import { deriveLayout } from '@/layout/derive'
+import { Slots } from '@/components/Slots/Slots'
+import { deriveLayout } from '@/layout/slots'
 import { MANIFEST_CACHE_SHAPE, manifestCache } from '@/photos/storage'
 import { DEFAULT_SETTINGS, type Settings, type WeatherSettings } from '@/settings/schema'
 import { makeManifest, makePhoto } from '@/test/fixtures'
@@ -15,9 +15,6 @@ import { defaultOptions, readOptions } from '@/widgetSystem/options'
 import { WidgetBox } from '@/widgetSystem/WidgetBox'
 
 import { weatherDefinition } from './definition'
-
-/** Where the Weather sits on the Grid when it is added: the top right. */
-const RECT = { col: 11, h: 2, row: 1, w: 2 }
 
 const PLACE = { latitude: 48.43, longitude: -123.37, name: 'Victoria' }
 
@@ -78,7 +75,7 @@ function Probe({ settings }: { settings: WeatherSettings | null }) {
     clock: { ...DEFAULT_SETTINGS.clock, enabled: false },
     weather: settings,
   }
-  return <main>{page && <Grid layout={deriveLayout(page)} page={pageValues(page)} />}</main>
+  return <main>{page && <Slots layout={deriveLayout(page)} page={pageValues(page)} />}</main>
 }
 
 /** The temperature on the page, or 'none' when the Weather draws nothing. */
@@ -256,7 +253,7 @@ describe('the Weather on the page', () => {
     expect(await within(named).findByRole('region', { name: 'Weather' })).toBeTruthy()
   })
 
-  it('draws the Weather alone in its box, on the Grid, in the top right corner', async () => {
+  it('draws the Weather alone in its box, in the top right Slot', async () => {
     await weatherSource.cache.set(cacheKey(PLACE, ON.unit), {
       data: READING,
       fetchedAt: Date.now(),
@@ -265,10 +262,9 @@ describe('the Weather on the page', () => {
     const { container } = render(<Probe settings={ON} />)
 
     await waitFor(() => expect(shown()).toBe('5'))
-    const boxes = container.querySelectorAll<HTMLElement>('.grid > .widget-box')
+    const boxes = container.querySelectorAll<HTMLElement>('.widget-box')
     expect(boxes).toHaveLength(1)
-    expect(boxes[0]?.style.gridColumn).toBe('12 / span 1')
-    expect(boxes[0]?.style.gridRow).toBe('1 / span 1')
+    expect(boxes[0]?.dataset.slot).toBe('top-right')
     expect(boxes[0]?.children).toHaveLength(1)
     expect(screen.getByRole('region', { name: 'Weather' })).toBe(boxes[0]?.firstElementChild)
   })
@@ -290,7 +286,7 @@ describe('the Weather on the page', () => {
         definition={weatherDefinition}
         options={options}
         page={{ hour12: false }}
-        rect={RECT}
+        slot="middle-centre"
       />,
     )
     await waitFor(() => expect(shown()).toBe('5'))
@@ -302,7 +298,7 @@ describe('the Weather on the page', () => {
         definition={weatherDefinition}
         options={options}
         page={{ hour12: true }}
-        rect={RECT}
+        slot="middle-centre"
       />,
     )
     await waitFor(() => expect(shown()).toBe('5'))
@@ -525,13 +521,13 @@ describe('the Weather', () => {
             definition={weatherDefinition}
             options={options(PLACE)}
             page={page}
-            rect={RECT}
+            slot="middle-centre"
           />
           <WidgetBox
             definition={weatherDefinition}
             options={options(PLACE)}
             page={page}
-            rect={RECT}
+            slot="middle-centre"
           />
         </>,
       )
@@ -555,13 +551,13 @@ describe('the Weather', () => {
             definition={weatherDefinition}
             options={options(PLACE)}
             page={page}
-            rect={RECT}
+            slot="middle-centre"
           />
           <WidgetBox
             definition={weatherDefinition}
             options={options(OTHER)}
             page={page}
-            rect={RECT}
+            slot="middle-centre"
           />
         </>,
       )

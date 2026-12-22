@@ -4,13 +4,13 @@ import { withPage } from '../../../.storybook/withPage'
 import { BookmarksStory } from './BookmarksStory'
 
 const meta = {
-  args: { cells: { h: 2, w: 2 }, mode: 'failed' },
+  args: { mode: 'failed' },
   component: BookmarksStory,
   decorators: [withPage],
   title: 'Bookmarks/Failed',
 } satisfies Meta<typeof BookmarksStory>
 export default meta
 type Story = StoryObj<typeof meta>
-export const Smallest: Story = { args: { cells: { h: 2, w: 2 }, mode: 'failed' } }
+export const Smallest: Story = { args: { mode: 'failed', size: 'S' } }
 export const Starting: Story = {}
-export const Largest: Story = { args: { cells: { h: 4, w: 4 }, mode: 'failed' } }
+export const Largest: Story = { args: { mode: 'failed', size: 'L' } }

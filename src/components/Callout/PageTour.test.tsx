@@ -3,7 +3,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
 import { AddMenuControlProvider } from '@/components/AddMenu/useAddMenuControl'
 import { EditModeProvider, useEditMode } from '@/components/EditMode/useEditMode'
-import type { Layout } from '@/layout/types'
+import type { Layout } from '@/layout/slots'
 import type { TourStop } from '@/onboarding/callouts'
 import { COPY } from '@/onboarding/copy'
 
@@ -37,7 +37,7 @@ const STOPS: readonly TourStop[] = [
   { body: 'In the panel.', id: 'panel', section: 'photos', title: 'Panel' },
 ]
 
-const EMPTY_LAYOUT: Layout = { extra: {}, widgets: [] }
+const EMPTY_LAYOUT: Layout = { extra: {}, readOnly: false, widgets: [] }
 
 const onEnd = vi.fn()
 const onFinish = vi.fn()
@@ -319,7 +319,7 @@ describe('page state between stops', () => {
   it('leaves Edit mode when the next stop does not need it', async () => {
     renderTour([
       {
-        body: 'Arrange the Grid.',
+        body: 'Arrange the page.',
         id: 'edit',
         show: { adding: false, editing: true },
         target: 'edit',

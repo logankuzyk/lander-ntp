@@ -1,4 +1,4 @@
-import type { Layout } from '@/layout/types'
+import type { Layout } from '@/layout/slots'
 import type { DevicePosition } from '@/weather/deviceLocation'
 import { cacheKey } from '@/weather/openMeteo'
 
@@ -10,7 +10,7 @@ import { weatherDefinition, type WeatherOptions } from './definition'
  * Null when that cannot be told yet: a Weather follows the device and its position is not known
  * (`position` is null), so the key it will ask for is not either.
  *
- * Every Weather in the Layout counts, drawn or not: one the Grid has no room for stays in the
+ * Every Weather in the Layout counts, drawn or not: an unknown one stays in the
  * Layout and is drawn again once there is. Options kept waiting for the first Weather added do
  * not, as nothing asks for a reading with them, nor do Widgets of other types or ones that
  * cannot be placed. A Weather is read as it is drawn, so options that fail their check count as

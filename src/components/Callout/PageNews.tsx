@@ -1,7 +1,7 @@
 import { useState } from 'preact/hooks'
 
 import { useEditMode } from '@/components/EditMode/useEditMode'
-import type { Layout } from '@/layout/types'
+import type { Layout } from '@/layout/slots'
 import type { PageCallout, SettingsStop } from '@/onboarding/callouts'
 import { COPY } from '@/onboarding/copy'
 

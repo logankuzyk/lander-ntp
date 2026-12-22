@@ -1,4 +1,4 @@
-import type { Layout } from '@/layout/types'
+import type { Layout } from '@/layout/slots'
 
 import type { DefinitionOf } from './definition'
 

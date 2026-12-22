@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'preact/hooks'
 
-import type { Layout } from '@/layout/types'
+import type { Layout } from '@/layout/slots'
 import { type DevicePosition, devicePosition } from '@/weather/deviceLocation'
 import { weatherSource } from '@/weather/weatherSource'
 

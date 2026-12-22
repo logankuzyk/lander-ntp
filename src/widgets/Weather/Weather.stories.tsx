@@ -2,11 +2,13 @@ import type { Meta, StoryObj } from '@storybook/preact-vite'
 
 import { DEFAULT_SETTINGS, WEATHER_FIELDS } from '@/settings/schema'
 import { makePlace, makeWeather } from '@/test/fixtures'
-import { weatherBoxRect } from '@/test/seed'
 
 import { withBox } from '../../../.storybook/withBox'
 import { withPage } from '../../../.storybook/withPage'
 import { Weather } from './Weather'
+
+/** Where an update puts a Weather. */
+const BOX = { slot: 'top-right', type: 'weather' }
 
 const fieldsWhere = (shown: boolean) => WEATHER_FIELDS.map((id) => ({ id, shown }))
 
@@ -22,8 +24,8 @@ const meta = {
   decorators: [withBox, withPage],
   // The Weather is judged in its box, at the sizes its definition declares and in each of the
   // four fonts (the toolbar's Font menu), at 1440 by 900 and 1366 by 768 (the Viewport menu). The
-  // box is the Grid's, in the top right corner where an update puts a Weather.
-  parameters: { box: weatherBoxRect('starting') },
+  // box is the page's, in the top right Slot where an update puts a Weather.
+  parameters: { box: BOX },
   title: 'Weather/Ready',
 } satisfies Meta<typeof Weather>
 export default meta
@@ -31,22 +33,19 @@ export default meta
 type Story = StoryObj<typeof meta>
 
 /** The least room a Weather may have, with the lines a new one has on. */
-export const Smallest: Story = { parameters: { box: weatherBoxRect('smallest') } }
+export const Smallest: Story = { parameters: { box: { ...BOX, size: 'S' } } }
 
 /** Where a new Weather lands: 1 by 1, the same as its smallest. */
 export const Starting: Story = {}
 
 /** The most room a Weather may have. */
-export const Largest: Story = { parameters: { box: weatherBoxRect('largest') } }
+export const Largest: Story = { parameters: { box: { ...BOX, size: 'L' } } }
 
 /** The most it must hold: every optional line on, in the least room a Weather may have. */
 export const SmallestAllLines: Story = {
   args: { fields: fieldsWhere(true) },
   parameters: {
-    box: weatherBoxRect('smallest', {
-      ...DEFAULT_SETTINGS.weather,
-      fields: fieldsWhere(true),
-    }),
+    box: { ...BOX, size: 'S' },
   },
 }
 
@@ -54,17 +53,14 @@ export const SmallestAllLines: Story = {
 export const StartingAllLines: Story = {
   args: { fields: fieldsWhere(true) },
   parameters: {
-    box: weatherBoxRect('starting', {
-      ...DEFAULT_SETTINGS.weather,
-      fields: fieldsWhere(true),
-    }),
+    box: BOX,
   },
 }
 
 /** Every optional line on, in the most room a Weather may have. */
 export const LargestAllLines: Story = {
   args: { fields: fieldsWhere(true) },
-  parameters: { box: weatherBoxRect('largest') },
+  parameters: { box: { ...BOX, size: 'L' } },
 }
 
 /** The temperature and its icon alone: every optional line hidden. */
@@ -78,10 +74,7 @@ export const LongestLines: Story = {
     weather: makeWeather({ code: 96, feelsLike: -12.2, temperature: -12.4 }),
   },
   parameters: {
-    box: weatherBoxRect('smallest', {
-      ...DEFAULT_SETTINGS.weather,
-      fields: fieldsWhere(true),
-    }),
+    box: { ...BOX, size: 'S' },
   },
 }
 

@@ -1,6 +1,8 @@
+import type { ClockOptions } from '@/widgets/Clock/definition'
+import type { WeatherOptions } from '@/widgets/Weather/definition'
 import type { AnyWidgetDefinition } from '@/widgetSystem/registry'
 
-import type { WaitingOptions } from '../types'
+export type WaitingOptions = { clock?: ClockOptions; weather?: WeatherOptions }
 
 export const SLOTS = [
   'top-left',

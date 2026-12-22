@@ -45,13 +45,13 @@ const colourStory = (seed: (typeof PAGE_SEEDS)['colourDark']): Story => ({
   },
 })
 
-/** Clock and Weather over the darkest preset, with the Grid in Edit mode. */
+/** Clock and Weather over the darkest preset, in Edit mode. */
 export const ColourDark: Story = colourStory(PAGE_SEEDS.colourDark)
 
-/** Clock and Weather over a mid colour, with the Grid in Edit mode. */
+/** Clock and Weather over a mid colour, in Edit mode. */
 export const ColourMid: Story = colourStory(PAGE_SEEDS.colourMid)
 
-/** Clock and Weather over a light colour; the dot grid stays readable in Edit mode. */
+/** Clock and Weather over a light colour; the frames stay readable in Edit mode. */
 export const ColourLight: Story = colourStory(PAGE_SEEDS.colourLight)
 
 /** The settings panel keeps its own dark panel and white text over a light colour. */

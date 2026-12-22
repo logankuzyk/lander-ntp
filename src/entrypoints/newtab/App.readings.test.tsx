@@ -2,7 +2,8 @@ import { act, render, waitFor } from '@testing-library/preact'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { fakeBrowser } from 'wxt/testing/fake-browser'
 
-import { checkLayout, storedLayout } from '@/layout/check'
+import { type Slot, SLOTS } from '@/layout/slots'
+import { checkLayout, storedLayout } from '@/layout/slots'
 import { layoutItem } from '@/layout/storage'
 import { MANIFEST_CACHE_SHAPE, manifestCache } from '@/photos/storage'
 import { DEFAULT_SETTINGS } from '@/settings/schema'
@@ -47,18 +48,15 @@ const seedReadings = async (...keys: string[]) => {
   }
 }
 
-const weather = (id: string, col: number, options: Record<string, unknown>) => ({
-  col,
-  h: 2,
+const weather = (id: string, slot: Slot, options: Record<string, unknown>) => ({
   id,
   options: { ...defaultOptions(weatherDefinition), unit: 'celsius', ...options },
-  row: 1,
+  slot,
   type: 'weather',
-  w: 2,
 })
 
 const at = (...places: (typeof VICTORIA)[]) =>
-  places.map((place, index) => weather(`weather${index}`, 1 + index * 2, { place }))
+  places.map((place, index) => weather(`weather${index}`, SLOTS[index]!, { place }))
 
 const kept = async () => (await weatherSource.cache.keys()).sort()
 
@@ -80,7 +78,7 @@ const holdRead = <T,>(item: { read: () => Promise<T> }) => {
 describe('App, forgetting the readings no Widget uses', () => {
   it('forgets the readings no Weather in the stored Layout uses, once the page has loaded', async () => {
     await seedPhotos()
-    await fakeBrowser.storage.sync.set({ layout: { v: 1, widgets: at(VICTORIA, VANCOUVER) } })
+    await fakeBrowser.storage.sync.set({ layout: { v: 2, widgets: at(VICTORIA, VANCOUVER) } })
     await seedReadings(KEY.victoria, KEY.vancouver, KEY.kelowna)
 
     render(<App />)
@@ -90,7 +88,7 @@ describe('App, forgetting the readings no Widget uses', () => {
 
   it('forgets nothing before the stored Layout has been read', async () => {
     await seedPhotos()
-    await fakeBrowser.storage.sync.set({ layout: { v: 1, widgets: at(VICTORIA) } })
+    await fakeBrowser.storage.sync.set({ layout: { v: 2, widgets: at(VICTORIA) } })
     await seedReadings(KEY.victoria, KEY.kelowna)
     const release = holdRead(layoutItem)
 
@@ -136,40 +134,40 @@ describe('App, forgetting the readings no Widget uses', () => {
 
   it('lets a reading go when the Layout no longer has a Weather using it', async () => {
     await seedPhotos()
-    await fakeBrowser.storage.sync.set({ layout: { v: 1, widgets: at(VICTORIA, VANCOUVER) } })
+    await fakeBrowser.storage.sync.set({ layout: { v: 2, widgets: at(VICTORIA, VANCOUVER) } })
     await seedReadings(KEY.victoria, KEY.vancouver)
     render(<App />)
     await settle()
     expect(await kept()).toEqual([KEY.victoria, KEY.vancouver])
 
     // As when the Layout is changed in another tab, or on another device.
-    await layoutItem.setValue(checkLayout({ v: 1, widgets: at(VICTORIA) }))
+    await layoutItem.setValue(checkLayout({ v: 2, widgets: at(VICTORIA) }))
 
     await waitFor(async () => expect(await kept()).toEqual([KEY.victoria]))
   })
 
   it('keeps a reading two Weathers share until both are gone', async () => {
     await seedPhotos()
-    await fakeBrowser.storage.sync.set({ layout: { v: 1, widgets: at(VICTORIA, VICTORIA) } })
+    await fakeBrowser.storage.sync.set({ layout: { v: 2, widgets: at(VICTORIA, VICTORIA) } })
     await seedReadings(KEY.victoria)
     render(<App />)
     await settle()
 
-    await layoutItem.setValue(checkLayout({ v: 1, widgets: at(VICTORIA) }))
+    await layoutItem.setValue(checkLayout({ v: 2, widgets: at(VICTORIA) }))
     await settle()
     expect(await kept()).toEqual([KEY.victoria])
 
-    await layoutItem.setValue(checkLayout({ v: 1, widgets: [] }))
+    await layoutItem.setValue(checkLayout({ v: 2, widgets: [] }))
     await waitFor(async () => expect(await kept()).toEqual([]))
   })
 
   it('forgets nothing of a Layout a newer version wrote, which is read-only', async () => {
     await seedPhotos()
-    await fakeBrowser.storage.sync.set({ layout: { v: 2, widgets: at(VICTORIA) } })
+    await fakeBrowser.storage.sync.set({ layout: { v: 3, widgets: at(VICTORIA) } })
     await seedReadings(KEY.victoria, KEY.kelowna)
 
     const { container } = render(<App />)
-    await waitFor(() => expect(container.querySelector('.grid')).not.toBeNull())
+    await waitFor(() => expect(container.querySelector('.slots')).not.toBeNull())
     await settle()
 
     expect(await kept()).toEqual([KEY.victoria, KEY.kelowna])
@@ -183,7 +181,7 @@ describe('App, forgetting the readings no Widget uses', () => {
     await seedReadings(KEY.victoria, KEY.kelowna)
 
     const { container } = render(<App />)
-    await waitFor(() => expect(container.querySelector('.grid')).not.toBeNull())
+    await waitFor(() => expect(container.querySelector('.slots')).not.toBeNull())
     await settle()
 
     expect(await kept()).toEqual([KEY.victoria, KEY.kelowna])
@@ -192,12 +190,12 @@ describe('App, forgetting the readings no Widget uses', () => {
   it('forgets nothing while a Weather follows the device and no position has been kept', async () => {
     await seedPhotos()
     await fakeBrowser.storage.sync.set({
-      layout: { v: 1, widgets: [weather('weather0', 1, { followDevice: true })] },
+      layout: { v: 2, widgets: [weather('weather0', 'top-left', { followDevice: true })] },
     })
     await seedReadings(KEY.victoria, KEY.kelowna)
 
     const { container } = render(<App />)
-    await waitFor(() => expect(container.querySelector('.grid')).not.toBeNull())
+    await waitFor(() => expect(container.querySelector('.slots')).not.toBeNull())
     await settle()
 
     expect(await kept()).toEqual([KEY.victoria, KEY.kelowna])
@@ -205,7 +203,7 @@ describe('App, forgetting the readings no Widget uses', () => {
 
   it('writes only the readings: nothing to the synced storage, and not the Layout', async () => {
     await seedPhotos()
-    const layout = storedLayout(checkLayout({ v: 1, widgets: at(VICTORIA) }))
+    const layout = storedLayout(checkLayout({ v: 2, widgets: at(VICTORIA) }))
     await fakeBrowser.storage.sync.set({ layout })
     await seedReadings(KEY.victoria, KEY.kelowna)
     const set = vi.spyOn(fakeBrowser.storage.sync, 'set')

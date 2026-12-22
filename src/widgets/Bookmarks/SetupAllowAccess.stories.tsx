@@ -5,19 +5,19 @@ import { withPage } from '../../../.storybook/withPage'
 import { BookmarksStory } from './BookmarksStory'
 
 const meta = {
-  args: { cells: { h: 2, w: 2 }, mode: 'allow' },
+  args: { mode: 'allow' },
   component: BookmarksStory,
   decorators: [withPage],
   title: 'Bookmarks/Setup/AllowAccess',
 } satisfies Meta<typeof BookmarksStory>
 export default meta
 type Story = StoryObj<typeof meta>
-export const Smallest: Story = { args: { cells: { h: 2, w: 2 }, mode: 'allow' } }
+export const Smallest: Story = { args: { mode: 'allow', size: 'S' } }
 export const Starting: Story = {}
-export const Largest: Story = { args: { cells: { h: 4, w: 4 }, mode: 'allow' } }
+export const Largest: Story = { args: { mode: 'allow', size: 'L' } }
 
 export const DeniedSmallest: Story = {
-  args: { cells: { h: 2, w: 2 }, mode: 'denied' },
+  args: { mode: 'denied', size: 'S' },
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement)
     await userEvent.click(
@@ -33,11 +33,11 @@ export const DeniedSmallest: Story = {
 }
 
 export const DeniedStarting: Story = {
-  args: { cells: { h: 4, w: 2 }, mode: 'denied' },
+  args: { mode: 'denied' },
   play: DeniedSmallest.play,
 }
 
 export const DeniedLargest: Story = {
-  args: { cells: { h: 4, w: 4 }, mode: 'denied' },
+  args: { mode: 'denied', size: 'L' },
   play: DeniedSmallest.play,
 }

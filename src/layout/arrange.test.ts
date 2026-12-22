@@ -16,13 +16,13 @@ describe('arrange', () => {
   it('shrinks a tall stack to its column scale and starts it at the page margin', () => {
     const result = arrange(oneTallTopStack())
 
-    expect(result.columns.left).toBeCloseTo((200 - PAGE_MARGIN * 2 - 24) / 200)
+    expect(result.columns.left).toBeCloseTo((200 - PAGE_MARGIN.y * 2 - 24) / 200)
     expect(result.stacks['top-left']?.scale).toBe(result.columns.left)
     expect(result.stacks['top-left']?.items[0]?.box).toEqual({
       height: 100 * result.columns.left,
       width: 80 * result.columns.left,
-      x: PAGE_MARGIN,
-      y: PAGE_MARGIN,
+      x: PAGE_MARGIN.x,
+      y: PAGE_MARGIN.y,
     })
     expect(result.content).toEqual({ height: 200, width: 400 })
   })
@@ -67,7 +67,7 @@ describe('shared Slot scales', () => {
       stacks: { 'bottom-left': [item(80, 150)], 'top-left': [item(80, 150)] },
     })
 
-    expect(result.columns.left).toBeCloseTo((300 - PAGE_MARGIN * 2 - 24) / 300)
+    expect(result.columns.left).toBeCloseTo((300 - PAGE_MARGIN.y * 2 - 24) / 300)
     expect(
       result.stacks['top-left']?.box.y + result.stacks['top-left']!.box.height + 24,
     ).toBeCloseTo(result.stacks['bottom-left']!.box.y)
@@ -79,7 +79,7 @@ describe('shared Slot scales', () => {
       stacks: { 'middle-left': [item(80, 100)], 'top-left': [item(80, 150)] },
     })
 
-    expect(result.columns.left).toBeCloseTo((400 / 2 - PAGE_MARGIN - 24) / 200)
+    expect(result.columns.left).toBeCloseTo((400 / 2 - PAGE_MARGIN.y - 24) / 200)
   })
 
   it('lets a centre Clock use more than a third when the side Slots are empty', () => {
@@ -95,7 +95,7 @@ describe('shared Slot scales', () => {
       stacks: { 'middle-centre': [item(320, 80)], 'middle-left': [item(200, 80)] },
     })
 
-    expect(result.rows.middle).toBeCloseTo((600 / 2 - PAGE_MARGIN - 24) / (200 + 320 / 2))
+    expect(result.rows.middle).toBeCloseTo((600 / 2 - PAGE_MARGIN.x - 24) / (200 + 320 / 2))
   })
 })
 
@@ -258,10 +258,53 @@ describe('fits edge cases', () => {
           'bottom-centre': [item(120, 20, true), item(200, 20), item(20, 80, true)],
           'bottom-left': [item(500, 80)],
         },
-        page(1440, 380),
+        page(1440, 372),
         { index: -1, item: item(120, 200, true), slot: 'bottom-centre' },
       ),
     ).toBe(false)
+  })
+})
+
+describe('the page’s middle line', () => {
+  const lowered = { height: 844, middle: 450, width: 1440 }
+
+  it('centres the middle row on it, and leaves the top and bottom stacks where they were', () => {
+    const { stacks } = arrange({
+      page: lowered,
+      stacks: {
+        'bottom-left': [item(80, 60)],
+        'middle-left': [item(100, 100)],
+        'top-left': [item(80, 60)],
+      },
+    })
+
+    expect(stacks['middle-left'].box.y + 50).toBe(450)
+    expect(stacks['top-left'].box.y).toBe(PAGE_MARGIN.y)
+    expect(stacks['bottom-left'].box.y + 60).toBe(844 - PAGE_MARGIN.y)
+  })
+
+  it('has less room under it than over it', () => {
+    const middle = [item(100, 100)]
+    const column = (slot: 'bottom-left' | 'top-left', height: number) =>
+      arrange({ page: lowered, stacks: { 'middle-left': middle, [slot]: [item(80, height)] } })
+        .columns.left
+
+    // 450 less half the middle stack, a gap and the margin; under it, 56 less than that.
+    expect(column('top-left', 360)).toBe(1)
+    expect(column('top-left', 361)).toBeLessThan(1)
+    expect(column('bottom-left', 304)).toBe(1)
+    expect(column('bottom-left', 305)).toBeLessThan(1)
+  })
+
+  it('keeps a middle stack alone off the margins, and scrolls when it cannot', () => {
+    const { content, stacks } = arrange({
+      page: { height: 200, middle: 128, width: 400 },
+      stacks: { 'middle-left': [item(80, 300)] },
+    })
+
+    // 300 at 0.6 is 180, with a margin over and under it and the line 28 low.
+    expect(content.height).toBeCloseTo(180 + 2 * 28 + 2 * PAGE_MARGIN.y)
+    expect(stacks['middle-left'].box.y + 180).toBeCloseTo(content.height - PAGE_MARGIN.y)
   })
 })
 
@@ -330,8 +373,8 @@ describe('Quick dials outside the centre column', () => {
     const dials = result.stacks['middle-left']!.items
 
     expect(dials[1]!.box.y - dials[0]!.box.y).toBeCloseTo(60 * dials[0]!.scale + STACK_GAP)
-    expect(dials[0]!.box.x).toBe(PAGE_MARGIN)
-    expect(dials[1]!.box.x).toBe(PAGE_MARGIN)
+    expect(dials[0]!.box.x).toBe(PAGE_MARGIN.x)
+    expect(dials[1]!.box.x).toBe(PAGE_MARGIN.x)
   })
 })
 
@@ -355,7 +398,12 @@ describe('arranged boxes', () => {
           item(35 + ((seed + index * 17) % 180), 30 + ((seed * 3 + index * 23) % 160)),
         )
       }
-      const result = arrange({ page: page(390 + (seed % 3) * 120, 400 + (seed % 4) * 100), stacks })
+      const height = 400 + (seed % 4) * 100
+      const result = arrange({
+        // Half of them with the page's middle line under the middle of the room there is.
+        page: { ...page(390 + (seed % 3) * 120, height), middle: height / 2 + (seed % 2) * 28 },
+        stacks,
+      })
       const names = [
         'top-left',
         'top-centre',
@@ -397,13 +445,13 @@ describe('arranged boxes', () => {
         }
       }
       for (const box of drawn) {
-        expect(box.x).toBeGreaterThanOrEqual(PAGE_MARGIN - tolerance)
-        expect(box.y).toBeGreaterThanOrEqual(PAGE_MARGIN - tolerance)
+        expect(box.x).toBeGreaterThanOrEqual(PAGE_MARGIN.x - tolerance)
+        expect(box.y).toBeGreaterThanOrEqual(PAGE_MARGIN.y - tolerance)
         expect(box.x + box.width).toBeLessThanOrEqual(
-          result.content.width - PAGE_MARGIN + tolerance,
+          result.content.width - PAGE_MARGIN.x + tolerance,
         )
         expect(box.y + box.height).toBeLessThanOrEqual(
-          result.content.height - PAGE_MARGIN + tolerance,
+          result.content.height - PAGE_MARGIN.y + tolerance,
         )
       }
       for (let first = 0; first < drawn.length; first++) {

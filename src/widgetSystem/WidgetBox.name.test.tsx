@@ -8,7 +8,6 @@ import type { WidgetDefinition } from './definition'
 import type { Need } from './needs'
 import { WidgetBox } from './WidgetBox'
 
-const RECT = { col: 5, h: 2, row: 4, w: 4 }
 const page = { hour12: false }
 
 const time = (container: ParentNode) => container.querySelector('.clock__time')?.textContent
@@ -47,7 +46,7 @@ const example = (needs?: readonly Need<Options>[]): WidgetDefinition<Options> =>
 describe('WidgetBox, its accessible name', () => {
   it("is a group named for the Widget's name alone when it has no summary", () => {
     const { container } = render(
-      <WidgetBox definition={clockDefinition} options={{}} page={page} rect={RECT} />,
+      <WidgetBox definition={clockDefinition} options={{}} page={page} slot="middle-centre" />,
     )
     expect(box(container).getAttribute('role')).toBe('group')
     expect(box(container).getAttribute('aria-label')).toBe('Clock')
@@ -55,19 +54,29 @@ describe('WidgetBox, its accessible name', () => {
 
   it("adds the definition's summary of the options as the Widget reads them", () => {
     const { container } = render(
-      <WidgetBox definition={example()} options={{ place: 'there' }} page={page} rect={RECT} />,
+      <WidgetBox
+        definition={example()}
+        options={{ place: 'there' }}
+        page={page}
+        slot="middle-centre"
+      />,
     )
     expect(box(container).getAttribute('aria-label')).toBe('Example, there')
     // A bad option is read as its default, and the name follows.
     const bad = render(
-      <WidgetBox definition={example()} options={{ place: 'nowhere' }} page={page} rect={RECT} />,
+      <WidgetBox
+        definition={example()}
+        options={{ place: 'nowhere' }}
+        page={page}
+        slot="middle-centre"
+      />,
     )
     expect(box(bad.container).getAttribute('aria-label')).toBe('Example, here')
   })
 
   it('can be found by its role and name', () => {
     const { container } = render(
-      <WidgetBox definition={example()} options={{}} page={page} rect={RECT} />,
+      <WidgetBox definition={example()} options={{}} page={page} slot="middle-centre" />,
     )
     expect(screen.getByRole('group', { name: 'Example, here' })).toBe(box(container))
   })
@@ -75,8 +84,18 @@ describe('WidgetBox, its accessible name', () => {
   it('names two of a kind differently', () => {
     render(
       <>
-        <WidgetBox definition={example()} options={{ place: 'here' }} page={page} rect={RECT} />
-        <WidgetBox definition={example()} options={{ place: 'there' }} page={page} rect={RECT} />
+        <WidgetBox
+          definition={example()}
+          options={{ place: 'here' }}
+          page={page}
+          slot="middle-centre"
+        />
+        <WidgetBox
+          definition={example()}
+          options={{ place: 'there' }}
+          page={page}
+          slot="middle-centre"
+        />
       </>,
     )
     expect(screen.getAllByRole('group').map((el) => el.getAttribute('aria-label'))).toEqual([
@@ -91,7 +110,7 @@ describe('WidgetBox, its accessible name', () => {
         definition={example([{ id: 'a', met: () => false }])}
         options={{}}
         page={page}
-        rect={RECT}
+        slot="middle-centre"
       />,
     )
     expect(box(container).children).toHaveLength(0)
@@ -101,10 +120,20 @@ describe('WidgetBox, its accessible name', () => {
   it('follows the options when they change', () => {
     const definition = example()
     const view = render(
-      <WidgetBox definition={definition} options={{ place: 'here' }} page={page} rect={RECT} />,
+      <WidgetBox
+        definition={definition}
+        options={{ place: 'here' }}
+        page={page}
+        slot="middle-centre"
+      />,
     )
     view.rerender(
-      <WidgetBox definition={definition} options={{ place: 'there' }} page={page} rect={RECT} />,
+      <WidgetBox
+        definition={definition}
+        options={{ place: 'there' }}
+        page={page}
+        slot="middle-centre"
+      />,
     )
     expect(box(view.container).getAttribute('aria-label')).toBe('Example, there')
   })
@@ -118,7 +147,7 @@ describe('WidgetBox, its accessible name', () => {
           definition={clockDefinition}
           options={{ showSeconds: true }}
           page={page}
-          rect={RECT}
+          slot="middle-centre"
         />,
       )
       expect(time(container)).toBe('21:05:58')

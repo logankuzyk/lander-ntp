@@ -3,7 +3,7 @@ import { useEffect, useLayoutEffect, useRef, useState } from 'preact/hooks'
 import { useAddMenuControl } from '@/components/AddMenu/useAddMenuControl'
 import { useEditMode } from '@/components/EditMode/useEditMode'
 import { Welcome } from '@/components/Welcome/Welcome'
-import type { Layout } from '@/layout/types'
+import type { Layout } from '@/layout/slots'
 import { type PageState, TOUR, type TourStop } from '@/onboarding/callouts'
 import { COPY } from '@/onboarding/copy'
 import { pageFacts } from '@/onboarding/pageFacts'
@@ -40,7 +40,7 @@ type PageTourProps = {
  * The page's part of the guided tour a new install is offered by the welcome: one note at a time,
  * beside what it is about. Next brings the page to the next stop, so each is seen as it is
  * described: it goes into edit mode and opens the Add menu (without moving focus off its own
- * button, which keeps focus from stop to stop). Nothing on the Grid changes, and nothing is stored.
+ * button, which keeps focus from stop to stop). Nothing in the Layout changes, and nothing is stored.
  *
  * It puts back what it did: edit mode (if it was the tour that went into it) and the Add menu
  * are left when the tour ends or is dismissed, and on Next from the last stop. Leaving edit mode
@@ -91,7 +91,7 @@ export function PageTour({
   }, [plan])
 
   // The tour starts from the welcome, a modal: closing it leaves focus on nothing, and the note is
-  // before the Grid and the Bottom bar in the document, so Tab would start after it. Focus goes to
+  // before the Widgets and the Bottom bar in the document, so Tab would start after it. Focus goes to
   // the note's button, where it then stays from stop to stop; if it is on something, it is left.
   useEffect(() => {
     if (!plan) return

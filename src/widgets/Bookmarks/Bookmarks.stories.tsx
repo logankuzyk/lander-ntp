@@ -4,7 +4,7 @@ import { withPage } from '../../../.storybook/withPage'
 import { BookmarksStory } from './BookmarksStory'
 
 const meta = {
-  args: { cells: { h: 2, w: 2 }, mode: 'ready' },
+  args: { mode: 'ready' },
   component: BookmarksStory,
   decorators: [withPage],
   title: 'Bookmarks/Ready',
@@ -12,14 +12,14 @@ const meta = {
 export default meta
 type Story = StoryObj<typeof meta>
 
-export const Smallest: Story = { args: { cells: { h: 2, w: 2 }, mode: 'ready' } }
+export const Smallest: Story = { args: { mode: 'ready', size: 'S' } }
 export const Starting: Story = {}
-export const Largest: Story = { args: { cells: { h: 4, w: 4 }, mode: 'ready' } }
+export const Largest: Story = { args: { mode: 'ready', size: 'L' } }
 
 export const Overflow: Story = {
-  args: { cells: { h: 2, w: 2 }, mode: 'ready', showFolderName: false },
+  args: { mode: 'ready', showFolderName: false, size: 'S' },
 }
 export const NoFolderName: Story = {
-  args: { cells: { h: 2, w: 2 }, mode: 'ready', showFolderName: false },
+  args: { mode: 'ready', showFolderName: false, size: 'S' },
 }
-export const Empty: Story = { args: { cells: { h: 2, w: 2 }, mode: 'empty' } }
+export const Empty: Story = { args: { mode: 'empty', size: 'S' } }

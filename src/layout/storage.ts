@@ -1,10 +1,10 @@
 import { defineGuardedItem } from '@/storage/guard'
 
-import { checkLayout, isLayoutReadable, storedLayout } from './check'
-import type { Layout } from './types'
+import { checkLayout, isLayoutReadable, storedLayout } from './slots'
+import type { Layout } from './slots'
 
 /** The version of the Layout this code knows. */
-const LAYOUT_VERSION = 1
+const LAYOUT_VERSION = 2
 
 // A Layout of a newer version is read for what it shows and never written over (see the guard).
 // So is a value with no shape to read: nothing in it can be told, and nothing may be lost.

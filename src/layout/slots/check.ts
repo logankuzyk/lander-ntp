@@ -1,6 +1,7 @@
 import { readOptions } from '@/widgetSystem/options'
 import { type AnyWidgetDefinition, widgetDefinition } from '@/widgetSystem/registry'
 
+import { fromCells } from './fromCells'
 import type { Layout, LayoutWidget, PlacedWidget, Slot, StoredLayout } from './types'
 import { SLOTS } from './types'
 
@@ -29,7 +30,7 @@ function isPlacedWidget(raw: unknown): raw is PlacedWidget {
   )
 }
 
-function layoutWidget(raw: unknown, registry: Registry): LayoutWidget {
+export function layoutWidget(raw: unknown, registry: Registry = widgetDefinition): LayoutWidget {
   if (!isPlacedWidget(raw)) return { kind: 'malformed', raw }
   const definition = registry(raw.type)
   if (!definition) return { kind: 'unknown', placed: raw }
@@ -42,7 +43,9 @@ function layoutWidget(raw: unknown, registry: Registry): LayoutWidget {
 }
 
 export function checkLayout(raw: unknown, registry: Registry = widgetDefinition): Layout {
-  if (!isLayoutReadable(raw)) return { extra: {}, readOnly: false, widgets: [] }
+  if (!isLayoutReadable(raw)) return { extra: {}, readOnly: true, widgets: [] }
+  if ((raw as { v?: unknown }).v === undefined || (raw as { v?: unknown }).v === 1)
+    return fromCells(raw, registry)
   const { v, waiting, widgets, ...rest } = raw as Record<string, unknown>
   const extra = Object.fromEntries(Object.entries(rest))
   const taken = new Set<string>()

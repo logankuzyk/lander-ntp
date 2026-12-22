@@ -2,7 +2,7 @@ import { act, fireEvent, render, screen, waitFor, within } from '@testing-librar
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
 import { EditModeProvider, useEditMode } from '@/components/EditMode/useEditMode'
-import type { Layout } from '@/layout/types'
+import type { Layout } from '@/layout/slots'
 import { COPY } from '@/onboarding/copy'
 import { placeBeside } from '@/onboarding/placeBeside'
 import type { CalloutTarget } from '@/onboarding/target'
@@ -74,8 +74,8 @@ class FakeResizeObserver {
 }
 
 // Two Layouts: all the callout asks is whether it is the same one as before.
-const LAYOUT_A: Layout = { extra: {}, widgets: [] }
-const LAYOUT_B: Layout = { extra: {}, widgets: [] }
+const LAYOUT_A: Layout = { extra: {}, readOnly: false, widgets: [] }
+const LAYOUT_B: Layout = { extra: {}, readOnly: false, widgets: [] }
 
 const props = {
   action: { label: COPY['tour.next'], onClick: vi.fn() },

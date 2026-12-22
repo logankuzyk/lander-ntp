@@ -58,7 +58,7 @@ describe('the options popover stories', () => {
     },
   )
 
-  it('put the Weather of WeatherBeside at column 2, row 2, with room on its right', async () => {
+  it('put the Weather of WeatherBeside in the top left Slot, with room on its right', async () => {
     const story = stories.WeatherBeside as unknown as { beforeEach: () => Promise<() => void> }
     ;(await story.beforeEach())()
     vi.stubGlobal('fetch', fetchSpy)
@@ -66,6 +66,6 @@ describe('the options popover stories', () => {
 
     await waitFor(() => expect(container.querySelector('[data-widget="weather"]')).not.toBeNull())
     const box = container.querySelector<HTMLElement>('[data-widget="weather"]')
-    expect([box?.style.gridColumn, box?.style.gridRow]).toEqual(['2 / span 2', '2 / span 2'])
+    expect(box?.dataset.slot).toBe('top-left')
   })
 })
