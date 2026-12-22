@@ -1,11 +1,15 @@
-import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/preact'
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/preact'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { browser } from 'wxt/browser'
 import { fakeBrowser } from 'wxt/testing/fake-browser'
 
 import { DEFAULT_SETTINGS } from '@/settings/schema'
 import { settingsItem } from '@/settings/storage'
+import { makePlace, makeWeather } from '@/test/fixtures'
 import { device, permissionEvents } from '@/test/permissions'
+import { devicePosition } from '@/weather/deviceLocation'
+import { cacheKey } from '@/weather/openMeteo'
+import { weatherSource } from '@/weather/weatherSource'
 
 import { App } from './App'
 
@@ -48,8 +52,8 @@ function network() {
 function firefox(agreed: boolean) {
   vi.stubEnv('BROWSER', 'firefox')
   const state = { agreed }
-  vi.spyOn(browser.permissions, 'contains').mockImplementation((() =>
-    Promise.resolve(state.agreed)) as never)
+  vi.spyOn(browser.permissions, 'contains').mockImplementation(((details: unknown) =>
+    Promise.resolve(JSON.stringify(details).includes('locationInfo') && state.agreed)) as never)
   const request = vi.spyOn(browser.permissions, 'request').mockImplementation((() => {
     state.agreed = true
     return Promise.resolve(true)
@@ -81,9 +85,12 @@ let here: ReturnType<typeof device>
 beforeEach(() => {
   fetch = network()
   here = device('granted')
+  permissionEvents()
 })
 
 afterEach(() => {
+  cleanup()
+  vi.useRealTimers()
   vi.unstubAllGlobals()
   vi.unstubAllEnvs()
   vi.restoreAllMocks()
@@ -282,5 +289,54 @@ describe('the settings panel before the user has agreed to send a place, on Fire
     expect(here.getCurrentPosition).not.toHaveBeenCalled()
     // And nothing in the panel asks for the agreement either: that is the widget's button.
     expect(request).not.toHaveBeenCalled()
+  })
+
+  it('revoking consent removes Weather and stops forecast and position refreshes', async () => {
+    const { state } = firefox(true)
+    const events = permissionEvents()
+    const place = makePlace()
+    await settingsItem.setValue({ ...DEFAULT_SETTINGS, v: 1 })
+    await fakeBrowser.storage.sync.set({
+      layout: {
+        v: 1,
+        widgets: [clock, { ...weather, options: { followDevice: true, unit: 'celsius' } }],
+      },
+    })
+    await devicePosition.setValue({
+      latitude: place.latitude,
+      longitude: place.longitude,
+      name: place.name,
+    })
+    await weatherSource.cache.set(cacheKey(place, 'celsius'), {
+      data: makeWeather(),
+      fetchedAt: Date.now(),
+    })
+    const { container } = render(<App />)
+    await waitFor(() => expect(container.querySelector('.weather')).not.toBeNull())
+    const positionCalls = here.getCurrentPosition.mock.calls.length
+    const sentCalls = () =>
+      fetch.mock.calls.filter(([url]) => /open-meteo|api-bdc/i.test(String(url))).length
+    const initialSentCalls = sentCalls()
+
+    fireEvent.click(screen.getByRole('button', { name: 'Settings' }))
+    const panel = await screen.findByRole('dialog', { name: 'Settings' })
+    fireEvent.click(within(panel).getByRole('tab', { name: 'Permissions' }))
+    vi.spyOn(browser.permissions, 'remove').mockImplementation(async () => {
+      state.agreed = false
+      events.fire('onRemoved')
+      return true as never
+    })
+    fireEvent.click(await within(panel).findByRole('button', { name: 'Revoke Weather place' }))
+
+    expect(
+      await screen.findByRole('button', { name: 'Weather, Allow sending your place' }),
+    ).toBeTruthy()
+    expect(container.querySelector('.weather')).toBeNull()
+    vi.useFakeTimers()
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(60 * 60 * 1000)
+    })
+    expect(here.getCurrentPosition).toHaveBeenCalledTimes(positionCalls)
+    expect(sentCalls()).toBe(initialSentCalls)
   })
 })

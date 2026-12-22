@@ -1,11 +1,13 @@
-import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/preact'
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/preact'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { browser } from 'wxt/browser'
 import { fakeBrowser } from 'wxt/testing/fake-browser'
 
 import { DEFAULT_SETTINGS, type Settings } from '@/settings/schema'
 import { settingsItem } from '@/settings/storage'
 import { makePlace, makeWeather } from '@/test/fixtures'
 import { device } from '@/test/permissions'
+import { permissionEvents } from '@/test/permissions'
 import { cacheKey } from '@/weather/openMeteo'
 import { weatherSource } from '@/weather/weatherSource'
 import { weatherDefinition, type WeatherOptions } from '@/widgets/Weather/definition'
@@ -112,12 +114,87 @@ beforeEach(() => {
 })
 
 afterEach(() => {
+  cleanup()
   vi.restoreAllMocks()
   vi.unstubAllGlobals()
   document.documentElement.removeAttribute('style')
 })
 
 describe('App, the setup button', () => {
+  it('returns a revoked Bookmarks Widget to Setup without reloading the page', async () => {
+    const events = permissionEvents()
+    let granted = true
+    const tree = [
+      {
+        children: [
+          {
+            children: [{ id: 'one', title: 'One bookmark', url: 'https://example.com/one' }],
+            folderType: 'bookmarks-bar',
+            id: 'bar',
+            title: 'Bookmarks bar',
+          },
+        ],
+        id: 'root',
+        title: '',
+      },
+    ]
+    vi.spyOn(browser.permissions, 'contains').mockImplementation(async (details) =>
+      JSON.stringify(details).includes('bookmarks') ? granted : false,
+    )
+    vi.spyOn(browser.permissions, 'remove').mockImplementation(async (details) => {
+      granted = false
+      events.fire('onRemoved')
+      return JSON.stringify(details).includes('bookmarks') as never
+    })
+    vi.spyOn(browser.bookmarks, 'getTree').mockResolvedValue(tree as never)
+    vi.spyOn(browser.bookmarks, 'getSubTree').mockImplementation(
+      async (id) => tree[0]?.children?.filter((node) => node.id === id) as never,
+    )
+    for (const name of [
+      'onChanged',
+      'onChildrenReordered',
+      'onCreated',
+      'onImportBegan',
+      'onImportEnded',
+      'onMoved',
+      'onRemoved',
+    ] as const) {
+      vi.spyOn(browser.bookmarks[name], 'addListener').mockImplementation(() => {})
+      vi.spyOn(browser.bookmarks[name], 'removeListener').mockImplementation(() => {})
+    }
+    await settingsItem.setValue(SETTINGS)
+    await fakeBrowser.storage.sync.set({
+      layout: {
+        v: 1,
+        widgets: [
+          clock,
+          {
+            col: 1,
+            h: 4,
+            id: 'bookmarks1',
+            options: { folder: 'bar', openInNewTab: false, showFolderName: true },
+            row: 1,
+            type: 'bookmarks',
+            w: 2,
+          },
+        ],
+      },
+    })
+    const { container } = render(<App />)
+    await screen.findByText('One bookmark')
+
+    fireEvent.click(screen.getByRole('button', { name: 'Settings' }))
+    const panel = await screen.findByRole('dialog', { name: 'Settings' })
+    fireEvent.click(within(panel).getByRole('tab', { name: 'Permissions' }))
+    fireEvent.click(await within(panel).findByRole('button', { name: 'Revoke Bookmarks' }))
+
+    expect(
+      await screen.findByRole('button', { name: 'Bookmarks, Allow access to bookmarks' }),
+    ).toBeTruthy()
+    expect(container.querySelector('.bookmarks')).toBeNull()
+    expect(screen.queryByText('One bookmark')).toBeNull()
+  })
+
   describe('what the page draws', () => {
     it('gives a Weather with no place a button saying so, outside edit mode, and no Options button', async () => {
       await drawn()

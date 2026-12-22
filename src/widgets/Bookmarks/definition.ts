@@ -16,6 +16,7 @@ export type BookmarksOptions = {
 }
 
 const BAR = 'bar'
+export const BOOKMARKS_PERMISSION_REFUSAL_TEXT = 'Access was denied. Press to try again.'
 const encodeFolder = (folder: { id: string; title: string }) => JSON.stringify(folder)
 function decodeFolder(value: string): BookmarkFolderChoice {
   if (value === BAR) return BAR
@@ -52,7 +53,7 @@ export function createBookmarksDefinition(
     id: 'permission',
     label: 'Allow access to bookmarks',
     met: () => !port.isSupported() || port.contains(),
-    refusalText: 'Access was denied. Press to try again.',
+    refusalText: BOOKMARKS_PERMISSION_REFUSAL_TEXT,
   }
   const folder: Need<BookmarksOptions> = {
     action: { kind: 'option', option: 'folder' },

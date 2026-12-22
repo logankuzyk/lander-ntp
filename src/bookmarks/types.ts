@@ -18,6 +18,7 @@ export type BookmarksPort = {
   folders: () => Promise<BookmarkFolder[]>
   isSupported: () => boolean
   read: (folder: BookmarkFolderChoice) => Promise<BookmarkRead>
+  remove: () => Promise<boolean>
   request: () => Promise<boolean>
   watch: (onChange: () => void) => () => void
 }
