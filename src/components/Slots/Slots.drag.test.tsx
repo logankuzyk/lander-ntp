@@ -359,6 +359,7 @@ describe('Slots, dragging a Widget', () => {
     afterEach(() => {
       // What a drag has left running, such as swallowing its click, is not the next test's.
       vi.advanceTimersByTime(200)
+      pointer(document.body, 'pointerdown', [0, 0])
       vi.useRealTimers()
     })
 
