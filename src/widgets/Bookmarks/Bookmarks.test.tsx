@@ -236,6 +236,20 @@ describe('the Bookmarks Widget', () => {
     })
   })
 
+  it('leaves the folder’s name out when that is off', async () => {
+    const port = createFakeBookmarksPort({ granted: true, tree: TREE })
+    render(
+      <WidgetBox
+        definition={createBookmarksDefinition(port)}
+        options={{ folder: 'bar', openInNewTab: false, showFolderName: false }}
+        page={PAGE}
+        slot="top-left"
+      />,
+    )
+    await screen.findAllByRole('link')
+    expect(document.querySelector('.bookmarks__folder')).toBeNull()
+  })
+
   it('goes down a column before it starts the next, lined up on the side of its Slot', () => {
     expect(rule('.bookmarks__items')).toMatch(/grid-auto-flow:\s*column/)
     expect(rule('.bookmarks__items')).toContain('repeat(var(--bookmarks-rows), auto)')

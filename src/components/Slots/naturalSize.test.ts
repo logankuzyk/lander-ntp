@@ -42,6 +42,14 @@ describe('naturalSize', () => {
     )
   })
 
+  it('has Bookmarks a column wide until they may show more than eight', () => {
+    const width = (atMost?: string) =>
+      naturalSize(widget('bookmarks', { options: atMost ? { atMost } : {} })).width
+    expect(width('8')).toBe(width())
+    expect(width('16')).toBeGreaterThan(width('8') * 2)
+    expect(width('all')).toBe(width('16'))
+  })
+
   it('has a Date as big as its look, and a line as long as what is on it', () => {
     const size = (options: Record<string, unknown>) => naturalSize(widget('date', { options }))
     expect(size({})).toEqual(size({ look: 'line' }))

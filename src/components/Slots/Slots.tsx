@@ -19,10 +19,15 @@ type SlotsProps = {
   /** Saves the Layout after a drag. Without it a Widget cannot be moved. */
   commit?: (next: Layout) => void
   layout: Layout
-  /** Told the stacks as they were last measured, which is what says whether a Slot has room. */
-  onMeasure?: (input: ArrangeInput) => void
+  /**
+   * Told the stacks as they were last measured, which is what says whether a Slot has room for
+   * something new, and how to ask which have room for a Widget that is here (at a place in a Layout).
+   */
+  onMeasure?: (input: ArrangeInput, roomFor: RoomFor) => void
   page: PageValues
 }
+
+export type RoomFor = (layout: Layout, from: Place) => CanTake
 
 const EDITING =
   'Editing widgets. Tab moves between widgets. Enter picks one up; arrow keys move it, Enter puts it down, Escape puts it back. O opens options. Delete removes a widget.'
@@ -90,8 +95,8 @@ export function Slots({ commit, layout, onMeasure, page }: SlotsProps) {
   const arrangementOf = useCallback((of: Layout) => arrange(inputOf(of)), [inputOf])
 
   /** Which Slots have room for the Widget at a place. */
-  const roomFor = useCallback(
-    (of: Layout, from: Place): CanTake => {
+  const roomFor: RoomFor = useCallback(
+    (of, from) => {
       const placed = stackOf(of, from.slot)[from.index]?.placed
       return canTake(inputOf(of), from, (slot) => placed && measured({ ...placed, slot }))
     },
@@ -185,7 +190,7 @@ export function Slots({ commit, layout, onMeasure, page }: SlotsProps) {
     const measure = () => {
       const { isAhead, layout: ahead, lifted } = shown.current
       show(isAhead ? ahead : layout, lifted, isAhead)
-      onMeasure?.(inputOf(layout))
+      onMeasure?.(inputOf(layout), roomFor)
     }
 
     measure()
@@ -195,7 +200,7 @@ export function Slots({ commit, layout, onMeasure, page }: SlotsProps) {
     observer.observe(root)
     for (const { firstElementChild: box } of items.current.values()) if (box) observer.observe(box)
     return () => observer.disconnect()
-  }, [inputOf, layout, onMeasure, show])
+  }, [inputOf, layout, onMeasure, roomFor, show])
 
   return (
     <>

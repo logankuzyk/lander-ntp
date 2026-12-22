@@ -1,11 +1,16 @@
 import type { ComponentChildren } from 'preact'
-import { useEffect, useId, useRef, useState } from 'preact/hooks'
+import { useEffect, useId, useLayoutEffect, useMemo, useRef, useState } from 'preact/hooks'
 
+import { AddMenu } from '@/components/AddMenu/AddMenu'
 import { READ_ONLY_UPDATE_NOTE } from '@/components/EditMode/copy'
 import { useEditMode } from '@/components/EditMode/useEditMode'
-import { type Layout, SLOTS } from '@/layout/slots'
+import { moved } from '@/components/Slots/keyAnnouncements'
+import { type CanTake, fromTop, othersIn, type Place, placeOf } from '@/components/Slots/place'
+import { type Layout, type Slot, SLOTS } from '@/layout/slots'
 import { slotName } from '@/layout/slots/names'
+import type { HasRoom } from '@/layout/slots/ops'
 import { readingOrder } from '@/layout/slots/readingOrder'
+import { Choice } from '@/widgetSystem/controls/Choice'
 import type { PageValueName, PageValues } from '@/widgetSystem/definition'
 import { listNames, type RowName } from '@/widgetSystem/name'
 import { useWidgetChanges } from '@/widgetSystem/useWidgetChanges'
@@ -14,15 +19,24 @@ import { WidgetForm } from '@/widgetSystem/WidgetForm'
 export type WidgetsSectionProps = {
   /** Saves the whole Layout (`useLayout`'s `commit`), once for each change made. */
   commit: (next: Layout) => Promise<unknown> | void
+  /** Whether a Slot has room for a new Widget. */
+  hasRoom?: HasRoom
   layout: Layout
   /** Whether the stored Layout has arrived: until it has, there is nothing to list. */
   loaded: boolean
   /** A page-wide value changed (the shared 24-hour switch). */
   onPageValueChange: <N extends PageValueName>(name: N, value: PageValues[N]) => void
+  /** Removes a Widget and offers to put it back, as its × on the page does. */
+  onRemove: (id: string) => void
   page: PageValues
   /** Whether the settings that own page-wide values may be changed. */
   pageValuesDisabled?: boolean
+  /** Which Slots have room for a Widget that is on the page. */
+  roomToMove: (layout: Layout, id: string) => CanTake
 }
+
+/** What in a row had focus when it moved, to give it back. */
+type Part = 'down' | 'position' | 'up'
 
 /**
  * The Bottom bar's Edit button from here: it closes the panel and enters edit mode. It changes no
@@ -49,26 +63,58 @@ export function ArrangeButton({ onClose }: { onClose: () => void }) {
 
 /**
  * The Widgets on the page, Slot by Slot as the eye goes over them. Each row opens to the form its
- * popover has, one at a time, and a change is saved as it is made there.
+ * popover has, one at a time, with where it is on the page and Remove, and a change is saved as it
+ * is made there. At the foot, Add offers what the Add menu does, and opens the new Widget's row.
  */
 export function WidgetsSection({
   commit,
+  hasRoom,
   layout,
   loaded,
   onPageValueChange,
+  onRemove,
   page,
   pageValuesDisabled = false,
+  roomToMove,
 }: WidgetsSectionProps) {
   const { canChange } = useEditMode()
-  const { changeOptions, changeSize } = useWidgetChanges({ canChange, commit, layout, loaded })
+  const { changeOptions, changePlace, changeSize } = useWidgetChanges({
+    canChange,
+    commit,
+    layout,
+    loaded,
+  })
   const [openId, setOpenId] = useState<string | null>(null)
+  const [adding, setAdding] = useState(false)
+  const [said, setSaid] = useState('')
+
+  // A row that moves is moved in the document, or is a new one under another heading, and focus does
+  // not go with it. It is given back once the Layout has been drawn as it is now.
+  const list = useRef<HTMLDivElement>(null)
+  const refocus = useRef<{ from: Layout; id: string; part: Part } | null>(null)
+  useLayoutEffect(() => {
+    const wanted = refocus.current
+    if (!wanted || wanted.from === layout) return
+    refocus.current = null
+    const row = [...(list.current?.querySelectorAll<HTMLElement>('[data-widget-row]') ?? [])].find(
+      ({ dataset }) => dataset.widgetRow === wanted.id,
+    )
+    row?.querySelector<HTMLElement>(`[data-part='${wanted.part}'] button`)?.focus()
+  }, [layout])
+
+  const moveTo = (id: string, place: Place, part: Part) => {
+    if (!changePlace(id, place, () => roomToMove(layout, id)(place.slot, place.index))) return
+    refocus.current = { from: layout, id, part }
+    setSaid(moved({ slot: place.slot, ...fromTop(layout, id, place) }))
+  }
+
   if (!loaded) return null
 
   const widgets = readingOrder(layout)
   const names = listNames(layout, widgets)
 
   return (
-    <>
+    <div class="settings__widgets" ref={list}>
       {!canChange && <p class="settings__note">{READ_ONLY_UPDATE_NOTE}</p>}
       {widgets.length === 0 && <p class="settings__note">There are no widgets on the page.</p>}
       {SLOTS.map((slot) => {
@@ -78,25 +124,34 @@ export function WidgetsSection({
             <SlotGroup key={slot} title={slotName(slot)}>
               {stack.map((widget) => {
                 const { placed } = widget
-                const name = names.get(placed.id)!
-                if (widget.kind !== 'known') return <UnknownRow key={placed.id} name={name} />
                 return (
                   <Row
+                    id={placed.id}
                     isOpen={openId === placed.id}
                     key={placed.id}
-                    name={name}
+                    name={names.get(placed.id)!}
                     onToggle={() => setOpenId((was) => (was === placed.id ? null : placed.id))}
                   >
-                    <WidgetForm
-                      definition={widget.definition}
+                    {widget.kind === 'known' && (
+                      <WidgetForm
+                        definition={widget.definition}
+                        disabled={!canChange}
+                        onChange={(next) => changeOptions(placed.id, next)}
+                        onPageValueChange={onPageValueChange}
+                        onSizeChange={(size) => changeSize(placed.id, size)}
+                        options={placed.options}
+                        page={page}
+                        pageValuesDisabled={pageValuesDisabled}
+                        size={placed.size}
+                      />
+                    )}
+                    <Placing
                       disabled={!canChange}
-                      onChange={(next) => changeOptions(placed.id, next)}
-                      onPageValueChange={onPageValueChange}
-                      onSizeChange={(size) => changeSize(placed.id, size)}
-                      options={placed.options}
-                      page={page}
-                      pageValuesDisabled={pageValuesDisabled}
-                      size={placed.size}
+                      id={placed.id}
+                      layout={layout}
+                      onMove={(place, part) => moveTo(placed.id, place, part)}
+                      onRemove={() => onRemove(placed.id)}
+                      roomToMove={roomToMove}
                     />
                   </Row>
                 )
@@ -105,7 +160,21 @@ export function WidgetsSection({
           )
         )
       })}
-    </>
+      <AddMenu
+        hasRoom={hasRoom}
+        inList
+        layout={layout}
+        loaded={loaded}
+        onAdded={setOpenId}
+        onCommit={commit}
+        onOpenChange={setAdding}
+        open={adding}
+      />
+      {/* Where a Widget has got to, to people who cannot see it move. */}
+      <p aria-live="polite" class="visually-hidden">
+        {said}
+      </p>
+    </div>
   )
 }
 
@@ -130,13 +199,83 @@ const RowText = ({ name: { name, summary } }: { name: RowName }) => (
   </>
 )
 
+/** Where a Widget is, and taking it off the page: what dragging and × are for there. */
+function Placing({
+  disabled,
+  id,
+  layout,
+  onMove,
+  onRemove,
+  roomToMove,
+}: {
+  disabled: boolean
+  id: string
+  layout: Layout
+  onMove: (place: Place, part: Part) => void
+  onRemove: () => void
+  roomToMove: WidgetsSectionProps['roomToMove']
+}) {
+  const place = placeOf(layout, id)
+  // Measured on the page, so only when what is there has changed.
+  const full = useMemo(() => {
+    const takes = roomToMove(layout, id)
+    return Object.fromEntries(
+      SLOTS.filter((slot) => !takes(slot)).map((slot) => [slot, 'no room']),
+    ) as Partial<Record<Slot, string>>
+  }, [id, layout, roomToMove])
+  if (!place) return null
+
+  const { at, count } = fromTop(layout, id, place)
+  // A bottom Slot counts from its foot, so up is on.
+  const up = place.slot.startsWith('bottom-') ? 1 : -1
+  const step = (part: 'down' | 'up', label: string, by: number, isEnd: boolean) => (
+    <span data-part={part}>
+      <button
+        // Not `disabled` at the end it has got to, which would take focus off it.
+        aria-disabled={isEnd || undefined}
+        class="widget-list__button"
+        disabled={disabled}
+        onClick={() => {
+          if (!isEnd) onMove({ index: place.index + by, slot: place.slot }, part)
+        }}
+        type="button"
+      >
+        {label}
+      </button>
+    </span>
+  )
+  return (
+    <>
+      <div data-part="position">
+        <Choice<Slot>
+          choices={SLOTS.map((slot) => ({ label: slotName(slot), value: slot }))}
+          disabled={disabled}
+          disabledReasons={full}
+          label="Position"
+          onChange={(slot) => onMove({ index: othersIn(layout, id, slot), slot }, 'position')}
+          value={place.slot}
+        />
+      </div>
+      <div class="widget-list__actions">
+        {step('up', 'Move up', up, at === 1)}
+        {step('down', 'Move down', -up, at === count)}
+        <button class="widget-list__button" disabled={disabled} onClick={onRemove} type="button">
+          Remove
+        </button>
+      </div>
+    </>
+  )
+}
+
 function Row({
   children,
+  id,
   isOpen,
   name,
   onToggle,
 }: {
   children: ComponentChildren
+  id: string
   isOpen: boolean
   name: RowName
   onToggle: () => void
@@ -149,7 +288,7 @@ function Row({
   }, [isOpen])
 
   return (
-    <li class="widget-list__item" ref={row}>
+    <li class="widget-list__item" data-widget-row={id} ref={row}>
       <button
         aria-controls={isOpen ? formId : undefined}
         aria-expanded={isOpen}
@@ -181,12 +320,3 @@ function Row({
     </li>
   )
 }
-
-/** A Widget a newer version added: it is on the page, and nothing about it can be read here. */
-const UnknownRow = ({ name }: { name: RowName }) => (
-  <li class="widget-list__item">
-    <div class="widget-list__row widget-list__row--unknown">
-      <RowText name={name} />
-    </div>
-  </li>
-)

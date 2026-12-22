@@ -6,6 +6,7 @@ import type { Layout } from '@/layout/slots'
 import type { HasRoom } from '@/layout/slots/ops'
 import { nextInReadingOrder } from '@/layout/slots/readingOrder'
 
+import { widgetStop } from './focusBox'
 import { accessibleName, unknownWidgetName } from './name'
 
 /** What a Widget's box needs of removal: whether there is any, and how to ask for it. */
@@ -36,7 +37,7 @@ export type UndoNotice = {
   onDismiss: () => void
 }
 
-/** What to focus once the Layout has changed: a Widget's frame, or the Edit controls. */
+/** What to focus once the Layout has changed: a Widget, or what adds or edits them. */
 type FocusAfter = 'controls' | { id: string }
 
 /** The Widget taken out last: the notice is about it, and Undo puts it back from this. */
@@ -90,9 +91,10 @@ function nameOf(layout: Layout, id: string): string {
  * the browser refuses that save the Widget is gone again, the page says so, and Undo is offered
  * again once that line has gone.
  *
- * Focus moves on, as the frame that had it is gone: to the next Widget in reading order, else to
- * the Edit controls; after Undo, to the Widget that is back; and when the notice is dismissed
- * with focus in it, to where the removed Widget's neighbour is.
+ * Focus moves on, as the frame or the row that had it is gone: to the next Widget in reading order,
+ * else to the Edit controls (or the list's Add button, while the settings list the Widgets); after
+ * Undo, to the Widget that is back; and when the notice is dismissed with focus in it, to where the
+ * removed Widget's neighbour is.
  *
  * `notice` is what `Notice` should say, or null. It is the page's to draw, as the page has the
  * one live region for notices. A removal that the browser then refused (the Widget is back in
@@ -200,18 +202,14 @@ export function useRemovalController({
   }, [layout, saveFailures])
 
   // Once the Layout has changed and been drawn (or the notice has gone): the frame that had
-  // focus is gone. A Widget that is not there any more is not focused: the Edit controls are.
+  // focus is gone. A Widget that is not there any more is not focused: the controls are.
   useEffect(() => {
     const target = focusAfter.current
     if (!target) return
     focusAfter.current = null
-    const frame =
-      target === 'controls'
-        ? undefined
-        : [...document.querySelectorAll<HTMLElement>('.widget-box')].find(
-            (box) => box.dataset.widgetId === target.id,
-          )
-    ;(frame ?? document.querySelector<HTMLElement>('[data-edit-toggle]'))?.focus()
+    const stop = target === 'controls' ? null : widgetStop(target.id)
+    const controls = '.settings [data-add-toggle], [data-edit-toggle]'
+    ;(stop ?? document.querySelector<HTMLElement>(controls))?.focus()
   }, [layout, pending])
 
   const controls = useMemo<RemovalControls>(() => ({ available, remove }), [available, remove])

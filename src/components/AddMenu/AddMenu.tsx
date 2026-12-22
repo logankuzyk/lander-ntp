@@ -8,7 +8,7 @@ import { MARKS } from '@/onboarding/callouts'
 import { NewMark } from '@/onboarding/NewMark'
 import { onboardingItem } from '@/onboarding/storage'
 import { recordSeen } from '@/onboarding/useSeen'
-import { widgetBox } from '@/widgetSystem/focusBox'
+import { widgetStop } from '@/widgetSystem/focusBox'
 import { WIDGETS } from '@/widgetSystem/registry'
 
 import { type ItemState, itemState, menuNote } from './availability'
@@ -20,10 +20,17 @@ type AddMenuProps = {
    */
   focusOnOpen?: boolean
   hasRoom?: HasRoom
+  /**
+   * At the foot of the settings' list of Widgets: the button says what it does, the menu opens in
+   * the list under it, and nothing on the page points at either.
+   */
+  inList?: boolean
   /** The Layout, as `useLayout` gives it. */
   layout: Layout
   /** Whether the stored Layout has arrived: until it has, nothing is added (see `useLayout`). */
   loaded: boolean
+  /** Told which Widget was added, as it is. */
+  onAdded?: (id: string) => void
   /** Saves the whole Layout (`useLayout`'s `commit`): once for each Widget added. */
   onCommit: (next: Layout) => void
   onOpenChange: (open: boolean) => void
@@ -61,8 +68,10 @@ const ITEM = '[role="menuitem"]'
 export function AddMenu({
   focusOnOpen = true,
   hasRoom = () => true,
+  inList = false,
   layout,
   loaded,
+  onAdded,
   onCommit,
   onOpenChange,
   open,
@@ -85,6 +94,8 @@ export function AddMenu({
   // Into the menu on open: the first item, whether it can be picked or not (its reason is read).
   useEffect(() => {
     if (open && focusOnOpen) menu.current?.querySelector<HTMLElement>(ITEM)?.focus()
+    // All of it, where it opens under what was in view.
+    if (open && inList) menu.current?.scrollIntoView?.({ block: 'nearest' })
     // Only when it opens: `focusOnOpen` changing under an open menu is not a reason to move focus.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [open])
@@ -126,7 +137,7 @@ export function AddMenu({
   }, [open, onOpenChange])
 
   // The new Widget is in the document once the Layout has been drawn with it: focus goes to its
-  // frame. If it cannot be found, to the button, so that focus is not left on the page. If the
+  // frame, or its row in the settings. If it cannot be found, to the button, so that focus is not left on the page. If the
   // save is then rejected the Layout goes back without it, and so does what was said: focus goes
   // to the button if it was on the frame that has gone.
   useEffect(() => {
@@ -138,7 +149,7 @@ export function AddMenu({
     if (!watched.seen) {
       if (!present) return
       watched.seen = true
-      ;(widgetBox(watched.id) ?? button.current)?.focus()
+      ;(widgetStop(watched.id) ?? button.current)?.focus()
     } else if (!present) {
       added.current = null
       setSaid(null)
@@ -162,6 +173,7 @@ export function AddMenu({
     onOpenChange(false)
     added.current = { id: result.id, seen: false }
     onCommit(result.layout)
+    onAdded?.(result.id)
     setSaid((was) => ({ n: (was?.n ?? 0) + 1, text: `${name} added.` }))
   }
 
@@ -199,14 +211,19 @@ export function AddMenu({
   }
 
   return (
-    <div class="add">
+    <div class={inList ? 'add add--list' : 'add'}>
       <button
         aria-expanded={open}
         aria-haspopup="menu"
-        aria-label="Add"
-        class="control"
+        aria-label={inList ? undefined : 'Add'}
+        class={inList ? 'widget-list__button' : 'control'}
+        // Where focus goes when the last Widget of the list is removed (see useRemoval).
+        data-add-toggle
         // What a callout points at (see onboarding/target).
-        data-callout-target="add"
+        data-callout-target={inList ? undefined : 'add'}
+        disabled={inList && !canChange}
+        // It says what the menu's title would.
+        id={inList ? titleId : undefined}
         onClick={() => onOpenChange(!open)}
         onKeyDown={(event) => {
           if (event.key === 'ArrowDown' || event.key === 'ArrowUp') {
@@ -215,35 +232,43 @@ export function AddMenu({
           }
         }}
         ref={button}
-        title="Add (A)"
+        title={inList ? undefined : 'Add (A)'}
         type="button"
       >
-        <svg
-          aria-hidden="true"
-          fill="none"
-          height="20"
-          stroke="currentColor"
-          stroke-linecap="round"
-          stroke-linejoin="round"
-          stroke-width="2"
-          viewBox="0 0 24 24"
-          width="20"
-        >
-          <path d="M12 5v14M5 12h14" />
-        </svg>
+        {inList ? (
+          'Add a widget'
+        ) : (
+          <svg
+            aria-hidden="true"
+            fill="none"
+            height="20"
+            stroke="currentColor"
+            stroke-linecap="round"
+            stroke-linejoin="round"
+            stroke-width="2"
+            viewBox="0 0 24 24"
+            width="20"
+          >
+            <path d="M12 5v14M5 12h14" />
+          </svg>
+        )}
       </button>
       {open && (
         <div class="add-menu" onFocusOut={onMenuFocusOut} ref={menu}>
-          <div class="add-menu__header">
-            <span class="add-menu__title" id={titleId}>
-              Add a widget
-            </span>
-            {note !== null && (
-              <span class="add-menu__note" id={noteId}>
-                {note}
-              </span>
-            )}
-          </div>
+          {(!inList || note !== null) && (
+            <div class="add-menu__header">
+              {!inList && (
+                <span class="add-menu__title" id={titleId}>
+                  Add a widget
+                </span>
+              )}
+              {note !== null && (
+                <span class="add-menu__note" id={noteId}>
+                  {note}
+                </span>
+              )}
+            </div>
+          )}
           <div
             aria-describedby={note !== null ? noteId : undefined}
             aria-labelledby={titleId}
@@ -258,6 +283,7 @@ export function AddMenu({
                 marked={newMarks.has(type)}
                 name={name}
                 onPick={() => pick(type, name)}
+                pointedAt={!inList}
                 state={itemState(editable, type, note, unavailable?.() ?? null, hasRoom)}
                 type={type}
               />
@@ -277,12 +303,15 @@ function MenuItem({
   marked,
   name,
   onPick,
+  pointedAt,
   state,
   type,
 }: {
   marked: boolean
   name: string
   onPick: () => void
+  /** Whether a callout may point at it. */
+  pointedAt: boolean
   state: ItemState
   type: string
 }) {
@@ -293,7 +322,7 @@ function MenuItem({
       aria-disabled={state.available ? undefined : true}
       class="add-menu__item"
       // What a callout points at (see onboarding/target).
-      data-callout-target={`menu:${type}`}
+      data-callout-target={pointedAt ? `menu:${type}` : undefined}
       onClick={state.available ? onPick : undefined}
       role="menuitem"
       tabIndex={-1}

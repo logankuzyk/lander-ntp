@@ -89,6 +89,26 @@ export const WeatherOpen: Story = {
   },
 }
 
+/** Where the Clock may go: a Slot with no room for it says so, and cannot be chosen. */
+export const ChoosingAPosition: Story = {
+  beforeEach: seeded(PAGE_SEEDS.addMenuSomeFit),
+  globals: { viewport: { isRotated: false, value: 'laptop1366' } },
+  play: async ({ canvasElement }) => {
+    const canvas = await openWidgets(canvasElement)
+    await userEvent.click((await canvas.findAllByRole('button', { name: /^Date/ }))[0]!)
+    await userEvent.click(await canvas.findByRole('combobox', { name: 'Position' }))
+  },
+}
+
+/** What can be added, under the button at the foot of the list. */
+export const Adding: Story = {
+  beforeEach: seeded(PAGE_SEEDS.slotsUpdatedClockAndWeather),
+  play: async ({ canvasElement }) => {
+    const canvas = await openWidgets(canvasElement)
+    await userEvent.click(await canvas.findByRole('button', { name: 'Add a widget' }))
+  },
+}
+
 /** A phone's width: the tabs are across the top, and all four fit. */
 export const NarrowWindow: Story = {
   ...ClockOpen,
