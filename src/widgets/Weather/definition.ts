@@ -28,23 +28,13 @@ type PlaceName = string
 
 /** Hands the Weather its options, the reading, the place's name and the page's time format. */
 function WeatherView({
-  cells,
   context,
   options,
   page,
   reading,
 }: WidgetViewProps<WeatherOptions, Reading, PlaceName>) {
-  const noSun = reading.sunrise === reading.sunset
-  const firstShown = options.fields.find(({ id, shown }) => shown && !(noSun && id === 'sun'))?.id
-  const fields =
-    cells.w === 1 && cells.h === 1
-      ? options.fields.map((field) => ({
-          ...field,
-          shown: field.shown && field.id === firstShown,
-        }))
-      : options.fields
   return h(Weather, {
-    fields,
+    fields: options.fields,
     hour12: page.hour12,
     place: context,
     weather: reading,
@@ -167,8 +157,6 @@ export const weatherDefinition: WidgetDefinition<WeatherOptions, Reading, PlaceN
     // Label and value are opposite: checked means hour12 is false, so a form inverts it.
     { control: 'switch', id: 'hour12', invert: true, label: '24-hour time', shared: 'hour12' },
   ],
-  // A single line fits at 1 by 1; the centred larger sizes give up to five lines more room.
-  // Even sizes centre the Weather on the Grid, and its type scales to the room those boxes give.
   sizes: { L: { h: 2, w: 4 }, M: { h: 2, w: 2 }, S: { h: 1, w: 1 } },
   source: { source: weatherSource, useQuery: useWeatherQuery },
   // From the options alone, as following the device is: the name of the place it is at is

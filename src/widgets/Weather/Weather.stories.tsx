@@ -22,7 +22,7 @@ const meta = {
   },
   component: Weather,
   decorators: [withBox, withPage],
-  // The Weather is judged in its box, at the sizes its definition declares and in each of the
+  // The Weather is judged in its box, at each size and in each of the
   // four fonts (the toolbar's Font menu), at 1440 by 900 and 1366 by 768 (the Viewport menu). The
   // box is the page's, in the top right Slot where an update puts a Weather.
   parameters: { box: BOX },
@@ -32,16 +32,16 @@ export default meta
 
 type Story = StoryObj<typeof meta>
 
-/** The least room a Weather may have, with the lines a new one has on. */
+/** The smallest a Weather may be, with the line a new one has on. */
 export const Smallest: Story = { parameters: { box: { ...BOX, size: 'S' } } }
 
-/** Where a new Weather lands: 1 by 1, the same as its smallest. */
+/** A new Weather. */
 export const Starting: Story = {}
 
-/** The most room a Weather may have. */
+/** The largest a Weather may be. */
 export const Largest: Story = { parameters: { box: { ...BOX, size: 'L' } } }
 
-/** The most it must hold: every optional line on, in the least room a Weather may have. */
+/** Every line on, at Small. */
 export const SmallestAllLines: Story = {
   args: { fields: fieldsWhere(true) },
   parameters: {
@@ -49,7 +49,7 @@ export const SmallestAllLines: Story = {
   },
 }
 
-/** Every optional line on, where a new Weather lands. */
+/** Every line on, in the order they are listed in. */
 export const StartingAllLines: Story = {
   args: { fields: fieldsWhere(true) },
   parameters: {
@@ -57,7 +57,7 @@ export const StartingAllLines: Story = {
   },
 }
 
-/** Every optional line on, in the most room a Weather may have. */
+/** Every line on, at Large. */
 export const LargestAllLines: Story = {
   args: { fields: fieldsWhere(true) },
   parameters: { box: { ...BOX, size: 'L' } },
@@ -66,7 +66,7 @@ export const LargestAllLines: Story = {
 /** The temperature and its icon alone: every optional line hidden. */
 export const TemperatureOnly: Story = { args: { fields: fieldsWhere(false) } }
 
-/** A longer place and a longer condition, the widest the lines get, in the least room. */
+/** A longer place and a longer condition, the widest the lines get. */
 export const LongestLines: Story = {
   args: {
     fields: fieldsWhere(true),

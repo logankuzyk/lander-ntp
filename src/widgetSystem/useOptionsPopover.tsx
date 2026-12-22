@@ -143,7 +143,6 @@ export function OptionsPopoverProvider({
       {opened && target && (
         <OptionsPopover
           box={boxOf(opened.id)}
-          cells={target.definition.sizes.M}
           definition={target.definition}
           disabled={!canChange || !loaded}
           focusOption={opened.focusOption}
