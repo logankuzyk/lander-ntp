@@ -39,10 +39,13 @@ function startFollowing(): () => void {
     if (!active) return
     // Somewhere new, or somewhere whose name couldn't be had last time.
     if (found && !(last?.name && near(last, found))) {
-      const name = await placeName(found)
+      const named = await placeName(found)
       if (!active) return
       // Still the same place for the forecast: only the name is news.
-      last = last && near(last, found) ? { ...last, name } : { ...found, name }
+      last =
+        last && near(last, found)
+          ? { ...last, countryCode: named?.countryCode, name: named?.name ?? null }
+          : { ...found, countryCode: named?.countryCode, name: named?.name ?? null }
       publish(last)
       await devicePosition.setValue(last)
       if (!active) return

@@ -16,6 +16,7 @@ import { settingsItem } from '@/settings/storage'
 import { cacheKey, type Weather } from '@/weather/openMeteo'
 import { weatherSource } from '@/weather/weatherSource'
 import { weatherDefinition } from '@/widgets/Weather/definition'
+import type { WeatherUnit } from '@/widgets/Weather/units'
 import { defaultOptions } from '@/widgetSystem/options'
 
 import { makeManifest, makePlace, makeWeather, STORY_PHOTOS } from './fixtures'
@@ -122,11 +123,17 @@ const GRID_WEATHER_SETTINGS: Settings = {
 }
 
 /** A Weather as the Layout stores it: the Victoria reading seeded above is the one it shows. */
-const weatherAt = (id: string, col: number, row: number, place: Place = makePlace()) => ({
+const weatherAt = (
+  id: string,
+  col: number,
+  row: number,
+  place: Place = makePlace(),
+  unit: WeatherUnit = 'celsius',
+) => ({
   col,
   h: 2,
   id,
-  options: { place, unit: 'celsius' },
+  options: { place, unit },
   row,
   type: 'weather',
   w: 2,
@@ -545,6 +552,10 @@ export const PAGE_SEEDS = {
   },
   /** Weather switched on with a place, showing a reading. */
   weatherOn: {
+    layout: {
+      v: 1,
+      widgets: [weatherAt('weather0', COLS - 1, 1, makePlace({ countryCode: 'CA' }), 'automatic')],
+    },
     onboarding: { dismissed: SEEN_NEWS, welcomed: true },
     settings: {
       ...DEFAULT_SETTINGS,

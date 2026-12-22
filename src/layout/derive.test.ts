@@ -8,7 +8,7 @@ import { storedLayout } from './check'
 import { deriveLayout } from './derive'
 import { knownAt, syncBytes } from './fixtures'
 
-/** Today's defaults, with the unit fixed so that the JSON below is the same in every locale. */
+/** Today's defaults, with the unit fixed so the JSON below is the same in every locale. */
 const NEW_INSTALL: Settings = {
   ...DEFAULT_SETTINGS,
   weather: { ...DEFAULT_SETTINGS.weather, unit: 'celsius' },
@@ -41,7 +41,6 @@ const FIELDS =
 
 const WEATHER_OPTIONS = (place: string, followDevice = false) =>
   `{"fields":${FIELDS},"followDevice":${followDevice},"place":${place},"unit":"celsius"}`
-
 const WEATHER = (place: string, followDevice = false, size = 1) =>
   `{"id":"weather0","type":"weather","col":${13 - size},"row":1,"w":${size},"h":${size},"options":${WEATHER_OPTIONS(place, followDevice)}}`
 
@@ -72,6 +71,17 @@ describe('deriveLayout, for the four ways an update can find the settings (LR-26
         `{"v":1,"widgets":[${CLOCK(5, 4)}],"waiting":{"weather":${WEATHER_OPTIONS(JSON.stringify(VICTORIA))}}}`,
       ),
     )
+  })
+
+  it('keeps an off Weather’s non-default unit as a manual choice', () => {
+    const otherUnit = DEFAULT_SETTINGS.weather.unit === 'celsius' ? 'fahrenheit' : 'celsius'
+    const layout = deriveLayout(withWeather({ enabled: false, unit: otherUnit }))
+
+    expect(layout.waiting?.weather).toMatchObject({ unit: otherUnit })
+  })
+
+  it('starts a new Weather off in Automatic when its unit matches the current default', () => {
+    expect(deriveLayout(DEFAULT_SETTINGS).waiting?.weather).toMatchObject({ unit: 'automatic' })
   })
 
   it('gives no Clock, and a Weather that has no place yet, when the Clock was off and the Weather on', () => {
@@ -187,7 +197,7 @@ describe('deriveLayout, the Weather', () => {
       fields: DEFAULT_SETTINGS.weather.fields,
       followDevice: false,
       place: null,
-      unit: DEFAULT_SETTINGS.weather.unit,
+      unit: 'automatic',
     })
   })
 })

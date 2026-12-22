@@ -3,6 +3,7 @@ import type { DevicePosition } from '@/weather/deviceLocation'
 import { cacheKey } from '@/weather/openMeteo'
 
 import { weatherDefinition, type WeatherOptions } from './definition'
+import { effectiveUnit } from './units'
 
 /**
  * The keys of the readings the Layout's Weathers use: the ones `cacheKey` gives for the place
@@ -26,9 +27,10 @@ export function weatherReadingsInUse(
     const { followDevice, place, unit } = widget.options as WeatherOptions
     if (followDevice) {
       if (!position) return null
-      keys.add(cacheKey({ ...position, name: position.name ?? '' }, unit))
+      const currentPlace = { ...position, name: position.name ?? '' }
+      keys.add(cacheKey(currentPlace, effectiveUnit(unit, currentPlace)))
     } else if (place) {
-      keys.add(cacheKey(place, unit))
+      keys.add(cacheKey(place, effectiveUnit(unit, place)))
     }
   }
   return [...keys]

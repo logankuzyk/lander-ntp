@@ -119,9 +119,14 @@ describe('the Weather definition', () => {
     })
   })
 
-  it("starts a new Weather with the options today's settings default to", () => {
-    const { fields, followDevice, place, unit } = DEFAULT_SETTINGS.weather
-    expect(defaultOptions(weatherDefinition)).toEqual({ fields, followDevice, place, unit })
+  it('starts a new Weather with Automatic units', () => {
+    const { fields, followDevice, place } = DEFAULT_SETTINGS.weather
+    expect(defaultOptions(weatherDefinition)).toEqual({
+      fields,
+      followDevice,
+      place,
+      unit: 'automatic',
+    })
   })
 
   it("keeps 12/24-hour time as the page-wide value, never in the Weather's own options", () => {
@@ -140,9 +145,10 @@ describe('the Weather definition', () => {
     })
   })
 
-  it('offers the units as a choice of the two it draws', () => {
+  it('offers automatic and manual temperature units', () => {
     expect(weatherDefinition.options.find((option) => option.id === 'unit')).toMatchObject({
       choices: [
+        { label: 'Automatic', value: 'automatic' },
         { label: 'Celsius', value: 'celsius' },
         { label: 'Fahrenheit', value: 'fahrenheit' },
       ],

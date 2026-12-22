@@ -1,6 +1,7 @@
-import type { Settings } from '@/settings/schema'
+import { DEFAULT_SETTINGS, type Settings } from '@/settings/schema'
 import { clockDefinition, type ClockOptions } from '@/widgets/Clock/definition'
 import { weatherDefinition, type WeatherOptions } from '@/widgets/Weather/definition'
+import { unitFromSettings } from '@/widgets/Weather/units'
 import type { AnyWidgetDefinition } from '@/widgetSystem/registry'
 
 import { layoutWidget } from './check'
@@ -31,7 +32,7 @@ const weatherOptions = ({ weather }: Settings): WeatherOptions =>
     fields: weather.fields,
     followDevice: weather.followDevice,
     place: weather.place,
-    unit: weather.unit,
+    unit: unitFromSettings(weather.enabled, weather.unit, DEFAULT_SETTINGS.weather.unit),
   })
 
 /**

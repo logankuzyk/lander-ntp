@@ -6,6 +6,7 @@ import { getJson } from './openMeteo'
 
 const PlaceNameSchema = v.object({
   city: v.optional(v.string()),
+  country_code: v.optional(v.string()),
   locality: v.optional(v.string()),
   principalSubdivision: v.optional(v.string()),
 })
@@ -17,7 +18,9 @@ const PlaceNameSchema = v.object({
  * is right now. So call it with a position `locate` has just returned, never a stored one.
  * Null when it can't be had; the widget then says "Current location".
  */
-export async function placeName(position: Coordinates): Promise<string | null> {
+export async function placeName(
+  position: Coordinates,
+): Promise<{ countryCode?: string; name: string | null } | null> {
   const { enabled, placeNameUrl } = await getEndpoints()
   if (!enabled) return null
   const found = await getJson(
@@ -29,5 +32,10 @@ export async function placeName(position: Coordinates): Promise<string | null> {
     },
     PlaceNameSchema,
   )
-  return found?.city || found?.locality || found?.principalSubdivision || null
+  if (!found) return null
+  const name = found.city || found.locality || found.principalSubdivision || null
+  return {
+    ...(found.country_code ? { countryCode: found.country_code } : {}),
+    name,
+  }
 }

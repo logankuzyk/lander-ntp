@@ -28,8 +28,10 @@ function device(coords = HERE) {
 }
 
 /** Answers the name lookup with a town, and counts the lookups. */
-function naming(city: string) {
-  const fetch = vi.fn(() => Promise.resolve({ json: () => Promise.resolve({ city }), ok: true }))
+function naming(city: string, country_code?: string) {
+  const fetch = vi.fn(() =>
+    Promise.resolve({ json: () => Promise.resolve({ city, country_code }), ok: true }),
+  )
   vi.stubGlobal('fetch', fetch)
   return fetch
 }
@@ -41,12 +43,16 @@ afterEach(() => {
 describe('useDevicePosition', () => {
   it('finds, names and remembers the position for a Weather that follows the device', async () => {
     device()
-    naming('Victoria')
+    naming('Victoria', 'CA')
 
     const { container } = render(<Probe />)
 
     await waitFor(() => expect(everyShown(container)).toEqual(['Victoria 48.43']))
-    expect(await devicePosition.getValue()).toEqual({ ...HERE, name: 'Victoria' })
+    expect(await devicePosition.getValue()).toEqual({
+      ...HERE,
+      countryCode: 'CA',
+      name: 'Victoria',
+    })
   })
 
   it('locates the device and looks up its town once for two Weathers that follow it', async () => {

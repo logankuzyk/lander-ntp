@@ -1,8 +1,14 @@
 import { describe, expect, it } from 'vitest'
 
+import { DEFAULT_SETTINGS } from '@/settings/schema'
+
 import { deriveLayout, storedLayout } from './index'
 
-const settings = (clock: boolean, weather: boolean) => ({
+const settings = (
+  clock: boolean,
+  weather: boolean,
+  unit: 'celsius' | 'fahrenheit' = DEFAULT_SETTINGS.weather.unit,
+) => ({
   clock: { enabled: clock, hour12: true, showDate: true, showSeconds: false },
   weather: {
     enabled: weather,
@@ -15,7 +21,7 @@ const settings = (clock: boolean, weather: boolean) => ({
     ],
     followDevice: false,
     place: null,
-    unit: 'celsius',
+    unit,
   },
 })
 
@@ -50,14 +56,21 @@ describe('deriveLayout', () => {
       expect(stored.widgets.find(({ id }) => id === 'weather0')?.options).toMatchObject({
         followDevice: false,
         place: null,
-        unit: 'celsius',
+        unit: weather ? DEFAULT_SETTINGS.weather.unit : 'automatic',
       })
     } else {
       expect(stored.waiting?.weather).toMatchObject({
         followDevice: false,
         place: null,
-        unit: 'celsius',
+        unit: 'automatic',
       })
     }
+  })
+
+  it('keeps an off Weather’s non-default unit as a manual choice', () => {
+    const otherUnit = DEFAULT_SETTINGS.weather.unit === 'celsius' ? 'fahrenheit' : 'celsius'
+    const stored = storedLayout(deriveLayout(settings(false, false, otherUnit) as never))
+
+    expect(stored.waiting?.weather).toMatchObject({ unit: otherUnit })
   })
 })
