@@ -712,6 +712,8 @@ describe('SettingsPanel', () => {
       expect(screen.getByRole('note').textContent).toContain('Font stop')
       expect(screen.getByRole('dialog', { name: 'Settings' })).toBeTruthy()
       expect(onClose).not.toHaveBeenCalled()
+      fireEvent.pointerUp(document.body, { button: 0 })
+      await new Promise((resolve) => setTimeout(resolve, 5))
 
       fireEvent.click(screen.getByRole('button', { name: COPY['tour-leave.leave'] }))
 
@@ -720,6 +722,7 @@ describe('SettingsPanel', () => {
         expect(screen.queryByRole('note')).toBeNull()
       })
       expect(screen.getByRole('dialog', { name: 'Settings' })).toBeTruthy()
+      expect(document.activeElement).toBe(screen.getByRole('button', { name: 'Close settings' }))
     })
 
     it('starts on the first stop and its section', () => {

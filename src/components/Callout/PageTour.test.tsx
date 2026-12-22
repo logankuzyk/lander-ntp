@@ -120,6 +120,35 @@ describe('a stray press during the tour', () => {
 })
 
 describe('the stray press warning', () => {
+  it('does not let the click from a held outside press activate the warning', async () => {
+    renderTour()
+    await act(async () => {})
+    const press = new Event('pointerdown', { bubbles: true, cancelable: true }) as PointerEvent
+    Object.defineProperty(press, 'button', { value: 0 })
+    fireEvent(document.body, press)
+    const dialog = screen.getByRole('dialog', { name: 'Leave the tour?' })
+    fireEvent.pointerUp(document.body, { button: 0 })
+    const click = new MouseEvent('click', { bubbles: true, button: 0, cancelable: true })
+    fireEvent(screen.getByRole('button', { name: COPY['tour-leave.stay'] }), click)
+
+    expect(click.defaultPrevented).toBe(true)
+    expect(screen.getByRole('dialog', { name: 'Leave the tour?' })).toBe(dialog)
+    expect(title()).toBe('First')
+    expect(onEnd).not.toHaveBeenCalled()
+  })
+
+  it('keeps the tour when the browser closes the warning dialog', async () => {
+    renderTour()
+    await act(async () => {})
+    const press = new Event('pointerdown', { bubbles: true, cancelable: true }) as PointerEvent
+    Object.defineProperty(press, 'button', { value: 0 })
+    fireEvent(document.body, press)
+    fireEvent(screen.getByRole('dialog', { name: 'Leave the tour?' }), new Event('close'))
+
+    expect(title()).toBe('First')
+    expect(onEnd).not.toHaveBeenCalled()
+  })
+
   it('leaves a right press and a press on the current target alone', async () => {
     renderTour()
     await act(async () => {})
@@ -141,6 +170,10 @@ describe('the stray press warning', () => {
     const press = new Event('pointerdown', { bubbles: true, cancelable: true }) as PointerEvent
     Object.defineProperty(press, 'button', { value: 0 })
     fireEvent(document.body, press)
+    fireEvent.pointerUp(document.body, { button: 0 })
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(0)
+    })
     fireEvent.click(screen.getByRole('button', { name: COPY['tour-leave.leave'] }))
 
     expect(onEnd).toHaveBeenCalledOnce()

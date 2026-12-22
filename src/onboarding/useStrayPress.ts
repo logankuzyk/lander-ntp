@@ -30,7 +30,7 @@ export function useStrayPress(active: boolean, target: () => Element | null, onS
       }, 0)
     }
     const holdClick = (event: MouseEvent) => {
-      if (!heldPointer.current || event.button !== 0 || isInside(event)) return
+      if (!heldPointer.current || event.button !== 0) return
       heldPointer.current = false
       event.preventDefault()
       event.stopImmediatePropagation()
