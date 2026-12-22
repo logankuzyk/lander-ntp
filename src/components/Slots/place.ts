@@ -1,4 +1,4 @@
-import { type ArrangeInput, fits } from '@/layout/arrange'
+import { type ArrangeInput, type ArrangeItem, fits } from '@/layout/arrange'
 import { type Layout, type Slot, SLOTS } from '@/layout/slots'
 import { drawable } from '@/layout/slots/readingOrder'
 
@@ -17,13 +17,13 @@ export function placeOf(layout: Layout, id: string): Place | null {
 
 /**
  * Whether a Slot has room for the Widget at `from`: nothing on the page has to get smaller for it
- * (see `fits`). The Slot it came from always has.
+ * (see `fits`), at the size it would have there (`sizeIn`). The Slot it came from always has.
  */
 export const canTake =
-  (input: ArrangeInput, from: Place): CanTake =>
+  (input: ArrangeInput, from: Place, sizeIn: (slot: Slot) => ArrangeItem | undefined): CanTake =>
   (slot, index = input.stacks[slot]?.length ?? 0) => {
     if (slot === from.slot) return true
-    const item = input.stacks[from.slot]?.[from.index]
+    const item = sizeIn(slot)
     return item !== undefined && fits(input.stacks, input.page, { from, index, item, slot })
   }
 

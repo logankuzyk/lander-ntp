@@ -2,11 +2,11 @@ import type { JSX, RefObject } from 'preact'
 import { useCallback, useEffect, useRef, useState } from 'preact/hooks'
 
 import { useEditMode } from '@/components/EditMode/useEditMode'
-import type { ArrangeInput, Arrangement } from '@/layout/arrange'
+import type { Arrangement } from '@/layout/arrange'
 import { type Layout, move, type Slot, SLOTS } from '@/layout/slots'
 
 import { indexAt, slotAt } from './aim'
-import { canTake, type Place, placeOf } from './place'
+import { type CanTake, type Place, placeOf } from './place'
 
 /** How far the pointer goes, in pixels, before a press is a drag: less is a click that wobbled. */
 const MOUSE_DISTANCE = 4
@@ -32,7 +32,7 @@ type Press = {
   /** Set when the drag was called off (Escape, a cancelled pointer): the rest of it is ignored. */
   cancelled: boolean
   from: Place
-  /** From the top left corner of the Widget as it is drawn to the pointer. */
+  /** How far across and down the Widget the pointer holds it, each from 0 to 1. */
   grip: { x: number; y: number }
   id: string
   /** The Widget's own element, which is moved by its transform. */
@@ -53,8 +53,9 @@ type Options = {
   /** Saves the Layout. Without it nothing can be dragged: there is nowhere to put the result. */
   commit?: (next: Layout) => void
   content: RefObject<HTMLElement>
-  inputOf: (layout: Layout) => ArrangeInput
   layout: Layout
+  /** Which Slots have room for the Widget at a place. */
+  roomFor: (layout: Layout, from: Place) => CanTake
   /** Draws the page as `layout` has it, leaving the Widget in the air to this. */
   show: (layout: Layout, lifted: string | null) => void
   viewport: RefObject<HTMLElement>
@@ -63,7 +64,8 @@ type Options = {
 /**
  * Moving a Widget between Slots by dragging it. The page is redrawn as it would be if the Widget
  * were let go now, so the stack it is over opens a gap for it, while the Widget itself follows the
- * pointer: both by transforms, so a move renders nothing but the areas.
+ * pointer, at the size it would have there: all in the elements' own styles, so a move renders
+ * nothing but the areas.
  *
  * - A release over a Slot with room saves once, if that is not where the Widget was. A release
  *   anywhere else (a full Slot, outside every Slot, the Bottom bar) puts it back, and so do Escape,
@@ -78,8 +80,8 @@ export function useSlotDrag({
   arrangementOf,
   commit,
   content,
-  inputOf,
   layout,
+  roomFor,
   show,
   viewport,
 }: Options) {
@@ -164,8 +166,6 @@ export function useSlotDrag({
     if (held.started) live.current.carryOn(held)
   }, [layout, cancel])
 
-  const roomFor = (held: Press) => canTake(inputOf(latest.current), held.from)
-
   /** Puts the Widget under the pointer, and opens the gap where it would land. */
   const follow = (held: Press) => {
     const root = viewport.current
@@ -173,10 +173,6 @@ export function useSlotDrag({
     if (!root || !canvas) return
     const page = canvas.getBoundingClientRect()
     const point = { x: held.x - page.left, y: held.y - page.top }
-    const x = Math.round((point.x - held.grip.x) * 100) / 100
-    const y = Math.round((point.y - held.grip.y) * 100) / 100
-    held.item.style.transform = `translate(${x}px, ${y}px) scale(${held.scale})`
-
     const seen = root.getBoundingClientRect()
     const isInside =
       held.x >= seen.left && held.x < seen.right && held.y >= seen.top && held.y < seen.bottom
@@ -190,19 +186,24 @@ export function useSlotDrag({
         (_, index) => at?.slot !== target || index !== at.index,
       )
       const index = indexAt(point, target, others)
-      if (roomFor(held)(target, index)) {
+      if (roomFor(latest.current, held.from)(target, index)) {
         const moved = move({ layout: latest.current }, held.id, target, index, () => true)
         if (moved.ok) next = moved.layout
       }
     }
     held.next = next
     show(next, held.id)
+    // Once it has the size it would have there, so that it is still held by the same part of it.
+    const box = held.item.firstElementChild as HTMLElement
+    const x = Math.round((point.x - held.grip.x * box.offsetWidth * held.scale) * 100) / 100
+    const y = Math.round((point.y - held.grip.y * box.offsetHeight * held.scale) * 100) / 100
+    held.item.style.transform = `translate(${x}px, ${y}px) scale(${held.scale})`
     setDrag((was) => (!was || was.target === target ? was : { ...was, target }))
   }
 
   /** Marks the Slots with no room and follows the pointer, at the start and when the page changes. */
   const carryOn = (held: Press) => {
-    const takes = roomFor(held)
+    const takes = roomFor(latest.current, held.from)
     setDrag({
       full: SLOTS.filter((slot) => !takes(slot)),
       id: held.id,
@@ -235,7 +236,10 @@ export function useSlotDrag({
     const page = canvas.getBoundingClientRect()
     held.from = from
     held.scale = drawn.scale
-    held.grip = { x: held.x - page.left - drawn.box.x, y: held.y - page.top - drawn.box.y }
+    held.grip = {
+      x: (held.x - page.left - drawn.box.x) / drawn.box.width,
+      y: (held.y - page.top - drawn.box.y) / drawn.box.height,
+    }
     held.started = true
     try {
       held.item.setPointerCapture(held.pointerId)

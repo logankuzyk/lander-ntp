@@ -3,10 +3,13 @@ import { describe, expect, it } from 'vitest'
 import { css, rule } from '@/test/styles'
 
 describe('the Analog clock styles', () => {
-  it('uses an SVG viewBox that keeps the dial square inside its Widget box', () => {
+  it('is a square as tall as the Clock’s time would be in its Slot', () => {
     expect(rule('.analog-clock__dial')).toMatch(/width:\s*100%/)
     expect(rule('.analog-clock__dial')).toMatch(/height:\s*100%/)
-    expect(rule('.analog-clock')).toMatch(/place-items:\s*center/)
+    expect(rule('.analog-clock')).toMatch(/font-size:\s*var\(--clock-digits\)/)
+    expect(rule('.analog-clock')).toMatch(/width:\s*1\.05em/)
+    expect(rule('.analog-clock')).toMatch(/height:\s*1\.05em/)
+    expect(rule('.clock__time')).toMatch(/line-height:\s*1\.05/)
   })
 
   it('gives the hands rounded ends and keeps the seconds hand thin', () => {

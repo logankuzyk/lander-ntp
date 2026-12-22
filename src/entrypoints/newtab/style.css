@@ -85,9 +85,20 @@ body {
 .widget-box {
   --widget-align: center;
   --widget-size: 1;
+  /* The clocks alone are bigger in the middle of the page than anywhere else. */
+  --clock-place: 0.5;
+  /*
+   * 16vw reaches the 9rem cap around a 900px window, so the clock only starts giving up size on
+   * genuinely narrow ones.
+   */
+  --clock-digits: calc(clamp(4rem, 16vw, 9rem) * var(--clock-place) * var(--widget-size));
   position: relative;
   width: max-content;
   text-align: center;
+}
+
+.widget-box[data-slot='middle-centre'] {
+  --clock-place: 1;
 }
 
 .widget-box[data-slot$='left'] {
@@ -519,7 +530,7 @@ body {
 }
 
 .clock__time {
-  font-size: calc(clamp(4rem, 16vw, 9rem) * var(--widget-size));
+  font-size: var(--clock-digits);
   font-weight: 500;
   font-variant-numeric: tabular-nums;
   letter-spacing: -0.02em;
@@ -528,16 +539,18 @@ body {
 }
 
 .clock__date {
-  font-size: calc(clamp(1rem, 2.2vw, 1.4rem) * var(--widget-size));
+  /* Half of it would be too small to read, so away from the middle it is as big as the Weather's. */
+  font-size: calc(
+    max(0.875rem, clamp(1rem, 2.2vw, 1.4rem) * var(--clock-place)) * var(--widget-size)
+  );
   opacity: 0.9;
 }
 
-/* The SVG viewBox keeps the dial square inside a wide or tall Widget box. */
+/* As tall as the Clock's time would be in the same Slot, at the same size. */
 .analog-clock {
-  display: grid;
-  width: 100%;
-  height: 100%;
-  place-items: center;
+  width: 1.05em;
+  height: 1.05em;
+  font-size: var(--clock-digits);
 }
 
 .analog-clock__dial {
