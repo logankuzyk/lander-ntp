@@ -98,6 +98,7 @@ describe('searchPlaces', () => {
         {
           admin1: 'British Columbia',
           country: 'Canada',
+          country_code: 'CA',
           id: 6174041,
           latitude: 48.4359,
           longitude: -123.35155,
@@ -111,7 +112,7 @@ describe('searchPlaces', () => {
       {
         id: 6174041,
         label: 'Victoria, British Columbia, Canada',
-        place: { latitude: 48.44, longitude: -123.35, name: 'Victoria' },
+        place: { countryCode: 'CA', latitude: 48.44, longitude: -123.35, name: 'Victoria' },
       },
       {
         id: 241131,
