@@ -1,10 +1,9 @@
 import type { Settings } from '@/settings/schema'
 
+import { DERIVED_IDS } from '../derive'
 import type { WaitingOptions } from '../types'
 import { checkLayout } from './check'
 import type { Layout, LayoutWidget } from './types'
-
-const ids = { clock: 'clock000', weather: 'weather0' } as const
 
 export function deriveLayout(settings: Settings): Layout {
   const widgets: LayoutWidget[] = []
@@ -21,7 +20,7 @@ export function deriveLayout(settings: Settings): Layout {
     widgets.push(
       checkLayout({
         v: 2,
-        widgets: [{ id: ids.clock, options: clock, slot: 'middle-centre', type: 'clock' }],
+        widgets: [{ id: DERIVED_IDS.clock, options: clock, slot: 'middle-centre', type: 'clock' }],
       }).widgets[0]!,
     )
   } else waiting.clock = clock
@@ -30,7 +29,9 @@ export function deriveLayout(settings: Settings): Layout {
     widgets.push(
       checkLayout({
         v: 2,
-        widgets: [{ id: ids.weather, options: weather, slot: 'top-right', type: 'weather' }],
+        widgets: [
+          { id: DERIVED_IDS.weather, options: weather, slot: 'top-right', type: 'weather' },
+        ],
       }).widgets[0]!,
     )
   } else waiting.weather = weather

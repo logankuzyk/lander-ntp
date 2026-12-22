@@ -1,7 +1,8 @@
-import { defaultOptions, readOptions, writeOptions } from '@/widgetSystem/options'
+import { defaultOptions, readOptions } from '@/widgetSystem/options'
 import { widgetDefinition } from '@/widgetSystem/registry'
 
 import { newId } from '../id'
+import { WIDGET_LIMIT } from '../limit'
 import { checkLayout, type Registry, storedLayout } from './check'
 import {
   type Added,
@@ -35,18 +36,17 @@ function idsOf(layout: Layout): string[] {
 }
 
 function slotsNear(home: Slot): Slot[] {
-  const [homeRow, homeColumn] = [SLOTS.indexOf(home) / 3, SLOTS.indexOf(home) % 3]
-  const rank = (slot: Slot) => {
-    const index = SLOTS.indexOf(slot)
-    const row = Math.floor(index / 3)
-    const column = index % 3
-    const rowTie = row === 0 ? 0 : row === 2 ? 1 : 2
-    return [Math.abs(row - homeRow) + Math.abs(column - homeColumn), rowTie, column]
-  }
+  const homeIndex = SLOTS.indexOf(home)
+  const homeRow = Math.floor(homeIndex / 3)
+  const homeColumn = homeIndex % 3
   return [...SLOTS].sort((a, b) => {
-    const ar = rank(a)
-    const br = rank(b)
-    return ar[0]! - br[0]! || ar[1]! - br[1]! || ar[2]! - br[2]!
+    const aIndex = SLOTS.indexOf(a)
+    const bIndex = SLOTS.indexOf(b)
+    const aDistance =
+      Math.abs(Math.floor(aIndex / 3) - homeRow) + Math.abs((aIndex % 3) - homeColumn)
+    const bDistance =
+      Math.abs(Math.floor(bIndex / 3) - homeRow) + Math.abs((bIndex % 3) - homeColumn)
+    return aDistance - bDistance
   })
 }
 
@@ -60,7 +60,6 @@ const homeSlot = (type: string): Slot =>
         : 'middle-centre'
 
 const count = (layout: Layout) => layout.widgets.filter(drawable).length
-const WIDGET_LIMIT = 8
 
 function waitingFor(
   layout: Layout,
@@ -81,7 +80,7 @@ export function add(
 ): Added | Refused {
   const blocked = mutable(editable)
   if (blocked) return blocked
-  if (count(editable.layout) >= WIDGET_LIMIT) return refused('at limit')
+  if (WIDGET_LIMIT !== null && count(editable.layout) >= WIDGET_LIMIT) return refused('at limit')
   const definition = registry(type)
   if (!definition) return refused('unknown type')
   const { options: waitingOptions, waiting } = waitingFor(editable.layout, type)
@@ -252,15 +251,22 @@ export function setOptions(
   const widget = editable.layout.widgets[index]!
   if (!drawable(widget)) return refused('not found')
   if (widget.kind !== 'known') return refused('unknown type')
+  const stored = { ...widget.placed.options, ...options }
   const placed = {
     ...widget.placed,
-    options: writeOptions(widget.definition, widget.placed.options, options),
+    options: stored,
   }
   return {
     layout: {
       ...editable.layout,
       widgets: editable.layout.widgets.map((entry, at) =>
-        at === index ? { ...widget, placed } : entry,
+        at === index
+          ? {
+              ...widget,
+              options: readOptions(widget.definition, stored) as Record<string, unknown>,
+              placed,
+            }
+          : entry,
       ),
     },
     ok: true,

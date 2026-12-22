@@ -13,7 +13,7 @@ import type { Layout, LayoutWidget, PlacedWidget, WaitingOptions } from './types
  * that were on screen. Eight characters, as `newId` makes. A Widget added later gets a random
  * one that is not any of these.
  */
-const DERIVED_IDS = { clock: 'clock000', weather: 'weather0' } as const
+export const DERIVED_IDS = { clock: 'clock000', weather: 'weather0' } as const
 
 /** The Clock sits on the middle rows, and the Weather in the top row (LR-16, answers 2 and 4). */
 const CLOCK_ROW = 4
