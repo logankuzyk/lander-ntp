@@ -27,7 +27,8 @@ export const canTake =
     return item !== undefined && fits(input.stacks, input.page, { from, index, item, slot })
   }
 
-const othersIn = (layout: Layout, id: string, slot: Slot) =>
+/** How many Widgets a Slot has beside this one. */
+export const othersIn = (layout: Layout, id: string, slot: Slot) =>
   drawable(layout).filter(({ placed }) => placed.slot === slot && placed.id !== id).length
 
 /** How far down a stack a place is, from 1 at the top, though a bottom Slot counts from its foot. */

@@ -781,6 +781,22 @@ const PHASE_2_WRITES: PhaseTwoWrite[] = [
   },
   {
     layoutOnly: true,
+    name: 'choose Automatic for a Weather (writeOptions then setOptions: sync:layout alone)',
+    write: changeLayout((layout) => {
+      const weather = layout.widgets.find(
+        (widget) => widget.kind === 'known' && widget.placed.type === 'weather',
+      )
+      if (weather?.kind !== 'known') throw new Error('the example Layout has a Weather')
+      const options = writeOptions(weatherDefinition, weather.placed.options, {
+        unit: 'automatic',
+      })
+      const changed = setOptions({ layout, readOnly: false }, weather.placed.id, options)
+      if (!changed.ok) throw new Error(`the change was refused: ${changed.reason}`)
+      return changed.layout
+    }),
+  },
+  {
+    layoutOnly: true,
     name: 'pick from a Widget list (OptionsForm change through writeOptions, setOptions and sync:layout)',
     write: async () => {
       await storeExampleLayout()

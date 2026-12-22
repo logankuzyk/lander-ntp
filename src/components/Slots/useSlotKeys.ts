@@ -15,7 +15,7 @@ import {
   putDown,
   type SpokenPlace,
 } from './keyAnnouncements'
-import { canTake, fromTop, type Place, placeOf, type Step, stepFrom } from './place'
+import { canTake, fromTop, othersIn, type Place, placeOf, type Step, stepFrom } from './place'
 import type { Drag } from './useSlotDrag'
 
 const STEPS: Record<string, Step | undefined> = {
@@ -94,9 +94,13 @@ export function useSlotKeys({ commit, inputOf, layout, reveal, show }: Options) 
       const held = current.current
       if (!held) return
       letGo(latest.current)
+      // The page may have scrolled along with it. Not when focus has gone to something else.
+      if (frameOf(document.activeElement)?.dataset.widgetId === held.id) {
+        reveal(latest.current, held.id)
+      }
       if (tell) setAnnouncement(putBack(held.name, spoken(held, held.from)))
     },
-    [letGo],
+    [letGo, reveal],
   )
 
   // Edit mode ending, or the Layout becoming unchangeable, puts a Widget in the air back.
@@ -107,10 +111,23 @@ export function useSlotKeys({ commit, inputOf, layout, reveal, show }: Options) 
   useEffect(() => {
     if (!editing) setAnnouncement('')
   }, [editing])
-  // The Widget in the air is gone from the Layout (another tab removed it): nothing to put down.
+  // The Layout changed under a Widget in the air (another tab or device saved it). If the Widget is
+  // gone there is nothing to put down; otherwise it stays at the place it has got to, in what the
+  // Layout is now.
   useEffect(() => {
-    if (current.current && !placeOf(layout, current.current.id)) cancel(false)
-  }, [layout, cancel])
+    const held = current.current
+    if (!held) return
+    const from = placeOf(layout, held.id)
+    if (!from) {
+      cancel(false)
+      return
+    }
+    const { index, slot } = held.place
+    const place = { index: Math.min(index, othersIn(layout, held.id, slot)), slot }
+    const now = move({ layout }, held.id, place.slot, place.index, () => true)
+    Object.assign(held, { from, next: now.ok ? now.layout : layout, place })
+    show(held.next, null, true)
+  }, [layout, cancel, show])
 
   const pickUp = (event: KeyboardEvent) => {
     const frame = frameOf(event.target)

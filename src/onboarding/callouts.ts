@@ -68,6 +68,8 @@ export type PageTourStop = CalloutBase & {
    * not do.
    */
   changes?: true
+  /** Said at the end of the body in Chrome alone, whose own bar it is about. */
+  inChrome?: string
   /** The body for a Layout that cannot be changed, where the usual one says to change it. */
   readOnlyBody?: string
   section?: undefined
@@ -91,6 +93,16 @@ export type PageTourStop = CalloutBase & {
 
 export type TourStop = PageTourStop | SettingsStop
 
+const EDIT_STOP: PageTourStop = {
+  body: COPY['tour-edit.body'],
+  id: 'tour-edit',
+  inChrome: COPY['tour-edit.chrome-bar'],
+  readOnlyBody: COPY['tour-edit.read-only-body'],
+  show: { adding: false, editing: false },
+  target: 'edit',
+  title: COPY['tour-edit.title'],
+}
+
 /**
  * The tour a new install is offered after the welcome, in order: edit mode and the Add menu on
  * the page, then the settings panel's Background (its own stop, drawn inside it). Three stops
@@ -98,14 +110,7 @@ export type TourStop = PageTourStop | SettingsStop
  * Photo details after Edit. The words are the owner's.
  */
 export const TOUR: readonly TourStop[] = [
-  {
-    body: COPY['tour-edit.body'],
-    id: 'tour-edit',
-    readOnlyBody: COPY['tour-edit.read-only-body'],
-    show: { adding: false, editing: false },
-    target: 'edit',
-    title: COPY['tour-edit.title'],
-  },
+  EDIT_STOP,
   {
     body: COPY['tour-add.body'],
     changes: true,
@@ -125,7 +130,8 @@ export const TOUR: readonly TourStop[] = [
 
 /** The update note's walk, including the photo-details stop that only makes sense on the page. */
 const NEWS_WALK: readonly TourStop[] = [
-  ...TOUR.slice(0, 1),
+  // Someone who has had the page for a while has met Chrome's bar already.
+  { ...EDIT_STOP, inChrome: undefined },
   {
     body: COPY['news-photo-details.body'],
     id: 'news-photo-details',

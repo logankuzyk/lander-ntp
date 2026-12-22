@@ -28,6 +28,7 @@ beforeEach(() => {
 
 afterEach(() => {
   vi.restoreAllMocks()
+  vi.unstubAllEnvs()
   vi.unstubAllGlobals()
   document.documentElement.removeAttribute('style')
 })
@@ -54,6 +55,7 @@ async function takeTour(stop?: string) {
 
 const STOPS = [
   ['Edit', COPY['tour-edit.title'], COPY['tour-edit.body'], '1 of 3'],
+  ['EditInFirefox', COPY['tour-edit.title'], COPY['tour-edit.body'], '1 of 3'],
   ['AddStop', COPY['tour-add.title'], COPY['tour-add.body'], '2 of 3'],
   ['BackgroundStop', COPY['tour-photos.title'], COPY['tour-photos.body'], '3 of 3'],
   ['Setup', COPY['tour-add.title'], COPY['tour-add.body'], '2 of 3'],
@@ -66,6 +68,8 @@ describe('the tour stories', () => {
   it.each(STOPS)(
     '%s is reached by the welcome and Next with its copy: %s, %s',
     async (name, wanted, body, count) => {
+      // Storybook's build reads the browser from the story; this one reads the environment.
+      if (name === 'EditInFirefox') vi.stubEnv('BROWSER', 'firefox')
       await seed(name)
       render(<App />)
 
@@ -74,6 +78,10 @@ describe('the tour stories', () => {
       expect(title()).toBe(wanted)
       expect(screen.getByRole('note').textContent).toContain(body)
       expect(progress()).toBe(count)
+      if (title() === COPY['tour-edit.title'] && name !== 'NewerLayout') {
+        const text = screen.getByRole('note').textContent
+        expect(text?.includes(COPY['tour-edit.chrome-bar'])).toBe(name === 'Edit')
+      }
       if (name === 'AddStop') {
         expect(screen.getByRole('note').textContent).toContain(COPY['tour-add.body'])
       }

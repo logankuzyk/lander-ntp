@@ -109,9 +109,11 @@ export function Slots({ commit, layout, onMeasure, page }: SlotsProps) {
       const root = viewport.current
       const place = placeOf(next, id)
       if (!root || !place) return
-      const { height, y } = arrangementOf(next).stacks[place.slot].items[place.index]!.box
-      const last = y + height + PAGE_MARGIN.y - root.clientHeight
-      root.scrollTop = Math.min(y - PAGE_MARGIN.y, Math.max(root.scrollTop, last))
+      const { height, width, x, y } = arrangementOf(next).stacks[place.slot].items[place.index]!.box
+      const bottom = y + height + PAGE_MARGIN.y - root.clientHeight
+      const right = x + width + PAGE_MARGIN.x - root.clientWidth
+      root.scrollTop = Math.min(y - PAGE_MARGIN.y, Math.max(root.scrollTop, bottom))
+      root.scrollLeft = Math.min(x - PAGE_MARGIN.x, Math.max(root.scrollLeft, right))
     },
     [arrangementOf],
   )

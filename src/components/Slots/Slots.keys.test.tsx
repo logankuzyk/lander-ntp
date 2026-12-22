@@ -183,6 +183,55 @@ describe('Slots, moving a Widget from the keyboard', () => {
     expect(at('a')).toEqual([20, 16])
   })
 
+  it('asks for room by its own size when another device has changed the stack it came from', () => {
+    HEIGHTS.a = 500
+    HEIGHTS.tall = 500
+    const { redraw } = draw(layoutOf(['b', 'top-left'], ['a', 'top-left'], ['tall', 'top-centre']))
+    pickUp('a')
+    redraw(layoutOf(['a', 'top-left'], ['tall', 'top-centre']))
+    press('ArrowRight')
+    // The middle column has 312 left: enough for what was before it in the stack, not for it.
+    expect(said()).toBe('Top right.')
+  })
+
+  it('keeps what another device has saved while it is up', () => {
+    const { commit, redraw } = draw(layoutOf(['a', 'top-left']))
+    pickUp('a')
+    press('ArrowRight')
+    redraw(layoutOf(['a', 'top-left'], ['new', 'bottom-left']))
+    expect(at('a')[0]).toBe(620)
+    press('Enter')
+    expect(order(commit.mock.calls[0]?.[0])).toEqual(['a@top-centre', 'new@bottom-left'])
+  })
+
+  it('has the area it has got to bright, not the one it came from', () => {
+    draw(layoutOf(['a', 'top-left']))
+    pickUp('a')
+    press('ArrowRight')
+    const bright = [...document.querySelectorAll<HTMLElement>('.slots__area')].map(
+      ({ dataset }) => dataset.target === 'true',
+    )
+    expect(bright.indexOf(true)).toBe(1)
+    expect(bright.filter(Boolean)).toHaveLength(1)
+  })
+
+  it('is not put down by the key that picked it up being held, nor by one an input method has', () => {
+    draw(layoutOf(['a', 'top-left']))
+    pickUp('a')
+    fireEvent.keyDown(frameOf('a'), { key: 'Enter', repeat: true })
+    fireEvent.keyDown(frameOf('a'), { isComposing: true, key: 'Enter' })
+    expect(areas()).toBe(9)
+  })
+
+  it('leaves focus where the person has put it since', () => {
+    const { commit, redraw } = draw(layoutOf(['a', 'top-left'], ['b', 'top-right']))
+    pickUp('a')
+    press('ArrowDown', 'Enter')
+    act(() => frameOf('b').focus())
+    redraw(commit.mock.calls[0]![0])
+    expect(document.activeElement).toBe(frameOf('b'))
+  })
+
   describe('putting it back', () => {
     const lifted = () => {
       const view = draw(layoutOf(['a', 'top-left'], ['b', 'top-right']))
@@ -217,6 +266,7 @@ describe('Slots, moving a Widget from the keyboard', () => {
     it('a press of the pointer does', () => {
       const { commit } = lifted()
       fireEvent.pointerDown(frameOf('a'))
+      expect(said()).toBe('Clock put back. Top left.')
       isBack(commit)
     })
 
@@ -298,5 +348,21 @@ describe('Slots, moving a Widget from the keyboard', () => {
     expect(root.scrollTop).toBe(1232 - 844)
     press('ArrowUp', 'ArrowUp')
     expect(root.scrollTop).toBe(0)
+
+    // And back to where it was, when it is put back from further down.
+    press('ArrowDown', 'ArrowDown', 'Escape')
+    expect(root.scrollTop).toBe(0)
+  })
+
+  it('scrolls across too, on a page wider than the window', () => {
+    vi.stubGlobal('innerWidth', 390)
+    vi.spyOn(HTMLElement.prototype, 'clientWidth', 'get').mockReturnValue(390)
+    // Three of 200 side by side need 360 and two gaps at the smallest scale: 448 with the margins.
+    draw(layoutOf(['a', 'top-left'], ['b', 'top-centre'], ['c', 'top-right']))
+    const root = document.querySelector<HTMLElement>('.slots')!
+    pickUp('a')
+    press('ArrowRight', 'ArrowRight')
+    expect(said()).toBe('Top right, first of two.')
+    expect(root.scrollLeft).toBeGreaterThan(0)
   })
 })

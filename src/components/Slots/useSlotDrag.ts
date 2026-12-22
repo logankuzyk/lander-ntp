@@ -148,10 +148,20 @@ export function useSlotDrag({
   }, [movable, cancel])
   useEffect(() => endPress, [endPress])
 
-  // The Widget being dragged is gone from the Layout (another tab removed it): nothing to drop.
+  // The Layout changed under a drag (another tab or device saved it). If the Widget is gone there is
+  // nothing to drop; otherwise the drag goes on from what the Layout is now, so that letting go
+  // does not put back what it was.
   useEffect(() => {
     const held = press.current
-    if (held && !held.cancelled && !placeOf(layout, held.id)) cancel()
+    if (!held || held.cancelled) return
+    const from = placeOf(layout, held.id)
+    if (!from) {
+      cancel()
+      return
+    }
+    held.from = from
+    held.next = layout
+    if (held.started) live.current.carryOn(held)
   }, [layout, cancel])
 
   const roomFor = (held: Press) => canTake(inputOf(latest.current), held.from)
@@ -190,6 +200,17 @@ export function useSlotDrag({
     setDrag((was) => (!was || was.target === target ? was : { ...was, target }))
   }
 
+  /** Marks the Slots with no room and follows the pointer, at the start and when the page changes. */
+  const carryOn = (held: Press) => {
+    const takes = roomFor(held)
+    setDrag({
+      full: SLOTS.filter((slot) => !takes(slot)),
+      id: held.id,
+      target: held.from.slot,
+    })
+    follow(held)
+  }
+
   /** Scrolls a page that scrolls while the pointer is held near its top or bottom. */
   const scrollAlong = () => {
     const held = press.current
@@ -224,8 +245,7 @@ export function useSlotDrag({
     // A landing still under way would hold it: the Widget is taken from where it is going.
     for (const animation of held.item.getAnimations?.() ?? []) animation.finish()
     held.item.classList.add('slots__item--lifted')
-    const takes = roomFor(held)
-    setDrag({ full: SLOTS.filter((slot) => !takes(slot)), id: held.id, target: from.slot })
+    carryOn(held)
     scrolling.current = requestAnimationFrame(() => live.current.scrollAlong())
   }
 
@@ -302,6 +322,10 @@ export function useSlotDrag({
     window.addEventListener('click', swallow, { capture: true, once: true })
     setTimeout(() => window.removeEventListener('click', swallow, true), 0)
     if (held.cancelled) return
+    // Asked again: what there is room for may have changed while the pointer was still.
+    held.x = event.clientX
+    held.y = event.clientY
+    follow(held)
     land(held, held.next)
     if (held.next !== latest.current) commit?.(held.next)
   }
@@ -315,8 +339,15 @@ export function useSlotDrag({
   }
 
   // What the document's listeners call: the latest render's, which close over nothing but refs.
-  const live = useRef({ move: onPointerMove, scrollAlong, stop: onPointerCancel, up: onPointerUp })
-  live.current = { move: onPointerMove, scrollAlong, stop: onPointerCancel, up: onPointerUp }
+  const calls = {
+    carryOn,
+    move: onPointerMove,
+    scrollAlong,
+    stop: onPointerCancel,
+    up: onPointerUp,
+  }
+  const live = useRef(calls)
+  live.current = calls
 
   // The Widget lost the pointer while it was down (it was taken out of the page). Only its own: a
   // touch is held by whatever it fell on, and taking it for the Widget lets go of that first.
