@@ -225,6 +225,7 @@ export function PageTour({
         onDismiss={dismiss}
         onEscape={dismiss}
         progress={`${stop.number} of ${plan.total}`}
+        takesLostFocus
         target={stop.target}
         title={stop.title}
       />

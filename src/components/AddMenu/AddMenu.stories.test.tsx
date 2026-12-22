@@ -50,7 +50,7 @@ describe('the Add menu stories', () => {
 
     const menu = await openMenu()
 
-    await waitFor(() => expect(menu.querySelectorAll('.new-mark')).toHaveLength(3))
+    await waitFor(() => expect(menu.querySelectorAll('.new-mark')).toHaveLength(4))
     expect(
       within(menu).getByRole('menuitem', { name: 'Weather' }).querySelector('.new-mark'),
     ).toBeNull()
@@ -62,10 +62,11 @@ describe('the Add menu stories', () => {
         'date',
         'analog-clock',
         'bookmarks',
+        'quick-dial',
       ]),
     )
     expect(write).toHaveBeenCalledTimes(1)
-    expect(menu.querySelectorAll('.new-mark')).toHaveLength(3)
+    expect(menu.querySelectorAll('.new-mark')).toHaveLength(4)
 
     fireEvent.click(screen.getByRole('button', { name: 'Add' }))
     fireEvent.click(screen.getByRole('button', { name: 'Add' }))

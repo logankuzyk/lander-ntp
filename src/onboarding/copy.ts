@@ -10,14 +10,14 @@ export const COPY = {
   'news-background.title': 'Solid colour backgrounds',
   // Update note at the Edit button, shown once to existing installs; 16rem maximum.
   'news-layout.body':
-    'Move, resize and add widgets in edit mode. Clock and Weather options are on the widgets now.',
+    'Add, remove and drag widgets in edit mode, with four new ones to choose from.',
 
   // Update note at the Edit button, shown once to existing installs; 16rem maximum.
-  'news-layout.title': 'Your page’s layout is now fully customizable',
-  // Update walk, beside Edit with photo details open; 16rem maximum.
+  'news-layout.title': 'Your layout is now fully customizable',
+  // Update walk, beside the open photo details; 16rem maximum.
   'news-photo-details.body':
     'Open photo details to see the camera settings and location of each photo.',
-  // Update walk, beside Edit after the update note's action; 16rem maximum.
+  // Update walk, beside the open photo details; 16rem maximum.
   'news-photo-details.title': 'Photo details',
   // Update walk, beside the photo-details heart; 16rem maximum.
   'news-photo-heart.body':
@@ -25,15 +25,10 @@ export const COPY = {
   // Update walk, beside the photo-details heart; 16rem maximum.
   'news-photo-heart.title': 'Favourite photos',
   // Update walk, beside the first Add menu item; 16rem maximum.
-  'news-widgets-add.body': 'Date, Analog clock and Bookmarks. Add one wherever it fits.',
+  'news-widgets-add.body':
+    'Date, Analog clock, Bookmarks, and Quick dial. Add one wherever it fits.',
   // Update walk, beside the first Add menu item; 16rem maximum.
-  'news-widgets-add.title': 'Three new widgets',
-  // Update note at Edit about Widgets and Background; shown once; 16rem maximum.
-  'news-widgets.body':
-    'Added Date, Analog clock and Bookmarks widgets, and solid colour backgrounds. Save favourite photos with the heart.',
-
-  // Update note at Edit about the new Widgets; shown once; 16rem maximum.
-  'news-widgets.title': 'New widgets and backgrounds',
+  'news-widgets-add.title': 'Four new widgets',
   // Action on a one-step update note; button-sized.
   'news.got-it': 'Got it',
   // Action on an update note with a walk; button-sized.
@@ -45,7 +40,7 @@ export const COPY = {
   // New install tour, beside the first Add menu item while Edit mode is on; 16rem maximum.
   'tour-add.title': 'Add a widget',
   // New install and update walk, beside Edit before Edit mode begins; 16rem maximum.
-  'tour-edit.body': 'Press Edit to move, resize, add and remove widgets.',
+  'tour-edit.body': 'Press Edit to add, remove, or drag widgets.',
   // New install tour in Chrome, at the end of the Edit stop, which is just over the bar Chrome can
   // draw under the page; 16rem maximum.
   'tour-edit.chrome-bar':

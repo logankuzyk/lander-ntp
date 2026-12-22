@@ -82,7 +82,9 @@ describe('App, with the update note about the Layout', () => {
 
     const details = await screen.findByRole('dialog', { name: 'Photo details' })
     expect(screen.getByRole('note')).toBeTruthy()
-    expect(document.activeElement).toBe(screen.getByRole('button', { name: COPY['tour.next'] }))
+    await waitFor(() =>
+      expect(document.activeElement).toBe(screen.getByRole('button', { name: COPY['tour.next'] })),
+    )
 
     fireEvent.click(screen.getByRole('button', { name: 'Photo details' }))
     await waitFor(() => expect(screen.queryByRole('dialog', { name: 'Photo details' })).toBeNull())
@@ -118,7 +120,7 @@ describe('App, with the update note about the Layout', () => {
     expect(container.querySelector('.slots')).not.toBeNull()
   })
 
-  it('starts its walk, then shows the Widgets and backgrounds note once', async () => {
+  it('starts its walk, and is shown once', async () => {
     await seedPage(PAGE_SEEDS.layoutNewsClockAndWeather)
     const { unmount } = render(<App />)
     const edit = screen.getByRole('button', { name: 'Edit' })
@@ -133,22 +135,11 @@ describe('App, with the update note about the Layout', () => {
       within(screen.getByRole('note')).getByRole('button', { name: COPY['callout.dismiss'] }),
     )
 
-    expect(await screen.findByText(COPY['news-widgets.title'])).toBeTruthy()
+    await waitFor(() => expect(screen.queryByRole('note')).toBeNull())
     await waitFor(async () =>
       expect((await onboardingItem.getValue())?.dismissed).toEqual(['layout']),
     )
     expect(edit.getAttribute('aria-pressed')).toBe('false')
-
-    fireEvent.click(
-      within(screen.getByRole('note')).getByRole('button', { name: COPY['callout.dismiss'] }),
-    )
-    await waitFor(() => expect(screen.queryByRole('note')).toBeNull())
-    await waitFor(async () =>
-      expect((await onboardingItem.getValue())?.dismissed).toEqual([
-        'layout',
-        'widgets-and-backgrounds',
-      ]),
-    )
 
     // Once each: another tab does not show it again.
     unmount()
@@ -179,9 +170,7 @@ describe('App, with the update note about the Layout', () => {
   it('closes the settings on a press outside its walk’s last stop, with no warning', async () => {
     await seedPage(PAGE_SEEDS.layoutNewsClockAndWeather)
     render(<App />)
-    fireEvent.click(await screen.findByRole('button', { name: COPY['callout.dismiss'] }))
-    await screen.findByText(COPY['news-widgets.title'])
-    fireEvent.click(screen.getByRole('button', { name: COPY['news.show-me'] }))
+    fireEvent.click(await screen.findByRole('button', { name: COPY['news.show-me'] }))
     const heading = () => screen.queryByRole('note')?.querySelector('strong')?.textContent
     while (!screen.queryByRole('dialog', { name: 'Settings' })) {
       const before = heading()
@@ -205,7 +194,7 @@ describe('App, with the update note about the Layout', () => {
 
     fireEvent.click(await screen.findByRole('button', { name: COPY['callout.dismiss'] }))
 
-    expect(await screen.findByText(COPY['news-widgets.title'])).toBeTruthy()
+    await waitFor(() => expect(screen.queryByRole('note')).toBeNull())
     expect((await onboardingItem.getValue())?.dismissed).toEqual(['layout'])
     expect(screen.getByRole('button', { name: 'Edit' }).getAttribute('aria-pressed')).toBe('false')
   })

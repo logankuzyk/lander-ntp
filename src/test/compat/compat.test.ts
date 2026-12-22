@@ -411,17 +411,17 @@ const PHASE_3_WRITES = [
   {
     expectedChangedKeys: ['onboarding'],
     expectedOnboarding: {
-      dismissed: [...SEED_ONBOARDING.dismissed, 'widgets-and-backgrounds'],
+      dismissed: [...SEED_ONBOARDING.dismissed, 'layout'],
       welcomed: SEED_ONBOARDING.welcomed,
     },
     expectedType: undefined,
-    name: 'dismiss the Widgets and backgrounds note through onboarding; v0.2.3 keeps every field and id',
+    name: 'dismiss the 0.3.0 note through onboarding; v0.2.3 keeps every field and id',
     write: async () => {
       await settingsItem.setValue(SEED)
       await onboardingItem.setValue(SEED_ONBOARDING)
       const before = await fakeBrowser.storage.sync.get(null)
-      const note = NEWS.find(({ id }) => id === 'widgets-and-backgrounds')
-      if (!note) throw new Error('the news has the Widgets and backgrounds update note')
+      const note = NEWS.find(({ id }) => id === 'layout')
+      if (!note) throw new Error('the news has the 0.3.0 update note')
       await changeOnboarding((record) => dismissNews(record, note.id))()
       return { after: await fakeBrowser.storage.sync.get(null), before }
     },
@@ -429,16 +429,18 @@ const PHASE_3_WRITES = [
   {
     expectedChangedKeys: ['onboarding'],
     expectedOnboarding: {
-      dismissed: [...SEED_ONBOARDING.dismissed, 'date', 'analog-clock', 'bookmarks'],
+      dismissed: [...SEED_ONBOARDING.dismissed, 'date', 'analog-clock', 'bookmarks', 'quick-dial'],
       welcomed: SEED_ONBOARDING.welcomed,
     },
     expectedType: undefined,
-    name: 'open Add and record the three new Widget marks as ids only; v0.2.3 keeps the record',
+    name: 'open Add and record the four new Widget marks as ids only; v0.2.3 keeps the record',
     write: async () => {
       await settingsItem.setValue(SEED)
       await onboardingItem.setValue(SEED_ONBOARDING)
       const before = await fakeBrowser.storage.sync.get(null)
-      await recordSeen(MARKS.filter((id) => ['analog-clock', 'bookmarks', 'date'].includes(id)))
+      await recordSeen(
+        MARKS.filter((id) => ['analog-clock', 'bookmarks', 'date', 'quick-dial'].includes(id)),
+      )
       return { after: await fakeBrowser.storage.sync.get(null), before }
     },
   },
@@ -899,9 +901,11 @@ const PHASE_2_WRITES: PhaseTwoWrite[] = [
   {
     name: 'see the Add menu marks (all unseen new Widget IDs gained in one onboarding write)',
     onboardingOnly: true,
-    seenIds: MARKS.filter((id) => ['analog-clock', 'bookmarks', 'date'].includes(id)),
+    seenIds: MARKS.filter((id) => ['analog-clock', 'bookmarks', 'date', 'quick-dial'].includes(id)),
     write: async () => {
-      await recordSeen(MARKS.filter((id) => ['analog-clock', 'bookmarks', 'date'].includes(id)))
+      await recordSeen(
+        MARKS.filter((id) => ['analog-clock', 'bookmarks', 'date', 'quick-dial'].includes(id)),
+      )
     },
   },
   {

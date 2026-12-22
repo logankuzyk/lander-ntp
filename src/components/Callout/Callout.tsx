@@ -1,3 +1,5 @@
+import { useEffect, useRef } from 'preact/hooks'
+
 import { CloseIcon } from '@/components/Popover/CloseIcon'
 import type { Layout } from '@/layout/slots'
 import { COPY } from '@/onboarding/copy'
@@ -23,6 +25,11 @@ type CalloutProps = {
   /** Where this is in a run of them, e.g. "2 of 4". */
   progress?: string
   /**
+   * For a run of them: focus goes to the button when the note is drawn and nothing has it. A note is
+   * taken away while its target is, and the button that had focus with it.
+   */
+  takesLostFocus?: boolean
+  /**
    * A thing on the page to sit beside, with a pointer at it (see `CalloutTarget`). The callout
    * is drawn only while the target is: with it missing or hidden, nothing is on the page. Not
    * with `class`: a callout with a target is placed by script, and the styles' modifier is for
@@ -37,7 +44,8 @@ type CalloutProps = {
  * fades in, and fades out before either button does its work.
  *
  * With a `target` it is placed beside that thing on the page (see `useBeside`), and it keeps
- * its place in the document: it takes no focus, is not announced as it comes, and is as far
+ * its place in the document: it takes no focus (but see `takesLostFocus`), is not announced as it
+ * comes, and is as far
  * from the thing it points at in the Tab order as the page puts it. Without one it sits where
  * its `class` puts it.
  */
@@ -49,11 +57,18 @@ export function Callout({
   onDismiss,
   onEscape,
   progress,
+  takesLostFocus = false,
   target,
   title,
 }: CalloutProps) {
   const { leave, leaving } = useLeave()
   const { present, ref } = useBeside(target, layout)
+  const button = useRef<HTMLButtonElement>(null)
+  useEffect(() => {
+    const focused = document.activeElement
+    if (present && takesLostFocus && (!focused || focused === document.body))
+      button.current?.focus()
+  }, [present, takesLostFocus])
   if (!present) return null
   const classes = [
     'callout',
@@ -95,6 +110,7 @@ export function Callout({
             event.stopPropagation()
             onEscape()
           }}
+          ref={button}
           type="button"
         >
           {action.label}
