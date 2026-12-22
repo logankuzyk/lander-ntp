@@ -28,3 +28,14 @@ export function widgetBox(id: string): HTMLElement | null {
     ) ?? null
   )
 }
+
+/**
+ * Where a person is with a Widget, to give focus to: its row while the settings list it, and else
+ * its box, which only takes focus in edit mode.
+ */
+export function widgetStop(id: string): HTMLElement | null {
+  const row = [...document.querySelectorAll<HTMLElement>('[data-widget-row]')].find(
+    ({ dataset }) => dataset.widgetRow === id,
+  )
+  return row?.querySelector<HTMLElement>('button') ?? widgetBox(id)
+}

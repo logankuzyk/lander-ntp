@@ -1,7 +1,11 @@
 import type { Meta, StoryObj } from '@storybook/preact-vite'
+import { expect, userEvent, waitFor } from 'storybook/test'
 
 import { App } from '@/entrypoints/newtab/App'
+import { add } from '@/layout/slots'
+import { layoutItem } from '@/layout/storage'
 import { PAGE_SEEDS, seedPage } from '@/test/seed'
+import { dateDefinition } from '@/widgets/Date/definition'
 
 import { openOptions, startEditing } from '../../.storybook/startEditing'
 
@@ -32,12 +36,44 @@ function sendNothing() {
 /** The Clock in the middle: its three switches open to its right, the Clock in view. */
 export const ClockBeside: Story = {
   beforeEach: async () => {
-    await seedPage(PAGE_SEEDS.gridUpdatedClockAndWeather)
+    await seedPage(PAGE_SEEDS.slotsUpdatedClockAndWeather)
     return sendNothing()
   },
   play: async ({ canvasElement }) => {
     const canvas = await startEditing(canvasElement)
     await openOptions(canvas, 'Clock')
+  },
+}
+
+/** The Clock made Large from its options, which stay open beside it as it grows. */
+export const PickLarge: Story = {
+  beforeEach: async () => {
+    await seedPage(PAGE_SEEDS.slotsUpdatedClockAndWeather)
+    return sendNothing()
+  },
+  play: async ({ canvasElement }) => {
+    const canvas = await startEditing(canvasElement)
+    await openOptions(canvas, 'Clock')
+    await userEvent.click(canvas.getByRole('combobox', { name: 'Size' }))
+    await userEvent.click(await canvas.findByRole('option', { name: 'Large' }))
+    await waitFor(() => expect(canvas.getByRole('group', { name: 'Clock' }).dataset.size).toBe('L'))
+  },
+}
+
+/** All five Date options beside a Date added to the stored Layout; no source or network request. */
+export const Date: Story = {
+  beforeEach: async () => {
+    await seedPage(PAGE_SEEDS.optionsWeatherBeside)
+    const layout = await layoutItem.getValue()
+    if (!layout) throw new Error('the seeded Layout is missing')
+    const added = add({ layout }, dateDefinition.type, () => true)
+    if (!added.ok) throw new Error(`the Date add was refused: ${added.reason}`)
+    await layoutItem.setValue(added.layout)
+    return sendNothing()
+  },
+  play: async ({ canvasElement }) => {
+    const canvas = await startEditing(canvasElement)
+    await openOptions(canvas, 'Date')
   },
 }
 
@@ -56,7 +92,7 @@ export const WeatherBeside: Story = {
 /** A Weather at the right edge (where an update puts it): the popover flips to its left. */
 export const WeatherFlipped: Story = {
   beforeEach: async () => {
-    await seedPage(PAGE_SEEDS.gridUpdatedClockAndWeather)
+    await seedPage(PAGE_SEEDS.slotsUpdatedClockAndWeather)
     return sendNothing()
   },
   play: async ({ canvasElement }) => {

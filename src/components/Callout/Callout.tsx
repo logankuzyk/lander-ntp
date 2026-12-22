@@ -1,5 +1,8 @@
+import { useEffect, useRef } from 'preact/hooks'
+
 import { CloseIcon } from '@/components/Popover/CloseIcon'
-import type { Layout } from '@/layout/types'
+import type { Layout } from '@/layout/slots'
+import { COPY } from '@/onboarding/copy'
 import type { CalloutTarget } from '@/onboarding/target'
 import { useLeave } from '@/onboarding/useLeave'
 
@@ -17,8 +20,15 @@ type CalloutProps = {
    */
   layout?: Layout
   onDismiss: () => void
+  /** Escape on this note, when the Walk gives it a direct end action. */
+  onEscape?: () => void
   /** Where this is in a run of them, e.g. "2 of 4". */
   progress?: string
+  /**
+   * For a run of them: focus goes to the button when the note is drawn and nothing has it. A note is
+   * taken away while its target is, and the button that had focus with it.
+   */
+  takesLostFocus?: boolean
   /**
    * A thing on the page to sit beside, with a pointer at it (see `CalloutTarget`). The callout
    * is drawn only while the target is: with it missing or hidden, nothing is on the page. Not
@@ -34,7 +44,8 @@ type CalloutProps = {
  * fades in, and fades out before either button does its work.
  *
  * With a `target` it is placed beside that thing on the page (see `useBeside`), and it keeps
- * its place in the document: it takes no focus, is not announced as it comes, and is as far
+ * its place in the document: it takes no focus (but see `takesLostFocus`), is not announced as it
+ * comes, and is as far
  * from the thing it points at in the Tab order as the page puts it. Without one it sits where
  * its `class` puts it.
  */
@@ -44,12 +55,20 @@ export function Callout({
   class: placement,
   layout,
   onDismiss,
+  onEscape,
   progress,
+  takesLostFocus = false,
   target,
   title,
 }: CalloutProps) {
   const { leave, leaving } = useLeave()
   const { present, ref } = useBeside(target, layout)
+  const button = useRef<HTMLButtonElement>(null)
+  useEffect(() => {
+    const focused = document.activeElement
+    if (present && takesLostFocus && (!focused || focused === document.body))
+      button.current?.focus()
+  }, [present, takesLostFocus])
   if (!present) return null
   const classes = [
     'callout',
@@ -65,9 +84,15 @@ export function Callout({
       <div class="callout__header">
         <strong>{title}</strong>
         <button
-          aria-label="Dismiss"
+          aria-label={COPY['callout.dismiss']}
           class="popover__close"
           onClick={() => leave(onDismiss)}
+          onKeyDown={(event) => {
+            if (event.key !== 'Escape' || !onEscape) return
+            event.preventDefault()
+            event.stopPropagation()
+            onEscape()
+          }}
           type="button"
         >
           <CloseIcon />
@@ -76,7 +101,18 @@ export function Callout({
       <p>{body}</p>
       <div class="callout__footer">
         {progress && <span class="callout__progress">{progress}</span>}
-        <button class="callout__action" onClick={() => leave(action.onClick)} type="button">
+        <button
+          class="callout__action"
+          onClick={() => leave(action.onClick)}
+          onKeyDown={(event) => {
+            if (event.key !== 'Escape' || !onEscape) return
+            event.preventDefault()
+            event.stopPropagation()
+            onEscape()
+          }}
+          ref={button}
+          type="button"
+        >
           {action.label}
         </button>
       </div>

@@ -52,8 +52,14 @@ export function usePopover(
     // On press rather than click, so a drag that starts inside (selecting text, say) and ends
     // outside doesn't close it.
     const onPointerDown = (event: PointerEvent) => {
+      if (event.button !== 0) return
       const target = event.target
-      if (!(target instanceof Element) || container.current?.contains(target)) return
+      if (
+        !(target instanceof Element) ||
+        container.current?.contains(target) ||
+        target.closest('.callout, .welcome')
+      )
+        return
       // Toggles close the popover themselves; closing it here too would open it again.
       if (target.closest('[data-popover-toggle]')) return
       onClose()

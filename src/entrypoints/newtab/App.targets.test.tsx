@@ -2,10 +2,11 @@ import { fireEvent, render, screen, waitFor, within } from '@testing-library/pre
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { fakeBrowser } from 'wxt/testing/fake-browser'
 
-import { checkLayout } from '@/layout/check'
+import type { Slot } from '@/layout/slots'
+import { checkLayout } from '@/layout/slots'
 import { layoutItem } from '@/layout/storage'
-import type { StoredLayout } from '@/layout/types'
 import type { CalloutInfo } from '@/onboarding/callouts'
+import { COPY } from '@/onboarding/copy'
 import { onboardingItem } from '@/onboarding/storage'
 import { makePlace } from '@/test/fixtures'
 import { PAGE_SEEDS, seedPage } from '@/test/seed'
@@ -48,9 +49,9 @@ beforeEach(async () => {
   vi.stubGlobal('fetch', vi.fn().mockRejectedValue(new TypeError('Failed to fetch')))
   vi.stubGlobal('innerWidth', 1440)
   vi.stubGlobal('innerHeight', 900)
-  // A page that has been seen before: no welcome, and the Clock and the Weather on the Grid.
+  // A page that has been seen before: no welcome, and the Clock and the Weather on the page.
   await seedPage({
-    ...PAGE_SEEDS.gridUpdatedClockAndWeather,
+    ...PAGE_SEEDS.slotsUpdatedClockAndWeather,
     onboarding: { dismissed: [], welcomed: true },
   })
   draw()
@@ -76,14 +77,14 @@ describe('App, with news that points at the page', () => {
     expect(note.style.top).toBe(`${834 - 12 - 140}px`)
   })
 
-  it('is before the Grid and the Bottom bar in the Tab order, and takes no focus', async () => {
+  it('is before the Widgets and the Bottom bar in the Tab order, and takes no focus', async () => {
     news.current = [AT_EDIT]
     const { container } = render(<App />)
 
     const note = await screen.findByRole('note')
     const grid = await waitFor(() => {
-      const found = container.querySelector('.grid')
-      if (!found) throw new Error('no Grid yet')
+      const found = container.querySelector('.slots')
+      if (!found) throw new Error('nothing drawn yet')
       return found
     })
     const edit = screen.getByRole('button', { name: 'Edit' })
@@ -96,7 +97,9 @@ describe('App, with news that points at the page', () => {
     news.current = [AT_EDIT]
     const { unmount } = render(<App />)
 
-    fireEvent.click(within(await screen.findByRole('note')).getByRole('button', { name: 'Got it' }))
+    fireEvent.click(
+      within(await screen.findByRole('note')).getByRole('button', { name: COPY['news.got-it'] }),
+    )
 
     await waitFor(() => expect(screen.queryByRole('note')).toBeNull())
     expect((await onboardingItem.getValue())?.dismissed).toEqual(['at-edit'])
@@ -113,7 +116,7 @@ describe('App, with news that points at the page', () => {
     const first = await screen.findByRole('note')
     expect(first.textContent).toContain('Edit mode')
 
-    fireEvent.click(within(first).getByRole('button', { name: 'Got it' }))
+    fireEvent.click(within(first).getByRole('button', { name: COPY['news.got-it'] }))
 
     const second = await screen.findByText('Edit mode, again')
     const secondNote = second.closest('[role="note"]')
@@ -127,7 +130,7 @@ describe('App, with news that points at the page', () => {
     await onboardingItem.setValue({ dismissed: ['seen-before'], welcomed: true })
     render(<App />)
 
-    fireEvent.click(await screen.findByRole('button', { name: 'Dismiss' }))
+    fireEvent.click(await screen.findByRole('button', { name: COPY['callout.dismiss'] }))
 
     await waitFor(async () =>
       expect(await onboardingItem.getValue()).toEqual({
@@ -181,7 +184,7 @@ describe('App, with news that points at the page', () => {
     expect(screen.queryByRole('note')).toBeNull()
   })
 
-  it.each(['Dismiss', 'Got it'])(
+  it.each([COPY['callout.dismiss'], COPY['news.got-it']])(
     'writes only the id it was dismissed by, with %s: nothing else of the synced settings',
     async (button) => {
       news.current = [AT_EDIT]
@@ -202,34 +205,29 @@ describe('App, with news that points at the page', () => {
   )
 
   it('follows a Widget the Layout moves, with nothing but its place changing', async () => {
-    const weatherAt = (col: number): StoredLayout => ({
-      v: 1,
+    const weatherIn = (slot: Slot) => ({
+      v: 2,
       widgets: [
         {
-          col,
-          h: 2,
           id: 'weather1',
           options: { place: makePlace(), unit: 'celsius' },
-          row: 1,
+          slot,
           type: 'weather',
-          w: 2,
         },
       ],
     })
     news.current = [{ ...AT_EDIT, id: 'at-weather', target: 'widget:weather' }]
     await seedPage({
-      ...PAGE_SEEDS.gridUpdatedClockAndWeather,
-      layout: weatherAt(11),
+      ...PAGE_SEEDS.slotsUpdatedClockAndWeather,
+      layout: weatherIn('top-right'),
       onboarding: { dismissed: [], welcomed: true },
     })
-    // The box is drawn where its grid column says: the test DOM has no grid to lay it out.
+    // The test DOM lays nothing out: the box is said to be on the side its Slot is on.
     vi.spyOn(HTMLElement.prototype, 'getBoundingClientRect').mockImplementation(function (
       this: HTMLElement,
     ) {
-      const col = Number.parseInt(this.style.gridColumn, 10)
-      return this.classList.contains('widget-box')
-        ? new DOMRect(col * 100, 100, 200, 100)
-        : new DOMRect(1100, 834, 40, 40)
+      if (!this.classList.contains('widget-box')) return new DOMRect(1100, 834, 40, 40)
+      return new DOMRect(this.dataset.slot === 'top-right' ? 1100 : 300, 100, 200, 100)
     })
     // With the page's own word that something was added or taken away out of the way, so that
     // the Layout alone is what moves the callout: a Widget's place is a style, not an element.
@@ -245,25 +243,25 @@ describe('App, with news that points at the page', () => {
     )
     render(<App />)
     const note = await screen.findByRole('note')
-    // No room on its right at column 11: to its left.
+    // No room on its right: to its left.
     expect(note.dataset.side).toBe('left')
     const before = note.style.left
 
-    await layoutItem.setValue(checkLayout(weatherAt(3)))
+    await layoutItem.setValue(checkLayout(weatherIn('top-left')))
 
     await waitFor(() => expect(note.dataset.side).toBe('right'))
     expect(note.style.left).not.toBe(before)
-    expect(note.style.left).toBe(`${3 * 100 + 200 + 12}px`)
+    expect(note.style.left).toBe(`${300 + 200 + 12}px`)
   })
 
-  it('has the news about the settings before the Grid too, where a keyboard comes to it first', async () => {
+  it('has the news about the settings before the Widgets too, where a keyboard comes to it first', async () => {
     news.current = [{ body: 'See it here.', id: 'at-settings', section: 'general', title: 'New' }]
     const { container } = render(<App />)
 
     const note = await screen.findByRole('note')
     const grid = await waitFor(() => {
-      const found = container.querySelector('.grid')
-      if (!found) throw new Error('no Grid yet')
+      const found = container.querySelector('.slots')
+      if (!found) throw new Error('nothing drawn yet')
       return found
     })
     expect(note.compareDocumentPosition(grid) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()

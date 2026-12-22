@@ -2,6 +2,7 @@ import type { Meta, StoryObj } from '@storybook/preact-vite'
 import { expect, userEvent, waitFor, within } from 'storybook/test'
 
 import { App } from '@/entrypoints/newtab/App'
+import { COPY } from '@/onboarding/copy'
 import { PAGE_SEEDS, seedPage } from '@/test/seed'
 
 // The note an update from v0.2.3 shows once, at the Edit button: the real `NEWS` entry, drawn by
@@ -10,7 +11,7 @@ import { PAGE_SEEDS, seedPage } from '@/test/seed'
 // 1440 by 900, 1366 by 768 and a phone's 390 by 800. The words are the owner's call (LR-108).
 const meta = {
   component: App,
-  title: 'Callout/UpdateNote',
+  title: 'Onboarding copy/Update note',
 } satisfies Meta<typeof App>
 export default meta
 
@@ -53,7 +54,7 @@ export const WeatherOnly: Story = {
 }
 
 /**
- * Both off: an empty Grid over the photo, as before. The note is the same one, and says Add
+ * Both off: an empty page over the photo, as before. The note is the same one, and says Add
  * brings widgets back.
  */
 export const BothOff: Story = {
@@ -63,17 +64,18 @@ export const BothOff: Story = {
   },
 }
 
-/** After "Show me": the page is in edit mode, the note is gone, and Done has focus. */
-export const AfterShowMe: Story = {
+/** After "Show me": the first walk stop is beside Edit and the page has not changed. */
+export const WalkFirstStop: Story = {
   beforeEach: async () => {
     await seedPage(PAGE_SEEDS.layoutNewsClockAndWeather)
     return sendNothing()
   },
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement)
-    await userEvent.click(await canvas.findByRole('button', { name: 'Show me' }))
-    await waitFor(() => expect(canvas.queryByRole('note')).toBeNull())
-    await expect(canvas.getByRole('button', { name: 'Done' })).toHaveFocus()
+    await userEvent.click(await canvas.findByRole('button', { name: COPY['news.show-me'] }))
+    await expect(await canvas.findByText(COPY['tour-edit.title'])).toBeInTheDocument()
+    await expect(canvas.getByRole('button', { name: COPY['tour.next'] })).toBeInTheDocument()
+    await expect(canvas.queryByRole('button', { name: COPY['tour.done'] })).not.toBeInTheDocument()
   },
 }
 
@@ -85,7 +87,7 @@ export const NewInstallNoNote: Story = {
   beforeEach: () => seedPage(PAGE_SEEDS.newInstall),
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement)
-    await userEvent.click(await canvas.findByRole('button', { name: 'Skip' }))
+    await userEvent.click(await canvas.findByRole('button', { name: COPY['welcome.skip'] }))
     await waitFor(() => expect(canvas.queryByRole('dialog')).toBeNull())
     await expect(canvas.queryByRole('note')).toBeNull()
   },

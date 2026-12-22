@@ -2,8 +2,9 @@ import { fireEvent, render, screen } from '@testing-library/preact'
 import { describe, expect, it, vi } from 'vitest'
 
 import { EditModeProvider, useEditMode } from '@/components/EditMode/useEditMode'
-import { checkLayout } from '@/layout/check'
-import type { Layout } from '@/layout/types'
+import type { Slot } from '@/layout/slots'
+import { checkLayout } from '@/layout/slots'
+import type { Layout } from '@/layout/slots'
 
 import { OptionsPopoverProvider, useOptionsPopover } from './useOptionsPopover'
 
@@ -12,15 +13,17 @@ import { OptionsPopoverProvider, useOptionsPopover } from './useOptionsPopover'
 // without a control that would never make that call (none calls `onChange` with what is stored).
 vi.mock('./OptionsForm', async () => {
   const { h } = await import('preact')
+  const { useState } = await import('preact/hooks')
   return {
     OptionsForm: ({
       onChange,
       options,
     }: {
-      onChange: (options: Record<string, unknown>) => void
+      onChange: (options: Record<string, unknown>) => boolean | Promise<boolean> | void
       options: Record<string, unknown>
-    }) =>
-      h(
+    }) => {
+      const [outcome, setOutcome] = useState('pending')
+      return h(
         'div',
         null,
         h('button', { onClick: () => onChange({ ...options }), type: 'button' }, 'same'),
@@ -42,29 +45,36 @@ vi.mock('./OptionsForm', async () => {
           },
           'both',
         ),
-      ),
+        h(
+          'button',
+          {
+            onClick: async () => setOutcome(String(await onChange({ ...options, showDate: true }))),
+            type: 'button',
+          },
+          'outcome',
+        ),
+        h('output', null, outcome),
+      )
+    },
   }
 })
 
-const clock = (id: string, col: number, row = 4) => ({
-  col,
-  h: 2,
+const clock = (id: string, slot: Slot) => ({
   id,
   options: { showDate: false, showSeconds: false },
-  row,
+  slot,
   type: 'clock',
-  w: 4,
 })
 
-const layoutOf = (...ids: [string, number][]): Layout =>
-  checkLayout({ v: 1, widgets: ids.map(([id, col]) => clock(id, col)) })
+const layoutOf = (...ids: [string, Slot][]): Layout =>
+  checkLayout({ v: 2, widgets: ids.map(([id, slot]) => clock(id, slot)) })
 
-const ONE = layoutOf(['clock0aa', 5])
+const ONE = layoutOf(['clock0aa', 'middle-centre'])
 const NONE = layoutOf()
 
 type HarnessProps = {
   canChange?: boolean
-  commit?: (next: Layout) => void
+  commit?: (next: Layout) => Promise<string> | void
   layout?: Layout
   loaded?: boolean
   onOpen?: () => void
@@ -118,6 +128,20 @@ const isOpen = () => screen.queryByRole('dialog') !== null
 
 describe('OptionsPopoverProvider', () => {
   describe('what a change commits', () => {
+    it('commits a size in one save, and leaves Medium unsaid', () => {
+      const commit = vi.fn()
+      render(harness({ commit }))
+      press('open')
+
+      fireEvent.click(screen.getByRole('combobox', { name: 'Size' }))
+      fireEvent.click(screen.getByRole('option', { name: 'Small' }))
+
+      expect(commit).toHaveBeenCalledTimes(1)
+      const [next] = commit.mock.calls[0] as [Layout]
+      const [widget] = next.widgets
+      expect(widget?.kind === 'known' && widget.placed).toMatchObject({ size: 'S' })
+    })
+
     it('commits the Layout with the change made, once', () => {
       const commit = vi.fn()
       render(harness({ commit }))
@@ -154,6 +178,19 @@ describe('OptionsPopoverProvider', () => {
       expect(commit).not.toHaveBeenCalled()
     })
 
+    it('keeps the Size control disabled before the stored Layout has arrived', () => {
+      const commit = vi.fn()
+      render(harness({ commit, loaded: false }))
+      press('open')
+
+      const size = screen.getByRole('combobox', { name: 'Size' }) as HTMLButtonElement
+      expect(size.disabled).toBe(true)
+      fireEvent.click(size)
+
+      expect(screen.queryByRole('option', { name: 'Small' })).toBeNull()
+      expect(commit).not.toHaveBeenCalled()
+    })
+
     it('commits nothing while the Layout may not be changed', () => {
       const commit = vi.fn()
       render(harness({ canChange: false, commit }))
@@ -178,6 +215,17 @@ describe('OptionsPopoverProvider', () => {
         showDate: true,
         showSeconds: true,
       })
+    })
+
+    it('treats a superseded Layout save as applied by the newer queued save', async () => {
+      const commit = vi.fn(async () => 'superseded')
+      render(harness({ commit }))
+      press('open')
+
+      press('outcome')
+
+      expect(await screen.findByText('true')).toBeTruthy()
+      expect(commit).toHaveBeenCalledOnce()
     })
   })
 

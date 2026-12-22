@@ -1,11 +1,14 @@
 import { createContext } from 'preact'
 import { useCallback, useContext, useEffect, useMemo, useRef, useState } from 'preact/hooks'
 
-import { nextInReadingOrder } from '@/layout/geometry'
-import { removeWidget, restoreWidget, settle } from '@/layout/ops'
-import type { Layout, PlacedWidget } from '@/layout/types'
+import { type Removed, remove as removeWidget, restore as restoreWidget } from '@/layout/slots'
+import type { Layout } from '@/layout/slots'
+import type { HasRoom } from '@/layout/slots/ops'
+import { nextInReadingOrder } from '@/layout/slots/readingOrder'
 
+import { widgetStop } from './focusBox'
 import { accessibleName, unknownWidgetName } from './name'
+import { widgetDefinition } from './registry'
 
 /** What a Widget's box needs of removal: whether there is any, and how to ask for it. */
 export type RemovalControls = {
@@ -35,7 +38,7 @@ export type UndoNotice = {
   onDismiss: () => void
 }
 
-/** What to focus once the Layout has changed: a Widget's frame, or the Edit controls. */
+/** What to focus once the Layout has changed: a Widget, or what adds or edits them. */
 type FocusAfter = 'controls' | { id: string }
 
 /** The Widget taken out last: the notice is about it, and Undo puts it back from this. */
@@ -49,12 +52,13 @@ type Pending = {
   /** There was no room to put it back. */
   noRoom?: boolean
   /** As it was stored: held here and nowhere else, so it is gone when the notice is. */
-  removed: PlacedWidget
+  removed: Removed['removed']
 }
 
 type RemovalOptions = {
   /** Saves the whole Layout (`useLayout`'s `commit`). */
   commit: (next: Layout) => void
+  hasRoom?: HasRoom
   /** The Layout, as `useLayout` gives it. */
   layout: Layout
   /** Whether the stored Layout has arrived: until it has, nothing is committed (see `useLayout`). */
@@ -78,19 +82,25 @@ function nameOf(layout: Layout, id: string): string {
   return widget?.kind === 'unknown' ? unknownWidgetName(layout, id) : 'Widget'
 }
 
+/** A removed Widget that nothing can put back any more. */
+const discard = ({ widget }: Removed['removed']) =>
+  widgetDefinition(widget.type)?.onDiscard?.(widget.options)
+
 /**
  * Removing a Widget, and putting it back. Removing runs `removeWidget` and commits the whole
  * Layout in one save, which writes `sync:layout` and nothing else: never the settings, so
  * removing the Clock leaves `clock.enabled` as it was. The Widget, with its options, is held
  * here for Undo, in this tab and in memory only, until the notice goes (it is dismissed, it
- * times out, or another removal takes its place); then its options are discarded. Undo puts it
+ * times out, or another removal takes its place); then it is dropped, and what it kept outside the
+ * Layout with it (`onDiscard`). Undo puts it
  * back in its place, or the nearest free one, in one more save, whatever the Widget limit. If
  * the browser refuses that save the Widget is gone again, the page says so, and Undo is offered
  * again once that line has gone.
  *
- * Focus moves on, as the frame that had it is gone: to the next Widget in reading order, else to
- * the Edit controls; after Undo, to the Widget that is back; and when the notice is dismissed
- * with focus in it, to where the removed Widget's neighbour is.
+ * Focus moves on, as the frame or the row that had it is gone: to the next Widget in reading order,
+ * else to the Edit controls (or the list's Add button, while the settings list the Widgets); after
+ * Undo, to the Widget that is back; and when the notice is dismissed with focus in it, to where the
+ * removed Widget's neighbour is.
  *
  * `notice` is what `Notice` should say, or null. It is the page's to draw, as the page has the
  * one live region for notices. A removal that the browser then refused (the Widget is back in
@@ -98,6 +108,7 @@ function nameOf(layout: Layout, id: string): string {
  */
 export function useRemovalController({
   commit,
+  hasRoom = () => true,
   layout,
   loaded,
   readOnly,
@@ -125,10 +136,11 @@ export function useRemovalController({
       const result = removeWidget({ layout: base, readOnly: false }, id)
       if (!result.ok) return
       // After the Widget it was, in the order of the Layout as it was drawn.
-      const next = nextInReadingOrder(settle(base), id)
+      const next = nextInReadingOrder(base, id)
       const focus: FocusAfter = next === null ? 'controls' : { id: next }
       focusAfter.current = focus
       undone.current = null
+      if (pending) discard(pending.removed)
       latest.current = result.layout
       commit(result.layout)
       count.current += 1
@@ -139,12 +151,16 @@ export function useRemovalController({
         removed: result.removed,
       })
     },
-    [available, commit],
+    [available, commit, pending],
   )
 
   const undo = useCallback(() => {
     if (!pending || !available) return
-    const result = restoreWidget({ layout: latest.current, readOnly: false }, pending.removed)
+    const result = restoreWidget(
+      { layout: latest.current, readOnly: false },
+      pending.removed,
+      hasRoom,
+    )
     if (!result.ok) {
       count.current += 1
       // The Undo button the person pressed goes: focus goes on with the notice's Dismiss.
@@ -158,14 +174,15 @@ export function useRemovalController({
       commit(result.layout)
       undone.current = { failures: failuresNow.current, pending }
     }
-    focusAfter.current = { id: result.id }
+    focusAfter.current = { id: pending.removed.widget.id }
     setPending(null)
-  }, [available, commit, pending])
+  }, [available, commit, hasRoom, pending])
 
   const dismiss = useCallback(() => {
     // With focus on the notice, the notice taking itself away drops focus to the page, and the
     // frame it would have gone back to is the Widget that was removed.
     if (document.activeElement?.closest('.notice')) focusAfter.current = pending?.focus ?? null
+    if (pending) discard(pending.removed)
     setPending(null)
   }, [pending])
 
@@ -178,32 +195,29 @@ export function useRemovalController({
   // The Widget is in the Layout again: put back from another tab, or the browser refused the
   // save and the stored Layout came back. There is nothing to undo.
   useEffect(() => {
-    if (pending && hasId(layout, pending.removed.id)) setPending(null)
+    if (pending && hasId(layout, pending.removed.widget.id)) setPending(null)
   }, [layout, pending])
 
   // Undo's own save was refused: a save has failed since, and the Widget is gone again. The
   // Undo is not spent; the page says why (the refused save outranks it) and offers it again.
   useEffect(() => {
     const last = undone.current
-    if (!last || saveFailures === last.failures || hasId(layout, last.pending.removed.id)) return
+    if (!last || saveFailures === last.failures || hasId(layout, last.pending.removed.widget.id))
+      return
     undone.current = null
     count.current += 1
     setPending({ ...last.pending, identity: `removed ${count.current}` })
   }, [layout, saveFailures])
 
   // Once the Layout has changed and been drawn (or the notice has gone): the frame that had
-  // focus is gone. A Widget that is not there any more is not focused: the Edit controls are.
+  // focus is gone. A Widget that is not there any more is not focused: the controls are.
   useEffect(() => {
     const target = focusAfter.current
     if (!target) return
     focusAfter.current = null
-    const frame =
-      target === 'controls'
-        ? undefined
-        : [...document.querySelectorAll<HTMLElement>('.widget-box')].find(
-            (box) => box.dataset.widgetId === target.id,
-          )
-    ;(frame ?? document.querySelector<HTMLElement>('[data-edit-toggle]'))?.focus()
+    const stop = target === 'controls' ? null : widgetStop(target.id)
+    const controls = '.settings [data-add-toggle], [data-edit-toggle]'
+    ;(stop ?? document.querySelector<HTMLElement>(controls))?.focus()
   }, [layout, pending])
 
   const controls = useMemo<RemovalControls>(() => ({ available, remove }), [available, remove])

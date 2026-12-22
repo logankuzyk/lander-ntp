@@ -16,7 +16,7 @@ afterEach(() => {
 })
 
 describe('pageFacts', () => {
-  it('is an empty Grid with nothing waiting when the page has neither', () => {
+  it('is an empty page with nothing waiting when the page has neither', () => {
     expect(pageFacts(true)).toEqual({
       canChange: true,
       menu: 'menu:clock',

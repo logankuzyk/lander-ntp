@@ -1,8 +1,27 @@
 # lander-ntp
 
-A minimal new tab page showing photography from [logankuzyk.com](https://logankuzyk.com), with a Grid of Widgets you choose, such as a clock or the weather, photo details, and a gallery in settings for picking a photo or a tag to cycle through. Use Edit mode to add, move, resize, and remove Widgets. Explore the page and its Widgets in Storybook.
+A minimal new tab page showing photography from [logankuzyk.com](https://logankuzyk.com), with Widgets you choose, photo details, and a gallery. Choose a photo or solid colour in Background, and mark photos as favourites for cycling or to view in the gallery.
+
+Widgets sit in nine Slots: the corners, the sides, the top and bottom, and the centre of the page. In Edit mode, drag them between Slots, add new ones, and remove them. The Widgets section of Settings does the same from a list. Widgets in one Slot stack; when a window is too small for them they shrink together, and then the page scrolls. You can have up to eight.
+
+| Widget       | What it shows                                                                          |
+| ------------ | -------------------------------------------------------------------------------------- |
+| Clock        | The time, with seconds and the date if you like. Biggest in the centre.                |
+| Analog clock | A dial with one of three faces.                                                        |
+| Date         | A line, a day card, this week or this month.                                           |
+| Weather      | The temperature now, and as many other lines as you turn on.                           |
+| Bookmarks    | A folder of bookmarks as a list: 8, 16 or all of them.                                 |
+| Quick dial   | One site, with its icon or one you upload. Neighbours in the middle column form a row. |
+
+Each Widget is Small, Medium or Large, which scales its type and icons. New Widgets start at Medium.
+
+Bookmarks shows a folder from this device's browser bookmarks. Choosing a folder requests the optional bookmarks permission; the selected folder is part of the synced Layout, but permission is per device.
 
 Built with [WXT](https://wxt.dev) and Preact for Chrome, Firefox and Edge.
+
+## Keyboard editing
+
+In Edit mode, Tab moves between Widgets. Enter picks up the focused Widget and the arrow keys move it: up and down through every place in its column, left and right to the next column. Enter puts it down, and Escape puts it back. O opens a Widget's options, and Delete removes it.
 
 ## Install
 
@@ -49,7 +68,7 @@ Photos come from `https://logankuzyk.com/new-tab/photos.json` (photos with **Sho
 WXT_PHOTO_MANIFEST_URL=http://localhost:3000/new-tab/photos.json
 ```
 
-The weather widget asks [Open-Meteo](https://open-meteo.com/) directly. If that ever has to change, the same manifest can carry an optional `weather` block, which installed versions pick up with their next manifest refresh:
+The Weather Widget asks [Open-Meteo](https://open-meteo.com/) directly. If that ever has to change, the same manifest can carry an optional `weather` block, which installed versions pick up with their next manifest refresh:
 
 ```json
 "weather": {
@@ -64,4 +83,4 @@ Each key is optional. A replacement address must be https, answer the same query
 
 ## Privacy
 
-Lander collects no personal data. The optional weather widget sends the place you pick to [Open-Meteo](https://open-meteo.com/), whose data (CC BY 4.0) it shows; icons are from [Lucide](https://lucide.dev) (ISC). See [PRIVACY.md](PRIVACY.md) for more information.
+Lander collects no personal data. The optional Weather Widget sends the place you pick to [Open-Meteo](https://open-meteo.com/), whose data (CC BY 4.0) it shows; icons are from [Lucide](https://lucide.dev) (ISC). See [PRIVACY.md](PRIVACY.md) for more information.

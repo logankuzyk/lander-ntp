@@ -1,7 +1,5 @@
 import { describe, expect, it } from 'vitest'
 
-import { EXAMPLE_SIZES } from '@/test/fixtures'
-
 import type { OptionDescription, WidgetDefinition } from './definition'
 import { defaultOptions, readOptions, writeOptions } from './options'
 
@@ -43,7 +41,6 @@ const definition: WidgetDefinition<Record<string, unknown>> = {
     },
     { control: 'switch', id: 'hour12', label: '24-hour time', shared: 'hour12' },
   ],
-  sizes: EXAMPLE_SIZES,
   type: 'example',
   View: () => null,
 }
@@ -71,6 +68,53 @@ describe('defaultOptions', () => {
   })
 })
 
+describe('a list loaded for a pick option', () => {
+  const pick: WidgetDefinition<Record<string, unknown>> = {
+    ...definition,
+    options: [
+      {
+        control: 'pick',
+        default: 'work',
+        emptyText: 'No folders',
+        failedText: 'Could not load folders',
+        id: 'folder',
+        label: 'Folder',
+        load: async () => [],
+      },
+      {
+        control: 'pick',
+        default: ['work'],
+        emptyText: 'No calendars',
+        failedText: 'Could not load calendars',
+        id: 'calendars',
+        label: 'Calendars',
+        load: async () => [],
+        multiple: true,
+      },
+    ],
+  }
+
+  it('accepts one string or a list of strings and keeps unknown keys when writing', () => {
+    const stored = { calendars: ['one', 'two'], folder: 'team', newer: { kept: true } }
+    expect(readOptions(pick, stored)).toEqual(stored)
+    expect(readOptions(pick, { ...stored, folder: 4 })).toEqual({
+      calendars: ['work'],
+      folder: 'work',
+      newer: { kept: true },
+    })
+    expect(readOptions(pick, { ...stored, calendars: ['one', 2] })).toEqual({
+      calendars: ['work'],
+      folder: 'work',
+      newer: { kept: true },
+    })
+    expect(writeOptions(pick, stored, { folder: 'personal' })).toEqual({
+      calendars: ['one', 'two'],
+      folder: 'personal',
+      newer: { kept: true },
+    })
+  })
+})
+
 const VICTORIA = { latitude: 48.43, longitude: -123.37, name: 'Victoria' }
 
 const stored = {
@@ -92,6 +136,16 @@ const without = (options: typeof stored, ...keys: string[]) =>
 describe('readOptions', () => {
   it('reads options that are all valid as they are', () => {
     expect(readOptions(definition, stored)).toEqual(stored)
+  })
+
+  it('accepts six-digit colours and defaults a colour that has only five digits', () => {
+    const colourDefinition: WidgetDefinition<Record<string, unknown>> = {
+      ...definition,
+      options: [{ control: 'colour', default: '#ffffff', id: 'colour', label: 'Colour' }],
+    }
+
+    expect(readOptions(colourDefinition, { colour: '#1a2b3c' })).toEqual({ colour: '#1a2b3c' })
+    expect(readOptions(colourDefinition, { colour: '#12345' })).toEqual({ colour: '#ffffff' })
   })
 
   it('gives a missing key its default and keeps the rest', () => {

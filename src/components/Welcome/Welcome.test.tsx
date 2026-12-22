@@ -1,6 +1,8 @@
 import { fireEvent, render, screen, waitFor } from '@testing-library/preact'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 
+import { COPY } from '@/onboarding/copy'
+
 import { Welcome } from './Welcome'
 
 const renderWelcome = () => {
@@ -18,13 +20,18 @@ describe('Welcome', () => {
   it('opens as a modal named by the wordmark', () => {
     renderWelcome()
 
-    const dialog = screen.getByRole<HTMLDialogElement>('dialog', { name: 'Welcome to Lander' })
+    const dialog = screen.getByRole<HTMLDialogElement>('dialog', {
+      name: `${COPY['welcome.heading-prefix']}Lander`,
+    })
     expect(dialog.open).toBe(true)
+    expect(screen.getByText(COPY['welcome.body'])).toBeTruthy()
+    expect(screen.getByRole('button', { name: COPY['welcome.skip'] })).toBeTruthy()
+    expect(screen.getByRole('button', { name: COPY['welcome.tour'] })).toBeTruthy()
   })
 
   it('offers the tour, fading out before it starts', async () => {
     const { onSkip, onTour } = renderWelcome()
-    const tour = screen.getByRole('button', { name: 'Show me around' })
+    const tour = screen.getByRole('button', { name: COPY['welcome.tour'] })
 
     fireEvent.click(tour)
     // A second press during the fade is not a second answer.
@@ -40,7 +47,7 @@ describe('Welcome', () => {
   it('can be skipped with the button', async () => {
     const { onSkip, onTour } = renderWelcome()
 
-    fireEvent.click(screen.getByRole('button', { name: 'Skip' }))
+    fireEvent.click(screen.getByRole('button', { name: COPY['welcome.skip'] }))
 
     await waitFor(() => expect(onSkip).toHaveBeenCalledOnce())
     expect(onTour).not.toHaveBeenCalled()
@@ -70,7 +77,7 @@ describe('Welcome', () => {
     vi.stubGlobal('matchMedia', () => ({ matches: true }))
     const { onSkip } = renderWelcome()
 
-    fireEvent.click(screen.getByRole('button', { name: 'Skip' }))
+    fireEvent.click(screen.getByRole('button', { name: COPY['welcome.skip'] }))
 
     expect(onSkip).toHaveBeenCalledOnce()
   })

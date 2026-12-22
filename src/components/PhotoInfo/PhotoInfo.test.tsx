@@ -1,6 +1,9 @@
-import { fireEvent, render, screen } from '@testing-library/preact'
+import { fireEvent, render, screen, waitFor } from '@testing-library/preact'
 import { describe, expect, it, vi } from 'vitest'
+import { fakeBrowser } from 'wxt/testing/fake-browser'
 
+import { favouritesItem } from '@/backdrop/favourites'
+import { onboardingItem } from '@/onboarding/storage'
 import type { Photo } from '@/photos/schema'
 import { makePhoto } from '@/test/fixtures'
 
@@ -28,6 +31,59 @@ const renderInfo = (photo: Photo) => {
 }
 
 describe('PhotoInfo', () => {
+  it('lets the person favourite a photo from its details', async () => {
+    await fakeBrowser.storage.sync.clear()
+    await favouritesItem.setValue({ ids: ['older'], v: 1 })
+    renderInfo(makePhoto('heart'))
+
+    const favourite = await screen.findByRole('button', { name: 'Favourite' })
+    await waitFor(() => expect((favourite as HTMLButtonElement).disabled).toBe(false))
+    expect(favourite.getAttribute('aria-pressed')).toBe('false')
+    fireEvent.click(favourite)
+
+    await waitFor(async () =>
+      expect(await favouritesItem.getValue()).toEqual({ ids: ['heart', 'older'], v: 1 }),
+    )
+    expect(
+      screen.getByRole('button', { name: 'Remove from favourites' }).getAttribute('aria-pressed'),
+    ).toBe('true')
+    expect(await fakeBrowser.storage.sync.get(null)).toEqual({
+      favourites: { ids: ['heart', 'older'], v: 1 },
+    })
+  })
+
+  it('does not offer a heart for the bundled fallback photo', async () => {
+    await fakeBrowser.storage.sync.clear()
+    renderInfo(makePhoto('fallback'))
+
+    await waitFor(() => expect(screen.getByRole('dialog')).toBeTruthy())
+    expect(screen.queryByRole('button', { name: 'Favourite' })).toBeNull()
+    expect(document.querySelector('[data-callout-target="photo-heart"]')).toBeNull()
+  })
+
+  it('disables the heart when favourites were written by a newer version', async () => {
+    await fakeBrowser.storage.sync.clear()
+    await fakeBrowser.storage.sync.set({ favourites: { ids: ['heart'], v: 2 } })
+    renderInfo(makePhoto('heart'))
+
+    const remove = await screen.findByRole('button', { name: 'Remove from favourites' })
+    expect(remove.hasAttribute('disabled')).toBe(true)
+  })
+
+  it('shows the heart New mark while details are open, and records it for the next opening', async () => {
+    await fakeBrowser.storage.sync.clear()
+    await onboardingItem.setValue({ dismissed: [], welcomed: true })
+    renderInfo(makePhoto('heart'))
+
+    await waitFor(() => expect(screen.getByRole('dialog').querySelector('.new-mark')).toBeTruthy())
+    await waitFor(async () =>
+      expect((await onboardingItem.getValue())?.dismissed).toContain('photo-heart'),
+    )
+    expect(screen.getByRole('button', { name: 'Favourite' }).dataset.calloutTarget).toBe(
+      'photo-heart',
+    )
+  })
+
   it('shows every camera setting, with the date in the viewer’s locale', () => {
     const { container } = renderInfo(
       makePhoto('a', { exif: FULL_EXIF, location: 'Victoria, British Columbia, Canada' }),
@@ -90,6 +146,28 @@ describe('PhotoInfo', () => {
 
     expect(screen.getByRole('dialog', { name: 'Photo details' })).toBeTruthy()
     expect(document.activeElement).toBe(screen.getByRole('button', { name: 'Close photo details' }))
+  })
+
+  it('keeps the walk open and keeps its action focused when quiet details are opened', () => {
+    const onClose = vi.fn()
+    render(
+      <>
+        <aside class="callout" role="note">
+          <button class="callout__action" type="button">
+            Next
+          </button>
+        </aside>
+        <PhotoInfo onClose={onClose} photo={makePhoto('a')} quiet />
+      </>,
+    )
+    const next = screen.getByRole('button', { name: 'Next' })
+    next.focus()
+
+    fireEvent.pointerDown(next)
+
+    expect(screen.getByRole('dialog', { name: 'Photo details' })).toBeTruthy()
+    expect(document.activeElement).toBe(next)
+    expect(onClose).not.toHaveBeenCalled()
   })
 
   it('closes with the button, with Escape and with a click outside', () => {

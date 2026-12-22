@@ -1,5 +1,8 @@
 import { useCallback, useEffect, useLayoutEffect, useState } from 'preact/hooks'
 
+import { readableInk } from '@/backdrop/readableInk'
+import { displayKind } from '@/backdrop/storage'
+import { useBackground } from '@/backdrop/useBackground'
 import { AddMenuControlProvider } from '@/components/AddMenu/useAddMenuControl'
 import { Background } from '@/components/Background/Background'
 import { Callout } from '@/components/Callout/Callout'
@@ -7,20 +10,24 @@ import { PageNews } from '@/components/Callout/PageNews'
 import { PageTour } from '@/components/Callout/PageTour'
 import { Controls } from '@/components/Controls/Controls'
 import { EditModeProvider } from '@/components/EditMode/useEditMode'
-import { Grid } from '@/components/Grid/Grid'
 import { Notice } from '@/components/Notice/Notice'
 import { PhotoCredit } from '@/components/PhotoCredit/PhotoCredit'
 import { PhotoInfo } from '@/components/PhotoInfo/PhotoInfo'
 import { type SectionId, SettingsPanel } from '@/components/SettingsPanel/SettingsPanel'
+import { Slots } from '@/components/Slots/Slots'
+import { useSlotRoom } from '@/components/Slots/useSlotRoom'
 import { Welcome } from '@/components/Welcome/Welcome'
 import { useLayout } from '@/layout/useLayout'
 import { answerWelcome } from '@/onboarding/answerWelcome'
+import type { SettingsStop } from '@/onboarding/callouts'
 import { dismissNews } from '@/onboarding/dismissNews'
 import { onboardingItem } from '@/onboarding/storage'
 import { SETTINGS_TOUR } from '@/onboarding/tour'
 import { useNews } from '@/onboarding/useNews'
 import { preloadNext } from '@/photos/image'
+import { usePhotoCatalog } from '@/photos/usePhotoCatalog'
 import { usePhotoRotation } from '@/photos/usePhotoRotation'
+import { usePruneIcons } from '@/quickDial/usePruneIcons'
 import { fontStack } from '@/settings/fonts'
 import { settingsItem } from '@/settings/storage'
 import { useStorageItem } from '@/settings/useStorageItem'
@@ -37,7 +44,10 @@ type Popover = 'info' | 'settings' | null
  * How the settings were opened: on which section, and whether with the last stops of the tour
  * (where the tour has got to on the page, for the count).
  */
-type SettingsEntry = { section: SectionId; tour: { before: number; total: number } | false }
+type SettingsEntry = {
+  section: SectionId
+  tour: { before: number; stops?: readonly SettingsStop[]; total: number } | false
+}
 
 const FROM_GEAR: SettingsEntry = { section: 'photos', tour: false }
 
@@ -61,6 +71,7 @@ export function App() {
     settingsItem,
     saveOutcome,
   )
+  const background = useBackground(saveOutcome)
   // The Layout is the stored one, or worked out from the settings while there is none. Only
   // right once the stored settings have loaded, as the hook starts from the defaults.
   const {
@@ -75,8 +86,10 @@ export function App() {
   // newer device may have a Weather. A local clean-up: it writes nothing to the synced storage,
   // and nothing to the Layout.
   // Taking a Widget out and putting it back. Its Undo is the page's one notice, below.
+  const { hasRoom, onMeasure, roomToMove } = useSlotRoom()
   const removal = useRemovalController({
     commit,
+    hasRoom,
     layout,
     loaded: settingsLoaded && layoutLoaded,
     readOnly: layoutReadOnly,
@@ -86,6 +99,7 @@ export function App() {
     loaded: settingsLoaded && layoutLoaded,
     readOnly: layoutReadOnly || settingsReadOnly,
   })
+  usePruneIcons(settingsLoaded && layoutLoaded)
   const [onboarding, setOnboarding] = useStorageItem(onboardingItem, saveOutcome)
   const [popover, setPopover] = useState<Popover>(null)
   const [entry, setEntry] = useState<SettingsEntry>(FROM_GEAR)
@@ -93,15 +107,26 @@ export function App() {
   // Whether the guided tour of the page is running: started by the welcome's "Show me around", in
   // this tab only. Nothing about it is stored; the welcome's answer is the one thing written.
   const [touring, setTouring] = useState(false)
+  const [walkingNews, setWalkingNews] = useState(false)
+  const [quietInfo, setQuietInfo] = useState(false)
+  const [previewColour, setPreviewColour] = useState<string | null>(null)
   // Wait for the stored settings: the fallback is every-visit, which would move the photo on
   // in every new tab regardless of the setting.
-  const { next, photo, photos, upcoming } = usePhotoRotation(
-    settingsLoaded ? settings.photos : null,
+  const photoBackground = background.loaded && displayKind(background.value) === 'photo'
+  const { next, photo, photos, select, upcoming } = usePhotoRotation(
+    settingsLoaded && photoBackground ? settings.photos : null,
   )
+  const catalog = usePhotoCatalog(popover === 'settings' && !photoBackground)
+  const availablePhotos = photoBackground ? photos : catalog
 
-  const toggle = (which: Exclude<Popover, null>) =>
+  const toggle = (which: Exclude<Popover, null>) => {
+    setQuietInfo(false)
     setPopover((open) => (open === which ? null : which))
-  const close = useCallback(() => setPopover(null), [])
+  }
+  const close = useCallback(() => {
+    setQuietInfo(false)
+    setPopover(null)
+  }, [])
   const openSettings = (how: SettingsEntry) => {
     setEntry(how)
     setPopover('settings')
@@ -113,11 +138,17 @@ export function App() {
     if (popover === 'settings') setTouring(false)
   }, [popover])
 
+  useEffect(() => {
+    if (!photoBackground && popover === 'info') setPopover(null)
+  }, [photoBackground, popover])
+
   // Out of the way while a popover has the corner, and until the welcome has been answered.
-  // A note at a thing on the page is placed by the Layout, so it waits for it as the Grid does.
+  // A note at a thing on the page is placed by the Layout, so it waits for it as the Widgets do.
   // Not alongside the tour, which is the one note a new install sees.
   const news = useNews(
-    popover === null && layoutLoaded && !touring ? onboarding : null,
+    (popover === null || (walkingNews && popover === 'info')) && layoutLoaded && !touring
+      ? onboarding
+      : null,
     settingsLoaded ? settings : null,
   )
   const dismiss = (id: string) => {
@@ -133,6 +164,19 @@ export function App() {
       const latest = await settingsItem.getValue()
       if (id && latest.photos.mode === 'pinned' && latest.photos.pinnedId !== id) {
         setSettings({ ...latest, photos: { ...latest.photos, pinnedId: id } })
+      }
+    })()
+  }
+
+  // Picking a photo always returns to cycling. Without this, a photo picked while held would
+  // appear only in this tab and the next tab would restore the held `pinnedId`.
+  const selectPhoto = (id: string) => {
+    void (async () => {
+      await select(id)
+      if (settingsReadOnly) return
+      const latest = await settingsItem.getValue()
+      if (latest.photos.mode === 'pinned') {
+        setSettings({ ...latest, photos: { ...latest.photos, mode: 'cycle' } })
       }
     })()
   }
@@ -162,8 +206,22 @@ export function App() {
   return (
     <EditModeProvider canChange={!layoutReadOnly}>
       <AddMenuControlProvider>
-        <main class="app">
-          {photo && (
+        <main
+          class="app"
+          data-ink={
+            photoBackground
+              ? 'light'
+              : background.loaded
+                ? readableInk(previewColour ?? background.value.colour) === '#111'
+                  ? 'dark'
+                  : 'light'
+                : undefined
+          }
+        >
+          {background.loaded && !photoBackground && (
+            <Background colour={previewColour ?? background.value.colour} />
+          )}
+          {photoBackground && photo && (
             <Background
               dim={settings.dim}
               onLoad={() => {
@@ -174,7 +232,7 @@ export function App() {
             />
           )}
           {/*
-          News is before the Grid and the Bottom bar in the document, so a keyboard comes to it
+          News is before the Widgets and the Bottom bar in the document, so a keyboard comes to it
           first; it takes no focus when it appears. One about the settings sits at a fixed spot
           (`callout--<section>`). One about a thing on the page is placed beside it by script and
           is not drawn while the thing is not there, so it is placed again when the Layout moves
@@ -196,14 +254,34 @@ export function App() {
               title={news.title}
             />
           )}
-          {news?.target !== undefined && <PageNews dismiss={dismiss} layout={layout} news={news} />}
+          {news?.target !== undefined && (
+            <PageNews
+              closeInfo={() => {
+                setQuietInfo(false)
+                setPopover((open) => (open === 'info' ? null : open))
+              }}
+              dismiss={dismiss}
+              layout={layout}
+              news={news}
+              onWalkChange={setWalkingNews}
+              openInfo={() => {
+                setQuietInfo(true)
+                setPopover('info')
+              }}
+              openSettings={(section, tour) => openSettings({ section, tour })}
+            />
+          )}
           {/*
           The guided tour of the page, in the same place in the document as the news, so with the
           same Tab order; its notes take no focus either. It waits for the Layout, as the news
-          does, and for the settings: the stops it has depend on what the Grid draws.
+          does, and for the settings: the stops it has depend on what the page draws.
         */}
           {touring && settingsLoaded && layoutLoaded && popover !== 'settings' && (
             <PageTour
+              closeInfo={() => {
+                setQuietInfo(false)
+                setPopover((open) => (open === 'info' ? null : open))
+              }}
               layout={layout}
               onEnd={() => setTouring(false)}
               onFinish={(plan) => {
@@ -212,6 +290,10 @@ export function App() {
                   section: 'photos',
                   tour: { before: plan.page.length, total: plan.total },
                 })
+              }}
+              openInfo={() => {
+                setQuietInfo(true)
+                setPopover('info')
               }}
             />
           )}
@@ -235,23 +317,50 @@ export function App() {
           >
             <RemovalProvider value={removal.controls}>
               {settingsLoaded && layoutLoaded && (
-                <Grid commit={commit} layout={layout} page={pageValues(settings)} />
+                <Slots
+                  commit={commit}
+                  layout={layout}
+                  onMeasure={onMeasure}
+                  page={pageValues(settings)}
+                />
               )}
             </RemovalProvider>
           </OptionsPopoverProvider>
-          {photo && <PhotoCredit photo={photo} />}
-          {photo && popover === 'info' && <PhotoInfo onClose={close} photo={photo} />}
+          {photoBackground && photo && <PhotoCredit photo={photo} />}
+          {photoBackground && photo && popover === 'info' && (
+            <PhotoInfo onClose={close} photo={photo} quiet={quietInfo} saveOutcome={saveOutcome} />
+          )}
           {popover === 'settings' && (
             <SettingsPanel
-              currentId={photo?.id ?? null}
+              background={background.value}
+              backgroundLoaded={background.loaded}
+              backgroundReadOnly={background.readOnly}
+              currentId={photoBackground ? (photo?.id ?? null) : null}
               initialSection={entry.section}
+              onBackgroundChange={background.set}
               onChange={setSettings}
               onClose={close}
-              photos={photos}
+              onPreviewColour={setPreviewColour}
+              onSelectPhoto={selectPhoto}
+              photos={availablePhotos}
               readOnly={settingsReadOnly}
+              saveOutcome={saveOutcome}
               settings={settings}
-              tour={entry.tour ? SETTINGS_TOUR : undefined}
+              tour={entry.tour ? (entry.tour.stops ?? SETTINGS_TOUR) : undefined}
+              // An update's walk brings its own stops.
+              tourAsks={!(entry.tour && entry.tour.stops)}
               tourProgress={entry.tour || undefined}
+              widgets={{
+                commit,
+                hasRoom,
+                layout,
+                loaded: settingsLoaded && layoutLoaded,
+                onPageValueChange: setPageValue,
+                onRemove: removal.controls.remove,
+                page: pageValues(settings),
+                pageValuesDisabled: !settingsLoaded || settingsReadOnly,
+                roomToMove,
+              }}
             />
           )}
           {onboarding && !onboarding.welcomed && (
@@ -274,12 +383,13 @@ export function App() {
           />
           <Controls
             busy={photoLoading}
+            hasRoom={hasRoom}
             infoOpen={popover === 'info'}
             layout={layout}
             layoutLoaded={settingsLoaded && layoutLoaded}
             onCommit={commit}
-            onNext={showNext}
-            onToggleInfo={photo ? () => toggle('info') : undefined}
+            onNext={photoBackground ? showNext : undefined}
+            onToggleInfo={photoBackground && photo ? () => toggle('info') : undefined}
             onToggleSettings={() => {
               setEntry(FROM_GEAR)
               toggle('settings')

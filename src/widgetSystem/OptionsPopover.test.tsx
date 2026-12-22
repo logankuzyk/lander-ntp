@@ -61,6 +61,24 @@ describe('OptionsPopover', () => {
     expect(screen.getByRole('switch', { name: 'Show date' })).toBeTruthy()
   })
 
+  it('offers Small, Medium and Large, every one of them open to pick, and says which was', () => {
+    const onSizeChange = vi.fn()
+    draw(widgetBox({ bottom: 300, left: 100, right: 300, top: 200 }), { onSizeChange })
+    const size = screen.getByRole('combobox', { name: 'Size' })
+    expect(size.textContent).toContain('Medium')
+
+    fireEvent.click(size)
+
+    const choices = screen.getAllByRole('option') as HTMLButtonElement[]
+    expect(choices.map(({ disabled, textContent }) => [textContent, disabled])).toEqual([
+      ['Small', false],
+      ['Medium', false],
+      ['Large', false],
+    ])
+    fireEvent.click(screen.getByRole('option', { name: 'Large' }))
+    expect(onSizeChange.mock.calls).toEqual([['L']])
+  })
+
   it('sits to the right of the Widget, level with its top, as placeBeside says', () => {
     sizeOf(320, 240)
     draw(widgetBox({ bottom: 300, left: 100, right: 300, top: 200 }))
@@ -92,6 +110,51 @@ describe('OptionsPopover', () => {
     fireEvent(window, new Event('resize'))
 
     expect(screen.getByRole('dialog').dataset.side).toBe('left')
+  })
+
+  it('goes with the Widget when the page it is on scrolls', () => {
+    sizeOf(320, 240)
+    const box = widgetBox({ bottom: 300, left: 500, right: 600, top: 200 })
+    draw(box)
+    const { style } = screen.getByRole('dialog')
+    const before = Number.parseFloat(style.top)
+
+    box.getBoundingClientRect = () => new DOMRect(500, 160, 100, 100)
+    // What scrolls is something in the page, and a scroll is not heard above it.
+    document.body.dispatchEvent(new Event('scroll'))
+
+    expect(Number.parseFloat(style.top)).toBe(before - 40)
+  })
+
+  it('stays where it is scrolled to, while it scrolls and when it is placed again', () => {
+    vi.stubGlobal('innerHeight', 200)
+    sizeOf(320, 600)
+    draw(widgetBox({ bottom: 150, left: 100, right: 300, top: 100 }))
+    const dialog = screen.getByRole('dialog')
+    const body = dialog.querySelector<HTMLElement>('.options-popover__body')!
+    // As a browser has it: with no `max-height` all of it fits, and there is nothing to scroll.
+    let top = 0
+    Object.defineProperty(body, 'scrollTop', {
+      get: () => (dialog.style.maxHeight ? top : (top = 0)),
+      set: (to: number) => (top = to),
+    })
+    vi.spyOn(HTMLElement.prototype, 'offsetHeight', 'get').mockImplementation(function (
+      this: HTMLElement,
+    ) {
+      if (this === dialog) void body.scrollTop
+      return 600
+    })
+
+    // Not a place it would be given, so that being placed again shows.
+    dialog.style.left = '1px'
+    body.scrollTop = 150
+    body.dispatchEvent(new Event('scroll'))
+    expect(body.scrollTop).toBe(150)
+    expect(dialog.style.left).toBe('1px')
+
+    fireEvent(window, new Event('resize'))
+    expect(dialog.style.left).toBe('312px')
+    expect(body.scrollTop).toBe(150)
   })
 
   it('puts focus on the first option', () => {

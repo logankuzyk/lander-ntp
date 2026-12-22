@@ -1,9 +1,10 @@
 import type { ComponentType } from 'preact'
 
+import type { Slot } from '@/layout/slots'
 import type { Place } from '@/settings/schema'
 
 import type { Need } from './needs'
-import type { Query, Source } from './source'
+import type { Query, Source, WatchedSource } from './source'
 
 /**
  * The page-wide values a Widget may read: settings shared by the whole page, not kept in any
@@ -27,6 +28,11 @@ type OptionBase = {
    * there. Each id must name one of the Widget's needs.
    */
   needs?: readonly string[]
+  /**
+   * Whether the option has anything to do with what else is chosen; the form leaves it out when it
+   * has not, and what is stored for it stays. Asked with the options as the Widget reads them.
+   */
+  when?: (options: Record<string, unknown>) => boolean
 }
 
 /** On or off. */
@@ -36,11 +42,57 @@ export type SwitchOption = OptionBase & {
   shared?: never
 }
 
+/** Free text, kept as entered so a Widget can validate and preview it while typing. */
+export type TextOption = OptionBase & {
+  control: 'text'
+  default: string
+  placeholder?: string
+}
+
+/** The id of an icon a person uploaded (see `quickDial/iconStorage`), null until they do. */
+export type IconOption = OptionBase & {
+  control: 'icon'
+  default: string | null
+}
+
+/** A six digit colour chosen with the shared Background colour picker. */
+export type ColourOption = OptionBase & {
+  control: 'colour'
+  default: string
+}
+
 /** One of the listed values. */
 export type ChoiceOption = OptionBase & {
   choices: readonly { label: string; value: string }[]
   control: 'choice'
+  /** A function is evaluated when a Widget is added, so a locale-derived choice is captured. */
+  default: (() => string) | string
+}
+
+/** A choice whose values come from this device when the menu opens. */
+export type PickChoice = { depth?: number; label: string; value: string }
+
+type PickOptionBase = OptionBase & {
+  control: 'pick'
+  emptyText: string
+  failedText: string
+  load: () => Promise<readonly PickChoice[]>
+  /** A stored value's label when it is absent from this device's loaded list. */
+  missingLabel?: (value: string) => string
+  /** A label for the stored value before this device's list has loaded. */
+  valueLabel?: (value: string) => string | undefined
+}
+
+/** One value from a list loaded by the Widget. */
+export type PickOption = PickOptionBase & {
   default: string
+  multiple?: false
+}
+
+/** Several values from a list loaded by the Widget. */
+export type MultiPickOption = PickOptionBase & {
+  default: readonly string[]
+  multiple: true
 }
 
 /** What a place option holds. */
@@ -89,23 +141,19 @@ export type PageValueOption = OptionBase & {
 
 /** One option, described as data. The controls are a fixed set; new kinds join it. */
 export type OptionDescription =
-  ChoiceOption | OrderedListOption | PageValueOption | PlaceOption | SwitchOption
+  | ChoiceOption
+  | ColourOption
+  | IconOption
+  | MultiPickOption
+  | OrderedListOption
+  | PageValueOption
+  | PickOption
+  | PlaceOption
+  | SwitchOption
+  | TextOption
 
-/** A size on the Grid, in whole cells. */
-export type Cells = { h: number; w: number }
-
-/**
- * The sizes a Widget may have, in cells. Any whole number of cells between `smallest` and
- * `largest` is allowed, and the Widget's content fills whatever box it is given.
- */
-export type WidgetSizes<O> = {
-  /** The most it may be resized to. */
-  largest: Cells
-  /** The least it may be resized to. It holds everything the options can turn on at once. */
-  smallest: Cells
-  /** Where it starts when added, which may depend on the options. Between smallest and largest. */
-  starting: (options: O) => Cells
-}
+/** How big a Widget is, as a scale of its type and icons. */
+export type WidgetSize = 'L' | 'M' | 'S'
 
 /**
  * What a View is given. A Widget with a source also gets the `reading` the source loaded and
@@ -116,6 +164,8 @@ export type WidgetViewProps<O, R = undefined, C = undefined> = {
   options: O
   page: PageValues
   reading: R
+  size: WidgetSize
+  slot: Slot
 }
 
 /** What `useQuery` gives: what to load, and anything else the View needs from working that out. */
@@ -127,7 +177,9 @@ export type SourceQuery<R, C> = {
 }
 
 /** Where a Widget's data comes from, and what to ask of it for these options. */
-export type WidgetSource<O, R, C> = {
+export type TimedWidgetSource<O, R, C> = {
+  /** Left out for existing timed Sources; a new declaration may say it explicitly. */
+  kind?: 'timed'
   source: Source<R>
   /**
    * Works out what to load from the options. A hook, so it can follow things that change on
@@ -136,6 +188,14 @@ export type WidgetSource<O, R, C> = {
    */
   useQuery: (options: O) => SourceQuery<R, C>
 }
+
+/** A Source that reads local data again when its watch says that data changed. */
+export type WatchedWidgetSource<O, R> = {
+  kind: 'watched'
+  source: WatchedSource<R, O>
+}
+
+export type WidgetSource<O, R, C> = TimedWidgetSource<O, R, C> | WatchedWidgetSource<O, R>
 
 /** A line of thanks that links to where the Widget's data comes from. */
 export type Credit = {
@@ -161,6 +221,11 @@ export type WidgetDefinition<O, R = undefined, C = undefined> = {
   /** A line at the foot of its options, such as who its data is from. */
   credit?: Credit
   /**
+   * What is chosen for it, in a few words, for its row in the settings: "Victoria, °C". As
+   * `summary`, from the options alone. Without it the row has the summary.
+   */
+  details?: (options: O) => string | undefined
+  /**
    * The words for the box's loading, failed and switched-off states, for a Widget with a
    * source. See `StateMessages`.
    */
@@ -172,9 +237,12 @@ export type WidgetDefinition<O, R = undefined, C = undefined> = {
    * all are, it draws nothing. Defined once, not rebuilt on each render.
    */
   needs?: readonly Need<O>[]
+  /**
+   * Called once a removed Widget can no longer be put back, with its options, to clear away what it
+   * kept outside the Layout.
+   */
+  onDiscard?: (options: Record<string, unknown>) => void
   options: readonly OptionDescription[]
-  /** How big it may be on the Grid, and how big it starts. */
-  sizes: WidgetSizes<O>
   /**
    * Where its data comes from. Run once every need is met; the View is drawn only with a
    * reading, and without one the box says why (see `messages`). Defined once, not rebuilt on
@@ -190,6 +258,8 @@ export type WidgetDefinition<O, R = undefined, C = undefined> = {
   summary?: (options: O) => string | undefined
   /** The id that is stored. Never renamed or reused. */
   type: string
+  /** Why this Widget cannot be added in this browser, checked by the Add menu. */
+  unavailable?: () => string | null
   View: ComponentType<WidgetViewProps<O, R, C>>
 }
 

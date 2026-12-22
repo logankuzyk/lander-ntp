@@ -33,6 +33,8 @@ export type Need<O> = NeedSetup & {
    * the promise.
    */
   met: (options: O) => boolean | Promise<boolean>
+  /** Quiet explanation shown when an `ask` action explicitly returns `false`. */
+  refusalText?: string
 }
 
 /** What `useUnmetNeed` gives while it is still waiting for an answer. */
@@ -287,7 +289,7 @@ export function useRecheck(watch = false): [count: number, recheck: () => void] 
  * `onAsked` is called so the needs are asked again; if it threw or its promise rejected they are
  * not, and the button can be pressed again. The function is the same on every render.
  */
-export function useAsk(onAsked: () => void): (run: () => unknown) => void {
+export function useAsk(onAsked: (refused: boolean) => void): (run: () => unknown) => void {
   // Not state: a second press in the same moment must see it, before any render.
   const asking = useRef(false)
   const answered = useRef(onAsked)
@@ -297,13 +299,13 @@ export function useAsk(onAsked: () => void): (run: () => unknown) => void {
     asking.current = true
     void (async () => {
       try {
-        await run()
+        const answer = await run()
+        answered.current(answer === false)
       } catch {
         return
       } finally {
         asking.current = false
       }
-      answered.current()
     })()
   }, [])
 }

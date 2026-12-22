@@ -10,8 +10,10 @@ type StoryName = Exclude<keyof typeof stories, 'default'>
 /** What each story opens, as its `play` does: the Widget whose Options button it presses. */
 const OPENS: Record<StoryName, string> = {
   ClockBeside: 'Clock',
+  Date: 'Date',
   NarrowWindow: 'Weather',
   NewerLayout: 'Clock',
+  PickLarge: 'Clock',
   ShortWindow: 'Weather',
   WeatherBeside: 'Weather',
   WeatherFlipped: 'Weather',
@@ -20,6 +22,7 @@ const OPENS: Record<StoryName, string> = {
 /** What the popover of each is called: its box's name, with the place for a Weather. */
 const DIALOGS: Record<string, string> = {
   Clock: 'Clock options',
+  Date: 'Date options',
   Weather: 'Weather, Victoria options',
 }
 
@@ -56,7 +59,7 @@ describe('the options popover stories', () => {
     },
   )
 
-  it('put the Weather of WeatherBeside at column 2, row 2, with room on its right', async () => {
+  it('put the Weather of WeatherBeside in the top left Slot, with room on its right', async () => {
     const story = stories.WeatherBeside as unknown as { beforeEach: () => Promise<() => void> }
     ;(await story.beforeEach())()
     vi.stubGlobal('fetch', fetchSpy)
@@ -64,6 +67,6 @@ describe('the options popover stories', () => {
 
     await waitFor(() => expect(container.querySelector('[data-widget="weather"]')).not.toBeNull())
     const box = container.querySelector<HTMLElement>('[data-widget="weather"]')
-    expect([box?.style.gridColumn, box?.style.gridRow]).toEqual(['2 / span 2', '2 / span 2'])
+    expect(box?.dataset.slot).toBe('top-left')
   })
 })

@@ -23,11 +23,16 @@ export default defineConfig({
   // Explicit imports keep modules greppable and lint-friendly.
   imports: false,
   manifest: ({ browser }) => ({
-    description: 'A minimal new tab page featuring photography from logankuzyk.com.',
+    // The store text the owner approved. Chrome and Edge show it as the listing's summary, and
+    // Chrome allows 132 characters.
+    description:
+      'A beautiful, customizable new tab featuring original photography, flexible widgets, weather, bookmarks and more.',
     homepage_url: 'https://logankuzyk.com',
     name: 'Lander',
     // storage.local caches the photo manifest, rotation state and weather. No host
     // permissions: the manifest endpoint and Open-Meteo send `Access-Control-Allow-Origin: *`.
+    // Asked from the Bookmarks Setup button; this ships in the release that uses it.
+    optional_permissions: ['bookmarks'],
     permissions: ['storage'],
     ...(browser === 'firefox' && {
       browser_specific_settings: {

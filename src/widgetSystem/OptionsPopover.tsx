@@ -4,11 +4,11 @@ import { READ_ONLY_UPDATE_NOTE } from '@/components/EditMode/copy'
 import { CloseIcon } from '@/components/Popover/CloseIcon'
 import { usePopover } from '@/components/Popover/usePopover'
 
-import type { PageValueName, PageValues } from './definition'
+import type { PageValueName, PageValues, WidgetSize } from './definition'
 import { focusBox } from './focusBox'
-import { OptionsForm } from './OptionsForm'
 import { placeBeside } from './placeBeside'
 import type { AnyWidgetDefinition } from './registry'
+import { WidgetForm } from './WidgetForm'
 
 type OptionsPopoverProps = {
   /** The Widget's box on the page, which the popover sits beside and gives focus back to. */
@@ -24,9 +24,10 @@ type OptionsPopoverProps = {
    */
   name: string
   /** The Widget's whole options, with the change made: see `OptionsForm`. */
-  onChange: (options: Record<string, unknown>) => void
+  onChange: (options: Record<string, unknown>) => Promise<unknown> | void
   onClose: () => void
   onPageValueChange: <N extends PageValueName>(name: N, value: PageValues[N]) => void
+  onSizeChange?: (size: WidgetSize) => void
   /** What is stored for the Widget. */
   options: unknown
   page: PageValues
@@ -34,12 +35,13 @@ type OptionsPopoverProps = {
   pageValuesDisabled?: boolean
   /** Shows the reason the Widget's options cannot be changed. */
   readOnly?: boolean
+  size?: WidgetSize
 }
 
 /**
  * A Widget's options, in a non-modal dialog beside its box, so that the Widget stays in view
  * while it changes (see `placeBeside`). One column; it scrolls inside only when the window is
- * too short to hold it. It is the form (`OptionsForm`) and nothing else: whoever draws it saves
+ * too short to hold it. It is the form (`WidgetForm`) and nothing else: whoever draws it saves
  * the changes, as they are made.
  *
  * Focus goes to the first option on opening and back to the Widget on closing. Escape, the ×
@@ -56,10 +58,12 @@ export function OptionsPopover({
   onChange,
   onClose,
   onPageValueChange,
+  onSizeChange,
   options,
   page,
   pageValuesDisabled = disabled,
   readOnly = false,
+  size,
 }: OptionsPopoverProps) {
   const title = `${name} options`
   // Focus goes back to the Widget's setup button if it is still there (it opened this, or there
@@ -82,6 +86,8 @@ export function OptionsPopover({
     const popover = container.current
     const anchor = box()
     if (!popover || !anchor) return
+    // At its natural height there is nothing to scroll, which puts the options back at the top.
+    const scrolled = form.current?.scrollTop ?? 0
     popover.style.maxHeight = ''
     const placement = placeBeside(
       anchor.getBoundingClientRect(),
@@ -92,6 +98,7 @@ export function OptionsPopover({
     popover.style.top = `${placement.top}px`
     popover.style.maxHeight = `${placement.maxHeight}px`
     popover.dataset.side = placement.side
+    if (form.current && form.current.scrollTop !== scrolled) form.current.scrollTop = scrolled
   }
   useLayoutEffect(place)
 
@@ -101,15 +108,22 @@ export function OptionsPopover({
   useEffect(() => {
     const again = () => placing.current()
     window.addEventListener('resize', again)
+    // On the way down, as scrolling is not heard further up: a page that scrolls takes the Widget
+    // with it. The options scrolling moves nothing.
+    const onScroll = ({ target }: Event) => {
+      if (!(target instanceof Node && container.current?.contains(target))) again()
+    }
+    window.addEventListener('scroll', onScroll, true)
     const watcher = typeof ResizeObserver === 'undefined' ? null : new ResizeObserver(again)
     // The form, not the body that scrolls it: the form's size is the contents', whatever room it has.
     const contents = form.current?.firstElementChild
     if (contents) watcher?.observe(contents)
     return () => {
       window.removeEventListener('resize', again)
+      window.removeEventListener('scroll', onScroll, true)
       watcher?.disconnect()
     }
-  }, [])
+  }, [container])
 
   // The form takes focus itself; when it has nothing to take it (all of it is off), the ×.
   useEffect(() => {
@@ -134,15 +148,17 @@ export function OptionsPopover({
         {readOnly && (
           <p class="settings__note options-popover__readonly">{READ_ONLY_UPDATE_NOTE}</p>
         )}
-        <OptionsForm
+        <WidgetForm
           definition={definition}
           disabled={disabled}
           focusOption={focusOption ?? definition.options[0]?.id}
           onChange={onChange}
           onPageValueChange={onPageValueChange}
+          onSizeChange={onSizeChange}
           options={options}
           page={page}
           pageValuesDisabled={pageValuesDisabled}
+          size={size}
         />
       </div>
     </aside>

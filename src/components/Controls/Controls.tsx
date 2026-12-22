@@ -4,7 +4,8 @@ import { AddMenu } from '@/components/AddMenu/AddMenu'
 import { useAddMenuControl } from '@/components/AddMenu/useAddMenuControl'
 import { READ_ONLY_UPDATE_NOTE } from '@/components/EditMode/copy'
 import { useEditMode } from '@/components/EditMode/useEditMode'
-import type { Layout } from '@/layout/types'
+import type { Layout } from '@/layout/slots'
+import type { HasRoom } from '@/layout/slots/ops'
 
 const isEditable = (target: EventTarget | null) =>
   target instanceof HTMLElement &&
@@ -15,11 +16,13 @@ const isEditable = (target: EventTarget | null) =>
  * the welcome, which is a modal: nothing behind it should answer.
  */
 const inPopover = (target: EventTarget | null) =>
-  target instanceof Element && target.closest('.popover, dialog, [role="menu"]') !== null
+  target instanceof Element &&
+  target.closest('.popover, dialog, [role="dialog"], [role="menu"]') !== null
 
 type ControlsProps = {
   /** True while the photo being faded in is still loading. */
   busy?: boolean
+  hasRoom?: HasRoom
   infoOpen?: boolean
   /** The Layout, which the Add menu adds to. */
   layout: Layout
@@ -27,7 +30,7 @@ type ControlsProps = {
   layoutLoaded: boolean
   /** Saves the whole Layout (`useLayout`'s `commit`). */
   onCommit: (next: Layout) => void
-  onNext: () => void
+  onNext?: () => void
   /** Omitted when the photo details widget is switched off. */
   onToggleInfo?: () => void
   onToggleSettings: () => void
@@ -42,6 +45,7 @@ type ControlsProps = {
  */
 export function Controls({
   busy,
+  hasRoom,
   infoOpen,
   layout,
   layoutLoaded,
@@ -78,9 +82,9 @@ export function Controls({
       ) {
         return
       }
-      if (event.key === 'ArrowRight') {
+      if (event.key === 'ArrowRight' && onNext) {
         event.preventDefault()
-        if (!busy) onNext()
+        if (!busy) onNext?.()
       } else if (event.key === 'i' && onToggleInfo) {
         event.preventDefault()
         onToggleInfo()
@@ -109,6 +113,7 @@ export function Controls({
       {editing && (
         <AddMenu
           focusOnOpen={!shared?.quiet}
+          hasRoom={hasRoom}
           layout={layout}
           loaded={layoutLoaded}
           onCommit={onCommit}
@@ -165,31 +170,33 @@ export function Controls({
           {READ_ONLY_UPDATE_NOTE}
         </span>
       )}
-      <button
-        aria-busy={busy === true}
-        aria-label="Next photo"
-        class={busy ? 'control control--busy' : 'control'}
-        // Ignored rather than disabled while the next photo loads: each press would stack
-        // another full-resolution image over the one the wait is already for. The button
-        // keeps its place in the Tab order so focus does not jump away mid-press.
-        onClick={busy ? undefined : onNext}
-        title="Next photo (→)"
-        type="button"
-      >
-        <svg
-          aria-hidden="true"
-          fill="none"
-          height="20"
-          stroke="currentColor"
-          stroke-linecap="round"
-          stroke-linejoin="round"
-          stroke-width="2"
-          viewBox="0 0 24 24"
-          width="20"
+      {onNext && (
+        <button
+          aria-busy={busy === true}
+          aria-label="Next photo"
+          class={busy ? 'control control--busy' : 'control'}
+          // Ignored rather than disabled while the next photo loads: each press would stack
+          // another full-resolution image over the one the wait is already for. The button
+          // keeps its place in the Tab order so focus does not jump away mid-press.
+          onClick={busy ? undefined : onNext}
+          title="Next photo (→)"
+          type="button"
         >
-          <path d="M5 12h14M13 6l6 6-6 6" />
-        </svg>
-      </button>
+          <svg
+            aria-hidden="true"
+            fill="none"
+            height="20"
+            stroke="currentColor"
+            stroke-linecap="round"
+            stroke-linejoin="round"
+            stroke-width="2"
+            viewBox="0 0 24 24"
+            width="20"
+          >
+            <path d="M5 12h14M13 6l6 6-6 6" />
+          </svg>
+        </button>
+      )}
       {onToggleInfo && (
         <button
           aria-expanded={infoOpen === true}

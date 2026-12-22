@@ -1,13 +1,11 @@
-import { render, screen } from '@testing-library/preact'
+import { cleanup, render, screen } from '@testing-library/preact'
 import { describe, expect, it } from 'vitest'
 
 import { WEATHER_FIELDS, type WeatherField } from '@/settings/schema'
 import type { Weather as Reading } from '@/weather/openMeteo'
 import { defaultOptions } from '@/widgetSystem/options'
-import { Box } from '@/widgetSystem/WidgetBox'
 
-import { weatherDefinition } from './definition'
-import { weatherFit } from './fit'
+import { weatherDefinition, type WeatherOptions } from './definition'
 import { Weather } from './Weather'
 
 const READING: Reading = {
@@ -91,67 +89,19 @@ describe('Weather', () => {
     expect(lines.map((line) => line.textContent)).toEqual(['Victoria'])
   })
 
-  it('reserves room for what it draws, in custom properties the styles size it by', () => {
-    const { container } = renderWeather(['location', 'feelsLike', 'sun'])
-
-    const weather = container.querySelector<HTMLElement>('.weather')
-    const fit = weatherFit({
-      lines: ['Feels like 10°'],
-      place: 'Victoria',
-      sun: true,
-      temperature: '12°',
-    })
-    expect(Number(weather?.style.getPropertyValue('--weather-width'))).toBeCloseTo(fit.width)
-    expect(Number(weather?.style.getPropertyValue('--weather-height'))).toBeCloseTo(fit.height)
-  })
-
-  it('reserves room for every line it draws, with the longest condition and a negative temperature', () => {
-    // Code 96 reads "Thunderstorm with hail", the longest the Weather says.
-    const reading = {
-      ...READING,
-      code: 96,
-      feelsLike: -14.2,
-      high: -9.1,
-      low: -15.3,
-      temperature: -12,
-    }
-    const { container } = renderWeather(WEATHER_FIELDS.slice(), { reading })
-
-    const weather = container.querySelector<HTMLElement>('.weather')
-    const fit = weatherFit({
-      lines: ['Thunderstorm with hail', 'Feels like -14°', 'H -9° · L -15°'],
-      place: 'Victoria',
-      sun: true,
-      temperature: '-12°',
-    })
-    expect(Number(weather?.style.getPropertyValue('--weather-width'))).toBeCloseTo(fit.width)
-    expect(Number(weather?.style.getPropertyValue('--weather-height'))).toBeCloseTo(fit.height)
-  })
-
-  it('reserves room for the temperature alone, as wide as its sign and digits', () => {
-    const { container } = renderWeather([], { reading: { ...READING, temperature: -12 } })
-
-    const weather = container.querySelector<HTMLElement>('.weather')
-    const fit = weatherFit({ lines: [], place: null, sun: false, temperature: '-12°' })
-    expect(Number(weather?.style.getPropertyValue('--weather-width'))).toBeCloseTo(fit.width)
-    expect(Number(weather?.style.getPropertyValue('--weather-height'))).toBeCloseTo(fit.height)
-  })
-
   it('names the place on hover, as it may be cut short to fit the box', () => {
     const { container } = renderWeather(['location'])
 
     expect(container.querySelector('.weather__details li')?.getAttribute('title')).toBe('Victoria')
   })
 
-  it('reserves no room for the sun where the sun does neither today', () => {
+  it('draws no line for the sun where the sun does neither today', () => {
     const midnight = '2026-10-01T00:00'
     const { container } = renderWeather(['sun'], {
       reading: { ...READING, sunrise: midnight, sunset: midnight },
     })
 
-    const weather = container.querySelector<HTMLElement>('.weather')
-    const fit = weatherFit({ lines: [], place: null, sun: false, temperature: '12°' })
-    expect(Number(weather?.style.getPropertyValue('--weather-height'))).toBeCloseTo(fit.height)
+    expect(container.querySelector('.weather__details')).toBeNull()
   })
 
   it('draws the icons in ems, so they scale with the type', () => {
@@ -163,34 +113,33 @@ describe('Weather', () => {
   })
 })
 
-describe('the Weather at its smallest size', () => {
-  it('draws all five lines, with nothing hidden by markup, so the box only has to be big enough', () => {
-    const { smallest } = weatherDefinition.sizes
-    const options = defaultOptions(weatherDefinition)
-    const { View } = weatherDefinition
+describe('the Weather Widget', () => {
+  const { View } = weatherDefinition
+  const options = defaultOptions(weatherDefinition)
+  const draw = (fields: WeatherOptions['fields'], reading = READING) => {
     const { container } = render(
-      <Box name="Weather" rect={{ col: 11, row: 1, ...smallest }} widget="weather">
-        <View
-          context="Victoria"
-          options={{ ...options, fields: options.fields.map((f) => ({ ...f, shown: true })) }}
-          page={{ hour12: false }}
-          reading={READING}
-        />
-      </Box>,
+      <View
+        context="Victoria"
+        options={{ ...options, fields }}
+        page={{ hour12: false }}
+        reading={reading}
+        size="S"
+        slot="top-right"
+      />,
     )
+    return [...container.querySelectorAll('.weather__details li')].map((line) => line.textContent)
+  }
 
-    const lines = [...container.querySelectorAll<HTMLElement>('.weather__details li')]
-    expect(lines.map((line) => line.textContent)).toEqual([
-      'H 16° · L 9°',
-      'Victoria',
-      '07:1318:51',
-      'Light rain',
-      'Feels like 10°',
-    ])
-    for (const line of lines) {
-      expect(line.hidden).toBe(false)
-      expect(line.closest('[aria-hidden="true"], [hidden]')).toBeNull()
-      expect(line.style.display).not.toBe('none')
-    }
+  it('draws every line that is on, in the order they are in, at any size', () => {
+    const all = options.fields.map((field) => ({ ...field, shown: true }))
+    const lines = ['H 16° · L 9°', 'Victoria', '07:1318:51', 'Light rain', 'Feels like 10°']
+    expect(draw(all)).toEqual(lines)
+    cleanup()
+    expect(draw([...all].reverse())).toEqual([...lines].reverse())
+  })
+
+  it('draws the icon and the temperature alone with every line off', () => {
+    expect(draw(options.fields.map((field) => ({ ...field, shown: false })))).toEqual([])
+    expect(document.querySelector('.weather__now')?.textContent).toContain('12°')
   })
 })

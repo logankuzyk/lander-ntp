@@ -3,6 +3,8 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { fakeBrowser } from 'wxt/testing/fake-browser'
 
 import { layoutItem } from '@/layout/storage'
+import { MARKS, NEWS } from '@/onboarding/callouts'
+import { COPY } from '@/onboarding/copy'
 import { onboardingItem } from '@/onboarding/storage'
 import { PAGE_SEEDS, seedPage } from '@/test/seed'
 
@@ -16,7 +18,7 @@ const UPDATES = [
   ['the Clock and the Weather on', PAGE_SEEDS.layoutNewsClockAndWeather],
   ['the Clock on and the Weather off', PAGE_SEEDS.layoutNewsClockOnly],
   ['the Clock off and a Weather waiting for a place', PAGE_SEEDS.layoutNewsWeatherOnly],
-  ['both off, an empty Grid', PAGE_SEEDS.layoutNewsBothOff],
+  ['both off, an empty page', PAGE_SEEDS.layoutNewsBothOff],
 ] as const
 
 /** The test DOM has no layout: everything is drawn where the Edit button is, above the foot. */
@@ -47,22 +49,23 @@ describe('App, with the update note about the Layout', () => {
     render(<App />)
 
     const note = await screen.findByRole('note')
-    expect(within(note).getByText('You can edit your page now')).toBeTruthy()
+    expect(within(note).getByText(COPY['news-layout.title'])).toBeTruthy()
+    expect(within(note).getByText(COPY['news-layout.body'])).toBeTruthy()
     expect(note.classList.contains('callout--beside')).toBe(true)
     expect(note.dataset.side).toBe('above')
     expect(note.style.top).toBe(`${834 - 12 - 140}px`)
-    expect(within(note).getByRole('button', { name: 'Show me' })).toBeTruthy()
-    expect(within(note).queryByRole('button', { name: 'Got it' })).toBeNull()
+    expect(within(note).getByRole('button', { name: COPY['news.show-me'] })).toBeTruthy()
+    expect(within(note).queryByRole('button', { name: COPY['news.got-it'] })).toBeNull()
   })
 
-  it('is before the Grid and the Bottom bar in the Tab order, and takes no focus', async () => {
+  it('is before the Widgets and the Bottom bar in the Tab order, and takes no focus', async () => {
     await seedPage(PAGE_SEEDS.layoutNewsClockAndWeather)
     const { container } = render(<App />)
 
     const note = await screen.findByRole('note')
     const grid = await waitFor(() => {
-      const found = container.querySelector('.grid')
-      if (!found) throw new Error('no Grid yet')
+      const found = container.querySelector('.slots')
+      if (!found) throw new Error('nothing drawn yet')
       return found
     })
     const edit = screen.getByRole('button', { name: 'Edit' })
@@ -71,7 +74,28 @@ describe('App, with the update note about the Layout', () => {
     expect(note.contains(document.activeElement)).toBe(false)
   })
 
-  it('waits for the stored Layout before it is drawn, as the Grid does', async () => {
+  it('keeps details open during the walk and restores normal focus after a manual toggle', async () => {
+    await seedPage(PAGE_SEEDS.layoutNewsClockOnly)
+    render(<App />)
+    fireEvent.click(await screen.findByRole('button', { name: COPY['news.show-me'] }))
+    fireEvent.click(await screen.findByRole('button', { name: COPY['tour.next'] }))
+
+    const details = await screen.findByRole('dialog', { name: 'Photo details' })
+    expect(screen.getByRole('note')).toBeTruthy()
+    await waitFor(() =>
+      expect(document.activeElement).toBe(screen.getByRole('button', { name: COPY['tour.next'] })),
+    )
+
+    fireEvent.click(screen.getByRole('button', { name: 'Photo details' }))
+    await waitFor(() => expect(screen.queryByRole('dialog', { name: 'Photo details' })).toBeNull())
+    fireEvent.click(screen.getByRole('button', { name: 'Photo details' }))
+
+    await screen.findByRole('dialog', { name: 'Photo details' })
+    expect(document.activeElement).toBe(screen.getByRole('button', { name: 'Close photo details' }))
+    expect(details.isConnected).toBe(false)
+  })
+
+  it('waits for the stored Layout before it is drawn, as the Widgets do', async () => {
     await seedPage(PAGE_SEEDS.layoutNewsClockAndWeather)
     // The Layout arrives after the settings and the record: the note is placed by it.
     const read = layoutItem.read
@@ -88,31 +112,34 @@ describe('App, with the update note about the Layout', () => {
     await screen.findByRole('button', { name: 'Edit' })
     await new Promise((resolve) => setTimeout(resolve, 50))
     expect(screen.queryByRole('note')).toBeNull()
-    expect(container.querySelector('.grid')).toBeNull()
+    expect(container.querySelector('.slots')).toBeNull()
 
     arrive()
 
     await screen.findByRole('note')
-    expect(container.querySelector('.grid')).not.toBeNull()
+    expect(container.querySelector('.slots')).not.toBeNull()
   })
 
-  it('has "Show me" go into edit mode with focus on Done, and be dismissed for good', async () => {
+  it('starts its walk, and is shown once', async () => {
     await seedPage(PAGE_SEEDS.layoutNewsClockAndWeather)
     const { unmount } = render(<App />)
     const edit = screen.getByRole('button', { name: 'Edit' })
     expect(edit.getAttribute('aria-pressed')).toBe('false')
 
     fireEvent.click(
-      within(await screen.findByRole('note')).getByRole('button', { name: 'Show me' }),
+      within(await screen.findByRole('note')).getByRole('button', { name: COPY['news.show-me'] }),
+    )
+    expect(await screen.findByText(COPY['tour-edit.title'])).toBeTruthy()
+    expect(screen.queryByRole('button', { name: 'Done' })).toBeNull()
+    fireEvent.click(
+      within(screen.getByRole('note')).getByRole('button', { name: COPY['callout.dismiss'] }),
     )
 
-    const done = await screen.findByRole('button', { name: 'Done' })
-    expect(done.getAttribute('aria-pressed')).toBe('true')
     await waitFor(() => expect(screen.queryByRole('note')).toBeNull())
-    expect(document.activeElement).toBe(done)
     await waitFor(async () =>
       expect((await onboardingItem.getValue())?.dismissed).toEqual(['layout']),
     )
+    expect(edit.getAttribute('aria-pressed')).toBe('false')
 
     // Once each: another tab does not show it again.
     unmount()
@@ -121,24 +148,64 @@ describe('App, with the update note about the Layout', () => {
     expect(screen.queryByRole('note')).toBeNull()
   })
 
+  it('lets a press outside its walk act, with no warning', async () => {
+    await seedPage(PAGE_SEEDS.layoutNewsClockAndWeather)
+    render(<App />)
+    fireEvent.click(
+      within(await screen.findByRole('note')).getByRole('button', { name: COPY['news.show-me'] }),
+    )
+    await screen.findByText(COPY['tour-edit.title'])
+    // Its effects have run once its button has focus, and one of them would hold the press.
+    const next = screen.getByRole('button', { name: COPY['tour.next'] })
+    await waitFor(() => expect(document.activeElement).toBe(next))
+
+    const press = new Event('pointerdown', { bubbles: true, cancelable: true })
+    Object.defineProperty(press, 'button', { value: 0 })
+    fireEvent(document.body, press)
+
+    expect(press.defaultPrevented).toBe(false)
+    expect(screen.queryByRole('dialog', { name: 'Leave the tour?' })).toBeNull()
+  })
+
+  it('closes the settings on a press outside its walk’s last stop, with no warning', async () => {
+    await seedPage(PAGE_SEEDS.layoutNewsClockAndWeather)
+    render(<App />)
+    fireEvent.click(await screen.findByRole('button', { name: COPY['news.show-me'] }))
+    const heading = () => screen.queryByRole('note')?.querySelector('strong')?.textContent
+    while (!screen.queryByRole('dialog', { name: 'Settings' })) {
+      const before = heading()
+      fireEvent.click(await screen.findByRole('button', { name: COPY['tour.next'] }))
+      // A stop whose target never comes is skipped after a while.
+      await waitFor(() => expect(heading() ?? before).not.toBe(before), { timeout: 3_000 })
+    }
+    expect(screen.getByRole('dialog', { name: 'Settings' })).toBeTruthy()
+
+    const press = new Event('pointerdown', { bubbles: true, cancelable: true })
+    Object.defineProperty(press, 'button', { value: 0 })
+    fireEvent(document.body, press)
+
+    await waitFor(() => expect(screen.queryByRole('dialog', { name: 'Settings' })).toBeNull())
+    expect(screen.queryByRole('dialog', { name: 'Leave the tour?' })).toBeNull()
+  })
+
   it('is dismissed with its Dismiss button too, without going into edit mode', async () => {
     await seedPage(PAGE_SEEDS.layoutNewsBothOff)
     render(<App />)
 
-    fireEvent.click(await screen.findByRole('button', { name: 'Dismiss' }))
+    fireEvent.click(await screen.findByRole('button', { name: COPY['callout.dismiss'] }))
 
     await waitFor(() => expect(screen.queryByRole('note')).toBeNull())
     expect((await onboardingItem.getValue())?.dismissed).toEqual(['layout'])
     expect(screen.getByRole('button', { name: 'Edit' }).getAttribute('aria-pressed')).toBe('false')
   })
 
-  it('draws an empty Grid for both off, and the note says Add brings widgets back', async () => {
+  it('draws an empty page for both off, and the note says Add brings widgets back', async () => {
     await seedPage(PAGE_SEEDS.layoutNewsBothOff)
     const { container } = render(<App />)
 
     const note = await screen.findByRole('note')
     expect(container.querySelector('.widget-box')).toBeNull()
-    expect(note.textContent).toContain('Add brings back any you had off')
+    expect(note.textContent).toContain(COPY['news-layout.body'])
   })
 
   it('adds only its id to a record that v0.2.3 stored, and writes nothing else', async () => {
@@ -149,7 +216,7 @@ describe('App, with the update note about the Layout', () => {
     const set = vi.spyOn(fakeBrowser.storage.sync, 'set')
     render(<App />)
 
-    fireEvent.click(await screen.findByRole('button', { name: 'Show me' }))
+    fireEvent.click(await screen.findByRole('button', { name: COPY['callout.dismiss'] }))
     await vi.waitFor(async () =>
       expect(await onboardingItem.getValue()).toEqual({
         dismissed: ['weather', 'layout'],
@@ -167,17 +234,20 @@ describe('App, with the update note about the Layout', () => {
   it('is not shown to a new install, before or after the welcome is answered', async () => {
     await seedPage(PAGE_SEEDS.newInstall)
     // As the background script records it (install.ts): the news already seen.
-    expect(await onboardingItem.getValue()).toEqual({ dismissed: ['layout'], welcomed: false })
+    const installIds = [...NEWS.map(({ id }) => id), ...MARKS]
+    expect(await onboardingItem.getValue()).toEqual({ dismissed: installIds, welcomed: false })
     render(<App />)
 
-    fireEvent.click(await screen.findByRole('button', { name: 'Skip' }))
+    fireEvent.click(await screen.findByRole('button', { name: COPY['welcome.skip'] }))
 
     await waitFor(() =>
-      expect(screen.queryByRole('dialog', { name: 'Welcome to Lander' })).toBeNull(),
+      expect(
+        screen.queryByRole('dialog', { name: `${COPY['welcome.heading-prefix']}Lander` }),
+      ).toBeNull(),
     )
     await new Promise((resolve) => setTimeout(resolve, 50))
     expect(screen.queryByRole('note')).toBeNull()
-    expect((await onboardingItem.getValue())?.dismissed).toEqual(['layout'])
+    expect((await onboardingItem.getValue())?.dismissed).toEqual(installIds)
   })
 
   it('is out of the way while settings are open, as news is', async () => {

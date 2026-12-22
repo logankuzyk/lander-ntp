@@ -1,4 +1,4 @@
-import { useLayoutEffect, useRef } from 'preact/hooks'
+import { useId, useLayoutEffect, useRef, useState } from 'preact/hooks'
 
 import { focusBox } from './focusBox'
 import { type Need, type NeedAction, useAsk } from './needs'
@@ -37,7 +37,12 @@ type SetupButtonProps<O> = {
 export function SetupButton<O>({ id, name, need, onAsked }: SetupButtonProps<O>) {
   const options = useOptionsPopover()
   const { action, label } = need
-  const ask = useAsk(onAsked)
+  const [refused, setRefused] = useState(false)
+  const refusalId = useId()
+  const ask = useAsk((wasRefused) => {
+    setRefused(wasRefused && Boolean(need.refusalText))
+    onAsked()
+  })
   const button = useRef<HTMLButtonElement>(null)
   // When the button goes (its need is met, and the View or a state panel takes its place) with
   // focus on it, focus goes to the Widget's box rather than being dropped on the page. The box is
@@ -58,6 +63,11 @@ export function SetupButton<O>({ id, name, need, onAsked }: SetupButtonProps<O>)
     <>
       <span class="widget-setup__name">{name}</span>
       <span class="widget-setup__label">{label}</span>
+      {refused && need.refusalText && (
+        <span class="widget-setup__refusal" id={refusalId}>
+          {need.refusalText}
+        </span>
+      )}
     </>
   )
 
@@ -90,12 +100,16 @@ export function SetupButton<O>({ id, name, need, onAsked }: SetupButtonProps<O>)
 
   return (
     <button
+      aria-describedby={refused && need.refusalText ? refusalId : undefined}
       aria-label={accessibleName}
       class="widget-setup"
       // What a callout points at (see onboarding/target).
       data-callout-target="setup"
       // First, before anything is awaited or drawn: the browser's prompt needs the click.
-      onClick={() => ask(action.run)}
+      onClick={() => {
+        setRefused(false)
+        ask(action.run)
+      }}
       ref={button}
       type="button"
     >

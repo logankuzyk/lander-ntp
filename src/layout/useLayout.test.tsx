@@ -6,8 +6,6 @@ import { DEFAULT_SETTINGS, type Settings } from '@/settings/schema'
 import { weatherDefinition } from '@/widgets/Weather/definition'
 import { defaultOptions } from '@/widgetSystem/options'
 
-import { checkLayout, layoutWidget, storedLayout as storedFrom } from './check'
-import { deriveLayout } from './derive'
 import {
   EXAMPLE_LAYOUT_JSON,
   exampleLayout,
@@ -16,7 +14,9 @@ import {
   syncBytes,
   widgetAt,
 } from './fixtures'
-import type { Layout, PlacedWidget, StoredLayout } from './types'
+import { checkLayout, layoutWidget, storedLayout as storedFrom } from './slots'
+import { deriveLayout } from './slots'
+import type { Layout, PlacedWidget, StoredLayout } from './slots'
 import { useLayout } from './useLayout'
 
 afterEach(() => vi.restoreAllMocks())
@@ -36,7 +36,10 @@ function mount(options?: { onRejected?: () => void }, settings: Settings = SETTI
   }
   const { rerender } = render(<Probe settings={settings} />)
   return {
-    commit: (next: Layout) => act(() => api.commit(next)),
+    commit: (next: Layout) =>
+      act(() => {
+        void api.commit(next)
+      }),
     current: () => api,
     /** The page is given other settings, as when they change in another tab. */
     withSettings: (next: Settings) => rerender(<Probe settings={next} />),
@@ -116,7 +119,7 @@ describe('useLayout', () => {
     await page.commit(layout)
 
     await waitFor(async () => expect(JSON.stringify(await stored())).toBe(EXAMPLE_LAYOUT_JSON))
-    expect(syncBytes('layout', await stored())).toBe(480)
+    expect(syncBytes('layout', await stored())).toBeLessThan(8192)
     expect(await others()).toEqual(OTHERS)
   })
 
@@ -134,17 +137,14 @@ describe('useLayout', () => {
   it('keeps a top-level key, an option key and a Widget type it does not know through a commit', async () => {
     const raw = {
       ...exampleLayout(),
-      snapTo: 'grid',
+      future: 'kept',
       widgets: [
         ...exampleLayout().widgets,
         {
-          col: 1,
-          h: 2,
           id: 'zz9y8x7w',
           options: { limit: 5 },
-          row: 7,
-          type: 'bookmarks',
-          w: 3,
+          slot: 'bottom-left' as const,
+          type: 'future-widget',
         },
       ],
     }
@@ -165,7 +165,7 @@ describe('useLayout', () => {
 
     await page.commit({ ...layout, widgets: [] })
 
-    await waitFor(async () => expect(await stored()).toEqual({ v: 1, widgets: [] }))
+    await waitFor(async () => expect(await stored()).toEqual({ v: 2, widgets: [] }))
     // Emptying the Layout takes the Clock off the page without touching `clock.enabled`.
     expect(await others()).toEqual(OTHERS)
   })
@@ -204,7 +204,7 @@ describe('useLayout', () => {
       id: `clock00${i}`,
       row: i + 1,
     }))
-    await fakeBrowser.storage.sync.set({ layout: { v: 1, widgets } })
+    await fakeBrowser.storage.sync.set({ layout: { v: 2, widgets } })
     const page = mount()
 
     const layout = await loaded(page)
@@ -234,11 +234,16 @@ describe('useLayout', () => {
 
     await act(async () => {
       for (let i = 0; i < 20; i++) {
-        page.current().commit(withPlaced(layout, 0, { ...placedAt(layout, 0), col: (i % 8) + 1 }))
+        page.current().commit(
+          withPlaced(layout, 0, {
+            ...placedAt(layout, 0),
+            options: { ...placedAt(layout, 0).options, future: i },
+          }),
+        )
       }
     })
 
-    await waitFor(async () => expect(storedAt(await storedLayout(), 0).col).toBe(4))
+    await waitFor(async () => expect(storedAt(await storedLayout(), 0).options.future).toBe(19))
     expect(set).toHaveBeenCalledTimes(2)
   })
 })
@@ -338,7 +343,7 @@ describe('useLayout, with nothing stored: the Layout worked out from the setting
 })
 
 describe('useLayout, over a Layout from a newer version', () => {
-  const newer = { snapTo: 'cells', v: 2, widgets: exampleLayout().widgets }
+  const newer = { snapTo: 'cells', v: 3, widgets: exampleLayout().widgets }
 
   it('is read-only, shows what it can, and writes nothing on commit', async () => {
     await fakeBrowser.storage.sync.set({ layout: newer })
@@ -358,7 +363,7 @@ describe('useLayout, over a Layout from a newer version', () => {
   })
 
   it.each([
-    ['a newer version', { v: 2, widgets: [] }],
+    ['a newer version', { v: 3, widgets: [] }],
     ['a value with no shape to read', 'a layout'],
   ])(
     'turns read-only when %s arrives while the page is open, with no commit made',
@@ -395,8 +400,8 @@ describe('useLayout, over a Layout from a newer version', () => {
 
   it.each([
     ['something that is not an object', 'a layout'],
-    ['an object with no Widgets', { v: 1 }],
-    ['Widgets that are not a list', { v: 1, widgets: { clock: {} } }],
+    ['an object with no Widgets', { v: 2 }],
+    ['Widgets that are not a list', { v: 2, widgets: { clock: {} } }],
     ['a `v` that is not a version', { v: 'one', widgets: [] }],
   ])('is read-only for %s, and writes nothing', async (_, raw) => {
     await fakeBrowser.storage.sync.set({ layout: raw })

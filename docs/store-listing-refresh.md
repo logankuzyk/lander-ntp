@@ -1,24 +1,33 @@
 # Store listing refresh
 
-Owner checklist for the next phase 2 store refresh. This is preparation for the owner; no listing is published by this document.
+Owner checklist for the 0.3.0 store refresh. Agents draft the words and make the images; the owner approves them, fills in the forms and publishes. Nothing is published by this document.
+
+The words, the suggested form answers and the images are on the roadmap tickets LR-268 (text) and LR-269 (images).
 
 ## Text
 
-- Describe Lander as a new tab page with a photo and a Grid of Widgets, including a Clock and optional Weather.
-- Explain Edit mode, where people can add, move, resize and remove Widgets.
-- Explain that Widget options open beside the Widget and that Weather needs a chosen place or location permission before showing a forecast. On Firefox it also first asks you to agree to Lander sending location information (the Weather's "Allow sending your place" button).
-- Remove any claim, and any screenshot, that says the weather is "switched on" in settings or that shows the old Clock and Weather tabs in the settings panel: those options are on the Widgets now.
-- Refresh permission and privacy wording to match `PRIVACY.md` and each store's current permission screen.
+- **Short description:** the manifest's `description` in `wxt.config.ts`. Chrome and Edge show it as the summary and it can't be edited in their dashboards. Chrome allows 132 characters. Firefox keeps its own summary (up to 250 characters), so paste the same words there.
+- **Full description:** one plain text for all three stores. Chrome and Edge show Markdown marks as they are typed, so leave them out. Edge needs at least 250 characters.
+- Name the Widgets as the Add menu does: Clock, Analog clock, Date, Weather, Bookmarks, Quick dial. Photo details is not a Widget.
+- Widgets go in nine Slots on the page and stack in each. There is no grid.
+- Remove "Lander collects no data" and "it only downloads the photo list and the photos themselves" from the live Chrome and Firefox descriptions. The Weather sends a place to Open-Meteo, and Quick dials and Bookmarks load icons from their sites.
+- No claims about users, ratings, press or awards.
 
-## Screenshots
+## Images
 
-- New install with the Clock on the Grid over a photo.
-- Edit mode with the Grid visible and the Add and Done buttons in the Bottom bar.
-- Add menu showing the Widgets available to add.
-- Weather options beside the Widget, including place search and the Setup button state.
+PNG or JPEG at exact sizes, with square corners and nothing transparent. Show the real extension, only Lander's own photos and no other company's logo.
 
-## Forms and release notes
+- **Five screenshots, 1280 by 800.** Chrome takes up to five, Edge up to six, and Firefox recommends the same size. Replace every 0.2.x picture: the old settings panel had Clock and Weather tabs that are gone.
+- **Small promo tile, 440 by 280**, for Chrome and Edge. It has to work at half size, so few words.
+- **Marquee, 1400 by 560**, for Chrome, and Edge's large promotional tile. Edge takes PNG only.
 
-- Chrome Web Store and Edge Add-ons: update the data-disclosure (privacy practices) forms to match `PRIVACY.md`, in particular what the Weather Widget sends (a place, rounded to about a kilometre, to Open-Meteo and, for the device's position, to BigDataCloud).
-- Firefox Add-ons: the manifest's `data_collection_permissions` has `locationInfo` as an optional data permission (required: none); the listing's data-collection text should say the same, and that nothing is sent until the person agrees.
-- Release notes for 0.3.0 (the phase 2 release): the Grid of Widgets, edit mode, options beside the Widgets, the Weather as a Widget you add, and the guided tour for new installs.
+## Forms
+
+- **Chrome and Edge, privacy practices:** match `PRIVACY.md`, in particular what the Weather Widget sends (a place, rounded to about a kilometre, to Open-Meteo and, for the device's position, to BigDataCloud). Chrome's page for 0.2.3 lists "User activity"; the data the Weather sends is location.
+- **Permissions to justify:** `storage`, and the optional `bookmarks`. There are no host permissions and no remote code.
+- **Firefox, data collection:** comes from the manifest's `data_collection_permissions`: `locationInfo` is optional and nothing is required. Nothing is sent until the person agrees.
+- **Privacy policy:** Chrome links to `PRIVACY.md` on `main`, so the phase has to be merged before the forms are sent. Firefox's listing has no privacy policy yet: add it.
+
+## Release notes for 0.3.0
+
+For Firefox's version notes, and for Edge's certification notes. Cover Widgets in nine Slots, Edit mode, options beside each Widget, the four new Widgets, favourite photos, solid colour Backgrounds and the optional Bookmarks permission.

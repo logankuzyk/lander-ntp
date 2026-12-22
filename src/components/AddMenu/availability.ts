@@ -1,6 +1,7 @@
 import { READ_ONLY_UPDATE_NOTE } from '@/components/EditMode/copy'
 import { canAdd, WIDGET_LIMIT } from '@/layout/limit'
-import { addWidget, type Editable } from '@/layout/ops'
+import { add, type Editable } from '@/layout/slots'
+import type { HasRoom } from '@/layout/slots/ops'
 
 /**
  * What the Add menu says beside its title, if anything: why nothing in it can be added. It is
@@ -29,26 +30,27 @@ export function menuNote(
  */
 export type ItemState = { available: false; reason: string | null } | { available: true }
 
-/** "a Weather", "an Analog clock". */
-const withArticle = (name: string) => `${/^[aeiou]/i.test(name) ? 'an' : 'a'} ${name}`
+/** Beside an item no Slot has room for. */
+const NO_ROOM = 'There is no room on the page.'
 
 /**
  * The state of the item for a type of Widget: unavailable under the menu's note, when the
- * Layout cannot be changed, and when there is no room for the Widget at any size down to its
- * smallest. That is `addWidget`'s own answer, so what the menu says and what a pick does cannot
- * disagree.
+ * Layout cannot be changed, and when no Slot has room for the Widget. That is `add`'s own answer, so
+ * what the menu says and what a pick does cannot disagree.
  */
 export function itemState(
   editable: Editable,
   type: string,
-  name: string,
   note: string | null,
+  unavailable: string | null = null,
+  hasRoom: HasRoom = () => true,
 ): ItemState {
+  if (unavailable !== null) return { available: false, reason: unavailable }
   if (note !== null) return { available: false, reason: null }
-  const attempt = addWidget(editable, type)
+  const attempt = add(editable, type, hasRoom)
   if (attempt.ok) return { available: true }
   return {
     available: false,
-    reason: attempt.reason === 'no room' ? `There is no room for ${withArticle(name)}.` : null,
+    reason: attempt.reason === 'no room anywhere' ? NO_ROOM : null,
   }
 }

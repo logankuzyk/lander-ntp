@@ -2,11 +2,14 @@ import { useEffect, useLayoutEffect, useRef, useState } from 'preact/hooks'
 
 import { useAddMenuControl } from '@/components/AddMenu/useAddMenuControl'
 import { useEditMode } from '@/components/EditMode/useEditMode'
-import type { Layout } from '@/layout/types'
+import { Welcome } from '@/components/Welcome/Welcome'
+import type { Layout } from '@/layout/slots'
 import { type PageState, TOUR, type TourStop } from '@/onboarding/callouts'
+import { COPY } from '@/onboarding/copy'
 import { pageFacts } from '@/onboarding/pageFacts'
 import { findTarget } from '@/onboarding/target'
 import { planTour, type TourPlan } from '@/onboarding/tour'
+import { useStrayPress } from '@/onboarding/useStrayPress'
 
 import { Callout } from './Callout'
 
@@ -18,12 +21,17 @@ import { Callout } from './Callout'
 export const MISSING_MS = 1_500
 
 type PageTourProps = {
+  /** Whether a stray press asks before ending it: the new install's tour, and not an update's walk. */
+  asks?: boolean
+  closeInfo?: () => void
   /** The Layout, for placing a note again when it moves a widget. */
   layout: Layout
   /** The run is over, without the settings panel's stops: dismissed, or ended by hand. */
   onEnd: () => void
   /** The page's stops are done: the settings panel's come next. */
   onFinish: (plan: TourPlan) => void
+  /** Opens photo details without taking focus from this callout. */
+  openInfo?: () => void
   /** The stops to plan from; the tour of a new install. */
   stops?: readonly TourStop[]
 }
@@ -32,7 +40,7 @@ type PageTourProps = {
  * The page's part of the guided tour a new install is offered by the welcome: one note at a time,
  * beside what it is about. Next brings the page to the next stop, so each is seen as it is
  * described: it goes into edit mode and opens the Add menu (without moving focus off its own
- * button, which keeps focus from stop to stop). Nothing on the Grid changes, and nothing is stored.
+ * button, which keeps focus from stop to stop). Nothing in the Layout changes, and nothing is stored.
  *
  * It puts back what it did: edit mode (if it was the tour that went into it) and the Add menu
  * are left when the tour ends or is dismissed, and on Next from the last stop. Leaving edit mode
@@ -42,28 +50,48 @@ type PageTourProps = {
  *
  * Drawn inside the edit mode provider and the Add menu's, as `PageNews` is.
  */
-export function PageTour({ layout, onEnd, onFinish, stops = TOUR }: PageTourProps) {
+export function PageTour({
+  asks = true,
+  closeInfo,
+  layout,
+  onEnd,
+  onFinish,
+  openInfo,
+  stops = TOUR,
+}: PageTourProps) {
   const { canChange, editing, enter, leave } = useEditMode()
   const menu = useAddMenuControl()
   // Worked out once the page has drawn, from what it has: see `pageFacts`.
   const [plan, setPlan] = useState<TourPlan | null>(null)
   const [index, setIndex] = useState(0)
+  const [asking, setAsking] = useState(false)
+  const leaveAnswer = useRef<'leave' | 'stay' | null>(null)
   // Whether it was the tour that put the page in edit mode, and whether it has been seen on.
   const entered = useRef(false)
   const sawEditing = useRef(false)
 
   // The latest of everything the callbacks below use; they run later than the render they are in.
-  const latest = useRef({ editing, enter, leave, menu, onEnd, onFinish, plan })
-  latest.current = { editing, enter, leave, menu, onEnd, onFinish, plan }
+  const latest = useRef({ closeInfo, editing, enter, leave, menu, onEnd, onFinish, openInfo, plan })
+  latest.current = { closeInfo, editing, enter, leave, menu, onEnd, onFinish, openInfo, plan }
 
   useLayoutEffect(() => {
-    setPlan(planTour(pageFacts(canChange), stops))
+    const next = planTour(pageFacts(canChange), stops)
+    setPlan(next)
+    if (next.page.length === 0) latest.current.onFinish(next)
     // Once: a tour does not change its stops as the page does.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [])
 
+  // Apply the first stop after its page controls have mounted. A phase 3 walk starts in edit mode
+  // with Add open, so asking for the menu before Controls has rendered it can lose that request.
+  useEffect(() => {
+    const first = plan?.page[0]
+    if (first && (first.show.adding || first.show.editing || first.show.info)) bring(first.show)
+    // Once: the walk does not change its first stop after it starts.
+  }, [plan])
+
   // The tour starts from the welcome, a modal: closing it leaves focus on nothing, and the note is
-  // before the Grid and the Bottom bar in the document, so Tab would start after it. Focus goes to
+  // before the Widgets and the Bottom bar in the document, so Tab would start after it. Focus goes to
   // the note's button, where it then stays from stop to stop; if it is on something, it is left.
   useEffect(() => {
     if (!plan) return
@@ -73,13 +101,17 @@ export function PageTour({ layout, onEnd, onFinish, stops = TOUR }: PageTourProp
   }, [plan])
 
   /** Brings the page to what a stop describes. */
-  const bring = ({ adding, editing: wantEditing }: PageState) => {
+  const bring = ({ adding, editing: wantEditing, info: wantInfo }: PageState) => {
     const now = latest.current
     if (wantEditing && !now.editing) {
       entered.current = true
       now.enter()
+    } else if (!wantEditing && now.editing) {
+      now.leave()
     }
     now.menu?.setOpen(adding, { quiet: true })
+    if (wantInfo) now.openInfo?.()
+    else now.closeInfo?.()
   }
 
   const go = (to: number) => {
@@ -112,6 +144,7 @@ export function PageTour({ layout, onEnd, onFinish, stops = TOUR }: PageTourProp
       const now = latest.current
       if (entered.current) now.leave()
       now.menu?.setOpen(false)
+      now.closeInfo?.()
       // Focus on the note, or on nothing because the note has gone (Escape, E and Done end the
       // run from the keyboard with it on Next): to the Edit button, so that a keyboard is not
       // dropped at the top of the page. On anything else, it is the person's and is left.
@@ -128,6 +161,9 @@ export function PageTour({ layout, onEnd, onFinish, stops = TOUR }: PageTourProp
   useEffect(() => {
     const stop = plan?.page[index]
     if (!stop) return
+    // When the run starts on an Add stop, the menu is requested alongside entering edit mode.
+    // Reopen it after that mode has drawn the Add menu, in case its transition shut the request.
+    if (stop.show.adding && editing) latest.current.menu?.setOpen(true, { quiet: true })
     if (stop.show.editing) {
       if (editing) sawEditing.current = true
       else if (sawEditing.current) latest.current.onEnd()
@@ -139,15 +175,49 @@ export function PageTour({ layout, onEnd, onFinish, stops = TOUR }: PageTourProp
   }, [editing, index, plan])
 
   const stop = plan?.page[index]
-
-  // A stop whose target never comes is skipped. Asked again whenever the page changes under it,
-  // so a target that arrives in time keeps its stop.
   useEffect(() => {
-    if (!stop || findTarget(stop.target) !== null) return
-    const timer = setTimeout(() => {
-      if (findTarget(stop.target) === null) go(index + 1)
-    }, MISSING_MS)
-    return () => clearTimeout(timer)
+    if (asking || !leaveAnswer.current) return
+    const choice = leaveAnswer.current
+    leaveAnswer.current = null
+    if (choice === 'stay') {
+      document.querySelector<HTMLElement>('.callout--beside .callout__action')?.focus()
+    } else {
+      document.querySelector<HTMLElement>('[data-edit-toggle]')?.focus()
+      latest.current.onEnd()
+    }
+  }, [asking])
+  useStrayPress(
+    asks && !!stop,
+    () => {
+      const target = stop ? findTarget(stop.target) : null
+      return target?.closest('.add-menu') ?? target
+    },
+    () => setAsking(true),
+  )
+
+  // A stop whose target never comes, or is closed by hand (photo details, the Add menu), is skipped.
+  // Asked again whenever the page changes under it, so a target that is there in time keeps its stop.
+  useEffect(() => {
+    if (!stop) return
+    let timer: ReturnType<typeof setTimeout> | undefined
+    const look = () => {
+      if (findTarget(stop.target) !== null) {
+        clearTimeout(timer)
+        timer = undefined
+        return
+      }
+      timer ??= setTimeout(() => {
+        timer = undefined
+        if (findTarget(stop.target) === null) go(index + 1)
+      }, MISSING_MS)
+    }
+    look()
+    const watcher = new MutationObserver(look)
+    watcher.observe(document.body, { childList: true, subtree: true })
+    return () => {
+      clearTimeout(timer)
+      watcher.disconnect()
+    }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [stop, index, editing, layout])
 
@@ -155,21 +225,39 @@ export function PageTour({ layout, onEnd, onFinish, stops = TOUR }: PageTourProp
 
   const dismiss = () => {
     // Focus was on the note's button, which is about to go: to the Edit button, not the page.
-    if (document.activeElement?.closest('.callout')) {
+    if (document.activeElement?.closest('.callout, .welcome')) {
       document.querySelector<HTMLElement>('[data-edit-toggle]')?.focus()
     }
     latest.current.onEnd()
   }
 
   return (
-    <Callout
-      action={{ label: 'Next', onClick: () => go(index + 1) }}
-      body={stop.body}
-      layout={layout}
-      onDismiss={dismiss}
-      progress={`${stop.number} of ${plan.total}`}
-      target={stop.target}
-      title={stop.title}
-    />
+    <>
+      <Callout
+        action={{ label: COPY['tour.next'], onClick: () => go(index + 1) }}
+        body={stop.body}
+        layout={layout}
+        onDismiss={dismiss}
+        onEscape={dismiss}
+        progress={`${stop.number} of ${plan.total}`}
+        takesLostFocus
+        target={stop.target}
+        title={stop.title}
+      />
+      {asking && (
+        <Welcome
+          tourLeave={{
+            onLeave: () => {
+              leaveAnswer.current = 'leave'
+              setAsking(false)
+            },
+            onStay: () => {
+              leaveAnswer.current = 'stay'
+              setAsking(false)
+            },
+          }}
+        />
+      )}
+    </>
   )
 }

@@ -1,14 +1,6 @@
 import type { Manifest, Photo } from '@/photos/schema'
 import type { Place } from '@/settings/schema'
 import type { Weather } from '@/weather/openMeteo'
-import type { WidgetSizes } from '@/widgetSystem/definition'
-
-/** The sizes of a Widget made up in a test, where its size is not what is being tested. */
-export const EXAMPLE_SIZES: WidgetSizes<unknown> = {
-  largest: { h: 4, w: 4 },
-  smallest: { h: 1, w: 1 },
-  starting: () => ({ h: 2, w: 2 }),
-}
 
 export const makePhoto = (id: string, overrides: Partial<Photo> = {}): Photo => ({
   alt: `Photo ${id}`,
@@ -87,9 +79,9 @@ export const STORY_PHOTOS: Photo[] = [
     pageUrl: '#story-coast',
     sizes: [{ url: '/story-photos/beach.webp', width: 300 }],
     tags: [
-      { name: 'Water', slug: 'water' },
-      { name: 'People', slug: 'people' },
-      { name: 'Beach', slug: 'beach' },
+      { name: 'Water', optIn: false, slug: 'water' },
+      { name: 'People', optIn: false, slug: 'people' },
+      { name: 'Beach', optIn: false, slug: 'beach' },
     ],
     width: 4242,
   }),
@@ -109,8 +101,8 @@ export const STORY_PHOTOS: Photo[] = [
     pageUrl: '#story-forest',
     sizes: [{ url: '/story-photos/forest.webp', width: 300 }],
     tags: [
-      { name: 'Plants', slug: 'plants' },
-      { name: 'Forest', slug: 'forest' },
+      { name: 'Plants', optIn: false, slug: 'plants' },
+      { name: 'Forest', optIn: false, slug: 'forest' },
     ],
     width: 4242,
   }),
@@ -129,7 +121,7 @@ export const STORY_PHOTOS: Photo[] = [
     location: 'Strathcona Provincial Park',
     pageUrl: '#story-mountain',
     sizes: [{ url: '/story-photos/mountain.webp', width: 300 }],
-    tags: [{ name: 'Mountains', slug: 'mountains' }],
+    tags: [{ name: 'Mountains', optIn: false, slug: 'mountains' }],
     width: 4242,
   }),
 ]
