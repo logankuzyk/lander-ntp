@@ -1,4 +1,4 @@
-import type { JSX } from 'preact'
+import type { TargetedFocusEvent } from 'preact'
 import { useCallback, useEffect, useRef, useState } from 'preact/hooks'
 
 import { useEditMode } from '@/components/EditMode/useEditMode'
@@ -207,7 +207,7 @@ export function useSlotKeys({ commit, layout, reveal, roomFor, show }: Options) 
   }
 
   // Focus going anywhere else (Tab, a click on something) puts the Widget back.
-  const onFocusOut = (event: JSX.TargetedFocusEvent<HTMLElement>) => {
+  const onFocusOut = (event: TargetedFocusEvent<HTMLElement>) => {
     const held = current.current
     if (!held || frameOf(event.target)?.dataset.widgetId !== held.id) return
     // A browser sends focusout as it takes a focused box out of the page, and that is a Widget

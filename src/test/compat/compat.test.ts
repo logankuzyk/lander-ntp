@@ -262,7 +262,7 @@ async function commitThroughPage(
       ),
     ).toBe(true)
   })
-  unmount()
+  act(() => unmount())
 }
 
 const PHASE_3_WRITES = [
@@ -868,7 +868,7 @@ const PHASE_2_WRITES: PhaseTwoWrite[] = [
         )
         expect(savedWeather?.kind === 'known' && savedWeather.placed.options.folder).toBe('bar')
       })
-      unmount()
+      act(() => unmount())
     },
   },
   {
@@ -1132,7 +1132,7 @@ describe('what phase 2 may write, read by the frozen v0.2.3 reader', () => {
     expect(fellBack).toBe(false)
     expect(settings).toEqual(before.settings)
     if (row.waiting) expect(changed.layout.waiting?.clock).toBeUndefined()
-    unmount()
+    act(() => unmount())
     set.mockRestore()
   })
 })

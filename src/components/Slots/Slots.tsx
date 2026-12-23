@@ -166,6 +166,11 @@ export function Slots({ commit, layout, onMeasure, page, size: pageSize = 1 }: S
       }),
     [commit],
   )
+  // The person may have moved on to another Widget since, and that may be the one the browser is
+  // about to move: which of them Preact moves is up to it.
+  if (refocus.current && content.current?.contains(document.activeElement)) {
+    refocus.current = document.activeElement as HTMLElement
+  }
 
   const { drag, handlers, movable } = useSlotDrag({
     arrangementOf,

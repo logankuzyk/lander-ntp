@@ -842,7 +842,7 @@ describe('who sees the tour', () => {
     const { unmount } = await startTour()
     fireEvent.click(within(note()).getByRole('button', { name: COPY['callout.dismiss'] }))
     await act(async () => {})
-    unmount()
+    act(() => unmount())
 
     render(<App />)
     await screen.findByRole('button', { name: 'Edit' })

@@ -442,7 +442,7 @@ export function SettingsPanel({
   }
 
   return (
-    <aside aria-label="Settings" class="popover settings" ref={container} role="dialog">
+    <div aria-label="Settings" class="popover settings" ref={container} role="dialog">
       {/* Inside the panel, so a press on it isn't a click outside. */}
       {stop && step !== null && (
         <Callout
@@ -582,6 +582,6 @@ export function SettingsPanel({
           }}
         />
       )}
-    </aside>
+    </div>
   )
 }

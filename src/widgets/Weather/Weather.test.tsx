@@ -1,4 +1,4 @@
-import { cleanup, render, screen } from '@testing-library/preact'
+import { act, cleanup, render, screen } from '@testing-library/preact'
 import { describe, expect, it } from 'vitest'
 
 import { WEATHER_FIELDS, type WeatherField } from '@/settings/schema'
@@ -133,7 +133,7 @@ describe('the Weather Widget', () => {
     const all = options.fields.map((field) => ({ ...field, shown: true }))
     const lines = ['H 16° · L 9°', 'Victoria', '07:1318:51', 'Light rain', 'Feels like 10°']
     expect(draw(all)).toEqual(lines)
-    cleanup()
+    act(cleanup)
     expect(draw([...all].reverse())).toEqual([...lines].reverse())
   })
 

@@ -79,7 +79,7 @@ describe('useDevicePosition', () => {
     })
     expect(locate).toHaveBeenCalledTimes(2)
     expect(fetch).toHaveBeenCalledTimes(1)
-    first.unmount()
+    act(() => first.unmount())
 
     render(<Probe />)
     await act(async () => {
@@ -111,7 +111,7 @@ describe('useDevicePosition', () => {
     })
     expect(locate).toHaveBeenCalledTimes(3)
     expect(fetch).not.toHaveBeenCalled()
-    first.unmount()
+    act(() => first.unmount())
 
     render(<Probe />)
     await act(async () => {
@@ -193,7 +193,7 @@ describe('useDevicePosition', () => {
     const stays = render(<Probe />)
     const goes = render(<Probe />)
     await waitFor(() => expect(everyShown(goes.container)).toEqual(['Victoria 48.43']))
-    goes.unmount()
+    act(() => goes.unmount())
 
     // Settings pick the position again, as they do while a tab is open.
     await devicePosition.setValue({ ...AWAY, countryCode: 'CA', name: 'Vancouver' })
@@ -224,7 +224,7 @@ describe('useDevicePosition', () => {
     naming('Victoria')
     const first = render(<Probe />)
     await waitFor(() => expect(everyShown(first.container)).toEqual(['Victoria 48.43']))
-    first.unmount()
+    act(() => first.unmount())
 
     const second = render(<Probe />)
 

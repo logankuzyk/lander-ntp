@@ -138,8 +138,9 @@ export function PageTour({
     }
   }
 
-  // The page is put back whenever the tour goes, however it goes.
-  useEffect(
+  // The page is put back whenever the tour goes, however it goes. A layout effect, as its cleanup
+  // runs while the note is still on the page.
+  useLayoutEffect(
     () => () => {
       const now = latest.current
       if (entered.current) now.leave()

@@ -524,7 +524,7 @@ describe('useUnmetNeed', () => {
       await answer(() => {})
       const removed = vi.spyOn(document, 'removeEventListener')
 
-      view.unmount()
+      act(() => view.unmount())
 
       expect(unlisten).toHaveBeenCalledWith('change', expect.any(Function))
       expect(events.listening()).toBe(0)
@@ -552,7 +552,7 @@ describe('useUnmetNeed', () => {
       const view = render(<Probe watch />)
       const functions = added.filter((value) => typeof value === 'function')
 
-      view.unmount()
+      act(() => view.unmount())
 
       expect(functions.length).toBeGreaterThan(0)
       for (const added of functions) expect(removed).toContain(added)
@@ -567,7 +567,7 @@ describe('useUnmetNeed', () => {
         permissions: { query: () => new Promise((resolve) => (arrive = () => resolve(status))) },
       })
       const view = render(<Probe watch />)
-      view.unmount()
+      act(() => view.unmount())
 
       await answer(() => arrive())
 

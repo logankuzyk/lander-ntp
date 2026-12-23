@@ -298,7 +298,7 @@ describe('the Weather on the page', () => {
     )
     await waitFor(() => expect(shown()).toBe('5'))
     expect(screen.getByLabelText('Sunrise').textContent).toBe('07:13')
-    twentyFour.unmount()
+    act(() => twentyFour.unmount())
 
     render(
       <WidgetBox
@@ -743,7 +743,7 @@ describe('the Weather', () => {
       const first = render(<Probe settings={FOLLOW} />)
       await waitFor(() => expect(shown()).toBe('12'))
       expect(place()).toBe('Current location')
-      first.unmount()
+      act(() => first.unmount())
 
       const fetch = answering(12, 'Victoria')
       render(<Probe settings={FOLLOW} />)
