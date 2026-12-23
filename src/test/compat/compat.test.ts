@@ -40,7 +40,7 @@ import type { DefinitionOf } from '@/widgetSystem/definition'
 import { writeOptions } from '@/widgetSystem/options'
 
 import { asV023, saveLikeV023 } from './compat'
-import { read030 } from './v0.3.0'
+import { read030, saveFont030 } from './v0.3.0'
 
 /** Every new synced item write goes through the page hook and leaves the released settings alone. */
 const PHASE_3_SYNC_ITEM_WRITES: {
@@ -1021,10 +1021,11 @@ describe('what phase 2 may write, read by the frozen v0.2.3 reader', () => {
     await saveSize(1.17)()
     const changed = setOptions({ layout }, 'clock000', { showSeconds: true })
     if (!changed.ok) throw new Error('Clock options refused')
-    await layoutItem.setValue(changed.layout)
+    await commitThroughPage(changed.layout, 'clock')
+    await saveFont030('instrument-serif')
     const raw = await fakeBrowser.storage.sync.get(null)
     expect(read030(raw.settings, raw.layout)).toMatchObject({
-      settings: { widgetSize: 1.17 },
+      settings: { font: 'instrument-serif', widgetSize: 1.17 },
       sizes: [0.75, 1, 1.33],
     })
   })

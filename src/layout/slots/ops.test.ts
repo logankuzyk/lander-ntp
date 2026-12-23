@@ -334,3 +334,17 @@ describe('Slot operations', () => {
     expect(syncBytes('layout', storedLayout(layout))).toBeLessThanOrEqual(8192 - 1024)
   })
 })
+
+it('keeps the legacy Size through a move and Undo', () => {
+  const layout = checkLayout({
+    v: 2,
+    widgets: [{ id: 'clock000', options: {}, size: 'L', slot: 'top-left', type: 'clock' }],
+  })
+  const moved = move({ layout }, 'clock000', 'bottom-left', 0, room)
+  if (!moved.ok) throw new Error('move failed')
+  expect(storedLayout(moved.layout).widgets[0]?.size).toBe('L')
+  const taken = remove({ layout: moved.layout }, 'clock000')
+  if (!taken.ok) throw new Error('remove failed')
+  const undone = restore({ layout: taken.layout }, taken.removed, room)
+  expect(undone.ok && storedLayout(undone.layout).widgets[0]?.size).toBe('L')
+})

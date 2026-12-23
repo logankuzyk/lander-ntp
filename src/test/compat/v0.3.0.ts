@@ -1,5 +1,6 @@
 // Frozen from 018e19f. Only the settings check and the Slot box scale for valid v2 Widgets.
 import * as v from 'valibot'
+import { fakeBrowser } from 'wxt/testing/fake-browser'
 
 import { DEFAULT_SETTINGS } from './v0.2.3/settings'
 const WEATHER_FIELDS = ['location', 'condition', 'feelsLike', 'highLow', 'sun'] as const
@@ -54,4 +55,11 @@ export function read030(settings: unknown, layout: unknown) {
   )
   const scale = { L: 1.33, M: 1, S: 0.75 }
   return { settings: { v: 1, ...parsed }, sizes: widgets.map((w) => scale[w.size ?? 'M']) }
+}
+
+/** 0.3.0 General reads the loose settings, spreads a new Font over them and saves the whole item. */
+export async function saveFont030(font: string) {
+  const { settings } = await fakeBrowser.storage.sync.get('settings')
+  const checked = { v: 1, ...v.parse(SettingsSchema, settings) }
+  await fakeBrowser.storage.sync.set({ settings: { ...checked, font } })
 }

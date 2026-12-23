@@ -5,7 +5,7 @@ export const POINTS = [
   { label: 'Small', value: 0.75 },
   { label: 'Medium', value: 1 },
   { label: 'Large', value: 1.33 },
-]
+] as const
 
 export function pageSize(value: unknown) {
   return typeof value === 'number' && value >= MIN_SIZE && value <= MAX_SIZE ? value : 1
@@ -18,8 +18,9 @@ export function snap(value: number) {
 export function sizeText(value: number) {
   const point = POINTS.find((p) => p.value === value)
   if (point) return point.label
-  if (value < 0.75) return 'Smaller than Small'
-  if (value < 1) return 'Between Small and Medium'
-  if (value < 1.33) return 'Between Medium and Large'
+  const [small, medium, large] = POINTS
+  if (value < small.value) return 'Smaller than Small'
+  if (value < medium.value) return 'Between Small and Medium'
+  if (value < large.value) return 'Between Medium and Large'
   return 'Larger than Large'
 }

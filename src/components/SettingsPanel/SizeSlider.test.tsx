@@ -1,6 +1,8 @@
 import { fireEvent, render, screen } from '@testing-library/preact'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 
+import { POINTS, sizeText } from '@/settings/widgetSize'
+
 import { SizeSlider } from './SizeSlider'
 
 afterEach(() => vi.useRealTimers())
@@ -52,4 +54,51 @@ describe('page Size', () => {
       expect(onSave.mock.calls).toEqual([[1.01]])
     },
   )
+})
+
+it.each(['blur', 'unmount', 'pagehide', 'timer'])('flushes the latest render on %s', (end) => {
+  vi.useFakeTimers()
+  const old = vi.fn(),
+    save = vi.fn()
+  const view = render(<SizeSlider onSave={old} value={1} />)
+  const slider = screen.getByRole('slider')
+  fireEvent.input(slider, { target: { value: '1.01' } })
+  view.rerender(<SizeSlider onSave={save} value={1} />)
+  if (end === 'blur') fireEvent.blur(slider)
+  if (end === 'unmount') view.unmount()
+  if (end === 'pagehide') window.dispatchEvent(new Event('pagehide'))
+  if (end === 'timer') vi.advanceTimersByTime(301)
+  expect(save.mock.calls).toEqual([[1.01]])
+  expect(old).not.toHaveBeenCalled()
+  expect(vi.getTimerCount()).toBe(0)
+})
+
+it('snaps the Firefox mouseup input and accepts the next key immediately', () => {
+  vi.useFakeTimers()
+  const { input, onSave, slider } = draw()
+  fireEvent.pointerDown(slider, { button: 0, pointerId: 1 })
+  input(1.35)
+  fireEvent.pointerUp(slider, { pointerId: 1 })
+  fireEvent(slider, new PointerEvent('lostpointercapture', { pointerId: 1 }))
+  input(1.35)
+  expect(slider.value).toBe('1.33')
+  fireEvent.keyDown(slider, { key: 'ArrowRight' })
+  input(1.34)
+  vi.advanceTimersByTime(700)
+  expect(onSave.mock.calls).toEqual([[1.33]])
+  input(1.35)
+  fireEvent.keyUp(slider, { key: 'ArrowRight' })
+  vi.advanceTimersByTime(301)
+  expect(onSave.mock.calls).toEqual([[1.33], [1.35]])
+})
+
+it('uses the tuned sticky points for the accessible ranges', () => {
+  const medium = POINTS[1]
+  const original = medium.value
+  try {
+    Object.assign(medium, { value: 1.1 })
+    expect(sizeText(1.05)).toBe('Between Small and Medium')
+  } finally {
+    Object.assign(medium, { value: original })
+  }
 })

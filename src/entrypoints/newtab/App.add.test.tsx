@@ -2,6 +2,7 @@ import { act, fireEvent, render, screen, waitFor, within } from '@testing-librar
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { fakeBrowser } from 'wxt/testing/fake-browser'
 
+import * as estimates from '@/components/Slots/naturalSize'
 import type { Slot } from '@/layout/slots'
 import { layoutItem } from '@/layout/storage'
 import { DEFAULT_SETTINGS, type Settings } from '@/settings/schema'
@@ -471,4 +472,37 @@ describe('App, at the Widget limit', () => {
     expect(widgets).toContainEqual(malformed)
     expect(widgets).toHaveLength(9)
   })
+})
+
+it('previews page Size over legacy Size, saves with current settings and estimates Add at that Size', async () => {
+  const { container } = await drawn(DEFAULT_SETTINGS, {
+    v: 2,
+    widgets: [{ id: 'clock000', options: {}, size: 'L', slot: 'top-left', type: 'clock' }],
+  })
+  const box = () =>
+    container.querySelector<HTMLElement>('.widget-box')?.style.getPropertyValue('--widget-size')
+  await waitFor(() => expect(box()).toBe('1'))
+  fireEvent.click(screen.getByRole('button', { name: 'Settings' }))
+  fireEvent.click(screen.getByRole('tab', { name: 'General' }))
+  const slider = screen.getByRole('slider', { name: 'Size' })
+  fireEvent.input(slider, { target: { value: '1.21' } })
+  expect(box()).toBe('1.21')
+  expect((await settingsItem.getValue()).widgetSize).toBeUndefined()
+  const changed = {
+    ...DEFAULT_SETTINGS,
+    dim: false,
+    font: 'geist' as const,
+    photos: { ...DEFAULT_SETTINGS.photos, frequency: 'daily' as const },
+  }
+  await act(async () => {
+    await settingsItem.setValue(changed)
+  })
+  await waitFor(async () =>
+    expect(await settingsItem.getValue()).toMatchObject({ ...changed, widgetSize: 1.21 }),
+  )
+  fireEvent.keyDown(slider, { key: 'Escape' })
+  edit()
+  const estimate = vi.spyOn(estimates, 'naturalSize')
+  fireEvent.click(screen.getByRole('button', { name: 'Add' }))
+  expect(estimate).toHaveBeenCalledWith(expect.objectContaining({ type: 'date' }), 1.21)
 })
