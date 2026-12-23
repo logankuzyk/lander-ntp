@@ -2,7 +2,6 @@ import type { ComponentChildren, JSX } from 'preact'
 import { useEffect, useRef, useState } from 'preact/hooks'
 
 import { useEditMode } from '@/components/EditMode/useEditMode'
-import { SCALE } from '@/components/Slots/naturalSize'
 import type { Slot } from '@/layout/slots'
 
 import type {
@@ -61,7 +60,7 @@ export function Box({
   optionsLabel,
   placedId,
   removeLabel,
-  size = 'M',
+  size = 1,
   slot = 'middle-centre',
   widget,
 }: {
@@ -128,7 +127,7 @@ export function Box({
       role="group"
       style={
         {
-          '--widget-size': SCALE[size],
+          '--widget-size': size,
         } as JSX.CSSProperties
       }
       {...frame}
@@ -240,7 +239,6 @@ type SourcedViewProps<O, R, C> = {
   needs: WidgetDefinition<O, R, C>['needs']
   options: O
   page: PageValues
-  size: WidgetSize
   slot: Slot
   source: WidgetSource<O, R, C>
   View: WidgetDefinition<O, R, C>['View']
@@ -262,7 +260,6 @@ function SourcedView<O, R, C>({
   needs,
   options,
   page,
-  size,
   slot,
   source,
   View,
@@ -276,7 +273,6 @@ function SourcedView<O, R, C>({
         needs={needs}
         options={options}
         page={page}
-        size={size}
         slot={slot}
         source={source}
         View={View}
@@ -289,7 +285,6 @@ function SourcedView<O, R, C>({
       name={name}
       options={options}
       page={page}
-      size={size}
       slot={slot}
       source={source}
       View={View}
@@ -306,7 +301,6 @@ function TimedSourcedView<O, R, C>({
   name,
   options,
   page,
-  size,
   slot,
   source,
   View,
@@ -320,14 +314,7 @@ function TimedSourcedView<O, R, C>({
   if (status === 'ready') {
     // `ready` is a reading to show; the check keeps the types honest.
     return reading === null ? null : (
-      <View
-        context={context}
-        options={options}
-        page={page}
-        reading={reading}
-        size={size}
-        slot={slot}
-      />
+      <View context={context} options={options} page={page} reading={reading} slot={slot} />
     )
   }
   if (status === 'loading' && !waited) return null
@@ -345,7 +332,6 @@ function WatchedSourcedView<O, R, C>({
   needs,
   options,
   page,
-  size,
   slot,
   source,
   View,
@@ -377,7 +363,6 @@ function WatchedSourcedView<O, R, C>({
         options={options}
         page={page}
         reading={state.reading}
-        size={size}
         slot={slot}
       />
     )
@@ -400,7 +385,7 @@ export function WidgetBox<O, R, C>({
   id,
   options,
   page,
-  size = 'M',
+  size = 1,
   slot = 'middle-centre',
 }: WidgetBoxProps<O, R, C>) {
   return (
@@ -413,14 +398,7 @@ export function WidgetBox<O, R, C>({
       slot={slot}
       widget={definition.type}
     >
-      <Contents
-        definition={definition}
-        id={id}
-        options={options}
-        page={page}
-        size={size}
-        slot={slot}
-      />
+      <Contents definition={definition} id={id} options={options} page={page} slot={slot} />
     </Box>
   )
 }
@@ -434,10 +412,8 @@ function Contents<O, R, C>({
   id,
   options,
   page,
-  size,
   slot,
 }: WidgetBoxProps<O, R, C> & {
-  size: WidgetSize
   slot: Slot
 }) {
   const { messages, name, source, View } = definition
@@ -500,7 +476,6 @@ function Contents<O, R, C>({
         needs={definition.needs}
         options={read}
         page={page}
-        size={size}
         slot={slot}
         source={source}
         View={View}
@@ -508,6 +483,6 @@ function Contents<O, R, C>({
     )
   }
   // No source, so no reading or context: they are the `undefined` that `R` and `C` default to.
-  const props = { options: read, page, size, slot } as WidgetViewProps<O, R, C>
+  const props = { options: read, page, slot } as WidgetViewProps<O, R, C>
   return <View {...props} />
 }

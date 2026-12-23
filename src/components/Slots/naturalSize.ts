@@ -6,8 +6,6 @@ type Size = { height: number; width: number }
 const clockDigits = (slot: Slot) =>
   Math.min(144, Math.max(64, window.innerWidth * 0.16)) * (slot === 'middle-centre' ? 1 : 0.5)
 
-export const SCALE = { L: 1.33, M: 1, S: 0.75 } as const
-
 /**
  * The Date as it was measured, with the longest words its options allow in English and in the widest
  * of the fonts (Geist Mono).
@@ -55,8 +53,8 @@ function mediumSize({ options, slot, type }: PlacedWidget): Size {
  * How big a Widget is likely to be, in pixels, before it has been drawn: what the Add menu asks a
  * Slot for. A little generous, so that adding one does not make the page shrink.
  */
-export function naturalSize(placed: PlacedWidget): Size {
+export function naturalSize(placed: PlacedWidget, scale = 1): Size {
   const { height, width } = mediumSize(placed)
-  const scale = SCALE[placed.size ?? 'M']
+
   return { height: height * scale, width: width * scale }
 }

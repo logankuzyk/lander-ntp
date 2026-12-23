@@ -11,6 +11,7 @@ import { MANIFEST_CACHE_SHAPE, manifestCache, photoState } from '@/photos/storag
 import type { Place, Settings } from '@/settings/schema'
 import { DEFAULT_SETTINGS } from '@/settings/schema'
 import { settingsItem } from '@/settings/storage'
+import { MAX_SIZE, MIN_SIZE } from '@/settings/widgetSize'
 import { cacheKey, type Weather } from '@/weather/openMeteo'
 import { weatherSource } from '@/weather/weatherSource'
 import { effectiveUnit, unitFromSettings, type WeatherUnit } from '@/widgets/Weather/units'
@@ -171,20 +172,19 @@ const NINE_WIDGETS = {
   widgets: [...EIGHT_WIDGETS.widgets, weatherIn('bottom-centre', 'weather5')],
 }
 
-const monthIn = (slot: string, size?: 'L') => ({
+const monthIn = (slot: string) => ({
   id: `month-${slot}`,
   options: { format: 'long', look: 'month', showYear: true },
-  ...(size && { size }),
   slot,
   type: 'date',
 })
 
 /** A month at the top and at the bottom of each column. */
-const twoMonthsEach = (size?: 'L') => ({
+const twoMonthsEach = () => ({
   v: 2,
   widgets: (['left', 'centre', 'right'] as const).flatMap((column) => [
-    monthIn(`top-${column}`, size),
-    monthIn(`bottom-${column}`, size),
+    monthIn(`top-${column}`),
+    monthIn(`bottom-${column}`),
   ]),
 })
 
@@ -192,7 +192,7 @@ const twoMonthsEach = (size?: 'L') => ({
  * Every column taken from top to bottom, with fewer Widgets than the limit: no Slot has room, on a
  * window 768 tall or less.
  */
-const NO_ROOM = twoMonthsEach('L')
+const NO_ROOM = twoMonthsEach()
 
 /** What is left in each column of a window 768 tall is enough for a Clock and not for Bookmarks. */
 const SOME_ROOM = twoMonthsEach()
@@ -322,6 +322,7 @@ export const PAGE_SEEDS = {
   addMenuNoRoom: {
     layout: NO_ROOM,
     onboarding: { dismissed: SEEN_NEWS, welcomed: true },
+    settings: { ...DEFAULT_SETTINGS, widgetSize: 1.33 },
   },
   /** A new install, past the welcome: the Add menu has the Clock and the Weather to offer. */
   addMenuOpen: { onboarding: { dismissed: SEEN_NEWS, welcomed: true } },
@@ -537,7 +538,7 @@ export const PAGE_SEEDS = {
       ],
     },
     onboarding: { dismissed: SEEN_NEWS, welcomed: true },
-    settings: WEATHER_SETTINGS,
+    settings: { ...WEATHER_SETTINGS, widgetSize: 1.33 },
     weather: makeWeather({ temperature: 13.4 }),
   },
   /** A new install, past the welcome: the Layout worked out from the defaults, the Clock alone. */
@@ -640,7 +641,7 @@ export type WeatherBoxState = 'failed' | 'loading' | 'off'
 /** The sizes the Weather stories draw it at. */
 export type WeatherBoxSize = 'largest' | 'smallest' | 'starting'
 
-const SIZES = { largest: 'L', smallest: 'S', starting: undefined } as const
+const SIZES = { largest: MAX_SIZE, smallest: MIN_SIZE, starting: 1 } as const
 
 /**
  * A page with one Weather, at one of its sizes, that has no reading to show: `loading` has none
@@ -652,11 +653,11 @@ export function weatherStateSeed(state: WeatherBoxState, size: WeatherBoxSize): 
   return {
     layout: {
       v: 2,
-      widgets: [{ ...weatherIn('top-right', 'weather1'), size: SIZES[size] }],
+      widgets: [weatherIn('top-right', 'weather1')],
     },
     manifestWeather: state === 'off' ? { enabled: false } : undefined,
     onboarding: { dismissed: SEEN_NEWS, welcomed: true },
-    settings: WEATHER_SETTINGS,
+    settings: { ...WEATHER_SETTINGS, widgetSize: SIZES[size] },
   }
 }
 
@@ -685,10 +686,10 @@ export function weatherSetupSeed(size: WeatherBoxSize, kind: WeatherSetupKind = 
   return {
     layout: {
       v: 2,
-      widgets: [{ id: 'weather1', options, size: SIZES[size], slot: 'top-right', type: 'weather' }],
+      widgets: [{ id: 'weather1', options, slot: 'top-right', type: 'weather' }],
     },
     onboarding: { dismissed: SEEN_NEWS, welcomed: true },
-    settings: WEATHER_SETTINGS,
+    settings: { ...WEATHER_SETTINGS, widgetSize: SIZES[size] },
   }
 }
 

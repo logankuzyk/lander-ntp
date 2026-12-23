@@ -61,24 +61,6 @@ describe('OptionsPopover', () => {
     expect(screen.getByRole('switch', { name: 'Show date' })).toBeTruthy()
   })
 
-  it('offers Small, Medium and Large, every one of them open to pick, and says which was', () => {
-    const onSizeChange = vi.fn()
-    draw(widgetBox({ bottom: 300, left: 100, right: 300, top: 200 }), { onSizeChange })
-    const size = screen.getByRole('combobox', { name: 'Size' })
-    expect(size.textContent).toContain('Medium')
-
-    fireEvent.click(size)
-
-    const choices = screen.getAllByRole('option') as HTMLButtonElement[]
-    expect(choices.map(({ disabled, textContent }) => [textContent, disabled])).toEqual([
-      ['Small', false],
-      ['Medium', false],
-      ['Large', false],
-    ])
-    fireEvent.click(screen.getByRole('option', { name: 'Large' }))
-    expect(onSizeChange.mock.calls).toEqual([['L']])
-  })
-
   it('sits to the right of the Widget, level with its top, as placeBeside says', () => {
     sizeOf(320, 240)
     draw(widgetBox({ bottom: 300, left: 100, right: 300, top: 200 }))

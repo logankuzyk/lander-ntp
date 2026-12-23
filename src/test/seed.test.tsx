@@ -5,6 +5,7 @@ import { browser } from 'wxt/browser'
 import { App } from '@/entrypoints/newtab/App'
 import { COPY } from '@/onboarding/copy'
 import { MANIFEST_CACHE_SHAPE, manifestCache } from '@/photos/storage'
+import { MAX_SIZE, MIN_SIZE } from '@/settings/widgetSize'
 
 import { STORY_PHOTOS } from './fixtures'
 import { device } from './permissions'
@@ -55,7 +56,7 @@ const boxes = (container: ParentNode) =>
     box.dataset.size,
   ])
 
-const SIZE = { largest: 'L', smallest: 'S', starting: 'M' } as const
+const SIZE = { largest: String(MAX_SIZE), smallest: String(MIN_SIZE), starting: '1' } as const
 
 describe('the page stories', () => {
   it.each([
@@ -182,8 +183,8 @@ describe('the tour stories’ seeds', () => {
     ).toBeTruthy()
     expect((await screen.findByRole('region', { name: 'Weather' })).textContent).toContain('13°')
     expect(boxes(container)).toEqual([
-      ['weather', 'top-right', 'M'],
-      ['clock', 'middle-centre', 'M'],
+      ['weather', 'top-right', '1'],
+      ['clock', 'middle-centre', '1'],
     ])
     expect(fetchSpy).not.toHaveBeenCalled()
   })
@@ -198,7 +199,7 @@ describe('the tour stories’ seeds', () => {
     await waitFor(() =>
       expect(container.querySelector('[data-callout-target="setup"]')).not.toBeNull(),
     )
-    expect(boxes(container)).toEqual([['weather', 'top-right', 'M']])
+    expect(boxes(container)).toEqual([['weather', 'top-right', '1']])
     expect(fetchSpy).not.toHaveBeenCalled()
   })
 
@@ -220,7 +221,7 @@ describe('the Slots stories', () => {
     const { container } = render(<App />)
 
     await waitFor(() => expect(container.querySelector('.slots')).not.toBeNull())
-    expect(boxes(container)).toEqual([['clock', 'middle-centre', 'M']])
+    expect(boxes(container)).toEqual([['clock', 'middle-centre', '1']])
     expect(screen.queryByRole('dialog')).toBeNull()
     expect(fetchSpy).not.toHaveBeenCalled()
   })
@@ -232,8 +233,8 @@ describe('the Slots stories', () => {
     const weather = await screen.findByRole('region', { name: 'Weather' })
     expect(weather.textContent).toContain('13°')
     expect(boxes(container)).toEqual([
-      ['weather', 'top-right', 'M'],
-      ['clock', 'middle-centre', 'M'],
+      ['weather', 'top-right', '1'],
+      ['clock', 'middle-centre', '1'],
     ])
     expect(fetchSpy).not.toHaveBeenCalled()
   })
@@ -243,7 +244,7 @@ describe('the Slots stories', () => {
     const { container } = render(<App />)
 
     await waitFor(() => expect(container.querySelector('.slots')).not.toBeNull())
-    expect(boxes(container)).toEqual([['clock', 'middle-centre', 'M']])
+    expect(boxes(container)).toEqual([['clock', 'middle-centre', '1']])
     expect(container.querySelector('.clock__time')?.textContent).toMatch(/^\d{1,2}:\d{2}:\d{2}$/)
   })
 
@@ -281,10 +282,10 @@ describe('the Slots stories', () => {
 
     await screen.findByRole('region', { name: 'Weather' })
     expect(boxes(container)).toEqual([
-      ['weather', 'top-centre', 'M'],
-      ['clock', 'middle-centre', 'M'],
-      ['clock', 'middle-centre', 'M'],
-      ['analog-clock', 'bottom-centre', 'M'],
+      ['weather', 'top-centre', '1'],
+      ['clock', 'middle-centre', '1'],
+      ['clock', 'middle-centre', '1'],
+      ['analog-clock', 'bottom-centre', '1'],
     ])
     expect(fetchSpy).not.toHaveBeenCalled()
   })
@@ -295,10 +296,10 @@ describe('the Slots stories', () => {
 
     await screen.findByRole('region', { name: 'Weather' })
     expect(boxes(container)).toEqual([
-      ['weather', 'top-right', 'M'],
-      ['analog-clock', 'middle-left', 'M'],
-      ['clock', 'middle-centre', 'M'],
-      ['date', 'bottom-left', 'M'],
+      ['weather', 'top-right', '1'],
+      ['analog-clock', 'middle-left', '1'],
+      ['clock', 'middle-centre', '1'],
+      ['date', 'bottom-left', '1'],
     ])
     expect((await browser.storage.sync.get('layout')).layout).toEqual(
       PAGE_SEEDS.slotsFromCells.rawLayout,

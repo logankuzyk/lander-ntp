@@ -2,12 +2,13 @@ import { render } from '@testing-library/preact'
 import { h } from 'preact'
 import { describe, expect, it } from 'vitest'
 
+import { MAX_SIZE, MIN_SIZE } from '@/settings/widgetSize'
 import { WIDGETS } from '@/widgetSystem/registry'
 import { hasSetup } from '@/widgetSystem/SetupButton'
 
 import matrix, * as matrixStories from './Matrix.stories'
 
-// Every Widget is drawn in Storybook in each state it can be in, at each size it can be: this
+// Every Widget is drawn in Storybook in each state it can be in, at three page Sizes: this
 // fails for a Widget added later (in phase 3) until it has its stories, as Chromatic's review is
 // only as good as what is on it. Stories are for looking, so the test reads their names and
 // titles and nothing else.
@@ -56,7 +57,7 @@ describe('the Widget matrix', () => {
     const cells = boxes.map(({ size, slot }) => `${size} ${slot}`)
     expect(cells).toEqual(
       ['top-left', 'top-centre', 'middle-centre', 'middle-right'].flatMap((slot) =>
-        ['S', 'M', 'L'].map((size) => `${size} ${slot}`),
+        [MIN_SIZE, 1, MAX_SIZE].map((size) => `${size} ${slot}`),
       ),
     )
   })

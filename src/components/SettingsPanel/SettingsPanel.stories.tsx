@@ -253,3 +253,10 @@ export const ColourHexError: Story = {
  * stops on the page, they are counted with those (see `Tour/Photos`).
  */
 export const WithTheTour: Story = { args: { tour: SETTINGS_TOUR } }
+
+export const LargeSize: Story = {
+  args: { initialSection: 'general', settings: { ...SETTINGS, widgetSize: 1.33 } },
+}
+export const SmallSize: Story = {
+  args: { initialSection: 'general', settings: { ...SETTINGS, widgetSize: 0.75 } },
+}

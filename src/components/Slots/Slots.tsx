@@ -25,6 +25,7 @@ type SlotsProps = {
    */
   onMeasure?: (input: ArrangeInput, roomFor: RoomFor) => void
   page: PageValues
+  size?: number
 }
 
 export type RoomFor = (layout: Layout, from: Place) => CanTake
@@ -47,7 +48,7 @@ const stackOf = (layout: Layout, slot: Slot) =>
  * They are in the document in reading order, whatever order their stacks are stored in, so Tab and
  * a screen reader go over them as the eye does.
  */
-export function Slots({ commit, layout, onMeasure, page }: SlotsProps) {
+export function Slots({ commit, layout, onMeasure, page, size: pageSize = 1 }: SlotsProps) {
   const { canChange, editing } = useEditMode()
   const viewport = useRef<HTMLDivElement>(null)
   const content = useRef<HTMLDivElement>(null)
@@ -62,19 +63,22 @@ export function Slots({ commit, layout, onMeasure, page }: SlotsProps) {
   const boxOf = (id: string) => items.current.get(id)?.firstElementChild as HTMLElement | null
 
   /** A Widget's natural size in the Slot it is said to be in, whichever it is drawn in now. */
-  const measured = useCallback((placed: PlacedWidget): ArrangeItem => {
-    const box = boxOf(placed.id)
-    const drawnIn = box?.dataset.slot
-    if (box && drawnIn !== placed.slot) box.dataset.slot = placed.slot
-    const guess = naturalSize(placed)
-    const size = {
-      height: box?.offsetHeight || guess.height,
-      quickDial: placed.type === 'quick-dial',
-      width: box?.offsetWidth || guess.width,
-    }
-    if (box && drawnIn !== placed.slot) box.dataset.slot = drawnIn
-    return size
-  }, [])
+  const measured = useCallback(
+    (placed: PlacedWidget): ArrangeItem => {
+      const box = boxOf(placed.id)
+      const drawnIn = box?.dataset.slot
+      if (box && drawnIn !== placed.slot) box.dataset.slot = placed.slot
+      const guess = naturalSize(placed, pageSize)
+      const size = {
+        height: box?.offsetHeight || guess.height,
+        quickDial: placed.type === 'quick-dial',
+        width: box?.offsetWidth || guess.width,
+      }
+      if (box && drawnIn !== placed.slot) box.dataset.slot = drawnIn
+      return size
+    },
+    [pageSize],
+  )
 
   const inputOf = useCallback(
     (of: Layout): ArrangeInput => {
@@ -241,7 +245,7 @@ export function Slots({ commit, layout, onMeasure, page }: SlotsProps) {
                       id={placed.id}
                       options={placed.options}
                       page={page}
-                      size={placed.size}
+                      size={pageSize}
                       slot={slot}
                     />
                   ) : (
@@ -249,6 +253,7 @@ export function Slots({ commit, layout, onMeasure, page }: SlotsProps) {
                       label={null}
                       name={unknownWidgetName(layout, placed.id)}
                       placedId={placed.id}
+                      size={pageSize}
                       slot={slot}
                       widget={placed.type}
                     >

@@ -23,11 +23,13 @@ import { availableTags } from '@/photos/tags'
 import { FONT_IDS, type FontId, FONTS } from '@/settings/fonts'
 import type { Settings } from '@/settings/schema'
 import type { StorageItemOptions } from '@/settings/useStorageItem'
+import { pageSize } from '@/settings/widgetSize'
 import { Choice } from '@/widgetSystem/controls/Choice'
 import { Switch } from '@/widgetSystem/controls/Switch'
 
 import { Gallery } from './Gallery'
 import { PermissionsSection, type PermissionState } from './PermissionsSection'
+import { SizeSlider } from './SizeSlider'
 import { WidgetsSection, type WidgetsSectionProps } from './WidgetsSection'
 
 const FREQUENCY_LABELS: Record<Frequency, string> = {
@@ -246,10 +248,11 @@ function PhotosSection({
 
 type SectionProps = {
   onChange: (settings: Settings) => void
+  onPreviewSize?: (size?: number) => void
   settings: Settings
 }
 
-function GeneralSection({ onChange, settings }: SectionProps) {
+function GeneralSection({ onChange, onPreviewSize, settings }: SectionProps) {
   return (
     <section>
       <Choice<FontId>
@@ -257,6 +260,11 @@ function GeneralSection({ onChange, settings }: SectionProps) {
         label="Font"
         onChange={(font) => onChange({ ...settings, font })}
         value={settings.font}
+      />
+      <SizeSlider
+        onPreview={onPreviewSize}
+        onSave={(widgetSize) => onChange({ ...settings, widgetSize })}
+        value={pageSize(settings.widgetSize)}
       />
     </section>
   )
@@ -294,6 +302,7 @@ type SettingsPanelProps = {
   onChange: (settings: Settings) => void
   onClose: () => void
   onPreviewColour?: (colour: string | null) => void
+  onPreviewSize?: (size?: number) => void
   onSelectPhoto?: (id: string) => void
   permissionsBookmarks?: BookmarksPort
   permissionsConsentState?: boolean
@@ -333,6 +342,7 @@ export function SettingsPanel({
   onChange,
   onClose,
   onPreviewColour,
+  onPreviewSize,
   onSelectPhoto = () => {},
   permissionsBookmarks,
   permissionsConsentState,
@@ -547,7 +557,13 @@ export function SettingsPanel({
                   settings={known}
                 />
               )}
-              {section === 'general' && <GeneralSection onChange={onChange} settings={known} />}
+              {section === 'general' && (
+                <GeneralSection
+                  onChange={onChange}
+                  onPreviewSize={onPreviewSize}
+                  settings={known}
+                />
+              )}
             </fieldset>
           )}
         </div>

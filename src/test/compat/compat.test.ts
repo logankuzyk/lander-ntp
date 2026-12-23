@@ -15,7 +15,6 @@ import {
   remove as removeWidget,
   restore as restoreWidget,
   setOptions,
-  setSize as setWidgetSize,
   storedLayout,
 } from '@/layout/slots'
 import type { Layout } from '@/layout/slots'
@@ -33,6 +32,7 @@ import { deleteIcon, saveIcon } from '@/quickDial/iconStorage'
 import { DEFAULT_SETTINGS, type Settings } from '@/settings/schema'
 import { settingsItem } from '@/settings/storage'
 import { useStorageItem } from '@/settings/useStorageItem'
+import { pageSize } from '@/settings/widgetSize'
 import { createWriteQueue } from '@/storage/writeQueue'
 import { makeManifest, makePhoto } from '@/test/fixtures'
 import { weatherDefinition } from '@/widgets/Weather/definition'
@@ -40,6 +40,7 @@ import type { DefinitionOf } from '@/widgetSystem/definition'
 import { writeOptions } from '@/widgetSystem/options'
 
 import { asV023, saveLikeV023 } from './compat'
+import { read030 } from './v0.3.0'
 
 /** Every new synced item write goes through the page hook and leaves the released settings alone. */
 const PHASE_3_SYNC_ITEM_WRITES: {
@@ -212,6 +213,15 @@ const SEED_ONBOARDING: Onboarding = { dismissed: ['weather'], welcomed: false }
 /** Something both a person and the reader can tell a place from the defaults by. */
 const VICTORIA = { latitude: 48.4284, longitude: -123.3656, name: 'Victoria' }
 
+const saveSize = (widgetSize: number) => async () => {
+  const { result, unmount } = renderHook(() => useStorageItem(settingsItem))
+  await waitFor(() => expect(result.current[2]).toBe(true))
+  await act(async () => {
+    await result.current[1]({ ...result.current[0], widgetSize })
+  })
+  unmount()
+}
+
 const changeSettings = (change: (settings: Settings) => Settings) => async () =>
   settingsItem.setValue(change(await settingsItem.getValue()))
 
@@ -253,18 +263,6 @@ async function commitThroughPage(
     ).toBe(true)
   })
   unmount()
-}
-
-/** Changes a Widget size, then commits it through useLayout for the frozen-reader table. */
-const sizeWidgetThroughPage = async () => {
-  await fakeBrowser.storage.sync.clear()
-  await settingsItem.setValue(SEED)
-  await onboardingItem.setValue(SEED_ONBOARDING)
-  const layout = await storeExampleLayout()
-  const clock = clockOf(layout)
-  const changed = setWidgetSize({ layout, readOnly: false }, clock.id, 'L')
-  if (!changed.ok || changed.layout === layout) throw new Error('the Clock size did not change')
-  await commitThroughPage(changed.layout, 'clock')
 }
 
 const PHASE_3_WRITES = [
@@ -541,7 +539,7 @@ type PhaseTwoWrite = {
    * What photos, font and dim hold afterwards where the write changes them; whatever it does
    * not name must still be what SEED has.
    */
-  changes?: Partial<Pick<Settings, 'dim' | 'font' | 'photos'>>
+  changes?: Partial<Pick<Settings, 'dim' | 'font' | 'photos' | 'widgetSize'>>
   /**
    * The write starts from no synced onboarding record, so it has no `dismissed` ids to keep.
    */
@@ -632,6 +630,12 @@ const PHASE_2_WRITES: PhaseTwoWrite[] = [
     name: 'turn the dimming on',
     write: changeSettings((s) => ({ ...s, dim: true })),
   },
+  {
+    changes: { widgetSize: 1.17 },
+    name: 'set page Size',
+    write: saveSize(1.17),
+  },
+  { changes: { widgetSize: 1 }, name: 'return to Medium', write: saveSize(1) },
   {
     changes: { font: 'instrument-serif' },
     name: 'choose a font',
@@ -868,11 +872,6 @@ const PHASE_2_WRITES: PhaseTwoWrite[] = [
     },
   },
   {
-    layoutOnly: true,
-    name: 'change a Widget size through the page Layout commit (sync:layout alone)',
-    write: sizeWidgetThroughPage,
-  },
-  {
     name: 'the shared 24-hour switch in a popover, after a first Layout write: clock.hour12 only',
     write: async () => {
       await storeExampleLayout()
@@ -934,7 +933,6 @@ const SLOT_LAYOUT_WRITES = [
     change: (layout: Layout) => setOptions({ layout }, clockOf(layout).id, { showSeconds: true }),
     name: 'options',
   },
-  { change: (layout: Layout) => setWidgetSize({ layout }, clockOf(layout).id, 'L'), name: 'size' },
   { change: (layout: Layout) => add({ layout }, 'date', () => true), name: 'add' },
   {
     change: (layout: Layout) => {
@@ -1000,7 +998,7 @@ const changedPaths = (before: unknown, after: unknown): string[] => {
 }
 
 /** Everything phase 2 may change in `sync:settings`; see PHASE_2_WRITES. */
-const ALLOWED_PATHS = /^dim$|^font$|^photos\.|^clock\.hour12$|^v$/
+const ALLOWED_PATHS = /^widgetSize$|^dim$|^font$|^photos\.|^clock\.hour12$|^v$/
 
 describe('what phase 2 may write, read by the frozen v0.2.3 reader', () => {
   beforeEach(async () => {
@@ -1008,6 +1006,37 @@ describe('what phase 2 may write, read by the frozen v0.2.3 reader', () => {
     await onboardingItem.setValue(SEED_ONBOARDING)
   })
 
+  it('keeps the page Size and legacy scales through a Layout edit for 0.3.0', async () => {
+    const layout = checkLayout({
+      v: 2,
+      widgets: ['S', undefined, 'L'].map((size, i) => ({
+        id: 'clock00' + i,
+        options: {},
+        size,
+        slot: 'top-left',
+        type: 'clock',
+      })),
+    })
+    await layoutItem.setValue(layout)
+    await saveSize(1.17)()
+    const changed = setOptions({ layout }, 'clock000', { showSeconds: true })
+    if (!changed.ok) throw new Error('Clock options refused')
+    await layoutItem.setValue(changed.layout)
+    const raw = await fakeBrowser.storage.sync.get(null)
+    expect(read030(raw.settings, raw.layout)).toMatchObject({
+      settings: { widgetSize: 1.17 },
+      sizes: [0.75, 1, 1.33],
+    })
+  })
+  it.each([null, 'large', 0.64, 1.61])(
+    'ignores invalid Size %s without resetting settings',
+    async (widgetSize) => {
+      await fakeBrowser.storage.sync.set({ settings: { ...SEED, widgetSize } })
+      const settings = await settingsItem.getValue()
+      expect(settings).toMatchObject(SEED)
+      expect(pageSize(settings.widgetSize)).toBe(1)
+    },
+  )
   it.each(PHASE_2_WRITES)(
     '$name',
     async ({

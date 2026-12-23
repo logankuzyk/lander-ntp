@@ -35,7 +35,6 @@ describe('the Analog clock definition', () => {
           options: defaultOptions(analogClockDefinition),
           page: { hour12: true },
           reading: undefined,
-          size: 'M',
           slot: 'middle-centre',
         }),
       )

@@ -13,7 +13,7 @@ One of the nine places on the page where Widgets are put and stacked. While drag
 _Avoid_: spot, zone, region
 
 **Layout**:
-The Widgets a user has placed in Slots, with each Widget's Slot and order, size and options. It is one synced item and is the same on every device.
+The Widgets a user has placed in Slots, with each Widget's Slot, order and options. It is one synced item and is the same on every device.
 _Avoid_: Arrangement, dashboard
 
 **Bottom bar**:
@@ -29,11 +29,11 @@ The menu opened by Add in the Bottom bar while in Edit mode. It lists Widgets th
 _Avoid_: Widget picker
 
 **Options popover**:
-A Widget's options shown in a popover beside it. It opens from the Widget's options button in Edit mode or from its Setup button while a Need is unmet. Changes save as they are made. Its Size option selects Small, Medium or Large.
+A Widget's options shown in a popover beside it. It opens from the Widget's options button in Edit mode or from its Setup button while a Need is unmet. Changes save as they are made.
 _Avoid_: Settings panel
 
 **Size**:
-One of a Widget's three declared scales, Small, Medium or Large. Each scale sets the Widget's type and icons. A new Widget starts at Medium.
+How big the Widgets are drawn: one choice for the whole page, set with a slider. It scales every Widget's type and icons. Medium is the default.
 
 **Need**:
 Something that must be true before a Widget can show its content, such as a granted permission or chosen place. A Widget lists its Needs in order.
@@ -56,7 +56,7 @@ Options carried over from the settings (or the defaults) for a Widget type that 
 _Avoid_: Pending options
 
 **Widget limit**:
-The number of Widgets the user may place in Slots at once (8). Each drawable Widget counts as one, at any size. A malformed Widget that is kept but not drawn does not count. A Layout already over the limit loads whole; only adding stops.
+The number of Widgets the user may place in Slots at once (8). Each drawable Widget counts as one, whatever the page’s Size. A malformed Widget that is kept but not drawn does not count. A Layout already over the limit loads whole; only adding stops.
 _Avoid_: Cap, quota
 
 **Background**:

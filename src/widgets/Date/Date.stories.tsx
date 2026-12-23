@@ -1,5 +1,7 @@
 import type { Meta, StoryObj } from '@storybook/preact-vite'
 
+import { MAX_SIZE, MIN_SIZE } from '@/settings/widgetSize'
+
 import { withBox } from '../../../.storybook/withBox'
 import { withPage } from '../../../.storybook/withPage'
 import { Date } from './Date'
@@ -49,11 +51,11 @@ export const WeekWithItsNumber: Story = { args: { look: 'week', weekNumbers: tru
 /** The most it has to hold, at the least and the most it may be. */
 export const Smallest: Story = {
   args: { format: 'long', look: 'month', showYear: true, weekNumbers: true },
-  parameters: { box: { ...BOX, size: 'S' } },
+  parameters: { box: { ...BOX, size: MIN_SIZE } },
 }
 export const Largest: Story = {
   args: Smallest.args,
-  parameters: { box: { ...BOX, size: 'L' } },
+  parameters: { box: { ...BOX, size: MAX_SIZE } },
 }
 
 export const MonthNotBold: Story = { args: { bold: false, look: 'month' } }

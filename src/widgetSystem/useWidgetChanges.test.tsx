@@ -32,8 +32,7 @@ describe('useWidgetChanges', () => {
     const { changes, redraw, saved } = setUp()
     redraw(layoutOf({ showDate: true }))
     await changes().changeOptions('a', { showDate: true, showSeconds: true })
-    changes().changeSize('a', 'L')
-    expect(saved().at(-1)).toEqual({ showDate: true, showSeconds: true, size: 'L' })
+    expect(saved().at(-1)).toEqual({ showDate: true, showSeconds: true })
   })
 
   it.each([
@@ -42,14 +41,12 @@ describe('useWidgetChanges', () => {
   ])('saves nothing of %s', async (_name, state) => {
     const { changes, saved } = setUp(state)
     expect(await changes().changeOptions('a', { showDate: true })).toBe(false)
-    changes().changeSize('a', 'L')
     expect(saved()).toEqual([])
   })
 
   it('saves nothing when nothing is different', async () => {
     const { changes, saved } = setUp()
     expect(await changes().changeOptions('a', {})).toBe(true)
-    changes().changeSize('a', 'M')
     expect(saved()).toEqual([])
   })
 
@@ -69,7 +66,7 @@ describe('useWidgetChanges', () => {
   ])('after %s, the next change starts from the right one', async (_name, outcome, isKept) => {
     const { changes, saved } = setUp({ outcome })
     expect(await changes().changeOptions('a', { showDate: true })).toBe(isKept)
-    changes().changeSize('a', 'S')
-    expect(saved().at(-1)).toEqual({ ...(isKept && { showDate: true }), size: 'S' })
+    await changes().changePlace('a', { index: 0, slot: 'top-right' }, () => true)
+    expect(saved().at(-1)).toEqual({ ...(isKept && { showDate: true }) })
   })
 })

@@ -3,6 +3,7 @@ import type { ComponentChildren } from 'preact'
 
 import type { Slot } from '@/layout/slots'
 import { WEATHER_FIELDS } from '@/settings/schema'
+import { MAX_SIZE, MIN_SIZE } from '@/settings/widgetSize'
 import { makePlace, makeWeather } from '@/test/fixtures'
 import { ICONS } from '@/test/seed'
 import type { WidgetSize } from '@/widgetSystem/definition'
@@ -16,11 +17,11 @@ import { type DateLook, Date as DateView } from './Date/Date'
 import { QuickDial as QuickDialView } from './QuickDial/QuickDial'
 import { Weather as WeatherView } from './Weather/Weather'
 
-// Every Widget at every size in each kind of Slot: a side, the middle column, the middle of the page,
+// Every Widget at minimum, default and maximum Size in each kind of Slot: a side, the middle column, the middle of the page,
 // and a side of the middle row. What a Widget looks like is the same in Slots of one kind, so these
 // are all there is. Use the toolbar's Viewport and Font menus to see them in each window and font.
 const KINDS: readonly Slot[] = ['top-left', 'top-centre', 'middle-centre', 'middle-right']
-const SIZES: readonly WidgetSize[] = ['S', 'M', 'L']
+const SIZES: readonly WidgetSize[] = [MIN_SIZE, 1, MAX_SIZE]
 
 type MatrixProps = {
   /** The Widget in its box: at a size, in a Slot. */

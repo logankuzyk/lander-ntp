@@ -16,13 +16,13 @@ const widget = (type: string, more: Partial<PlacedWidget> = {}): PlacedWidget =>
 })
 
 describe('naturalSize', () => {
-  it('is Medium unless the Widget says, and three quarters or a third more of it if it does', () => {
+  it('uses page Size even when the stored Widget says otherwise', () => {
     const { height, width } = naturalSize(widget('weather'))
-    expect(naturalSize(widget('weather', { size: 'S' }))).toEqual({
+    expect(naturalSize(widget('weather', { size: 'L' }), 0.75)).toEqual({
       height: height * 0.75,
       width: width * 0.75,
     })
-    expect(naturalSize(widget('weather', { size: 'L' }))).toEqual({
+    expect(naturalSize(widget('weather', { size: 'S' }), 1.33)).toEqual({
       height: height * 1.33,
       width: width * 1.33,
     })

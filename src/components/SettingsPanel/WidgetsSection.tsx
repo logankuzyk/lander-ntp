@@ -21,8 +21,8 @@ import { readingOrder } from '@/layout/slots/readingOrder'
 import { Choice } from '@/widgetSystem/controls/Choice'
 import type { PageValueName, PageValues } from '@/widgetSystem/definition'
 import { listNames, type RowName } from '@/widgetSystem/name'
+import { OptionsForm } from '@/widgetSystem/OptionsForm'
 import { useWidgetChanges } from '@/widgetSystem/useWidgetChanges'
-import { WidgetForm } from '@/widgetSystem/WidgetForm'
 
 export type WidgetsSectionProps = {
   /** Saves the whole Layout (`useLayout`'s `commit`), once for each change made. */
@@ -66,7 +66,7 @@ export function WidgetsSection({
   roomToMove,
 }: WidgetsSectionProps) {
   const { canChange } = useEditMode()
-  const { changeOptions, changePlace, changeSize } = useWidgetChanges({
+  const { changeOptions, changePlace } = useWidgetChanges({
     canChange,
     commit,
     layout,
@@ -132,16 +132,14 @@ export function WidgetsSection({
                     onToggle={() => setOpenId((was) => (was === placed.id ? null : placed.id))}
                   >
                     {widget.kind === 'known' && (
-                      <WidgetForm
+                      <OptionsForm
                         definition={widget.definition}
                         disabled={!canChange}
                         onChange={(next) => changeOptions(placed.id, next)}
                         onPageValueChange={onPageValueChange}
-                        onSizeChange={(size) => changeSize(placed.id, size)}
                         options={placed.options}
                         page={page}
                         pageValuesDisabled={pageValuesDisabled}
-                        size={placed.size}
                       />
                     )}
                     <Placing

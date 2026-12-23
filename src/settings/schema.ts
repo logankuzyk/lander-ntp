@@ -21,6 +21,7 @@ export type Settings = {
    */
   v: 1
   weather: WeatherSettings
+  widgetSize?: number
 }
 
 /** A place picked in settings. Only what the forecast request and the widget need. */
