@@ -1,4 +1,4 @@
-import { renderHook, waitFor } from '@testing-library/preact'
+import { act, renderHook, waitFor } from '@testing-library/preact'
 import { beforeEach, expect, it } from 'vitest'
 import { fakeBrowser } from 'wxt/testing/fake-browser'
 
@@ -21,7 +21,7 @@ it('begins an icon’s day again once a Layout that came after it has used it', 
 
   await fakeBrowser.storage.sync.set({ layout: layoutWith('early000') })
   await waitFor(async () => expect(await unusedSince.getValue()).toEqual({}))
-  unmount()
+  act(() => unmount())
 })
 
 it('waits for the page to load, and stops with it', async () => {
@@ -35,7 +35,7 @@ it('waits for the page to load, and stops with it', async () => {
 
   rerender({ loaded: true })
   await waitFor(async () => expect(await unusedSince.getValue()).toHaveProperty('early000'))
-  unmount()
+  act(() => unmount())
   await fakeBrowser.storage.sync.set({ layout: layoutWith('early000') })
   await new Promise((resolve) => setTimeout(resolve, 10))
   expect(await unusedSince.getValue()).toHaveProperty('early000')

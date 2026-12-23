@@ -191,7 +191,7 @@ describe('the setup button', () => {
         await settle(() => fireEvent.click(setupButton('Example, Allow access')))
 
         expect(setupButton('Example, Allow access')).toBeTruthy()
-        unmount()
+        act(() => unmount())
       }
     })
 

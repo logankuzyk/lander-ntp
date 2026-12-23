@@ -196,7 +196,7 @@ describe('Background', () => {
       rerender(<Background onLoadingChange={onLoadingChange} photo={makePhoto('b')} />)
       expect(onLoadingChange).toHaveBeenLastCalledWith(true)
 
-      unmount()
+      act(() => unmount())
 
       expect(onLoadingChange).toHaveBeenLastCalledWith(false)
     })

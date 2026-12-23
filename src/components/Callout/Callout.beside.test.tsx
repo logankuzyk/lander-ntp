@@ -285,7 +285,7 @@ describe('a callout beside its target', () => {
       const { unmount } = draw('widget:clock')
       expect(disconnected.length).toBeGreaterThan(0)
 
-      unmount()
+      act(() => unmount())
 
       // Each resize listener it added, it took away; every observer is let go.
       const resizes = added.filter(([type]) => type === 'resize')

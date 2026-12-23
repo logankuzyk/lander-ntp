@@ -19,7 +19,7 @@ function draw(props: Parameters<typeof PermissionsSection>[0] = {}) {
 }
 
 afterEach(() => {
-  cleanup()
+  act(cleanup)
   vi.unstubAllEnvs()
   vi.unstubAllGlobals()
   vi.restoreAllMocks()
@@ -46,7 +46,7 @@ describe('Permissions section', () => {
     const bookmarks = { ...createFakeBookmarksPort(), watch: () => stop }
     const view = draw({ bookmarks })
 
-    view.unmount()
+    act(() => view.unmount())
 
     expect(stop).toHaveBeenCalledTimes(1)
   })
@@ -122,7 +122,7 @@ describe('Permissions section', () => {
     await screen.findByRole('button', { name: 'Grant Location' })
     const listener = add.mock.calls.find(([name]) => name === 'change')![1]
 
-    view.unmount()
+    act(() => view.unmount())
 
     expect(remove).toHaveBeenCalledWith('change', listener)
   })
@@ -167,7 +167,7 @@ describe('Permissions section', () => {
     act(() => events.fire('onAdded'))
 
     expect(await screen.findByRole('button', { name: 'Revoke Weather place' })).toBeTruthy()
-    view.unmount()
+    act(() => view.unmount())
     expect(events.listening()).toBe(0)
   })
 })

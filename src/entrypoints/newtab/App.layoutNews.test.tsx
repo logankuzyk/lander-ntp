@@ -1,4 +1,4 @@
-import { fireEvent, render, screen, waitFor, within } from '@testing-library/preact'
+import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/preact'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { fakeBrowser } from 'wxt/testing/fake-browser'
 
@@ -142,7 +142,7 @@ describe('App, with the update note about the Layout', () => {
     expect(edit.getAttribute('aria-pressed')).toBe('false')
 
     // Once each: another tab does not show it again.
-    unmount()
+    act(() => unmount())
     render(<App />)
     await screen.findByRole('button', { name: 'Edit' })
     expect(screen.queryByRole('note')).toBeNull()

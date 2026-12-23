@@ -1,4 +1,4 @@
-import type { JSX } from 'preact'
+import type { CSSProperties } from 'preact'
 
 import type { BookmarkReading } from '@/bookmarks/types'
 import { QuickDialTile } from '@/quickDial/QuickDialTile'
@@ -25,7 +25,7 @@ export function Bookmarks({ iconUrl, options, reading }: Props) {
       ) : (
         <ul
           class="bookmarks__items"
-          style={{ '--bookmarks-rows': Math.min(COLUMN, items.length) } as JSX.CSSProperties}
+          style={{ '--bookmarks-rows': Math.min(COLUMN, items.length) } as CSSProperties}
         >
           {items.map((item) => (
             <li class="bookmarks__item" key={item.id}>

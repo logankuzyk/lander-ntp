@@ -1,4 +1,4 @@
-import { fireEvent, render, screen, waitFor } from '@testing-library/preact'
+import { act, fireEvent, render, screen, waitFor } from '@testing-library/preact'
 import { useState } from 'preact/hooks'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { fakeBrowser } from 'wxt/testing/fake-browser'
@@ -78,7 +78,7 @@ describe('Quick dial icon control', () => {
       expect(changeIcon.getAttribute('aria-disabled')).toBe('true')
       await waitFor(() => expect(changeIcon.getAttribute('aria-disabled')).toBeNull())
       expect(await hasIcon(id), id).toBe(isKept)
-      unmount()
+      act(() => unmount())
     }
   })
 

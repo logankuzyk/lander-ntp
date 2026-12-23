@@ -87,7 +87,7 @@ describe('SettingsPanel', () => {
   })
 
   afterEach(() => {
-    cleanup()
+    act(cleanup)
     vi.unstubAllEnvs()
     vi.unstubAllGlobals()
     vi.restoreAllMocks()
@@ -695,7 +695,7 @@ describe('SettingsPanel', () => {
 
       expect(onBackgroundChange).toHaveBeenCalledWith({ ...DEFAULT_BACKGROUND, kind: 'colour' })
       expect(onChange).not.toHaveBeenCalled()
-      unmount()
+      act(() => unmount())
       renderPanel({ background: { ...DEFAULT_BACKGROUND, kind: 'colour' } })
       expect(screen.getByRole('radiogroup', { name: 'Background colour' })).toBeTruthy()
       expect(screen.queryByRole('heading', { name: 'Cycling' })).toBeNull()
@@ -1076,7 +1076,7 @@ describe('SettingsPanel', () => {
         />,
       )
       expect(document.activeElement).toBe(screen.getByRole('button', { name: 'Close settings' }))
-      unmount()
+      act(() => unmount())
 
       render(
         <SettingsPanel

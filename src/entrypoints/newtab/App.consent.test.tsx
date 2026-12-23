@@ -86,7 +86,7 @@ beforeEach(() => {
 })
 
 afterEach(() => {
-  cleanup()
+  act(cleanup)
   vi.useRealTimers()
   vi.unstubAllGlobals()
   vi.unstubAllEnvs()

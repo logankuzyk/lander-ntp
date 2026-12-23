@@ -1,4 +1,4 @@
-import type { JSX, RefObject } from 'preact'
+import type { RefObject, TargetedPointerEvent } from 'preact'
 import { useCallback, useEffect, useRef, useState } from 'preact/hooks'
 
 import { useEditMode } from '@/components/EditMode/useEditMode'
@@ -60,13 +60,13 @@ type Options = {
   arrangementOf: (layout: Layout) => Arrangement
   /** Saves the Layout. Without it nothing can be dragged: there is nowhere to put the result. */
   commit?: (next: Layout) => void
-  content: RefObject<HTMLElement>
+  content: RefObject<HTMLElement | null>
   layout: Layout
   /** Which Slots have room for the Widget at a place. */
   roomFor: (layout: Layout, from: Place) => CanTake
   /** Draws the page as `layout` has it, leaving the Widget in the air to this. */
   show: (layout: Layout, lifted: string | null) => void
-  viewport: RefObject<HTMLElement>
+  viewport: RefObject<HTMLElement | null>
 }
 
 /**
@@ -105,7 +105,7 @@ export function useSlotDrag({
   const listening = useRef<AbortController | null>(null)
   const scrolling = useRef(0)
   /** Running while the pointer looks to have let go and its release has not been heard. */
-  const waiting = useRef<ReturnType<typeof setTimeout>>()
+  const waiting = useRef<ReturnType<typeof setTimeout> | undefined>(undefined)
   const latest = useRef(layout)
   latest.current = layout
 
@@ -277,7 +277,7 @@ export function useSlotDrag({
     scrolling.current = requestAnimationFrame(() => live.current.scrollAlong())
   }
 
-  const onPointerDown = (event: JSX.TargetedPointerEvent<HTMLElement>) => {
+  const onPointerDown = (event: TargetedPointerEvent<HTMLElement>) => {
     const target = event.target
     if (!movable || !(target instanceof Element)) return
     // The main button, and the one finger or pen that is the pointer. A second one is not a drag.
@@ -452,7 +452,7 @@ export function useSlotDrag({
   // The Widget lost the pointer with no release: it was taken out of the page, or the browser found no
   // button down, which it says before the move that shows it. Only its own: a touch is held by
   // whatever it fell on, and taking it for the Widget lets go of that first.
-  const onLostPointerCapture = (event: JSX.TargetedPointerEvent<HTMLElement>) => {
+  const onLostPointerCapture = (event: TargetedPointerEvent<HTMLElement>) => {
     const held = press.current
     if (held?.pointerId !== event.pointerId || event.target !== held.item) return
     if (held.item.isConnected) awaitRelease()

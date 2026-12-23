@@ -338,7 +338,7 @@ describe('App', () => {
 
     await waitFor(async () => expect((await settingsItem.getValue()).photos.mode).toBe('cycle'))
     expect((await photoState.getValue())?.currentId).toBe('b')
-    firstTab.unmount()
+    act(() => firstTab.unmount())
 
     render(<App />)
     expect(await currentPhotoSrc()).toContain('/photos/b/')
@@ -827,7 +827,7 @@ describe('App, in edit mode', () => {
   it('is not remembered: the next page starts out of it', async () => {
     const first = await drawnPage()
     fireEvent.click(editButton())
-    first.unmount()
+    act(() => first.unmount())
 
     const { container } = render(<App />)
     await waitFor(() => expect(container.querySelector('.slots')).not.toBeNull())
@@ -978,7 +978,7 @@ describe('App, when a change cannot be saved', () => {
     const timer =
       started.mock.results[started.mock.calls.findIndex(([, delay]) => delay === 8_000)]?.value
 
-    unmount()
+    act(() => unmount())
 
     expect(cleared).toHaveBeenCalledWith(timer)
   })

@@ -116,9 +116,9 @@ describe('Controls', () => {
   it('ignores shortcuts pressed inside a popover', () => {
     const { onNext, onToggleInfo } = renderControls()
     render(
-      <aside aria-label="Settings" class="popover" role="dialog">
+      <div aria-label="Settings" class="popover" role="dialog">
         <button type="button">Beach</button>
-      </aside>,
+      </div>,
     )
     const button = screen.getByRole('button', { name: 'Beach' })
 
@@ -286,9 +286,9 @@ describe('Controls', () => {
       renderControls()
       render(<input aria-label="Search" />)
       render(
-        <aside aria-label="Settings" class="popover" role="dialog">
+        <div aria-label="Settings" class="popover" role="dialog">
           <button type="button">Beach</button>
-        </aside>,
+        </div>,
       )
       render(
         <dialog open>

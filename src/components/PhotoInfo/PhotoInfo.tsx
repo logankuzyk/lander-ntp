@@ -46,7 +46,7 @@ export function PhotoInfo({ locale, onClose, photo, quiet = false, saveOutcome }
   ].filter((row): row is [string, string] => Boolean(row[1]))
 
   return (
-    <aside
+    <div
       aria-label="Photo details"
       class="popover photo-info"
       data-callout-target="photo-details"
@@ -102,6 +102,6 @@ export function PhotoInfo({ locale, onClose, photo, quiet = false, saveOutcome }
         <a href={photo.pageUrl}>View on logankuzyk.com</a>
         {photo.printUrl && <a href={photo.printUrl}>Buy a print</a>}
       </p>
-    </aside>
+    </div>
   )
 }

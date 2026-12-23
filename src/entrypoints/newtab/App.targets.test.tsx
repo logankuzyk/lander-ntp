@@ -1,4 +1,4 @@
-import { fireEvent, render, screen, waitFor, within } from '@testing-library/preact'
+import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/preact'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { fakeBrowser } from 'wxt/testing/fake-browser'
 
@@ -104,7 +104,7 @@ describe('App, with news that points at the page', () => {
     await waitFor(() => expect(screen.queryByRole('note')).toBeNull())
     expect((await onboardingItem.getValue())?.dismissed).toEqual(['at-edit'])
 
-    unmount()
+    act(() => unmount())
     render(<App />)
     await screen.findByRole('button', { name: 'Edit' })
     expect(screen.queryByRole('note')).toBeNull()

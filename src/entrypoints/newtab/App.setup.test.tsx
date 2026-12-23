@@ -109,7 +109,7 @@ beforeEach(() => {
 })
 
 afterEach(() => {
-  cleanup()
+  act(cleanup)
   vi.restoreAllMocks()
   vi.unstubAllGlobals()
   document.documentElement.removeAttribute('style')
