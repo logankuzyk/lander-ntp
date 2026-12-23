@@ -1,4 +1,4 @@
-import { render } from '@testing-library/preact'
+import { act, render } from '@testing-library/preact'
 import { h } from 'preact'
 import { describe, expect, it } from 'vitest'
 
@@ -42,7 +42,7 @@ describe('the Widget matrix', () => {
     const boxes = [...container.querySelectorAll<HTMLElement>('.widget-box')].map(
       ({ dataset }) => ({ ...dataset }),
     )
-    unmount()
+    act(() => unmount())
     return boxes
   }
 

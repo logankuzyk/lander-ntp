@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'preact/hooks'
+import { useEffect, useLayoutEffect, useRef, useState } from 'preact/hooks'
 
 import { CloseIcon } from '@/components/Popover/CloseIcon'
 
@@ -58,8 +58,9 @@ function Line({
   const [before] = useState(() => document.activeElement)
 
   // Taking away what has focus drops focus to the page. If it was on the Dismiss, whether it
-  // was pressed or the line timed out, hand it back to where the person was.
-  useEffect(
+  // was pressed or the line timed out, hand it back to where the person was. A layout effect, as
+  // its cleanup runs while the line is still on the page.
+  useLayoutEffect(
     () => () => {
       if (
         line.current?.contains(document.activeElement) &&

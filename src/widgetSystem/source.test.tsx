@@ -1,4 +1,4 @@
-import { render, screen } from '@testing-library/preact'
+import { act, render, screen } from '@testing-library/preact'
 import { render as renderOutsideAct } from 'preact'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
@@ -223,7 +223,7 @@ describe('useSource', () => {
     expect(screen.getByRole('status').textContent).toBe('ready:2')
     expect(listeners.size).toBe(1)
 
-    rendered.unmount()
+    act(() => rendered.unmount())
     expect(listeners.size).toBe(0)
   })
 
@@ -526,7 +526,7 @@ describe('useSource', () => {
     await pass()
     expect(vi.getTimerCount()).toBeGreaterThan(0)
 
-    view.unmount()
+    act(() => view.unmount())
     expect(vi.getTimerCount()).toBe(0)
     expect(remove).toHaveBeenCalledWith('visibilitychange', expect.any(Function))
 
@@ -546,7 +546,7 @@ describe('useSource', () => {
 
     const view = render(<Probe query={{ fetch, key: 'a' }} source={source} />)
     await pass()
-    view.unmount()
+    act(() => view.unmount())
     release()
     await pass(MAX_AGE_MS)
 
@@ -733,7 +733,7 @@ describe('useSource across the sources on a page', () => {
 
     const view = render(<Probe query={{ fetch, key: 'a' }} source={source} />)
     await pass()
-    view.unmount()
+    act(() => view.unmount())
     await cache.set('a', { data: 12, fetchedAt: Date.now() - MAX_AGE_MS - 1 })
     render(<Probe query={{ fetch, key: 'a' }} source={source} />)
     await pass()
@@ -838,7 +838,7 @@ describe('useSource across the sources on a page', () => {
     expect(watchers.size).toBe(1)
     expect([...watchers][0]!.key).toBe('b')
 
-    view.unmount()
+    act(() => view.unmount())
     expect(watchers.size).toBe(0)
   })
 

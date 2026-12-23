@@ -335,7 +335,7 @@ describe('the Bookmarks Widget', () => {
       button.click()
       expect(requested).toBe(true)
     })
-    setup.unmount()
+    act(() => setup.unmount())
   })
 
   it('replaces the permission Setup button with the Widget after access is granted', async () => {

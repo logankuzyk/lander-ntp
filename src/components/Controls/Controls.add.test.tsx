@@ -124,9 +124,9 @@ describe('Controls, the Add menu', () => {
     render(
       <>
         <input aria-label="Search" />
-        <aside aria-label="Options" class="popover" role="dialog">
+        <div aria-label="Options" class="popover" role="dialog">
           <button type="button">Inside</button>
-        </aside>
+        </div>
       </>,
     )
 

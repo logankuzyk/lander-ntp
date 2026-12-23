@@ -131,7 +131,7 @@ export function OptionsPopover({
   }, [close, container])
 
   return (
-    <aside aria-label={title} class="popover options-popover" ref={container} role="dialog">
+    <div aria-label={title} class="popover options-popover" ref={container} role="dialog">
       <header class="popover__header">
         <h2>{title}</h2>
         <button
@@ -161,6 +161,6 @@ export function OptionsPopover({
           size={size}
         />
       </div>
-    </aside>
+    </div>
   )
 }

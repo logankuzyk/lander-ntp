@@ -1,4 +1,4 @@
-import type { ComponentChildren, JSX } from 'preact'
+import type { ComponentChildren, CSSProperties } from 'preact'
 import { useEffect, useRef, useState } from 'preact/hooks'
 
 import { useEditMode } from '@/components/EditMode/useEditMode'
@@ -129,7 +129,7 @@ export function Box({
       style={
         {
           '--widget-size': SCALE[size],
-        } as JSX.CSSProperties
+        } as CSSProperties
       }
       {...frame}
     >
