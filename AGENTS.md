@@ -27,7 +27,7 @@ Notes for coding agents working on Lander NTP. Start with [README.md](README.md)
 
 ### Issue tracker
 
-Issues and the widget roadmap live in the **Lander roadmap** Notion database, not GitHub Issues. See `docs/agents/issue-tracker.md`.
+Issues and the widget roadmap live in the **Agent Tasks** Notion database, not GitHub Issues. Other projects share it, so Lander's rows are the ones with `Repo` = `ntp`. A ticket written as `LR-15` is now `BOT-15`. See `docs/agents/issue-tracker.md`.
 
 ### Triage labels
 
@@ -35,4 +35,4 @@ Canonical label names, split across two Notion select properties (`Category`, `T
 
 ### Domain docs
 
-Single-context: `CONTEXT.md` at the repo root for the glossary; decisions (ADRs) live as `grilling` tickets in the Lander roadmap Notion database. See `docs/agents/domain.md`.
+Single-context: `CONTEXT.md` at the repo root for the glossary; decisions (ADRs) live as `grilling` tickets in the Agent Tasks Notion database. See `docs/agents/domain.md`.
