@@ -56,7 +56,7 @@ describe('page Size', () => {
   )
 })
 
-it.each(['blur', 'unmount', 'pagehide', 'timer'])('flushes the latest render on %s', (end) => {
+it.each(['blur', 'unmount', 'timer'])('flushes the latest render on %s', (end) => {
   vi.useFakeTimers()
   const old = vi.fn(),
     save = vi.fn()
@@ -66,7 +66,6 @@ it.each(['blur', 'unmount', 'pagehide', 'timer'])('flushes the latest render on 
   view.rerender(<SizeSlider onSave={save} value={1} />)
   if (end === 'blur') fireEvent.blur(slider)
   if (end === 'unmount') view.unmount()
-  if (end === 'pagehide') window.dispatchEvent(new Event('pagehide'))
   if (end === 'timer') vi.advanceTimersByTime(301)
   expect(save.mock.calls).toEqual([[1.01]])
   expect(old).not.toHaveBeenCalled()
@@ -102,3 +101,21 @@ it('uses the tuned sticky points for the accessible ranges', () => {
     Object.assign(medium, { value: original })
   }
 })
+
+it.each(['arrow', 'input'])(
+  'accepts a separate %s after a drag without a Firefox replay',
+  (kind) => {
+    vi.useFakeTimers()
+    const { input, onSave, slider } = draw()
+    fireEvent.pointerDown(slider, { button: 0, pointerId: 1 })
+    input(1.33)
+    fireEvent.pointerUp(slider, { pointerId: 1 })
+    if (kind === 'arrow') fireEvent.keyDown(slider, { key: 'ArrowRight' })
+    else vi.advanceTimersByTime(1)
+    input(1.34)
+    expect(slider.value).toBe('1.34')
+    if (kind === 'arrow') fireEvent.keyUp(slider, { key: 'ArrowRight' })
+    vi.advanceTimersByTime(301)
+    expect(onSave.mock.calls).toEqual([[1.33], [1.34]])
+  },
+)

@@ -10,15 +10,23 @@ type Props = {
 
 export function SizeSlider({ onPreview, onSave, value }: Props) {
   const [draft, setDraft] = useState<number>()
-  const pending = useRef<number>()
-  const timer = useRef<number>()
-  const pointer = useRef<number>()
-  const released = useRef<number>()
+  const pending = useRef<number | undefined>(undefined)
+  const timer = useRef<number | undefined>(undefined)
+  const pointer = useRef<number | undefined>(undefined)
+  const releaseTimer = useRef<number | undefined>(undefined)
+  const released = useRef<number | undefined>(undefined)
   const keyHeld = useRef(false)
   const current = draft ?? value
   const finish = () => {
     window.clearTimeout(timer.current)
-    if (pointer.current !== undefined) released.current = pending.current ?? value
+    if (pointer.current !== undefined) {
+      released.current = pending.current ?? value
+      // Only the release task can replay the raw value. Later inputs may come from accessibility APIs.
+      window.clearTimeout(releaseTimer.current)
+      releaseTimer.current = window.setTimeout(() => {
+        released.current = undefined
+      }, 0)
+    }
     pointer.current = undefined
     keyHeld.current = false
     const next = pending.current
@@ -34,14 +42,13 @@ export function SizeSlider({ onPreview, onSave, value }: Props) {
     window.clearTimeout(timer.current)
     if (!keyHeld.current) timer.current = window.setTimeout(() => latest.current(), 300)
   }
-  useLayoutEffect(() => {
-    const flush = () => latest.current()
-    window.addEventListener('pagehide', flush)
-    return () => {
-      window.removeEventListener('pagehide', flush)
-      flush()
-    }
-  }, [])
+  useLayoutEffect(
+    () => () => {
+      latest.current()
+      window.clearTimeout(releaseTimer.current)
+    },
+    [],
+  )
   return (
     <label class="size-slider" data-held={pointer.current !== undefined}>
       Size
