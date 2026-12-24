@@ -249,7 +249,7 @@ export function createSyncedItems(
       drop: (id, signal) =>
         icons.exclusively(async () => {
           const isNamed = isIconNamed(await store.getItem('sync:layout'), id)
-          if (!isNamed && !signal?.aborted) await icons.deleteIcon(id)
+          if (!isNamed) await icons.iconItem(id).dropRemoteValue(signal)
         }),
       exclusively: icons.exclusively,
       ids: icons.ids,
