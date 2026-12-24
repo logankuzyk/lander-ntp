@@ -11,10 +11,15 @@
     "build:if-source": "if [ -f build.mjs ]; then npm run build; fi",
     "delete-account": "npm run build:if-source && node dist/accountCli.js delete-account",
     "export-account": "npm run build:if-source && node dist/accountCli.js export-account",
+    "grant-complimentary": "npm run build:if-source && node dist/accountCli.js grant-complimentary",
     "lint": "eslint .",
+    "mark-preview": "npm run build:if-source && node dist/accountCli.js mark-preview",
     "restore": "npm run build:if-source && node dist/restore.js",
+    "revoke-complimentary": "npm run build:if-source && node dist/accountCli.js revoke-complimentary",
+    "show-entitlement": "npm run build:if-source && node dist/accountCli.js show-entitlement",
     "test": "vitest run",
-    "typecheck": "tsc --noEmit --project tsconfig.json && tsc --noEmit --project tsconfig.test.json"
+    "typecheck": "tsc --noEmit --project tsconfig.json && tsc --noEmit --project tsconfig.test.json",
+    "unmark-preview": "npm run build:if-source && node dist/accountCli.js unmark-preview"
   },
   "dependencies": {
     "@hono/node-server": "^1.19.9",

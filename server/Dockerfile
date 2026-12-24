@@ -10,6 +10,7 @@ COPY server/build.mjs ./
 COPY server/src ./src
 # The files outside server/ that it imports. A new one goes here, in /.dockerignore and in the
 # paths of .github/workflows/server-image.yml.
+COPY src/billing/shared ../src/billing/shared
 COPY src/sync/shapes ../src/sync/shapes
 COPY src/photos/rotation.ts ../src/photos/rotation.ts
 COPY src/settings/weatherFields.ts ../src/settings/weatherFields.ts

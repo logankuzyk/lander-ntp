@@ -1,5 +1,6 @@
 import * as v from 'valibot'
 
+import { NO_ENTITLEMENT } from '@/billing/shared/entitlement'
 import { contentHash } from '@/sync/edits'
 import {
   content,
@@ -97,13 +98,14 @@ export function fakeAccountServer({ email = 'person@example.com' } = {}) {
     if (path === '/api/auth/email-otp/send-verification-otp') return json({ success: true })
     if (path === '/api/auth/sign-in/email-otp') return json({ token: 'token', user: { email } })
     if (path === '/api/auth/sign-out') return json({ success: true })
-    if (path === '/v1/me') return json({ email, pending: false })
+    if (path === '/v1/me')
+      return json({ email, entitlement: NO_ENTITLEMENT, pending: false, preview: false })
     if (path === '/v1/devices') return json({ devices: [], pending: false })
     if (path === '/v1/account') return new Response(null, { status: 204 })
     if (path === '/v1/sync') {
       return headers.get('if-none-match') === `"${tag()}"`
         ? new Response(null, { status: 304 })
-        : json({ items, rev: server.rev, tag: tag() })
+        : json({ entitlement: NO_ENTITLEMENT, items, preview: false, rev: server.rev, tag: tag() })
     }
     const name = path.replace('/v1/sync/', '')
     if (method !== 'PUT' || !(name in syncedShapes)) return json({ error: 'unknown_item' }, 404)

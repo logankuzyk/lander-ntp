@@ -1,34 +1,87 @@
+import { pathToFileURL } from 'node:url'
+
 import { deleteAccount, exportAccount } from './accounts.js'
 import { publishDeletedIds } from './backups.js'
 import { loadConfig } from './config.js'
 import { openDatabase } from './database.js'
+import { Entitlements } from './entitlements.js'
 import { createDirectoryObjectStore, createR2ObjectStore } from './objectStore.js'
 
-const [command, emailArgument] = process.argv.slice(2)
-if ((command !== 'export-account' && command !== 'delete-account') || !emailArgument) {
-  throw new Error('Usage: accountCli.js <export-account|delete-account> <email>')
-}
+const commands = [
+  'delete-account',
+  'export-account',
+  'grant-complimentary',
+  'mark-preview',
+  'revoke-complimentary',
+  'show-entitlement',
+  'unmark-preview',
+] as const
 
-const config = loadConfig()
-const db = openDatabase(config.databasePath)
-const objectStore = config.r2
-  ? createR2ObjectStore(config.r2)
-  : createDirectoryObjectStore(config.objectStoreDirectory ?? 'data/objects')
+export async function runAccountCommand(args: string[]): Promise<void> {
+  const [name, email, ...noteWords] = args
+  const command = commands.find((candidate) => candidate === name)
+  if (!command || !email) {
+    throw new Error(`Usage: accountCli.js <${commands.join('|')}> <email> [note]`)
+  }
 
-try {
-  if (command === 'delete-account') {
+  const config = loadConfig()
+  const db = openDatabase(config.databasePath)
+  try {
     const user = db
       .prepare('SELECT id FROM user WHERE lower(email) = ?')
-      .get(emailArgument.toLowerCase()) as { id: string } | undefined
+      .get(email.toLowerCase()) as { id: string } | undefined
     if (!user) throw new Error('Account not found')
-    deleteAccount(db, user.id, new Date())
-    await publishDeletedIds(db, objectStore, new Date())
-    console.info('Account deleted')
-  } else {
-    const exported = exportAccount(db, emailArgument)
-    if (!exported) throw new Error('Account not found')
-    console.info(JSON.stringify(exported, null, 2))
+    const entitlements = new Entitlements(db)
+    switch (command) {
+      case 'delete-account': {
+        const objectStore = config.r2
+          ? createR2ObjectStore(config.r2)
+          : createDirectoryObjectStore(config.objectStoreDirectory ?? 'data/objects')
+        deleteAccount(db, user.id, new Date())
+        await publishDeletedIds(db, objectStore, new Date())
+        console.info('Account deleted')
+        break
+      }
+      case 'export-account':
+        console.info(JSON.stringify(exportAccount(db, email), null, 2))
+        break
+      case 'grant-complimentary':
+        console.info(
+          entitlements.grantComplimentary(user.id, noteWords.join(' ') || undefined)
+            ? 'Complimentary plan given'
+            : 'Nothing changed: the account has a complimentary plan already',
+        )
+        break
+      case 'mark-preview':
+        console.info(
+          entitlements.markPreview(user.id)
+            ? 'Marked as a preview account'
+            : 'Nothing changed: it is a preview account already',
+        )
+        break
+      case 'revoke-complimentary':
+        console.info(
+          entitlements.revokeComplimentary(user.id)
+            ? 'Complimentary plan revoked'
+            : 'Nothing changed: the account has no complimentary plan',
+        )
+        break
+      case 'show-entitlement':
+        console.info(JSON.stringify(entitlements.forExport(user.id), null, 2))
+        break
+      case 'unmark-preview':
+        console.info(
+          entitlements.unmarkPreview(user.id)
+            ? 'No longer a preview account'
+            : 'Nothing changed: it is not a preview account',
+        )
+        break
+    }
+  } finally {
+    db.close()
   }
-} finally {
-  db.close()
+}
+
+if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
+  await runAccountCommand(process.argv.slice(2))
 }

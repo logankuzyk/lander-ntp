@@ -4,11 +4,12 @@
 
 The server is published as `ghcr.io/logankuzyk/lander-ntp-server` for `linux/amd64`:
 
-| Tag           | Built from                                 |
-| ------------- | ------------------------------------------ |
-| `latest`      | `main`                                     |
-| `phase-4`     | `phase/4-accounts-and-sync`                |
-| `sha-<short>` | Each build of either branch, by its commit |
+| Tag           | Built from                                  |
+| ------------- | ------------------------------------------- |
+| `latest`      | `main`                                      |
+| `phase-4`     | `phase/4-accounts-and-sync`                 |
+| `phase-5`     | `phase/5-paid-tier`                         |
+| `sha-<short>` | Each build of these branches, by its commit |
 
 [compose.example.yaml](compose.example.yaml) runs it behind the edge proxy on the external
 `website-net` network. It publishes no port: point the proxy at `lander-server:3000`. The database
@@ -59,9 +60,11 @@ day in all are applied where mail is sent, so they hold for any route added late
 Browser sync carries the same items as the account, late and in its own order, so a device can send
 a value that is old. The server is what can tell, as every device sends to it.
 
-`GET /v1/sync` answers `{rev, tag, items: {<item>: {v, value}}}`, or 304 when `If-None-Match` holds
-the current `tag`, in quotes. The tag is the revision with a part that is new at each start of the
-server, so after a restart every device reads in full once. Each `/v1` answer has the server's time
+`GET /v1/sync` answers `{rev, tag, items: {<item>: {v, value}}, entitlement, preview}`, or 304 when
+`If-None-Match` holds the current `tag`, in quotes. The tag is the revision with a part that is new
+at each start of the server, so after a restart every device reads in full once, and then the count
+of the entitlement's changes, so a device hears of one when no item changed. Devices keep the tag
+and send it back; they never read its parts. Each `/v1` answer has the server's time
 in `Date`, which devices go by where their own clock could be wrong. `PUT /v1/sync/:item` takes `{value}` and one of these beside it:
 
 - `edit: {id, base?, replaced?}`: a person made this change on that device. `id` is the same however
@@ -90,6 +93,26 @@ For each account and item the server keeps the hashes of the last 50 contents it
 that edits replaced, and the last 500 edit ids: never a content. They go with the account, and the
 export leaves them out. The two tables are added at start to a database that has none, and an older
 server works on beside them.
+
+### The entitlement
+
+What an account has paid for (Entitlement in [CONTEXT.md](../CONTEXT.md)) is worked out from its rows
+each time it is asked for, by `Entitlements` in [src/entitlements.ts](src/entitlements.ts).
+`GET /v1/me` has it too. `preview` beside it says whether the account is a preview account. Four tables hold
+it, and all their rows go with the account:
+
+| Table                 | Holds                                                                                |
+| --------------------- | ------------------------------------------------------------------------------------ |
+| `subscription`        | Each Stripe subscription as last heard of, with a status of our own. No card details |
+| `entitlement_grant`   | Each complimentary plan given, with its note, and when it was revoked                |
+| `account_flag`        | The `preview` mark                                                                   |
+| `entitlement_account` | `rev`, the count of changes to the three above. Writing the same again adds nothing  |
+
+Where an account has several, active comes before past due, and past due before ended. Of two active,
+a subscription comes before a complimentary plan, then the later period end; of two ended, the later
+end. A subscription that is not paid yet counts for nothing, and a refunded one stays ended. The
+entitlement goes by the rows and never by the time: a date that passes changes nothing until a write
+says so.
 
 ### Deploy
 
@@ -188,6 +211,21 @@ docker compose exec server npm run export-account -- person@example.com
 docker compose exec server npm run delete-account -- person@example.com
 ```
 
-The export prints the account's synced settings and reduced device list. It does not include IP
-addresses or authentication tokens. Add `--silent` after `npm run` to save only the export to a
+The export prints the account's synced settings, reduced device list, entitlement, preview mark and
+Stripe subscription ids. It does not include IP addresses, authentication tokens or the note on a
+complimentary plan. Add `--silent` after `npm run` to save only the export to a
 file. Deletion removes the account and publishes its id to `deleted-ids.json` for restored backups.
+
+These give an account Lander Plus without payment, or let it see the offer while that is closed for
+everyone else:
+
+```bash
+docker compose exec server npm run grant-complimentary -- person@example.com "Why, for our records"
+docker compose exec server npm run revoke-complimentary -- person@example.com
+docker compose exec server npm run mark-preview -- person@example.com
+docker compose exec server npm run unmark-preview -- person@example.com
+docker compose exec server npm run show-entitlement -- person@example.com
+```
+
+The note may be left out. Each says so when nothing changed. A revoked plan is a Lapse from that
+moment. The account's devices hear of a change at their next sync read, with no restart.

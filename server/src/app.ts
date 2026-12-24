@@ -8,6 +8,7 @@ import { createAuth, type Mailer } from './auth.js'
 import { publishDeletedIds } from './backups.js'
 import type { ServerConfig } from './config.js'
 import { Devices } from './devices.js'
+import { Entitlements } from './entitlements.js'
 import { errorKind } from './errors.js'
 import { MailLimits } from './mailLimits.js'
 import type { ObjectStore } from './objectStore.js'
@@ -52,6 +53,7 @@ export async function createApp(dependencies: AppDependencies) {
   const devices = new Devices(db, dependencies.clock)
   devicesRef.value = devices
   const app = new Hono<{ Variables: { sessionId: string; userId: string } }>()
+  const entitlements = new Entitlements(db, dependencies.clock)
   const settings = new SettingsStore(db, dependencies.clock)
   const syncWrites = new Map<string, number[]>()
   const ipSends = new Map<string, number[]>()
@@ -201,8 +203,10 @@ export async function createApp(dependencies: AppDependencies) {
     return context.json({
       deviceId: session.session.id,
       email: session.user.email,
+      entitlement: entitlements.view(session.user.id),
       limit: 3,
       pending: devices?.isPending(session.user.id, session.session.id) ?? false,
+      preview: entitlements.isPreview(session.user.id),
     })
   })
 
@@ -248,13 +252,19 @@ export async function createApp(dependencies: AppDependencies) {
   })
 
   app.get('/v1/sync', (context) => {
-    const snapshot = settings.get(context.get('userId'))
-    const tag = settings.tag(snapshot.rev)
+    const userId = context.get('userId')
+    const snapshot = settings.get(userId)
+    // Before the view: the account tools write from a second process, and a change between the two
+    // must leave the device with the older tag, so that it asks again.
+    const entitlementRev = entitlements.rev(userId)
+    const entitlement = entitlements.view(userId)
+    const preview = entitlements.isPreview(userId)
+    const tag = `${settings.tag(snapshot.rev)}.${entitlementRev}`
     const etag = `"${tag}"`
     context.header('Cache-Control', 'no-store')
     context.header('ETag', etag)
     if (context.req.header('If-None-Match') === etag) return context.body(null, 304)
-    return context.json({ ...snapshot, tag })
+    return context.json({ ...snapshot, entitlement, preview, tag })
   })
 
   app.put('/v1/sync/:item', async (context) => {
