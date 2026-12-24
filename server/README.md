@@ -60,7 +60,7 @@ day in all are applied where mail is sent, so they hold for any route added late
 Browser sync carries the same items as the account, late and in its own order, so a device can send
 a value that is old. The server is what can tell, as every device sends to it.
 
-`GET /v1/sync` answers `{rev, tag, items: {<item>: {v, value}}, entitlement}`, or 304 when
+`GET /v1/sync` answers `{rev, tag, items: {<item>: {v, value}}, entitlement, preview}`, or 304 when
 `If-None-Match` holds the current `tag`, in quotes. The tag is the revision with a part that is new
 at each start of the server, so after a restart every device reads in full once, and then the count
 of the entitlement's changes, so a device hears of one when no item changed. Devices keep the tag
@@ -98,7 +98,7 @@ server works on beside them.
 
 What an account has paid for (Entitlement in [CONTEXT.md](../CONTEXT.md)) is worked out from its rows
 each time it is asked for, by `Entitlements` in [src/entitlements.ts](src/entitlements.ts).
-`GET /v1/me` has it too, with `preview`: whether the account is a preview account. Four tables hold
+`GET /v1/me` has it too. `preview` beside it says whether the account is a preview account. Four tables hold
 it, and all their rows go with the account:
 
 | Table                 | Holds                                                                                |

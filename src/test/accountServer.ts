@@ -105,7 +105,7 @@ export function fakeAccountServer({ email = 'person@example.com' } = {}) {
     if (path === '/v1/sync') {
       return headers.get('if-none-match') === `"${tag()}"`
         ? new Response(null, { status: 304 })
-        : json({ entitlement: NO_ENTITLEMENT, items, rev: server.rev, tag: tag() })
+        : json({ entitlement: NO_ENTITLEMENT, items, preview: false, rev: server.rev, tag: tag() })
     }
     const name = path.replace('/v1/sync/', '')
     if (method !== 'PUT' || !(name in syncedShapes)) return json({ error: 'unknown_item' }, 404)

@@ -258,12 +258,13 @@ export async function createApp(dependencies: AppDependencies) {
     // must leave the device with the older tag, so that it asks again.
     const entitlementRev = entitlements.rev(userId)
     const entitlement = entitlements.view(userId)
+    const preview = entitlements.isPreview(userId)
     const tag = `${settings.tag(snapshot.rev)}.${entitlementRev}`
     const etag = `"${tag}"`
     context.header('Cache-Control', 'no-store')
     context.header('ETag', etag)
     if (context.req.header('If-None-Match') === etag) return context.body(null, 304)
-    return context.json({ ...snapshot, entitlement, tag })
+    return context.json({ ...snapshot, entitlement, preview, tag })
   })
 
   app.put('/v1/sync/:item', async (context) => {

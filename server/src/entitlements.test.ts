@@ -16,7 +16,13 @@ let addresses = 0
 const day = (count: number) => new Date(Date.UTC(2026, 0, 1 + count))
 const iso = (count: number) => day(count).toISOString()
 
-type Snapshot = { entitlement: Entitlement; items: object; rev: number; tag: string }
+type Snapshot = {
+  entitlement: Entitlement
+  items: object
+  preview: boolean
+  rev: number
+  tag: string
+}
 
 async function makeServer() {
   const db = new DatabaseSync(':memory:')
@@ -290,6 +296,14 @@ describe('the tag of a sync read', () => {
       tag: before.tag.replace(/\.0$/, '.1'),
     })
     expect((await account.syncSince(after.tag)).status).toBe(304)
+  })
+
+  it('brings a change of the preview mark', async () => {
+    const before = await account.sync()
+    server.entitlements.markPreview(account.id)
+    const response = await account.syncSince(before.tag)
+    expect(response.status).toBe(200)
+    expect([before, await response.json()]).toMatchObject([{ preview: false }, { preview: true }])
   })
 
   it.each<[string, Partial<SubscriptionChange>]>([
