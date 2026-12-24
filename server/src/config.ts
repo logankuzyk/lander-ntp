@@ -25,6 +25,8 @@ const environmentSchema = v.object({
     'data/lander.sqlite',
   ),
   FAKE_STRIPE: choice(['false', 'true']),
+  GOOGLE_CLIENT_ID: v.optional(v.pipe(v.string(), v.trim())),
+  GOOGLE_CLIENT_SECRET: v.optional(v.pipe(v.string(), v.trim())),
   HEARTBEAT_URL: v.optional(v.pipe(v.string(), v.trim())),
   MAIL_FROM: v.optional(v.pipe(v.string(), v.trim(), v.minLength(1))),
   MAIL_REPLY_TO: v.optional(v.pipe(v.string(), v.trim(), v.minLength(1))),
@@ -64,6 +66,7 @@ const environmentSchema = v.object({
   STRIPE_PRICE_YEARLY: v.optional(v.pipe(v.string(), v.trim())),
   STRIPE_SECRET_KEY: v.optional(v.pipe(v.string(), v.trim())),
   STRIPE_WEBHOOK_SECRET: v.optional(v.pipe(v.string(), v.trim())),
+  TOKEN_ENCRYPTION_KEY: v.optional(v.pipe(v.string(), v.trim())),
   TRUST_ANY_EXTENSION_ORIGIN: v.optional(v.picklist(['true', 'false']), 'false'),
   TRUST_PROXY_HEADER: v.optional(
     v.pipe(
@@ -130,11 +133,16 @@ export type PhotosConfig = ({ directory: string } | { r2: NonNullable<ServerConf
   totalBytes: number
 }
 
+/** The OAuth client at Google, and the keys that its tokens are encrypted with, newest first. */
+export type GoogleConfig = { clientId: string; clientSecret: string; tokenKeys: Buffer[] }
+
 export type ServerConfig = {
   authSecret: string
   /** Left out, the server sells nothing. */
   billing?: BillingConfig
   databasePath: string
+  /** Left out, no Google calendar can be connected. */
+  google?: GoogleConfig
   heartbeatUrl?: string
   mailFrom?: string
   mailReplyTo?: string
@@ -261,6 +269,30 @@ function readBilling(values: v.InferOutput<typeof environmentSchema>): BillingCo
   }
 }
 
+function readGoogle(values: v.InferOutput<typeof environmentSchema>): GoogleConfig | undefined {
+  const {
+    GOOGLE_CLIENT_ID: clientId,
+    GOOGLE_CLIENT_SECRET: clientSecret,
+    TOKEN_ENCRYPTION_KEY: keys,
+  } = values
+  if (!clientId && !clientSecret && !keys) return undefined
+  if (!clientId || !clientSecret || !keys) {
+    throw new Error(
+      'GOOGLE_CLIENT_ID, GOOGLE_CLIENT_SECRET and TOKEN_ENCRYPTION_KEY must be set together',
+    )
+  }
+  if (!clientId.endsWith('.apps.googleusercontent.com')) {
+    throw new Error('GOOGLE_CLIENT_ID is not the id of an OAuth client at Google')
+  }
+  const tokenKeys = keys.split(',').map((key) => {
+    if (!/^[0-9a-f]{64}$/i.test(key.trim())) {
+      throw new Error('TOKEN_ENCRYPTION_KEY must be 64 hexadecimal digits, or a few such keys')
+    }
+    return Buffer.from(key.trim(), 'hex')
+  })
+  return { clientId, clientSecret, tokenKeys }
+}
+
 function readPhotos(values: v.InferOutput<typeof environmentSchema>): PhotosConfig | undefined {
   const {
     PHOTOS_R2_ACCESS_KEY_ID: accessKeyId,
@@ -363,6 +395,7 @@ export function loadConfig(
       values.DATABASE_PATH === ':memory:'
         ? values.DATABASE_PATH
         : resolve(dirname(fileURLToPath(import.meta.url)), '..', values.DATABASE_PATH),
+    google: readGoogle(values),
     mailFrom: values.MAIL_FROM,
     mailReplyTo: values.MAIL_REPLY_TO,
     ...(values.HEARTBEAT_URL ? { heartbeatUrl: values.HEARTBEAT_URL } : {}),

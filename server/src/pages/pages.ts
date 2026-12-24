@@ -6,7 +6,7 @@ import { CALENDAR_GRACE_DAYS, FREE, PAID, PLANS, REFUND_DAYS } from '@/billing/s
 import { style } from './style.js'
 import { words } from './words.js'
 
-type Word = keyof typeof words
+export type Word = keyof typeof words
 type Page = { body: string; isIndexed: boolean; path: string; title: Word }
 
 /** The extension links to the same address, in `src/account/SignInForm.tsx`. */
@@ -19,7 +19,8 @@ const escapes: Record<string, string> = {
   '<': '&lt;',
   '>': '&gt;',
 }
-const escapeHtml = (text: string) => text.replace(/["&'<>]/g, (character) => escapes[character]!)
+export const escapeHtml = (text: string) =>
+  text.replace(/["&'<>]/g, (character) => escapes[character]!)
 
 const link = (href: string, label: string) =>
   `<a href="${escapeHtml(href)}">${escapeHtml(label)}</a>`
@@ -43,14 +44,14 @@ const values = new Map<string, string>([
 ])
 
 /** A string as HTML. It throws for a name it does not know, so that the server does not start. */
-const say = (key: Word) =>
+export const say = (key: Word, more?: Map<string, string>) =>
   escapeHtml(words[key]).replace(/\{(\w+)\}/g, (name, value: string) => {
-    const html = values.get(value)
+    const html = values.get(value) ?? more?.get(value)
     if (html === undefined) throw new Error(`The words of ${key} have an unknown value, ${name}`)
     return html
   })
 
-const paragraph = (...keys: Word[]) => `<p>${keys.map(say).join(' ')}</p>`
+const paragraph = (...keys: Word[]) => `<p>${keys.map((key) => say(key)).join(' ')}</p>`
 const heading = (key: Word) => `<h2>${say(key)}</h2>`
 const list = (...keys: Word[]) => `<ul>${keys.map((key) => `<li>${say(key)}</li>`).join('')}</ul>`
 
@@ -124,7 +125,7 @@ function buildPages(isSelling: boolean): Map<string, string> {
   return new Map(pages.map((page) => [page.path, document(page)]))
 }
 
-function document({ body, isIndexed, path, title }: Page): string {
+export function document({ body, isIndexed, path, title }: Page): string {
   const links = [
     ['/pricing', 'nav.pricing'],
     ['/terms', 'nav.terms'],
@@ -158,7 +159,7 @@ ${items.join('\n')}
 `
 }
 
-const headers = {
+export const headers = {
   'Cache-Control': 'public, max-age=300',
   'Content-Security-Policy': [
     "default-src 'none'",

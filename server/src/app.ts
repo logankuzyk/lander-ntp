@@ -11,6 +11,9 @@ import type { ServerConfig } from './config.js'
 import { Devices } from './devices.js'
 import { Entitlements } from './entitlements.js'
 import { errorKind } from './errors.js'
+import { GoogleConnections } from './googleConnections.js'
+import type { GoogleGateway } from './googleGateway.js'
+import { GoogleAttempts, serveGoogle, serveGooglePages } from './googleRoutes.js'
 import type { ImageProcessor } from './images.js'
 import { MailLimits } from './mailLimits.js'
 import type { ObjectStore } from './objectStore.js'
@@ -20,6 +23,7 @@ import { photosPath, servePhotos } from './photoRoutes.js'
 import { Photos } from './photos.js'
 import { Portal } from './portal.js'
 import { giveToReviewer, isReviewer, reviewerKind, takeBackFromReviewers } from './reviewers.js'
+import type { Seal } from './seal.js'
 import { readMark, SettingsStore } from './settingsStore.js'
 import { StripeEvents } from './stripeEvents.js'
 import type { StripeGateway } from './stripeGateway.js'
@@ -39,6 +43,8 @@ export type AppDependencies = {
   db: DatabaseSync
   deletedIdsPublishTimeoutMs?: number
   getClientAddress: (context: Context) => string | undefined
+  /** Left out when Google is not configured. */
+  google?: { gateway: GoogleGateway; seal: Seal }
   mailer: Mailer
   objectStore: ObjectStore
   /** Left out when own photos are off. */
@@ -92,6 +98,22 @@ export async function createApp(dependencies: AppDependencies) {
       await photos.sweep(signal)
     })
   }
+  const connections = new GoogleConnections({
+    clock: dependencies.clock,
+    db,
+    entitlements,
+    google: dependencies.google,
+  })
+  // Also without Google, as a Lapse still ends connections that were made before it was turned off.
+  dependencies.sweeps?.register('google', (signal) => connections.sweep(signal))
+  const googleDependencies = {
+    clock: dependencies.clock,
+    connections,
+    gateway: dependencies.google?.gateway,
+    revokeAt: (accountId: string) => entitlements.capabilities(accountId).calendar.revokeAt,
+    serverUrl,
+  }
+  const attempts = new GoogleAttempts(googleDependencies)
   const checkouts = new Checkouts({
     billing,
     clock: dependencies.clock,
@@ -178,6 +200,7 @@ export async function createApp(dependencies: AppDependencies) {
 
   // Before the CORS headers too, as no other page has a reason to read these.
   servePages(app, billing?.sellingEnabled ?? false)
+  serveGooglePages(app, attempts)
 
   app.use(
     '*',
@@ -332,7 +355,7 @@ export async function createApp(dependencies: AppDependencies) {
   app.delete('/v1/account', async (context) => {
     const { clock } = dependencies
     const result = await endAccount(
-      { clock, db, entitlements, photos, subscriptions },
+      { clock, connections, db, entitlements, photos, subscriptions },
       context.get('userId'),
     )
     if (result === 'billing_unavailable') return context.json({ error: result }, 503)
@@ -443,6 +466,7 @@ export async function createApp(dependencies: AppDependencies) {
     return context.json({ url: result.url })
   })
 
+  serveGoogle(app, attempts, googleDependencies)
   servePhotos(app, { clock: dependencies.clock, photos })
 
   app.notFound((context) => context.json({ error: 'not_found' }, 404))
