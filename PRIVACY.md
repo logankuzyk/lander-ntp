@@ -70,7 +70,7 @@ Apart from your bookmarks, if you allow it, Lander does not read your browsing h
 
 ## If you sign in
 
-Nothing in this part happens until you enter your email address in Settings, under Account, and press **Send code**. Firefox then also asks you to agree to Lander sending personally identifying information, authentication information and location; if you refuse, nothing is sent.
+Nothing in this part happens until you choose to sign in, enter your email address and press **Send code**. Firefox then also asks you to agree to Lander sending personally identifying information, authentication information and location; if you refuse, nothing is sent.
 
 ### What Lander's server stores
 
@@ -111,7 +111,7 @@ Only to sign you in, to keep your page the same in your browsers, to show and re
 ### Your choices
 
 - **See and correct** your page by using it, and see the browsers you are signed in on in Settings, under Account. To see everything that is stored, ask for a copy.
-- **Delete it**: press **Delete account** in Settings, under Account, or write to [privacy@logankuzyk.com](mailto:privacy@logankuzyk.com) from the account's address. This deletes the server's copy; every browser keeps its own page.
+- **Delete it**: press **Delete account** in Settings, under Account, and type your email address to confirm, or write to [privacy@logankuzyk.com](mailto:privacy@logankuzyk.com) from the account's address. This deletes the server's copy; every browser keeps its own page.
 - **Get a copy**, or ask anything else about your information, by writing to the same address. You get an answer within 30 days.
 - **Stop syncing**: sign out in Settings, under Account. In Firefox you can also withdraw the agreement in `about:addons`, which signs that browser out. Neither deletes anything from the server: for that, delete the account.
 - You can complain to the data protection authority where you live.
