@@ -123,13 +123,14 @@ describe('starting a checkout', () => {
       expect(await answer(account.buy())).toBe('200 ok')
     }
     entitlements.unmarkPreview(account.id)
-    entitlements.grantComplimentary(account.id)
     const checkout = vi.spyOn(stripe, 'createCheckoutSession')
     checkout.mockRejectedValue(new StripeFailure(500))
 
     // Every reason holds at first, and each line takes the first of them away.
     expect(await answer(app.request(PATH, { method: 'POST' }))).toBe('401 signed_out')
     expect(await answer(waiting.buy('weekly'))).toBe('403 device_limit')
+    // Only now, as a plan lets the waiting device in.
+    entitlements.grantComplimentary(account.id)
     expect(await answer(account.buy('weekly'))).toBe('403 selling_off')
     entitlements.markPreview(account.id)
     expect(await answer(account.buy('weekly'))).toBe('422 bad_plan')

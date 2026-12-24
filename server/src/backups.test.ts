@@ -1,8 +1,9 @@
 import { randomUUID } from 'node:crypto'
-import { mkdtempSync, rmSync } from 'node:fs'
+import { mkdtempSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { DatabaseSync } from 'node:sqlite'
+import { gunzipSync } from 'node:zlib'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 
 import { Backups, publishDeletedIds, restoreDump } from './backups.js'
@@ -24,6 +25,7 @@ function fixture() {
     `CREATE TABLE example (value TEXT);
      INSERT INTO example VALUES ('kept');
      CREATE TABLE user (id TEXT PRIMARY KEY);
+     CREATE TABLE verification (id TEXT PRIMARY KEY, expiresAt TEXT);
      CREATE TABLE settings (
        user_id TEXT REFERENCES user(id) ON DELETE CASCADE,
        value TEXT NOT NULL
@@ -138,7 +140,7 @@ describe('Backups', () => {
     db.exec(`
       ALTER TABLE user ADD COLUMN email TEXT;
       ALTER TABLE user ADD COLUMN createdAt TEXT;
-      CREATE TABLE verification (id TEXT PRIMARY KEY, identifier TEXT);
+      ALTER TABLE verification ADD COLUMN identifier TEXT;
       CREATE TABLE session (id TEXT PRIMARY KEY, userId TEXT REFERENCES user(id) ON DELETE CASCADE, updatedAt TEXT);
       CREATE TABLE account (id TEXT PRIMARY KEY, userId TEXT REFERENCES user(id) ON DELETE CASCADE);
       CREATE TABLE settings_account (user_id TEXT PRIMARY KEY REFERENCES user(id) ON DELETE CASCADE, last_used_at INTEGER);
@@ -376,6 +378,19 @@ describe('Backups', () => {
     expect(await store.get('deleted-ids.json')).toEqual(
       new TextEncoder().encode('[{"id":"kept-id","deletedAt":"2026-01-01T03:17:00.000Z"}]'),
     )
+  })
+
+  it('clears the sign-in codes nobody used before it dumps the database', async () => {
+    const { backups, db, directory, store } = fixture()
+    db.exec(`INSERT INTO verification VALUES
+      ('unused', '2026-01-31T03:16:59.000Z'), ('waiting', '2026-01-31T03:20:00.000Z')`)
+    const key = await backups.runNightly()
+
+    const dump = join(directory, 'dump.sqlite')
+    writeFileSync(dump, gunzipSync((await store.get(key))!))
+    const copy = new DatabaseSync(dump)
+    databases.push(copy)
+    expect(copy.prepare('SELECT id FROM verification').all()).toEqual([{ id: 'waiting' }])
   })
 
   it('logs why a dump failed without an address, a message or a stack', async () => {

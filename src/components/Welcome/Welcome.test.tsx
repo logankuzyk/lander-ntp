@@ -8,8 +8,9 @@ import { Welcome } from './Welcome'
 const renderWelcome = () => {
   const onSkip = vi.fn()
   const onTour = vi.fn()
-  render(<Welcome onSkip={onSkip} onTour={onTour} />)
-  return { onSkip, onTour }
+  const onSignIn = vi.fn()
+  render(<Welcome onSignIn={onSignIn} onSkip={onSkip} onTour={onTour} />)
+  return { onSignIn, onSkip, onTour }
 }
 
 afterEach(() => {

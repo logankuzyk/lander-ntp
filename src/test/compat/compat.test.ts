@@ -28,6 +28,7 @@ import { answerWelcome } from '@/onboarding/answerWelcome'
 import { MARKS, NEWS } from '@/onboarding/callouts'
 import { dismissNews } from '@/onboarding/dismissNews'
 import { recordInstall } from '@/onboarding/install'
+import { signInInviteItem, watchInviteChanges } from '@/onboarding/signInInvite'
 import { type Onboarding, onboardingItem } from '@/onboarding/storage'
 import { recordSeen } from '@/onboarding/useSeen'
 import { MANIFEST_CACHE_SHAPE, manifestCache, photoState } from '@/photos/storage'
@@ -1104,6 +1105,8 @@ type PhaseTwoWrite = {
    * is no `sync:layout`.
    */
   welcomeOnly?: boolean
+  /** The welcome's Sign in also ends the invite, in the same onboarding write. */
+  welcomes?: boolean
   /** The write, made through the real storage items, as the page makes it. */
   write: () => Promise<void>
 }
@@ -1482,13 +1485,48 @@ const PHASE_2_WRITES: PhaseTwoWrite[] = [
   },
   {
     // Its button opens Settings and stores no more than its Dismiss does.
-    name: 'dismiss the update note about accounts (BOT-75; dismissNews: one id gained)',
+    name: 'dismiss or act on the accounts note (both sign-in offers ended in one write)',
     onboardingOnly: true,
-    seenIds: ['accounts'],
+    seenIds: ['accounts', 'sign-in-invite'],
     write: async () => {
       const note = NEWS.find(({ id }) => id === 'accounts')
       if (!note) throw new Error('the news has the update note about accounts')
       await changeOnboarding((record) => dismissNews(record, note.id))()
+    },
+  },
+  {
+    name: 'Sign in from the welcome (welcomed and sign-in-invite gained in one write)',
+    onboardingOnly: true,
+    seenIds: ['sign-in-invite'],
+    welcomes: true,
+    write: changeOnboarding((record) => dismissNews(answerWelcome(record), 'sign-in-invite')),
+  },
+  ...['Dismiss', 'Sign in'].map((answer) => ({
+    name: `${answer} from the sign-in invite (one dismissed id, nothing else)`,
+    onboardingOnly: true,
+    seenIds: ['sign-in-invite'],
+    write: changeOnboarding((record) => dismissNews(record, 'sign-in-invite')),
+  })),
+  {
+    name: 'sign in (accounts and sign-in-invite ended together)',
+    onboardingOnly: true,
+    seenIds: ['accounts', 'sign-in-invite'],
+    write: async () => {
+      await recordSeen(['accounts', 'sign-in-invite'])
+    },
+  },
+  {
+    name: 'remember a guarded page save for the invite on this device alone',
+    write: async () => {
+      const before = await fakeBrowser.storage.sync.get(null)
+      const stop = watchInviteChanges(() => {})
+      try {
+        await settingsItem.setValue(await settingsItem.getValue())
+      } finally {
+        stop()
+      }
+      expect(await signInInviteItem.getValue()).toBe(true)
+      expect(await fakeBrowser.storage.sync.get(null)).toEqual(before)
     },
   },
   {
@@ -1591,6 +1629,7 @@ describe('what phase 2 may write, read by the frozen v0.2.3 reader', () => {
       seenIds,
       stampsVersion,
       welcomeOnly,
+      welcomes,
       write,
     }) => {
       await write()
@@ -1614,7 +1653,7 @@ describe('what phase 2 may write, read by the frozen v0.2.3 reader', () => {
         expect(stored.layout).toBeUndefined()
         expect(stored.onboarding).toEqual({
           dismissed: [...SEED_ONBOARDING.dismissed, ...(seenIds ?? ['layout'])],
-          welcomed: SEED_ONBOARDING.welcomed,
+          welcomed: welcomes || SEED_ONBOARDING.welcomed,
         })
       }
       if (welcomeOnly) {

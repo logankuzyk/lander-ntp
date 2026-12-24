@@ -1,12 +1,14 @@
 import type { Onboarding } from './storage'
 
 /**
- * The record with one more news callout seen off. It only ever gains an id: a device still on
+ * The record with a news callout seen off. Accounts also ends the later sign-in invite, in the
+ * same write. It only ever gains ids: a device still on
  * v0.2.3 reads the same record, and an id it already holds, from the Weather's old news, stays.
  * Everything else about the record is as it was.
  */
 export function dismissNews(record: Onboarding, id: string): Onboarding {
-  return record.dismissed.includes(id)
-    ? record
-    : { ...record, dismissed: [...record.dismissed, id] }
+  const ids = (id === 'accounts' ? ['accounts', 'sign-in-invite'] : [id]).filter(
+    (seen) => !record.dismissed.includes(seen),
+  )
+  return ids.length === 0 ? record : { ...record, dismissed: [...record.dismissed, ...ids] }
 }

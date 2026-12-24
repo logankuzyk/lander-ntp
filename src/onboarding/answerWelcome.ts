@@ -1,7 +1,7 @@
 import type { Onboarding } from './storage'
 
 /**
- * The record once the welcome is answered, by either button: it only gains `welcomed`. Taking
+ * The record once the welcome is answered: it only gains `welcomed`. Taking
  * the tour stores nothing more, so what a device still on v0.2.3 reads is the same record with
  * one flag turned on.
  */

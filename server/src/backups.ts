@@ -19,7 +19,7 @@ import { DatabaseSync } from 'node:sqlite'
 import { promisify } from 'node:util'
 import { gunzip, gzip } from 'node:zlib'
 
-import { deleteInactiveAccounts } from './accounts.js'
+import { deleteExpiredCodes, deleteInactiveAccounts } from './accounts.js'
 import { errorKind } from './errors.js'
 import { sweepIcons } from './icons.js'
 import type { ObjectStore } from './objectStore.js'
@@ -158,6 +158,11 @@ export class Backups {
       deleteInactiveAccounts(db, now, this.dependencies.reviewers, (userId, error) => {
         logger.error('Inactive account deletion failed', userId, errorKind(error))
       })
+      try {
+        deleteExpiredCodes(db, now)
+      } catch (error) {
+        logger.error('Clearing unused sign-in codes failed', errorKind(error))
+      }
       try {
         sweepIcons(db, now)
       } catch (error) {

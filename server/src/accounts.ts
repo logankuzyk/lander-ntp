@@ -49,6 +49,11 @@ export function exportAccount(db: DatabaseSync, email: string) {
   }
 }
 
+/** Clears the sign-in codes nobody used, each of which is kept beside an email address. */
+export function deleteExpiredCodes(db: DatabaseSync, now: Date): void {
+  db.prepare('DELETE FROM verification WHERE expiresAt <= ?').run(now.toISOString())
+}
+
 /**
  * Only the rows: whoever asks for a deletion goes through `endAccount`, which first ends what is paid
  * for. `mayDelete` is asked in the transaction, so that nobody else writes between it and the end.

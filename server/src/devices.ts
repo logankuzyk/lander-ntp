@@ -89,6 +89,7 @@ export class Devices {
 
   isPending(userId: string, sessionId: string): boolean {
     this.pruneExpired()
+    this.letIn(userId, sessionId)
     const row = this.db
       .prepare('SELECT pending FROM session WHERE id = ? AND userId = ? AND expiresAt > ?')
       .get(sessionId, userId, this.clock.now().toISOString()) as { pending: number } | undefined
@@ -98,6 +99,7 @@ export class Devices {
   list(userId: string, currentSessionId: string) {
     const now = this.clock.now()
     this.pruneExpired()
+    this.letIn(userId, currentSessionId)
     const rows = this.db
       .prepare(
         `SELECT id, userId, expiresAt, createdAt, updatedAt, userAgent, pending
@@ -145,7 +147,7 @@ export class Devices {
            ORDER BY createdAt ASC, id ASC LIMIT ?`,
         )
         .all(userId, now.toISOString(), pendingCutoff(now), room) as { id: string }[]
-      for (const { id } of fitting) this.letIn(id, now)
+      for (const { id } of fitting) this.letIn(userId, id)
       this.db.exec('COMMIT')
     } catch (error) {
       this.db.exec('ROLLBACK')
@@ -172,11 +174,7 @@ export class Devices {
         return false
       }
       this.db.prepare('DELETE FROM session WHERE id = ? AND userId = ?').run(deviceId, userId)
-      if (caller.pending && deviceId !== bySessionId) {
-        const now = this.clock.now()
-        this.prune(now)
-        if (this.countActive(userId, now) < this.deviceLimit(userId)) this.letIn(bySessionId, now)
-      }
+      this.letIn(userId, bySessionId)
       this.db.exec('COMMIT')
       return true
     } catch (error) {
@@ -195,10 +193,25 @@ export class Devices {
     return active.count
   }
 
-  private letIn(sessionId: string, now: Date): void {
+  // Lets a waiting device in once there is a place, however that came about. One statement, so two
+  // that wait cannot both take the last one.
+  private letIn(userId: string, sessionId: string): void {
+    const now = this.clock.now()
     this.db
-      .prepare('UPDATE session SET pending = 0, expiresAt = ? WHERE id = ?')
-      .run(new Date(now.getTime() + sessionLifetimeMs).toISOString(), sessionId)
+      .prepare(
+        `UPDATE session SET pending = 0, expiresAt = ?
+         WHERE id = ? AND userId = ? AND pending = 1 AND (
+           SELECT COUNT(*) FROM session WHERE userId = ? AND pending = 0 AND expiresAt > ?
+         ) < ?`,
+      )
+      .run(
+        new Date(now.getTime() + sessionLifetimeMs).toISOString(),
+        sessionId,
+        userId,
+        userId,
+        now.toISOString(),
+        this.deviceLimit(userId),
+      )
   }
 
   private prune(now: Date): void {
