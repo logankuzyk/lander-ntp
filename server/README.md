@@ -405,6 +405,9 @@ used for six months.
 **To turn Google off for good**, delete the Connections first and let a night pass: without the settings the
 server cannot ask Google to revoke, and the tokens and addresses in `google_revocation` stay for 180 days.
 
+`npm run delete-account` leaves its Google connections to that sweep, as only the server knows whether someone
+is connecting the same Google account at that moment.
+
 Lines in the log have `"source":"google"` and the Connection's id, and never an address or a token.
 
 ### The device limit

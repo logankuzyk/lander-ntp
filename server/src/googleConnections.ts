@@ -301,14 +301,18 @@ export class GoogleConnections {
     db.prepare(
       `INSERT INTO google_connection (id, user_id, google_account, token, calendar_key, created_at)
        VALUES (?, ?, ?, ?, ?, ?)
-       ON CONFLICT (user_id, google_account) DO UPDATE SET token = excluded.token, needs_reconnect = 0`,
+       ON CONFLICT (user_id, google_account)
+       DO UPDATE SET token = excluded.token, calendar_key = excluded.calendar_key, needs_reconnect = 0`,
     ).run(
       id,
       accountId,
       account,
       google.seal.close(refresh, id),
-      // Kept when the same Google account is connected again, as Layouts go by it.
-      google.seal.close(randomBytes(32).toString('base64url'), keyLabel(id)),
+      // The same again for the same Google account, as Layouts go by it, unless it cannot be read.
+      google.seal.close(
+        existing?.calendarKey ?? randomBytes(32).toString('base64url'),
+        keyLabel(id),
+      ),
       clock.now().toISOString(),
     )
     this.kept.delete(id)

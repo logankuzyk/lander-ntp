@@ -536,6 +536,12 @@ describe('what is stored', () => {
     expect((await list())[0]?.calendarKey).toBeNull()
     expect(await askToken(connection!)).toEqual([409, { error: 'needs_reconnect' }])
     expect(logged.join()).toContain('Its key is not in the settings')
+    // Connecting again puts all of it right, under the key there is.
+    await connect()
+    const [again] = await list()
+    expect(again).toEqual({ ...connection, calendarKey: expect.stringMatching(/^[\w-]{43}$/) })
+    expect(again!.calendarKey).not.toBe(connection!.calendarKey)
+    expect((await askToken(again!))[0]).toBe(200)
   })
 
   it('has the key of the calendars encrypted too, which every device gets and no other account', async () => {
