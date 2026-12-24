@@ -50,10 +50,11 @@ export async function createApp(dependencies: AppDependencies) {
       ),
     )
   })
-  const devices = new Devices(db, dependencies.clock)
+  const entitlements = new Entitlements(db, dependencies.clock)
+  const deviceLimit = (userId: string) => entitlements.capabilities(userId).devices
+  const devices = new Devices(db, deviceLimit, dependencies.clock)
   devicesRef.value = devices
   const app = new Hono<{ Variables: { sessionId: string; userId: string } }>()
-  const entitlements = new Entitlements(db, dependencies.clock)
   const settings = new SettingsStore(db, dependencies.clock)
   const syncWrites = new Map<string, number[]>()
   const ipSends = new Map<string, number[]>()
@@ -204,15 +205,14 @@ export async function createApp(dependencies: AppDependencies) {
       deviceId: session.session.id,
       email: session.user.email,
       entitlement: entitlements.view(session.user.id),
-      limit: 3,
+      limit: deviceLimit(session.user.id),
       pending: devices?.isPending(session.user.id, session.session.id) ?? false,
       preview: entitlements.isPreview(session.user.id),
     })
   })
 
   app.get('/v1/devices', (context) => {
-    const result = devices?.list(context.get('userId'), context.get('sessionId'))
-    return context.json({ limit: 3, ...result })
+    return context.json(devices.list(context.get('userId'), context.get('sessionId')))
   })
 
   app.delete('/v1/devices/:id', (context) => {

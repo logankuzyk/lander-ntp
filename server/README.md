@@ -114,6 +114,21 @@ end. A subscription that is not paid yet counts for nothing, and a refunded one 
 entitlement goes by the rows and never by the time: a date that passes changes nothing until a write
 says so.
 
+### The device limit
+
+An account may have three devices, or ten with Lander Plus. `limit` in `GET /v1/me` and
+`GET /v1/devices` says which. It comes from `capabilities` in
+[src/billing/shared](../src/billing/shared/capabilities.ts), so a failed payment keeps ten until the
+Lapse. A device that signs in when the account is full waits, for 15 minutes at most: it can read
+those two routes and sign devices out, and everything else answers 403 `device_limit`.
+`GET /v1/devices` answers `{devices, limit, mustRemove, pending}`. `mustRemove` is how many devices to
+sign out before the one that asks is let in, and 0 for one that does not wait.
+
+A Lapse signs nobody out. Devices over the limit stay until they are signed out or go unused for
+60 days, and a new one waits until there are fewer than three. After a change that raises the limit,
+`Devices.reconcile` lets in the devices that wait, oldest first, as many as fit;
+`grant-complimentary` does this too.
+
 ### Deploy
 
 [ops/stand-up.sh](ops/stand-up.sh) guides the owner through all of the first deploy, from DNS to

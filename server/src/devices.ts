@@ -2,7 +2,6 @@ import type { DatabaseSync } from 'node:sqlite'
 
 import { runMigrations } from './database.js'
 
-const deviceLimit = 3
 const sessionLifetimeMs = 60 * 24 * 60 * 60 * 1000
 const pendingLifetimeMs = 15 * 60 * 1000
 
@@ -28,6 +27,8 @@ export type Device = {
 export class Devices {
   constructor(
     private readonly db: DatabaseSync,
+    /** How many devices an account may have now. Asked in the transaction that goes by it. */
+    private readonly deviceLimit: (userId: string) => number,
     private readonly clock: { now: () => Date } = { now: () => new Date() },
   ) {
     runMigrations(db, [
@@ -54,14 +55,9 @@ export class Devices {
         return false
       }
 
+      const isFull = this.countActive(userId, now, sessionId) >= this.deviceLimit(userId)
       if (reviewer) {
-        const active = this.db
-          .prepare(
-            `SELECT COUNT(*) AS count FROM session
-             WHERE userId = ? AND id != ? AND pending = 0 AND expiresAt > ?`,
-          )
-          .get(userId, sessionId, now.toISOString()) as { count: number }
-        if (active.count >= deviceLimit) {
+        if (isFull) {
           const oldest = this.db
             .prepare(
               `SELECT id FROM session
@@ -76,14 +72,7 @@ export class Devices {
         return false
       }
 
-      const active = this.db
-        .prepare(
-          `SELECT COUNT(*) AS count FROM session
-           WHERE userId = ? AND id != ? AND pending = 0 AND expiresAt > ?`,
-        )
-        .get(userId, sessionId, now.toISOString()) as { count: number }
-      const pending = active.count >= deviceLimit
-      if (pending) {
+      if (isFull) {
         this.db
           .prepare('UPDATE session SET pending = 1, expiresAt = ? WHERE id = ?')
           .run(new Date(now.getTime() + pendingLifetimeMs).toISOString(), sessionId)
@@ -91,7 +80,7 @@ export class Devices {
         this.db.prepare('UPDATE session SET pending = 0 WHERE id = ?').run(sessionId)
       }
       this.db.exec('COMMIT')
-      return pending
+      return isFull
     } catch (error) {
       this.db.exec('ROLLBACK')
       throw error
@@ -116,6 +105,9 @@ export class Devices {
          ORDER BY createdAt DESC, id ASC`,
       )
       .all(userId, now.toISOString()) as SessionRow[]
+    const limit = this.deviceLimit(userId)
+    const active = rows.filter((row) => !row.pending).length
+    const pending = rows.some((row) => row.id === currentSessionId && Boolean(row.pending))
     return {
       devices: rows.map((row) => ({
         browser: parseUserAgent(row.userAgent).browser,
@@ -125,13 +117,40 @@ export class Devices {
         lastUsedAt: row.updatedAt,
         os: parseUserAgent(row.userAgent).os,
       })),
-      pending: rows.some((row) => row.id === currentSessionId && Boolean(row.pending)),
+      limit,
+      // How many to sign out before the one that asks is let in.
+      mustRemove: pending ? Math.max(0, active - limit + 1) : 0,
+      pending,
     }
   }
 
   pruneExpired(): void {
     const now = this.clock.now()
     this.prune(now)
+  }
+
+  /**
+   * Lets in the devices that wait and now fit, oldest first. For after a change to what the account
+   * may have. It signs nobody out: devices over the limit stay.
+   */
+  reconcile(userId: string): void {
+    this.db.exec('BEGIN IMMEDIATE')
+    try {
+      const now = this.clock.now()
+      const room = Math.max(0, this.deviceLimit(userId) - this.countActive(userId, now))
+      const fitting = this.db
+        .prepare(
+          `SELECT id FROM session
+           WHERE userId = ? AND pending = 1 AND expiresAt > ? AND createdAt > ?
+           ORDER BY createdAt ASC, id ASC LIMIT ?`,
+        )
+        .all(userId, now.toISOString(), pendingCutoff(now), room) as { id: string }[]
+      for (const { id } of fitting) this.letIn(id, now)
+      this.db.exec('COMMIT')
+    } catch (error) {
+      this.db.exec('ROLLBACK')
+      throw error
+    }
   }
 
   remove(userId: string, deviceId: string, bySessionId: string): boolean {
@@ -156,17 +175,7 @@ export class Devices {
       if (caller.pending && deviceId !== bySessionId) {
         const now = this.clock.now()
         this.prune(now)
-        const active = this.db
-          .prepare(
-            `SELECT COUNT(*) AS count FROM session
-             WHERE userId = ? AND pending = 0 AND expiresAt > ?`,
-          )
-          .get(userId, now.toISOString()) as { count: number }
-        if (active.count < deviceLimit) {
-          this.db
-            .prepare('UPDATE session SET pending = 0, expiresAt = ? WHERE id = ?')
-            .run(new Date(now.getTime() + sessionLifetimeMs).toISOString(), bySessionId)
-        }
+        if (this.countActive(userId, now) < this.deviceLimit(userId)) this.letIn(bySessionId, now)
       }
       this.db.exec('COMMIT')
       return true
@@ -176,12 +185,31 @@ export class Devices {
     }
   }
 
+  private countActive(userId: string, now: Date, exceptId = ''): number {
+    const active = this.db
+      .prepare(
+        `SELECT COUNT(*) AS count FROM session
+         WHERE userId = ? AND id != ? AND pending = 0 AND expiresAt > ?`,
+      )
+      .get(userId, exceptId, now.toISOString()) as { count: number }
+    return active.count
+  }
+
+  private letIn(sessionId: string, now: Date): void {
+    this.db
+      .prepare('UPDATE session SET pending = 0, expiresAt = ? WHERE id = ?')
+      .run(new Date(now.getTime() + sessionLifetimeMs).toISOString(), sessionId)
+  }
+
   private prune(now: Date): void {
     this.db
       .prepare('DELETE FROM session WHERE expiresAt <= ? OR (pending = 1 AND createdAt <= ?)')
-      .run(now.toISOString(), new Date(now.getTime() - pendingLifetimeMs).toISOString())
+      .run(now.toISOString(), pendingCutoff(now))
   }
 }
+
+/** A device that has waited since then or longer is no longer let in. */
+const pendingCutoff = (now: Date) => new Date(now.getTime() - pendingLifetimeMs).toISOString()
 
 export function parseUserAgent(value: string | null | undefined): { browser: string; os: string } {
   const agent = value ?? ''

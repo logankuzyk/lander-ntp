@@ -418,14 +418,85 @@ describe('whose rows they are', () => {
   })
 })
 
+describe('the devices it allows', () => {
+  /** Thirteen minutes apart, for the limit of five emails an hour to one address. */
+  const signInLater = () => {
+    server.time.now = new Date(server.time.now.getTime() + 13 * 60 * 1000)
+    vi.setSystemTime(server.time.now)
+    return server.signIn()
+  }
+  const signInUntil = async (count: number) => {
+    const devices = [account]
+    while (devices.length < count) devices.push(await signInLater())
+    return devices
+  }
+  const listed = async (device: Account) =>
+    (await (await device.request('/v1/devices')).json()) as {
+      devices: { current: boolean; id: string }[]
+      limit: number
+      mustRemove: number
+      pending: boolean
+    }
+  const lapse = () => record({ endedAt: day(1), status: 'ended' })
+
+  it('are three, then ten once paid, then three again after a Lapse', async () => {
+    const limits = async () => [(await account.me()).limit, (await listed(account)).limit]
+    expect(await limits()).toEqual([3, 3])
+    record()
+    expect(await limits()).toEqual([10, 10])
+    record({ status: 'past_due' })
+    expect(await limits()).toEqual([10, 10])
+    lapse()
+    expect(await limits()).toEqual([3, 3])
+    server.entitlements.grantComplimentary(account.id)
+    expect(await limits()).toEqual([10, 10])
+  })
+
+  it('has the fourth device wait on a free account', async () => {
+    const fourth = (await signInUntil(4))[3]!
+    expect(await fourth.me()).toMatchObject({ limit: 3, pending: true })
+    expect(await listed(fourth)).toMatchObject({ limit: 3, mustRemove: 1, pending: true })
+    expect(await listed(account)).toMatchObject({ mustRemove: 0, pending: false })
+    expect((await fourth.request('/v1/sync')).status).toBe(403)
+  })
+
+  it.each(['active', 'past_due'] as const)(
+    'lets in ten and has the eleventh wait when the plan is %s',
+    async (status) => {
+      record({ status })
+      const devices = await signInUntil(11)
+      const synced = devices.map(async (device) => (await device.request('/v1/sync')).status)
+      expect(await Promise.all(synced)).toEqual([...Array<number>(10).fill(200), 403])
+      expect(await listed(devices[10]!)).toMatchObject({ limit: 10, mustRemove: 1, pending: true })
+    },
+  )
+
+  it('signs nobody out at a Lapse, and lets a new device in once there are under three', async () => {
+    record()
+    const devices = await signInUntil(7)
+    lapse()
+    for (const device of devices) expect((await device.request('/v1/sync')).status).toBe(200)
+
+    const added = await signInLater()
+    for (const [index, mustRemove] of [5, 4, 3, 2, 1].entries()) {
+      expect(await listed(added)).toMatchObject({ limit: 3, mustRemove, pending: true })
+      expect((await added.request('/v1/sync')).status).toBe(403)
+      const id = String((await devices[index]!.me()).deviceId)
+      await added.request(`/v1/devices/${id}`, { method: 'DELETE' })
+    }
+    expect(await listed(added)).toMatchObject({ limit: 3, mustRemove: 0, pending: false })
+    expect((await added.request('/v1/sync')).status).toBe(200)
+  })
+})
+
 it('answers /v1/me to a device that waits for a place', async () => {
-  record()
+  record({ endedAt: day(0), status: 'ended' })
   server.entitlements.markPreview(account.id)
   await server.signIn()
   await server.signIn()
   const waiting = await server.signIn()
   expect(await waiting.me()).toMatchObject({
-    entitlement: active(),
+    entitlement: ended(0),
     limit: 3,
     pending: true,
     preview: true,
