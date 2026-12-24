@@ -163,6 +163,7 @@ describe('PlaceControl', () => {
       )
       expect(onChange).toHaveBeenCalledTimes(1)
       expect(await devicePosition.getValue()).toEqual({
+        countryCode: null,
         latitude: 48.44,
         longitude: -123.35,
         name: 'Victoria',
@@ -270,7 +271,7 @@ describe('PlaceControl', () => {
 
     it('goes back to the row, naming the device, once the current location is chosen', async () => {
       locating({ latitude: 48.4359, longitude: -123.35155 })
-      answering({ city: 'Victoria' })
+      answering({ city: 'Victoria', countryCode: 'CA' })
       render(<Parent start={{ followDevice: false, place: VICTORIA }} />)
       fireEvent.click(screen.getByRole('button', { name: 'Change' }))
 
@@ -278,6 +279,7 @@ describe('PlaceControl', () => {
 
       await waitFor(() => expect(row()?.textContent).toBe('PlaceCurrent location Change'))
       expect(screen.queryByRole('combobox', { name: 'Search for a place' })).toBeNull()
+      expect(await devicePosition.getValue()).toMatchObject({ countryCode: 'CA', name: 'Victoria' })
     })
 
     it('goes back to the row, naming the place, once another is picked', async () => {

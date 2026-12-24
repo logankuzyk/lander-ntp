@@ -1,15 +1,19 @@
-import { fireEvent, render, screen, waitFor, within } from '@testing-library/preact'
-import { afterEach, describe, expect, it, vi } from 'vitest'
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/preact'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { browser } from 'wxt/browser'
+import { fakeBrowser } from 'wxt/testing/fake-browser'
 
-import { account } from '@/account/account'
+import { favouritesItem } from '@/backdrop/favourites'
+import { type Background, DEFAULT_BACKGROUND } from '@/backdrop/storage'
 import type { SettingsStop } from '@/onboarding/callouts'
+import { COPY } from '@/onboarding/copy'
 import type { PhotoSettings } from '@/photos/rotation'
 import type { Photo } from '@/photos/schema'
 import { DEFAULT_SETTINGS, type Settings } from '@/settings/schema'
-import { settingsItem } from '@/settings/storage'
-import { syncClient } from '@/sync/client'
 import { makePhoto } from '@/test/fixtures'
+import { device, permissionEvents } from '@/test/permissions'
+import { rule } from '@/test/styles'
+import { BOOKMARKS_PERMISSION_REFUSAL_TEXT } from '@/widgets/Bookmarks/definition'
 
 import { SettingsPanel } from './SettingsPanel'
 
@@ -21,35 +25,50 @@ const settings: Settings = {
 }
 
 const PHOTOS = [
-  makePhoto('a', { alt: 'Waterfall', tags: [{ name: 'Water', slug: 'water' }] }),
-  makePhoto('b', { alt: 'Tide pools', tags: [{ name: 'Beach', slug: 'beach' }] }),
+  makePhoto('a', { alt: 'Waterfall', tags: [{ name: 'Water', optIn: false, slug: 'water' }] }),
+  makePhoto('b', { alt: 'Tide pools', tags: [{ name: 'Beach', optIn: false, slug: 'beach' }] }),
 ]
 
 const renderPanel = ({
-  accountPreview,
+  background = DEFAULT_BACKGROUND,
+  backgroundLoaded = true,
+  backgroundReadOnly = false,
   initialSection,
   overrides = {},
   photos = PHOTOS,
+  readOnly = false,
 }: {
-  accountPreview?: NonNullable<Parameters<typeof SettingsPanel>[0]['accountPreview']>
-  initialSection?: Parameters<typeof SettingsPanel>[0]['initialSection']
+  background?: Background
+  backgroundLoaded?: boolean
+  backgroundReadOnly?: boolean
+  initialSection?: 'general' | 'permissions' | 'photos'
   overrides?: Partial<Settings>
   photos?: Photo[]
+  readOnly?: boolean
 } = {}) => {
   const onChange = vi.fn()
+  const onBackgroundChange = vi.fn()
+  const onSelectPhoto = vi.fn()
+  const onPreviewColour = vi.fn()
   const onClose = vi.fn()
   const view = render(
     <SettingsPanel
-      accountPreview={accountPreview}
+      background={background}
+      backgroundLoaded={backgroundLoaded}
+      backgroundReadOnly={backgroundReadOnly}
       currentId="a"
       initialSection={initialSection}
+      onBackgroundChange={onBackgroundChange}
       onChange={onChange}
       onClose={onClose}
+      onPreviewColour={onPreviewColour}
+      onSelectPhoto={onSelectPhoto}
       photos={photos}
+      readOnly={readOnly}
       settings={{ ...settings, ...overrides }}
     />,
   )
-  return { ...view, onChange, onClose }
+  return { ...view, onBackgroundChange, onChange, onClose, onPreviewColour, onSelectPhoto }
 }
 
 const withPhotos = (changes: Partial<PhotoSettings>): Settings => ({
@@ -57,18 +76,346 @@ const withPhotos = (changes: Partial<PhotoSettings>): Settings => ({
   photos: { ...settings.photos, ...changes },
 })
 
-const openSection = (name: string) => fireEvent.click(screen.getByRole('tab', { name }))
-
-const jsonResponse = (value: unknown, status = 200) =>
-  new Response(JSON.stringify(value), { headers: { 'content-type': 'application/json' }, status })
+const openSection = (name: string) =>
+  fireEvent.click(within(screen.getByRole('tablist')).getByRole('tab', { name }))
 
 describe('SettingsPanel', () => {
-  beforeEach(async () => {
-    syncClient.reset()
-    // fakeBrowser.reset() clears storage but the account client keeps its in-memory state.
-    // Refresh it before rendering so a prior sign-in cannot mask the email/code form.
-    await browser.storage.local.clear()
-    await account.initialize()
+  beforeEach(() => {
+    permissionEvents()
+    vi.spyOn(browser.permissions, 'contains').mockResolvedValue(false as never)
+    vi.spyOn(browser.permissions, 'remove').mockImplementation(async () => true as never)
+  })
+
+  afterEach(() => {
+    act(cleanup)
+    vi.unstubAllEnvs()
+    vi.unstubAllGlobals()
+    vi.restoreAllMocks()
+  })
+
+  it('shows the required Storage permission on its Permissions page', async () => {
+    await fakeBrowser.storage.sync.clear()
+    renderPanel()
+
+    openSection('Permissions')
+
+    expect(await screen.findByRole('list')).toBeTruthy()
+    expect(screen.getByText('Storage')).toBeTruthy()
+    expect(screen.getByText('Required')).toBeTruthy()
+    expect(
+      screen.getByText('Keeps settings and caches on this device and in browser sync.'),
+    ).toBeTruthy()
+    expect(screen.queryByRole('button', { name: /Storage/ })).toBeNull()
+  })
+
+  it('does not show the settings update note on Permissions when stored data is newer', () => {
+    renderPanel({ initialSection: 'permissions', readOnly: true })
+
+    expect(screen.queryByText('Update Lander to change this.')).toBeNull()
+    expect(screen.getByText('Storage')).toBeTruthy()
+  })
+
+  it('explains a refused Bookmarks grant and clears the explanation on retry', async () => {
+    let answerRetry: (granted: boolean) => void = () => {}
+    const request = vi
+      .spyOn(browser.permissions, 'request')
+      .mockResolvedValueOnce(false as never)
+      .mockImplementationOnce(
+        () =>
+          new Promise((resolve) => {
+            answerRetry = resolve
+          }),
+      )
+    renderPanel({ initialSection: 'permissions' })
+
+    const button = await screen.findByRole('button', { name: 'Grant Bookmarks' })
+    fireEvent.click(button)
+
+    const refusal = await screen.findByText('Access was denied. Press to try again.')
+    expect(button.getAttribute('aria-describedby')).toBe(refusal.id)
+    expect(within(button.closest('li')!).getByText('Not granted')).toBeTruthy()
+
+    fireEvent.click(button)
+    expect(request).toHaveBeenCalledTimes(2)
+    expect(screen.queryByText('Access was denied. Press to try again.')).toBeNull()
+    expect(button.hasAttribute('aria-describedby')).toBe(false)
+    await act(async () => answerRetry(false))
+  })
+
+  it('lets the user grant and revoke Bookmarks access from Permissions', async () => {
+    await fakeBrowser.storage.sync.clear()
+    let granted = false
+    const events = permissionEvents()
+    for (const name of [
+      'onChanged',
+      'onChildrenReordered',
+      'onCreated',
+      'onImportBegan',
+      'onImportEnded',
+      'onMoved',
+      'onRemoved',
+    ] as const) {
+      vi.spyOn(browser.bookmarks[name], 'addListener').mockImplementation(() => {})
+      vi.spyOn(browser.bookmarks[name], 'removeListener').mockImplementation(() => {})
+    }
+    vi.spyOn(browser.permissions, 'contains').mockImplementation(async () => granted as never)
+    const request = vi.spyOn(browser.permissions, 'request').mockImplementation(async () => {
+      granted = true
+      events.fire('onAdded')
+      return true as never
+    })
+    const remove = vi
+      .spyOn(browser.permissions, 'remove')
+      .mockRejectedValueOnce(new Error('remove failed'))
+      .mockImplementation(async () => {
+        granted = false
+        return true
+      })
+    renderPanel()
+    openSection('Permissions')
+
+    const grant = await screen.findByRole('button', { name: 'Grant Bookmarks' })
+    fireEvent.click(grant)
+    expect(request).toHaveBeenCalledWith({ permissions: ['bookmarks'] })
+    expect(await screen.findByRole('button', { name: 'Revoke Bookmarks' })).toBeTruthy()
+    expect(screen.queryByText('Access was denied. Press to try again.')).toBeNull()
+    await act(async () => new Promise<void>((resolve) => setTimeout(resolve, 150)))
+
+    fireEvent.click(screen.getByRole('button', { name: 'Revoke Bookmarks' }))
+    await act(() => Promise.resolve())
+    expect(screen.getByRole('button', { name: 'Revoke Bookmarks' })).toBeTruthy()
+
+    fireEvent.click(screen.getByRole('button', { name: 'Revoke Bookmarks' }))
+    expect(remove).toHaveBeenCalledWith({ permissions: ['bookmarks'] })
+    expect(await screen.findByRole('button', { name: 'Grant Bookmarks' })).toBeTruthy()
+  })
+
+  it('shows and updates the browser managed Location state', async () => {
+    const currentLocation = device('granted')
+    renderPanel()
+    openSection('Permissions')
+
+    const row = screen.getByText('Location').closest('li')!
+    expect(await within(row).findByText('Granted')).toBeTruthy()
+    expect(within(row).getByText("Change this in your browser's site settings.")).toBeTruthy()
+
+    act(() => currentLocation.set('denied'))
+
+    expect(await within(row).findByText('Blocked')).toBeTruthy()
+    expect(within(row).queryByRole('button', { name: 'Grant Location' })).toBeNull()
+  })
+
+  it('shows the browser-reported Location state after a refused prompt', async () => {
+    const currentLocation = device('prompt')
+    currentLocation.getCurrentPosition.mockImplementation((_success, error) => {
+      currentLocation.status.state = 'denied'
+      error?.()
+    })
+    renderPanel()
+    openSection('Permissions')
+
+    const row = screen.getByText('Location').closest('li')!
+    fireEvent.click(await within(row).findByRole('button', { name: 'Grant Location' }))
+
+    expect(await within(row).findByText('Blocked')).toBeTruthy()
+  })
+
+  it('shows, revokes, and tracks the Firefox Weather place permission', async () => {
+    vi.stubEnv('BROWSER', 'firefox')
+    let granted = true
+    vi.spyOn(browser.permissions, 'contains').mockImplementation(async (details) =>
+      JSON.stringify(details).includes('locationInfo') ? granted : false,
+    )
+    const remove = vi.spyOn(browser.permissions, 'remove').mockImplementation(async (details) => {
+      granted = false
+      return JSON.stringify(details).includes('locationInfo')
+    })
+    renderPanel()
+    openSection('Permissions')
+
+    const row = screen.getByText('Weather place').closest('li')!
+    expect(await within(row).findByText('Granted')).toBeTruthy()
+    fireEvent.click(within(row).getByRole('button', { name: 'Revoke Weather place' }))
+
+    expect(remove).toHaveBeenCalledWith({ data_collection: ['locationInfo'] })
+    expect(await within(row).findByRole('button', { name: 'Grant Weather place' })).toBeTruthy()
+  })
+
+  it('updates Weather place when Firefox consent is removed outside the page', async () => {
+    vi.stubEnv('BROWSER', 'firefox')
+    const events = permissionEvents()
+    let granted = true
+    vi.spyOn(browser.permissions, 'contains').mockImplementation(
+      async (details) => JSON.stringify(details).includes('locationInfo') && granted,
+    )
+    renderPanel({ initialSection: 'permissions' })
+    const row = screen.getByText('Weather place').closest('li')!
+    await within(row).findByRole('button', { name: 'Revoke Weather place' })
+
+    granted = false
+    act(() => events.fire('onRemoved'))
+
+    expect(await within(row).findByRole('button', { name: 'Grant Weather place' })).toBeTruthy()
+    expect(within(row).getByText('Not granted')).toBeTruthy()
+  })
+
+  it('keeps the Firefox permission state after a rejected action and clears refusal on retry', async () => {
+    vi.stubEnv('BROWSER', 'firefox')
+    const events = permissionEvents()
+    let granted = false
+    vi.spyOn(browser.permissions, 'contains').mockImplementation(async (details) =>
+      JSON.stringify(details).includes('locationInfo') ? granted : false,
+    )
+    const request = vi
+      .spyOn(browser.permissions, 'request')
+      .mockRejectedValueOnce(new Error('request failed'))
+      .mockImplementationOnce(async () => {
+        granted = true
+        events.fire('onAdded')
+        return true as never
+      })
+    renderPanel()
+    openSection('Permissions')
+
+    const row = screen.getByText('Weather place').closest('li')!
+    const button = within(row).getByRole('button', { name: 'Grant Weather place' })
+    fireEvent.click(button)
+    const refusal = await within(row).findByText(BOOKMARKS_PERMISSION_REFUSAL_TEXT)
+    expect(button.getAttribute('aria-describedby')).toBe(refusal.id)
+
+    fireEvent.click(button)
+    expect(request).toHaveBeenCalledTimes(2)
+    expect(await within(row).findByRole('button', { name: 'Revoke Weather place' })).toBeTruthy()
+    expect(within(row).queryByText(BOOKMARKS_PERMISSION_REFUSAL_TEXT)).toBeNull()
+
+    vi.spyOn(browser.permissions, 'remove').mockRejectedValueOnce(new Error('remove failed'))
+    fireEvent.click(within(row).getByRole('button', { name: 'Revoke Weather place' }))
+    expect(await within(row).findByRole('button', { name: 'Revoke Weather place' })).toBeTruthy()
+  })
+
+  describe('Favourites only', () => {
+    it('can turn Favourites only on while a photo is held', async () => {
+      await fakeBrowser.storage.sync.clear()
+      const { onBackgroundChange } = renderPanel({
+        overrides: withPhotos({ mode: 'pinned', pinnedId: 'a' }),
+      })
+
+      const toggle = (await screen.findByRole('switch', {
+        name: 'Favourites only',
+      })) as HTMLInputElement
+      expect(await screen.findByText('Mark photos with the heart to use this.')).toBeTruthy()
+      expect(toggle.disabled).toBe(true)
+      await act(async () => {
+        await favouritesItem.setValue({ ids: ['a'], v: 1 })
+      })
+      await waitFor(() => expect(toggle.disabled).toBe(false))
+      fireEvent.click(toggle)
+
+      expect(onBackgroundChange).toHaveBeenCalledWith({
+        ...DEFAULT_BACKGROUND,
+        favouritesOnly: true,
+      })
+    })
+
+    it('needs an on-site favourite, hides Tags while on, and reports when favourites leave the site', async () => {
+      await fakeBrowser.storage.sync.clear()
+      const { onBackgroundChange, rerender } = renderPanel()
+
+      const toggle = (await screen.findByRole('switch', {
+        name: 'Favourites only',
+      })) as HTMLInputElement
+      expect(await screen.findByText('Mark photos with the heart to use this.')).toBeTruthy()
+      expect(toggle.disabled).toBe(true)
+      expect(screen.getByRole('combobox', { name: 'Tags' })).toBeTruthy()
+
+      await act(async () => {
+        await fakeBrowser.storage.sync.set({ favourites: { ids: ['a'], v: 1 } })
+      })
+      await waitFor(() => expect(toggle.disabled).toBe(false))
+      fireEvent.click(toggle)
+      expect(onBackgroundChange).toHaveBeenCalledWith({
+        ...DEFAULT_BACKGROUND,
+        favouritesOnly: true,
+      })
+      rerender(
+        <SettingsPanel
+          background={{ ...DEFAULT_BACKGROUND, favouritesOnly: true }}
+          currentId="a"
+          onBackgroundChange={onBackgroundChange}
+          onChange={vi.fn()}
+          onClose={vi.fn()}
+          photos={PHOTOS}
+          settings={settings}
+        />,
+      )
+      expect(screen.queryByRole('combobox', { name: 'Tags' })).toBeNull()
+      fireEvent.click(screen.getByRole('switch', { name: 'Favourites only' }))
+      rerender(
+        <SettingsPanel
+          currentId="a"
+          onBackgroundChange={onBackgroundChange}
+          onChange={vi.fn()}
+          onClose={vi.fn()}
+          photos={PHOTOS}
+          settings={settings}
+        />,
+      )
+      expect(screen.getByRole('combobox', { name: 'Tags' })).toBeTruthy()
+
+      rerender(
+        <SettingsPanel
+          background={{ ...DEFAULT_BACKGROUND, favouritesOnly: true }}
+          currentId="a"
+          onBackgroundChange={onBackgroundChange}
+          onChange={vi.fn()}
+          onClose={vi.fn()}
+          photos={[PHOTOS[1]!]}
+          settings={settings}
+        />,
+      )
+      expect(
+        screen.getByText(
+          'None of your favourites are on the site right now, so every photo is cycled.',
+        ),
+      ).toBeTruthy()
+      expect(await favouritesItem.getValue()).toEqual({ ids: ['a'], v: 1 })
+    })
+
+    it('keeps the missing-favourites note off for the bundled fallback photo', async () => {
+      await fakeBrowser.storage.sync.clear()
+      await fakeBrowser.storage.sync.set({ favourites: { ids: [], v: 1 } })
+      const photos = [{ ...PHOTOS[0]!, id: 'fallback' }]
+      const { container } = renderPanel({
+        background: { ...DEFAULT_BACKGROUND, favouritesOnly: true },
+        photos,
+      })
+
+      const panel = within(container as HTMLElement)
+      const toggle = (await panel.findByRole('switch', {
+        name: 'Favourites only',
+      })) as HTMLInputElement
+      await waitFor(() => expect(toggle.disabled).toBe(false))
+      expect(
+        within(panel.getByRole('dialog', { name: 'Settings' }) as HTMLElement).queryByText(
+          /None of your favourites are on the site/,
+        ),
+      ).toBeNull()
+    })
+
+    it('explains that matching Tags remain in use when favourites are gone', async () => {
+      await fakeBrowser.storage.sync.clear()
+      await fakeBrowser.storage.sync.set({ favourites: { ids: ['gone'], v: 1 } })
+      renderPanel({
+        background: { ...DEFAULT_BACKGROUND, favouritesOnly: true },
+        overrides: withPhotos({ tags: ['water'] }),
+      })
+
+      expect(
+        await screen.findByText(
+          'None of your favourites are on the site right now, so photos matching your selected Tags are cycled.',
+        ),
+      ).toBeTruthy()
+    })
   })
 
   it('opens as a labelled popover with the close button focused', () => {
@@ -88,940 +435,703 @@ describe('SettingsPanel', () => {
     expect(onClose).toHaveBeenCalledTimes(3)
   })
 
-  it('stays open for clicks inside it', () => {
+  it('stays open for clicks inside it and non-primary clicks outside it', () => {
     const { onClose } = renderPanel()
 
     fireEvent.pointerDown(screen.getByRole('tab', { name: 'General' }))
     fireEvent.pointerDown(screen.getByRole('button', { name: 'Tide pools' }))
+    fireEvent.pointerDown(document.body, { button: 2 })
+    fireEvent.pointerDown(document.body, { button: 1 })
 
     expect(onClose).not.toHaveBeenCalled()
   })
 
   describe('sections', () => {
-    it('lists photos, account and general settings, starting on photos', () => {
+    it('lists photos and general settings, starting on photos', () => {
       renderPanel()
+
       const tabs = screen.getAllByRole('tab')
-      expect(tabs.map((tab) => tab.textContent)).toEqual(['Photos', 'Account', 'General'])
-      expect(screen.getByRole('tab', { selected: true }).textContent).toBe('Photos')
-      expect(screen.getByRole('tabpanel', { name: 'Photos' })).toBeTruthy()
+      expect(tabs.map((tab) => tab.textContent)).toEqual([
+        'Background',
+        'Widgets',
+        'General',
+        'Permissions',
+        'Account',
+      ])
+      expect(screen.getByRole('tab', { selected: true }).textContent).toBe('Background')
+      expect(screen.getByRole('tabpanel', { name: 'Background' })).toBeTruthy()
+    })
+
+    it('switches section from the sidebar', () => {
+      renderPanel()
+
+      openSection('General')
+
+      expect(screen.getByRole('tabpanel', { name: 'General' })).toBeTruthy()
+      expect(screen.getByRole('combobox', { name: 'Font' })).toBeTruthy()
+      expect(screen.queryByLabelText('Change photo')).toBeNull()
+    })
+
+    it('moves between sections with the arrow keys', () => {
+      renderPanel()
+      const photos = screen.getByRole('tab', { name: 'Background' })
+
+      fireEvent.keyDown(photos, { key: 'ArrowDown' })
+      expect(document.activeElement).toBe(screen.getByRole('tab', { name: 'Widgets' }))
+      expect(screen.getByRole('tab', { selected: true }).textContent).toBe('Widgets')
+
+      fireEvent.keyDown(document.activeElement as HTMLElement, { key: 'Home' })
+      expect(screen.getByRole('tab', { selected: true }).textContent).toBe('Background')
+
+      fireEvent.keyDown(document.activeElement as HTMLElement, { key: 'End' })
+      expect(screen.getByRole('tab', { selected: true }).textContent).toBe('Account')
+
+      fireEvent.keyDown(document.activeElement as HTMLElement, { key: 'ArrowDown' })
+      expect(screen.getByRole('tab', { selected: true }).textContent).toBe('Background')
+    })
+
+    it('prompts the user to mark a photo when none are favourites', async () => {
+      renderPanel()
+
+      expect(screen.queryByRole('tab', { name: 'Favourites' })).toBeNull()
+      expect(await screen.findByText('Mark photos with the heart to use this.')).toBeTruthy()
     })
   })
 
-  it('switches section from the sidebar', () => {
-    renderPanel()
-
-    openSection('General')
-    expect(screen.getByRole('tabpanel', { name: 'General' })).toBeTruthy()
-    expect(screen.getByRole('combobox', { name: 'Font' })).toBeTruthy()
-    expect(screen.queryByLabelText('Change photo')).toBeNull()
-  })
-
-  describe('account', () => {
-    beforeEach(() => {
-      vi.stubEnv('BROWSER', 'firefox')
-      vi.spyOn(browser.permissions, 'contains').mockResolvedValue(true as never)
-      vi.spyOn(browser.permissions, 'request').mockResolvedValue(true as never)
-    })
-    afterEach(() => vi.unstubAllEnvs())
-
-    const openAccount = () => {
-      const panel = renderPanel()
-      openSection('Account')
-      return panel
-    }
-    const signInWithSnapshot = async (
-      localSettings: Settings,
-      remoteSettings: Settings,
-      remoteLayout?: unknown,
-    ) => {
-      await settingsItem.setValue(localSettings)
-      const fetch = vi.fn<typeof globalThis.fetch>(async (input) => {
-        const path = new URL(String(input)).pathname
-        if (path.endsWith('/email-otp/send-verification-otp')) {
-          return jsonResponse({ success: true })
-        }
-        if (path.endsWith('/sign-in/email-otp')) {
-          return jsonResponse({ token: 'token', user: { email: 'person@example.com' } })
-        }
-        if (path === '/v1/me') {
-          return jsonResponse({ email: 'person@example.com', pending: false })
-        }
-        if (path === '/v1/devices') {
-          return jsonResponse({ devices: [], limit: 3, pending: false })
-        }
-        if (path === '/v1/sync') {
-          const items: Record<string, unknown> = {
-            settings: { v: 1, value: { ...remoteSettings, v: 1 } },
-          }
-          if (remoteLayout !== undefined) items.layout = { v: 1, value: remoteLayout }
-          return jsonResponse({
-            items,
-            rev: 1,
-          })
-        }
-        return jsonResponse({ changed: true, rev: 2 })
-      })
-      vi.stubGlobal('fetch', fetch)
-      const panel = openAccount()
-      fireEvent.input(screen.getByLabelText('Email'), {
-        target: { value: 'person@example.com' },
-      })
-      fireEvent.submit(
-        screen.getByRole('button', { name: 'Send code' }).closest('form') as HTMLFormElement,
-      )
-      const code = await screen.findByLabelText('Code')
-      fireEvent.input(code, { target: { value: '123456' } })
-      fireEvent.submit(
-        screen.getByRole('button', { name: 'Sign in' }).closest('form') as HTMLFormElement,
-      )
-      return { fetch, panel }
+  describe('photos', () => {
+    /** Open a dropdown by its label and pick an option. */
+    const choose = (field: string, option: string) => {
+      fireEvent.click(screen.getByRole('combobox', { name: field }))
+      fireEvent.click(screen.getByRole('option', { name: option }))
     }
 
-    it('shows the disclosure and policy before sending a code, then asks for the six-digit code', async () => {
-      const fetch = vi
-        .fn<typeof globalThis.fetch>()
-        .mockResolvedValue(jsonResponse({ success: true }))
-      vi.stubGlobal('fetch', fetch)
-      openAccount()
+    it('changes how often the photo changes', () => {
+      const { onChange } = renderPanel()
 
-      const disclosure = screen.getByText(/your email address.*OVH behind Cloudflare.*Resend/i)
-      const policy = screen.getByRole('link', { name: 'Privacy policy' })
-      expect(
-        disclosure.compareDocumentPosition(policy) & Node.DOCUMENT_POSITION_FOLLOWING,
-      ).toBeTruthy()
-      expect(policy.getAttribute('href')).toContain('PRIVACY.md')
-      fireEvent.input(screen.getByLabelText('Email'), { target: { value: 'person@example.com' } })
-      fireEvent.click(screen.getByRole('button', { name: 'Send code' }))
+      expect(screen.getByRole('combobox', { name: 'Change photo' }).textContent).toBe('Every hour')
+      choose('Change photo', 'Every day')
 
-      expect(await screen.findByLabelText('Code')).toBeTruthy()
-      expect(fetch).toHaveBeenCalledTimes(1)
+      expect(onChange).toHaveBeenCalledWith(withPhotos({ frequency: 'daily' }))
+      // A choice closes the menu.
+      expect(screen.queryByRole('listbox')).toBeNull()
     })
 
-    it('shows a plain error for a wrong or expired code', async () => {
-      const fetch = vi
-        .fn<typeof globalThis.fetch>()
-        .mockResolvedValueOnce(jsonResponse({ success: true }))
-        .mockResolvedValueOnce(jsonResponse({ message: 'invalid otp' }, 400))
-      vi.stubGlobal('fetch', fetch)
-      openAccount()
-      fireEvent.input(screen.getByLabelText('Email'), { target: { value: 'person@example.com' } })
-      fireEvent.click(screen.getByRole('button', { name: 'Send code' }))
-      const code = await screen.findByLabelText('Code')
-      fireEvent.input(code, { target: { value: '123456' } })
-      fireEvent.click(screen.getByRole('button', { name: 'Sign in' }))
+    it('closes only the menu with Escape, not the settings', () => {
+      const { onClose } = renderPanel()
 
-      expect((await screen.findByRole('alert')).textContent).toContain('wrong or has expired')
+      fireEvent.click(screen.getByRole('combobox', { name: 'Change photo' }))
+      fireEvent.keyDown(screen.getByRole('listbox'), { key: 'Escape' })
+
+      expect(screen.queryByRole('listbox')).toBeNull()
+      expect(onClose).not.toHaveBeenCalled()
     })
 
-    it('can request a fresh code or change the email after the code step starts', async () => {
-      const fetch = vi
-        .fn<typeof globalThis.fetch>()
-        .mockImplementation(async () => jsonResponse({ success: true }))
-      vi.stubGlobal('fetch', fetch)
-      openAccount()
-      fireEvent.input(screen.getByLabelText('Email'), { target: { value: 'person@example.com' } })
-      fireEvent.submit(
-        screen.getByRole('button', { name: 'Send code' }).closest('form') as HTMLFormElement,
-      )
-      await screen.findByLabelText('Code')
+    it('keeps the photo on screen when set to never, remembering the frequency', () => {
+      const { onChange } = renderPanel()
 
-      fireEvent.click(screen.getByRole('button', { name: 'Send a new code' }))
-      await waitFor(() => expect(fetch).toHaveBeenCalledTimes(2))
-      expect(fetch.mock.calls[1]?.[1]?.body).toBe(
-        JSON.stringify({ email: 'person@example.com', type: 'sign-in' }),
-      )
+      choose('Change photo', 'Never')
 
-      fireEvent.click(screen.getByRole('button', { name: 'Change email' }))
-      const email = screen.getByLabelText('Email') as HTMLInputElement
-      expect(email.value).toBe('person@example.com')
-      fireEvent.input(email, { target: { value: 'other@example.com' } })
-      fireEvent.submit(
-        screen.getByRole('button', { name: 'Send code' }).closest('form') as HTMLFormElement,
-      )
-      await screen.findByLabelText('Code')
-      expect(fetch.mock.calls[2]?.[1]?.body).toBe(
-        JSON.stringify({ email: 'other@example.com', type: 'sign-in' }),
-      )
+      expect(onChange).toHaveBeenCalledWith(withPhotos({ mode: 'pinned', pinnedId: 'a' }))
     })
 
-    it('sends a trimmed email address for both code requests and verification', async () => {
-      const fetch = vi
-        .fn<typeof globalThis.fetch>()
-        .mockResolvedValueOnce(jsonResponse({ success: true }))
-        .mockResolvedValueOnce(
-          jsonResponse({ token: 'token', user: { email: 'person@example.com' } }),
-        )
-        .mockResolvedValueOnce(jsonResponse({ email: 'person@example.com', pending: false }))
-      vi.stubGlobal('fetch', fetch)
-      openAccount()
-      fireEvent.input(screen.getByLabelText('Email'), {
-        target: { value: ' person@example.com ' },
-      })
-      fireEvent.submit(
-        screen.getByRole('button', { name: 'Send code' }).closest('form') as HTMLFormElement,
-      )
-      const code = await screen.findByLabelText('Code')
-      expect(fetch.mock.calls[0]?.[1]?.body).toBe(
-        JSON.stringify({ email: 'person@example.com', type: 'sign-in' }),
-      )
+    it('cycles tags chosen from the multi-select', () => {
+      const { onChange } = renderPanel()
+      const field = screen.getByRole('combobox', { name: 'Tags' })
 
-      fireEvent.input(code, { target: { value: '123456' } })
-      fireEvent.submit(
-        screen.getByRole('button', { name: 'Sign in' }).closest('form') as HTMLFormElement,
-      )
-      await screen.findByText('person@example.com')
-      expect(fetch.mock.calls[1]?.[1]?.body).toBe(
-        JSON.stringify({ email: 'person@example.com', otp: '123456' }),
-      )
+      expect(field.textContent).toBe('All')
+      fireEvent.click(field)
+      const menu = within(screen.getByRole('dialog', { name: 'Tags' }))
+      expect(menu.getAllByRole('option').map((option) => option.textContent)).toEqual([
+        'Beach',
+        'Water',
+      ])
+      fireEvent.click(menu.getByRole('option', { name: 'Water' }))
+
+      expect(onChange).toHaveBeenCalledWith(withPhotos({ tags: ['water'] }))
     })
 
-    it('shows the signed-in account while a device is pending', () => {
-      renderPanel({
-        accountPreview: {
-          state: {
-            devices: [],
-            email: 'person@example.com',
-            notice: 'none',
-            status: 'pending-device',
-          },
-        },
-        initialSection: 'account',
+    it('shows the cycled tags as chips, and removes or resets them from the menu', () => {
+      const { onChange } = renderPanel({ overrides: withPhotos({ tags: ['water', 'beach'] }) })
+      const field = screen.getByRole('combobox', { name: 'Tags' })
+
+      expect(field.textContent).toBe('WaterBeach')
+      fireEvent.click(field)
+      const menu = within(screen.getByRole('dialog', { name: 'Tags' }))
+      // Only the tags not already chosen are offered.
+      expect(menu.queryAllByRole('option')).toEqual([])
+
+      fireEvent.click(menu.getByRole('button', { name: 'Remove Water' }))
+      expect(onChange).toHaveBeenLastCalledWith(withPhotos({ tags: ['beach'] }))
+
+      fireEvent.click(menu.getByRole('button', { name: 'Reset to all' }))
+      expect(onChange).toHaveBeenLastCalledWith(withPhotos({ tags: [] }))
+    })
+
+    it('offers the tags only while cycling, and keeps them for when it resumes', () => {
+      const { onChange } = renderPanel({
+        overrides: withPhotos({ mode: 'pinned', pinnedId: 'b', tags: ['water'] }),
       })
 
-      expect(screen.getByText('person@example.com')).toBeTruthy()
-      expect(screen.getByRole('button', { name: 'Cancel' })).toBeTruthy()
+      expect(screen.getByRole('combobox', { name: 'Change photo' }).textContent).toBe('Never')
+      expect(screen.queryByRole('combobox', { name: 'Tags' })).toBeNull()
+      fireEvent.click(screen.getByRole('button', { name: 'Resume cycling' }))
+
+      expect(onChange).toHaveBeenCalledWith(
+        withPhotos({ mode: 'cycle', pinnedId: 'b', tags: ['water'] }),
+      )
     })
 
-    it('shows the signed-out-elsewhere notice distinctly from the paused notice', () => {
-      renderPanel({
-        accountPreview: {
-          state: { notice: 'signed-out-elsewhere', status: 'signed-out' },
-        },
-        initialSection: 'account',
+    it('keeps the tags when cycling is set to a frequency again', () => {
+      const { onChange } = renderPanel({
+        overrides: withPhotos({ mode: 'pinned', pinnedId: 'b', tags: ['water'] }),
       })
 
-      expect(screen.getByRole('status').textContent).toBe('Signed out on another device')
-    })
+      choose('Change photo', 'Every day')
 
-    it('shows too many tries in plain words', async () => {
-      vi.stubGlobal(
-        'fetch',
-        vi.fn<typeof globalThis.fetch>().mockResolvedValue(jsonResponse({}, 429)),
+      expect(onChange).toHaveBeenCalledWith(
+        withPhotos({ frequency: 'daily', mode: 'cycle', pinnedId: 'b', tags: ['water'] }),
       )
-      openAccount()
-      fireEvent.input(screen.getByLabelText('Email'), { target: { value: 'person@example.com' } })
-      fireEvent.click(screen.getByRole('button', { name: 'Send code' }))
-
-      expect((await screen.findByRole('alert')).textContent).toContain('Too many tries')
     })
 
-    it('explains when the connection is unavailable', async () => {
-      vi.stubGlobal(
-        'fetch',
-        vi.fn<typeof globalThis.fetch>().mockRejectedValue(new TypeError('offline')),
+    it('filters the gallery to the tag being cycled, when there is one', () => {
+      renderPanel({ overrides: withPhotos({ tags: ['beach'] }) })
+
+      const filters = within(screen.getByRole('group', { name: 'Filter photos' }))
+      expect(filters.getByRole('button', { name: 'Beach' }).getAttribute('aria-pressed')).toBe(
+        'true',
       )
-      openAccount()
-      fireEvent.input(screen.getByLabelText('Email'), { target: { value: 'person@example.com' } })
-      fireEvent.click(screen.getByRole('button', { name: 'Send code' }))
-
-      expect((await screen.findByRole('alert')).textContent).toContain('Check your connection')
     })
 
-    it('explains when consent is refused', async () => {
-      vi.spyOn(browser.permissions, 'contains').mockResolvedValue(false as never)
-      vi.spyOn(browser.permissions, 'request').mockResolvedValue(false as never)
-      const fetch = vi.fn<typeof globalThis.fetch>()
-      vi.stubGlobal('fetch', fetch)
-      openAccount()
-      fireEvent.input(screen.getByLabelText('Email'), { target: { value: 'person@example.com' } })
-      fireEvent.click(screen.getByRole('button', { name: 'Send code' }))
+    it('shows a photo picked from the gallery without changing cycling settings', () => {
+      const { onChange, onSelectPhoto } = renderPanel()
 
-      expect((await screen.findByRole('alert')).textContent).toContain('Lander needs your OK')
-      expect(fetch).not.toHaveBeenCalled()
+      fireEvent.click(screen.getByRole('button', { name: 'Tide pools' }))
+
+      expect(onSelectPhoto).toHaveBeenCalledWith('b')
+      expect(onChange).not.toHaveBeenCalled()
     })
 
-    it('shows the signed-in address and signs out through the account client', async () => {
-      const fetch = vi.fn<typeof globalThis.fetch>(async (input) => {
-        const path = new URL(String(input)).pathname
-        if (path.endsWith('/sign-in/email-otp')) {
-          return jsonResponse({ token: 'token', user: { email: 'person@example.com' } })
-        }
-        if (path === '/v1/me') {
-          return jsonResponse({ email: 'person@example.com', pending: false })
-        }
-        if (path === '/v1/devices') {
-          return jsonResponse({ devices: [], limit: 3, pending: false })
-        }
-        if (path === '/v1/sync') return jsonResponse({ items: {}, rev: 0 })
-        if (path === '/api/auth/sign-out') return new Response(null, { status: 204 })
-        return jsonResponse({ changed: true, rev: 1 })
+    it('reads tags no photo has as all photos, and clears them on the next change', () => {
+      const { onChange } = renderPanel({ overrides: withPhotos({ tags: ['mountains'] }) })
+
+      expect(screen.getByRole('combobox', { name: 'Tags' }).textContent).toBe('All')
+      const filters = within(screen.getByRole('group', { name: 'Filter photos' }))
+      expect(filters.getByRole('button', { name: 'All' }).getAttribute('aria-pressed')).toBe('true')
+      fireEvent.click(screen.getByLabelText('Dim the photo'))
+
+      expect(onChange).toHaveBeenCalledWith({ ...settings, dim: false })
+    })
+
+    it('clears tags the photos lack from other sections too, such as with the fallback photo', () => {
+      const { onChange } = renderPanel({
+        overrides: withPhotos({ tags: ['water'] }),
+        photos: [makePhoto('fallback')],
       })
-      vi.stubGlobal('fetch', fetch)
-      await account.verify('person@example.com', '123456')
-      openAccount()
+      openSection('General')
 
-      expect(await screen.findByText('person@example.com')).toBeTruthy()
-      await screen.findByText('Synced')
-      fireEvent.click(screen.getByRole('button', { name: 'Sign out' }))
-      await waitFor(() => expect(screen.queryByText('person@example.com')).toBeNull())
-      expect(fetch).toHaveBeenCalledTimes(8)
-    })
+      fireEvent.click(screen.getByRole('combobox', { name: 'Font' }))
+      fireEvent.click(screen.getByRole('option', { name: 'Instrument Serif' }))
 
-    it('shows the first-sign-in choice without writing either side until picked', async () => {
-      const localSettings = { ...settings, dim: false, v: 1 } as Settings
-      const { fetch, panel } = await signInWithSnapshot(localSettings, {
+      expect(onChange).toHaveBeenCalledWith({
         ...settings,
-        font: 'geist',
+        font: 'instrument-serif',
+        photos: { ...settings.photos, tags: [] },
+      })
+    })
+
+    it('keeps the tags while the photos are loading', () => {
+      const { onChange } = renderPanel({ overrides: withPhotos({ tags: ['water'] }), photos: [] })
+
+      expect(screen.getByText('Loading photos…')).toBeTruthy()
+      fireEvent.click(screen.getByLabelText('Dim the photo'))
+
+      expect(onChange).toHaveBeenCalledWith({ ...withPhotos({ tags: ['water'] }), dim: false })
+    })
+
+    it('has no gallery or tags with only one photo', () => {
+      renderPanel({ photos: [makePhoto('fallback')] })
+
+      expect(screen.queryByRole('heading', { name: 'Gallery' })).toBeNull()
+      expect(screen.queryByRole('combobox', { name: 'Tags' })).toBeNull()
+    })
+
+    it('switches the photo wash off', () => {
+      const { onChange } = renderPanel()
+
+      fireEvent.click(screen.getByLabelText('Dim the photo'))
+
+      expect(onChange).toHaveBeenCalledWith({ ...settings, dim: false })
+    })
+
+    it('is as tall as there is room for whatever is in it, and leaves the wheel to the browser', () => {
+      renderPanel()
+      expect(rule('.settings')).toMatch(/\sheight:\s*calc\(100vh - 5\.5rem\)/)
+      expect(rule('.settings__body')).toMatch(/overflow-y:\s*auto/)
+
+      const wheel = new WheelEvent('wheel', { cancelable: true, deltaY: 450 })
+      screen.getByRole('tabpanel').dispatchEvent(wheel)
+      expect(wheel.defaultPrevented).toBe(false)
+    })
+
+    it('starts each section from its top', () => {
+      renderPanel()
+      const body = screen.getByRole('tabpanel')
+      body.scrollTop = 200
+      openSection('General')
+      expect(body.scrollTop).toBe(0)
+    })
+  })
+
+  describe('background', () => {
+    const choose = (field: string, option: string) => {
+      fireEvent.click(screen.getByRole('combobox', { name: field }))
+      fireEvent.click(screen.getByRole('option', { name: option }))
+    }
+
+    it('switches between Photo and Colour without changing photo settings', () => {
+      const { onBackgroundChange, onChange, unmount } = renderPanel()
+
+      expect(screen.getByRole('combobox', { name: 'Background' }).textContent).toBe('Photo')
+      choose('Background', 'Colour')
+
+      expect(onBackgroundChange).toHaveBeenCalledWith({ ...DEFAULT_BACKGROUND, kind: 'colour' })
+      expect(onChange).not.toHaveBeenCalled()
+      act(() => unmount())
+      renderPanel({ background: { ...DEFAULT_BACKGROUND, kind: 'colour' } })
+      expect(screen.getByRole('radiogroup', { name: 'Background colour' })).toBeTruthy()
+      expect(screen.queryByRole('heading', { name: 'Cycling' })).toBeNull()
+      expect(screen.queryByRole('button', { name: 'Tide pools' })).toBeNull()
+    })
+
+    it('shows today’s photo controls in Photo mode', () => {
+      renderPanel({ background: { ...DEFAULT_BACKGROUND, kind: 'photo' } })
+
+      expect(screen.getByRole('heading', { name: 'Cycling' })).toBeTruthy()
+      expect(screen.getByRole('combobox', { name: 'Tags' })).toBeTruthy()
+      expect(screen.getByLabelText('Dim the photo')).toBeTruthy()
+      expect(screen.getByRole('button', { name: 'Tide pools' })).toBeTruthy()
+    })
+
+    it('keeps background controls disabled until the stored choice loads', () => {
+      const { onBackgroundChange } = renderPanel({ backgroundLoaded: false })
+
+      expect(
+        screen
+          .getByRole('combobox', { name: 'Background' })
+          .closest('fieldset')
+          ?.hasAttribute('disabled'),
+      ).toBe(true)
+      choose('Background', 'Colour')
+
+      expect(onBackgroundChange).not.toHaveBeenCalled()
+    })
+
+    it('offers eight named presets and opens the native picker from Custom colour', () => {
+      renderPanel({ background: { ...DEFAULT_BACKGROUND, kind: 'colour' } })
+      const radios = screen.getAllByRole('radio')
+      expect(radios).toHaveLength(9)
+      expect(screen.getByRole('radio', { name: 'Colour 1' })).toBeTruthy()
+      expect(screen.getByRole('radio', { name: 'Custom colour' })).toBeTruthy()
+      const picker = screen.getByLabelText('Choose custom colour')
+      const openPicker = vi.spyOn(picker, 'click')
+
+      fireEvent.click(screen.getByRole('radio', { name: 'Custom colour' }))
+
+      expect(openPicker).toHaveBeenCalledOnce()
+      openPicker.mockRestore()
+    })
+
+    it('previews and saves a selected preset', () => {
+      const { onBackgroundChange, onPreviewColour } = renderPanel({
+        background: { ...DEFAULT_BACKGROUND, kind: 'colour' },
       })
 
-      expect(await screen.findByRole('region', { name: 'Choose which page to keep' })).toBeTruthy()
-      expect(await settingsItem.getValue()).toEqual(localSettings)
-      expect(screen.getByText('Sync is paused until you choose a page.')).toBeTruthy()
-      expect(fetch.mock.calls.some(([, init]) => init?.method === 'PUT')).toBe(false)
-      fireEvent.click(screen.getByRole('button', { name: 'Close settings' }))
-      expect(panel.onClose).toHaveBeenCalledOnce()
-      expect(await settingsItem.getValue()).toEqual(localSettings)
-      expect(fetch.mock.calls.some(([, init]) => init?.method === 'PUT')).toBe(false)
-      panel.unmount()
-      syncClient.reset()
-      openAccount()
-      expect(await screen.findByRole('region', { name: 'Choose which page to keep' })).toBeTruthy()
-      expect(fetch.mock.calls.filter(([url]) => String(url).endsWith('/v1/sync'))).toHaveLength(1)
+      fireEvent.click(screen.getByRole('radio', { name: 'Colour 2' }))
+
+      expect(onPreviewColour).toHaveBeenNthCalledWith(1, '#f2e8cf')
+      expect(onBackgroundChange).toHaveBeenCalledWith({
+        ...DEFAULT_BACKGROUND,
+        colour: '#f2e8cf',
+        kind: 'colour',
+      })
+      expect(onPreviewColour).toHaveBeenLastCalledWith(null)
     })
 
-    it('asks nothing when first sign-in finds identical Settings', async () => {
-      const sameSettings = { ...settings, dim: false, v: 1 } as Settings
-      const { fetch } = await signInWithSnapshot(sameSettings, sameSettings)
+    it('previews a dragged colour, then commits once when the picker changes', () => {
+      const { onBackgroundChange, onPreviewColour } = renderPanel({
+        background: { ...DEFAULT_BACKGROUND, kind: 'colour' },
+      })
+      const picker = screen.getByLabelText('Choose custom colour')
 
-      await waitFor(() => expect(screen.getByText('Synced')).toBeTruthy())
-      expect(screen.queryByRole('region', { name: 'Choose which page to keep' })).toBeNull()
-      expect(fetch.mock.calls.filter(([url]) => String(url).endsWith('/v1/sync'))).toHaveLength(1)
-      expect(await settingsItem.getValue()).toEqual(sameSettings)
+      fireEvent.input(picker, { target: { value: '#123456' } })
+      expect(onPreviewColour).toHaveBeenCalledWith('#123456')
+      expect(onBackgroundChange).not.toHaveBeenCalled()
+      fireEvent.change(picker, { target: { value: '#123456' } })
+      expect(onBackgroundChange).toHaveBeenCalledTimes(1)
+      expect(onBackgroundChange).toHaveBeenCalledWith({
+        ...DEFAULT_BACKGROUND,
+        colour: '#123456',
+        kind: 'colour',
+      })
+      expect(onPreviewColour).toHaveBeenLastCalledWith(null)
     })
 
-    it('applies the selected copy only after the user chooses it', async () => {
-      const localSettings = { ...settings, dim: false, v: 1 } as Settings
-      const remoteSettings: Settings = { ...settings, font: 'geist' }
-      const { fetch } = await signInWithSnapshot(localSettings, remoteSettings)
-      await screen.findByRole('region', { name: 'Choose which page to keep' })
+    it('clears an uncommitted page preview when the native colour picker is cancelled', () => {
+      const { onBackgroundChange, onPreviewColour } = renderPanel({
+        background: { ...DEFAULT_BACKGROUND, kind: 'colour' },
+      })
+      const picker = screen.getByLabelText('Choose custom colour')
 
-      fireEvent.click(screen.getByRole('button', { name: "Use your account's page" }))
+      fireEvent.input(picker, { target: { value: '#123456' } })
+      fireEvent(picker, new Event('cancel', { bubbles: true }))
 
-      await screen.findByText('Synced')
-      expect(await settingsItem.getValue()).toEqual({ ...remoteSettings, v: 1 })
+      expect(onBackgroundChange).not.toHaveBeenCalled()
+      expect(onPreviewColour).toHaveBeenLastCalledWith(null)
+    })
+
+    it('clears the preview when changing background modes', () => {
+      const { onBackgroundChange, onPreviewColour } = renderPanel({
+        background: { ...DEFAULT_BACKGROUND, kind: 'colour' },
+      })
+      fireEvent.input(screen.getByLabelText('Choose custom colour'), {
+        target: { value: '#123456' },
+      })
+
+      choose('Background', 'Photo')
+
+      expect(onBackgroundChange).toHaveBeenCalledWith({ ...DEFAULT_BACKGROUND, kind: 'photo' })
+      expect(onPreviewColour).toHaveBeenLastCalledWith(null)
+    })
+
+    it('shows the update message and disables background controls when its item is newer', () => {
+      renderPanel({ backgroundReadOnly: true })
+
+      expect(screen.getByText('Update Lander to change this.')).toBeTruthy()
       expect(
-        fetch.mock.calls.some(
-          ([url, init]) => String(url).endsWith('/v1/sync/settings') && init?.method === 'PUT',
-        ),
-      ).toBe(false)
-    })
-
-    it('uploads this browser’s Settings only after that choice is picked', async () => {
-      const localSettings = { ...settings, dim: false, v: 1 } as Settings
-      const { fetch } = await signInWithSnapshot(localSettings, { ...settings, font: 'geist' })
-      await screen.findByRole('region', { name: 'Choose which page to keep' })
-
-      fireEvent.click(screen.getByRole('button', { name: "Keep this browser's" }))
-
-      await screen.findByText('Synced')
-      expect(
-        fetch.mock.calls.some(
-          ([url, init]) => String(url).endsWith('/v1/sync/settings') && init?.method === 'PUT',
-        ),
+        screen
+          .getByRole('combobox', { name: 'Background' })
+          .closest('fieldset')
+          ?.hasAttribute('disabled'),
       ).toBe(true)
-      expect(await settingsItem.getValue()).toEqual(localSettings)
     })
 
-    it('keeps both Layouts untouched until the first-sign-in choice is picked', async () => {
-      const localLayout = { v: 1, widgets: ['clock', 'weather'] }
-      const accountLayout = { v: 1, widgets: ['photos'] }
-      await browser.storage.sync.set({ layout: localLayout })
-      await signInWithSnapshot(settings, settings, accountLayout)
+    it('accepts a valid hex value and explains an invalid one', () => {
+      const { onBackgroundChange } = renderPanel({
+        background: { ...DEFAULT_BACKGROUND, kind: 'colour' },
+      })
+      const hex = screen.getByRole('textbox', { name: 'Hex colour' })
 
-      await screen.findByRole('region', { name: 'Choose which page to keep' })
-      expect((await browser.storage.sync.get('layout')).layout).toEqual(localLayout)
+      fireEvent.input(hex, { target: { value: '1a2b3c' } })
+      fireEvent.keyDown(hex, { key: 'Enter' })
+      expect(onBackgroundChange).toHaveBeenLastCalledWith({
+        ...DEFAULT_BACKGROUND,
+        colour: '#1a2b3c',
+        kind: 'colour',
+      })
+      fireEvent.input(hex, { target: { value: '12345g' } })
+      fireEvent.keyDown(hex, { key: 'Enter' })
+      expect(screen.getByText('Use six digits, like 1a2b3c')).toBeTruthy()
+    })
 
-      fireEvent.click(screen.getByRole('button', { name: "Use your account's page" }))
+    it('commits a valid hex value when the field loses focus', () => {
+      const { onBackgroundChange } = renderPanel({
+        background: { ...DEFAULT_BACKGROUND, kind: 'colour' },
+      })
+      const hex = screen.getByRole('textbox', { name: 'Hex colour' })
 
-      await screen.findByText('Synced')
-      expect((await browser.storage.sync.get('layout')).layout).toEqual(accountLayout)
+      fireEvent.input(hex, { target: { value: '#a1b2c3' } })
+      fireEvent.blur(hex)
+
+      expect(onBackgroundChange).toHaveBeenCalledWith({
+        ...DEFAULT_BACKGROUND,
+        colour: '#a1b2c3',
+        kind: 'colour',
+      })
     })
   })
 
-  it('moves between sections with the arrow keys', () => {
-    renderPanel()
-    const photos = screen.getByRole('tab', { name: 'Photos' })
+  describe('general', () => {
+    it('changes the font', () => {
+      const { onChange } = renderPanel()
+      openSection('General')
 
-    fireEvent.keyDown(photos, { key: 'ArrowDown' })
-    expect(document.activeElement).toBe(screen.getByRole('tab', { name: 'Account' }))
-    expect(screen.getByRole('tab', { selected: true }).textContent).toBe('Account')
+      fireEvent.click(screen.getByRole('combobox', { name: 'Font' }))
+      fireEvent.click(screen.getByRole('option', { name: 'Instrument Serif' }))
 
-    fireEvent.keyDown(document.activeElement as HTMLElement, { key: 'Home' })
-    expect(screen.getByRole('tab', { selected: true }).textContent).toBe('Photos')
-
-    fireEvent.keyDown(document.activeElement as HTMLElement, { key: 'End' })
-    expect(screen.getByRole('tab', { selected: true }).textContent).toBe('General')
-
-    fireEvent.keyDown(document.activeElement as HTMLElement, { key: 'ArrowDown' })
-    expect(screen.getByRole('tab', { selected: true }).textContent).toBe('Photos')
+      expect(onChange).toHaveBeenCalledWith({ ...settings, font: 'instrument-serif' })
+    })
   })
 
-  it('has no favourites', () => {
-    renderPanel()
+  describe('tour', () => {
+    const TOUR: SettingsStop[] = [
+      { body: 'About the font.', id: 'tour-general', section: 'general', title: 'Font stop' },
+      { body: 'About the photos.', id: 'tour-photos', section: 'photos', title: 'Photos stop' },
+    ]
 
-    expect(screen.queryByRole('tab', { name: 'Favourites' })).toBeNull()
-    expect(screen.queryByText(/favourite/i)).toBeNull()
-  })
-})
-
-describe('account', () => {
-  const openAccount = () => {
-    renderPanel()
-    openSection('Account')
-  }
-
-  beforeEach(async () => {
-    vi.spyOn(browser.permissions, 'contains').mockResolvedValue(true as never)
-    vi.spyOn(browser.permissions, 'request').mockResolvedValue(true as never)
-    await browser.storage.local.clear()
-    await account.initialize()
-  })
-
-  it('shows the disclosure and policy before sending a code, then asks for the six-digit code', async () => {
-    const fetch = vi
-      .fn<typeof globalThis.fetch>()
-      .mockResolvedValue(jsonResponse({ success: true }))
-    vi.stubGlobal('fetch', fetch)
-    openAccount()
-
-    const disclosure = screen.getByText(/your email address.*OVH behind Cloudflare.*Resend/i)
-    const policy = screen.getByRole('link', { name: 'Privacy policy' })
-    expect(
-      disclosure.compareDocumentPosition(policy) & Node.DOCUMENT_POSITION_FOLLOWING,
-    ).toBeTruthy()
-    expect(policy.getAttribute('href')).toContain('PRIVACY.md')
-    fireEvent.input(screen.getByLabelText('Email'), { target: { value: 'person@example.com' } })
-    fireEvent.click(screen.getByRole('button', { name: 'Send code' }))
-
-    expect(await screen.findByLabelText('Code')).toBeTruthy()
-    expect(fetch).toHaveBeenCalledTimes(1)
-  })
-
-  it('shows a plain error for a wrong or expired code', async () => {
-    const fetch = vi
-      .fn<typeof globalThis.fetch>()
-      .mockResolvedValueOnce(jsonResponse({ success: true }))
-      .mockResolvedValueOnce(jsonResponse({ message: 'invalid otp' }, 400))
-    vi.stubGlobal('fetch', fetch)
-    openAccount()
-    fireEvent.input(screen.getByLabelText('Email'), { target: { value: 'person@example.com' } })
-    fireEvent.click(screen.getByRole('button', { name: 'Send code' }))
-    const code = await screen.findByLabelText('Code')
-    fireEvent.input(code, { target: { value: '123456' } })
-    fireEvent.click(screen.getByRole('button', { name: 'Sign in' }))
-
-    expect((await screen.findByRole('alert')).textContent).toContain('wrong or has expired')
-  })
-
-  it('can request a fresh code or change the email after the code step starts', async () => {
-    const fetch = vi
-      .fn<typeof globalThis.fetch>()
-      .mockImplementation(async () => jsonResponse({ success: true }))
-    vi.stubGlobal('fetch', fetch)
-    openAccount()
-    fireEvent.input(screen.getByLabelText('Email'), { target: { value: 'person@example.com' } })
-    fireEvent.submit(
-      screen.getByRole('button', { name: 'Send code' }).closest('form') as HTMLFormElement,
-    )
-    await screen.findByLabelText('Code')
-
-    fireEvent.click(screen.getByRole('button', { name: 'Send a new code' }))
-    await waitFor(() => expect(fetch).toHaveBeenCalledTimes(2))
-    expect(fetch.mock.calls[1]?.[1]?.body).toBe(
-      JSON.stringify({ email: 'person@example.com', type: 'sign-in' }),
-    )
-
-    fireEvent.click(screen.getByRole('button', { name: 'Change email' }))
-    const email = screen.getByLabelText('Email') as HTMLInputElement
-    expect(email.value).toBe('person@example.com')
-    fireEvent.input(email, { target: { value: 'other@example.com' } })
-    fireEvent.submit(
-      screen.getByRole('button', { name: 'Send code' }).closest('form') as HTMLFormElement,
-    )
-    await screen.findByLabelText('Code')
-    expect(fetch.mock.calls[2]?.[1]?.body).toBe(
-      JSON.stringify({ email: 'other@example.com', type: 'sign-in' }),
-    )
-  })
-
-  it('sends a trimmed email address for both code requests and verification', async () => {
-    const fetch = vi
-      .fn<typeof globalThis.fetch>()
-      .mockResolvedValueOnce(jsonResponse({ success: true }))
-      .mockResolvedValueOnce(
-        jsonResponse({ token: 'token', user: { email: 'person@example.com' } }),
+    const renderTour = () => {
+      const onClose = vi.fn()
+      render(
+        <SettingsPanel
+          currentId="a"
+          onChange={vi.fn()}
+          onClose={onClose}
+          photos={PHOTOS}
+          settings={settings}
+          tour={TOUR}
+        />,
       )
-      .mockResolvedValueOnce(jsonResponse({ email: 'person@example.com', pending: false }))
-    vi.stubGlobal('fetch', fetch)
-    openAccount()
-    fireEvent.input(screen.getByLabelText('Email'), {
-      target: { value: ' person@example.com ' },
-    })
-    fireEvent.submit(
-      screen.getByRole('button', { name: 'Send code' }).closest('form') as HTMLFormElement,
-    )
-    const code = await screen.findByLabelText('Code')
-    expect(fetch.mock.calls[0]?.[1]?.body).toBe(
-      JSON.stringify({ email: 'person@example.com', type: 'sign-in' }),
-    )
+      return { onClose }
+    }
 
-    fireEvent.input(code, { target: { value: '123456' } })
-    fireEvent.submit(
-      screen.getByRole('button', { name: 'Sign in' }).closest('form') as HTMLFormElement,
-    )
-    await screen.findByText('person@example.com')
-    expect(fetch.mock.calls[1]?.[1]?.body).toBe(
-      JSON.stringify({ email: 'person@example.com', otp: '123456' }),
-    )
-  })
+    const selectedTab = () => screen.getByRole('tab', { selected: true }).textContent
 
-  it('shows the signed-in account while a device is pending', () => {
-    renderPanel({
-      accountPreview: {
-        state: {
-          devices: [],
-          email: 'person@example.com',
-          notice: 'none',
-          status: 'pending-device',
-        },
-      },
-      initialSection: 'account',
+    it('opens on the section named by initialSection', () => {
+      render(
+        <SettingsPanel
+          currentId="a"
+          initialSection="general"
+          onChange={vi.fn()}
+          onClose={vi.fn()}
+          photos={PHOTOS}
+          settings={settings}
+        />,
+      )
+
+      expect(selectedTab()).toBe('General')
+      expect(screen.queryByRole('note')).toBeNull()
     })
 
-    expect(screen.getByText('person@example.com')).toBeTruthy()
-    expect(screen.getByRole('button', { name: 'Cancel' })).toBeTruthy()
-  })
+    it('asks before a primary press outside the panel can close it during a carried tour', async () => {
+      const onClose = vi.fn()
+      render(
+        <SettingsPanel
+          currentId="a"
+          onChange={vi.fn()}
+          onClose={onClose}
+          photos={PHOTOS}
+          settings={settings}
+          tour={TOUR}
+          tourProgress={{ before: 2, total: 4 }}
+        />,
+      )
+      const closeButton = screen.getByRole('button', { name: 'Close settings' })
+      const nativeFocus = HTMLElement.prototype.focus
+      let openDialogWhenFocused: 'never-focused' | Element | null = 'never-focused'
+      vi.spyOn(closeButton, 'focus').mockImplementation((options) => {
+        openDialogWhenFocused = document.querySelector('dialog[open]')
+        nativeFocus.call(closeButton, options)
+      })
 
-  it('shows the signed-out-elsewhere notice distinctly from the paused notice', () => {
-    renderPanel({
-      accountPreview: {
-        state: { notice: 'signed-out-elsewhere', status: 'signed-out' },
-      },
-      initialSection: 'account',
+      const press = new Event('pointerdown', { bubbles: true, cancelable: true }) as PointerEvent
+      Object.defineProperty(press, 'button', { value: 0 })
+      fireEvent(document.body, press)
+
+      expect(press.defaultPrevented).toBe(true)
+      const warning = screen.getByRole('dialog', { name: 'Leave the tour?' })
+      expect(screen.getByRole('note').textContent).toContain('Font stop')
+      expect(screen.getByRole('dialog', { name: 'Settings' })).toBeTruthy()
+      expect(onClose).not.toHaveBeenCalled()
+
+      // A press on the warning dialog itself must not close the Settings panel underneath.
+      fireEvent.pointerDown(warning, { button: 0 })
+      expect(onClose).not.toHaveBeenCalled()
+
+      fireEvent.pointerUp(document.body, { button: 0 })
+      await new Promise((resolve) => setTimeout(resolve, 5))
+
+      fireEvent.click(screen.getByRole('button', { name: COPY['tour-leave.leave'] }))
+
+      await waitFor(() => {
+        expect(screen.queryByRole('dialog', { name: 'Leave the tour?' })).toBeNull()
+        expect(screen.queryByRole('note')).toBeNull()
+      })
+      expect(screen.getByRole('dialog', { name: 'Settings' })).toBeTruthy()
+      expect(openDialogWhenFocused).toBeNull()
+      expect(document.activeElement).toBe(closeButton)
     })
 
-    expect(screen.getByRole('status').textContent).toBe('Signed out on another device')
-  })
+    it('restores focus to the tour action button when Keep going is chosen', async () => {
+      render(
+        <SettingsPanel
+          currentId="a"
+          onChange={vi.fn()}
+          onClose={vi.fn()}
+          photos={PHOTOS}
+          settings={settings}
+          tour={TOUR}
+          tourProgress={{ before: 2, total: 4 }}
+        />,
+      )
+      const press = new Event('pointerdown', { bubbles: true, cancelable: true }) as PointerEvent
+      Object.defineProperty(press, 'button', { value: 0 })
+      fireEvent(document.body, press)
+      fireEvent.pointerUp(document.body, { button: 0 })
+      await new Promise((resolve) => setTimeout(resolve, 5))
 
-  it('shows too many tries in plain words', async () => {
-    vi.stubGlobal(
-      'fetch',
-      vi.fn<typeof globalThis.fetch>().mockResolvedValue(jsonResponse({}, 429)),
-    )
-    openAccount()
-    fireEvent.input(screen.getByLabelText('Email'), { target: { value: 'person@example.com' } })
-    fireEvent.click(screen.getByRole('button', { name: 'Send code' }))
+      fireEvent.click(screen.getByRole('button', { name: COPY['tour-leave.stay'] }))
 
-    expect((await screen.findByRole('alert')).textContent).toContain('Too many tries')
-  })
-
-  it('explains when the connection is unavailable', async () => {
-    vi.stubGlobal(
-      'fetch',
-      vi.fn<typeof globalThis.fetch>().mockRejectedValue(new TypeError('offline')),
-    )
-    openAccount()
-    fireEvent.input(screen.getByLabelText('Email'), { target: { value: 'person@example.com' } })
-    fireEvent.click(screen.getByRole('button', { name: 'Send code' }))
-
-    expect((await screen.findByRole('alert')).textContent).toContain('Check your connection')
-  })
-
-  it('explains when consent is refused', async () => {
-    vi.spyOn(browser.permissions, 'request').mockResolvedValue(false as never)
-    const fetch = vi.fn<typeof globalThis.fetch>()
-    vi.stubGlobal('fetch', fetch)
-    openAccount()
-    fireEvent.input(screen.getByLabelText('Email'), { target: { value: 'person@example.com' } })
-    fireEvent.click(screen.getByRole('button', { name: 'Send code' }))
-
-    expect((await screen.findByRole('alert')).textContent).toContain('Lander needs your OK')
-    expect(fetch).not.toHaveBeenCalled()
-  })
-})
-
-describe('photos', () => {
-  /** Open a dropdown by its label and pick an option. */
-  const choose = (field: string, option: string) => {
-    fireEvent.click(screen.getByRole('combobox', { name: field }))
-    fireEvent.click(screen.getByRole('option', { name: option }))
-  }
-
-  it('changes how often the photo changes', () => {
-    const { onChange } = renderPanel()
-
-    expect(screen.getByRole('combobox', { name: 'Change photo' }).textContent).toBe('Every hour')
-    choose('Change photo', 'Every day')
-
-    expect(onChange).toHaveBeenCalledWith(withPhotos({ frequency: 'daily' }))
-    // A choice closes the menu.
-    expect(screen.queryByRole('listbox')).toBeNull()
-  })
-
-  it('closes only the menu with Escape, not the settings', () => {
-    const { onClose } = renderPanel()
-
-    fireEvent.click(screen.getByRole('combobox', { name: 'Change photo' }))
-    fireEvent.keyDown(screen.getByRole('listbox'), { key: 'Escape' })
-
-    expect(screen.queryByRole('listbox')).toBeNull()
-    expect(onClose).not.toHaveBeenCalled()
-  })
-
-  it('keeps the photo on screen when set to never, remembering the frequency', () => {
-    const { onChange } = renderPanel()
-
-    choose('Change photo', 'Never')
-
-    expect(onChange).toHaveBeenCalledWith(withPhotos({ mode: 'pinned', pinnedId: 'a' }))
-  })
-
-  it('cycles tags chosen from the multi-select', () => {
-    const { onChange } = renderPanel()
-    const field = screen.getByRole('combobox', { name: 'Tags' })
-
-    expect(field.textContent).toBe('All')
-    fireEvent.click(field)
-    const menu = within(screen.getByRole('dialog', { name: 'Tags' }))
-    expect(menu.getAllByRole('option').map((option) => option.textContent)).toEqual([
-      'Beach',
-      'Water',
-    ])
-    fireEvent.click(menu.getByRole('option', { name: 'Water' }))
-
-    expect(onChange).toHaveBeenCalledWith(withPhotos({ tags: ['water'] }))
-  })
-
-  it('shows the cycled tags as chips, and removes or resets them from the menu', () => {
-    const { onChange } = renderPanel({ overrides: withPhotos({ tags: ['water', 'beach'] }) })
-    const field = screen.getByRole('combobox', { name: 'Tags' })
-
-    expect(field.textContent).toBe('WaterBeach')
-    fireEvent.click(field)
-    const menu = within(screen.getByRole('dialog', { name: 'Tags' }))
-    // Only the tags not already chosen are offered.
-    expect(menu.queryAllByRole('option')).toEqual([])
-
-    fireEvent.click(menu.getByRole('button', { name: 'Remove Water' }))
-    expect(onChange).toHaveBeenLastCalledWith(withPhotos({ tags: ['beach'] }))
-
-    fireEvent.click(menu.getByRole('button', { name: 'Reset to all' }))
-    expect(onChange).toHaveBeenLastCalledWith(withPhotos({ tags: [] }))
-  })
-
-  it('offers the tags only while cycling, and keeps them for when it resumes', () => {
-    const { onChange } = renderPanel({
-      overrides: withPhotos({ mode: 'pinned', pinnedId: 'b', tags: ['water'] }),
+      await waitFor(() => {
+        expect(screen.queryByRole('dialog', { name: 'Leave the tour?' })).toBeNull()
+        expect(document.activeElement).toBe(
+          within(screen.getByRole('note')).getByRole('button', { name: COPY['tour.next'] }),
+        )
+      })
     })
 
-    expect(screen.getByRole('combobox', { name: 'Change photo' }).textContent).toBe('Never')
-    expect(screen.queryByRole('combobox', { name: 'Tags' })).toBeNull()
-    fireEvent.click(screen.getByRole('button', { name: 'Resume cycling' }))
+    it('leaves a press inside the panel alone during a carried tour', () => {
+      const onClose = vi.fn()
+      render(
+        <SettingsPanel
+          currentId="a"
+          onChange={vi.fn()}
+          onClose={onClose}
+          photos={PHOTOS}
+          settings={settings}
+          tour={TOUR}
+          tourProgress={{ before: 2, total: 4 }}
+        />,
+      )
+      const press = new Event('pointerdown', { bubbles: true, cancelable: true }) as PointerEvent
+      Object.defineProperty(press, 'button', { value: 0 })
+      fireEvent(screen.getByRole('tab', { name: 'Background' }), press)
 
-    expect(onChange).toHaveBeenCalledWith(
-      withPhotos({ mode: 'cycle', pinnedId: 'b', tags: ['water'] }),
-    )
-  })
-
-  it('keeps the tags when cycling is set to a frequency again', () => {
-    const { onChange } = renderPanel({
-      overrides: withPhotos({ mode: 'pinned', pinnedId: 'b', tags: ['water'] }),
+      expect(press.defaultPrevented).toBe(false)
+      expect(screen.queryByRole('dialog', { name: 'Leave the tour?' })).toBeNull()
+      expect(onClose).not.toHaveBeenCalled()
     })
 
-    choose('Change photo', 'Every day')
+    it('lets an outside press close a standalone panel tour without the warning', () => {
+      const { onClose } = renderTour()
 
-    expect(onChange).toHaveBeenCalledWith(
-      withPhotos({ frequency: 'daily', mode: 'cycle', pinnedId: 'b', tags: ['water'] }),
-    )
-  })
+      const press = new Event('pointerdown', { bubbles: true, cancelable: true }) as PointerEvent
+      Object.defineProperty(press, 'button', { value: 0 })
+      fireEvent(document.body, press)
 
-  it('filters the gallery to the tag being cycled, when there is one', () => {
-    renderPanel({ overrides: withPhotos({ tags: ['beach'] }) })
-
-    const filters = within(screen.getByRole('group', { name: 'Filter photos' }))
-    expect(filters.getByRole('button', { name: 'Beach' }).getAttribute('aria-pressed')).toBe('true')
-  })
-
-  it('pins a photo picked from the gallery', () => {
-    const { onChange } = renderPanel()
-
-    fireEvent.click(screen.getByRole('button', { name: 'Tide pools' }))
-
-    expect(onChange).toHaveBeenCalledWith(withPhotos({ mode: 'pinned', pinnedId: 'b' }))
-  })
-
-  it('reads tags no photo has as all photos, and clears them on the next change', () => {
-    const { onChange } = renderPanel({ overrides: withPhotos({ tags: ['mountains'] }) })
-
-    expect(screen.getByRole('combobox', { name: 'Tags' }).textContent).toBe('All')
-    const filters = within(screen.getByRole('group', { name: 'Filter photos' }))
-    expect(filters.getByRole('button', { name: 'All' }).getAttribute('aria-pressed')).toBe('true')
-    fireEvent.click(screen.getByLabelText('Dim the photo'))
-
-    expect(onChange).toHaveBeenCalledWith({ ...settings, dim: false })
-  })
-
-  it('clears tags the photos lack from other sections too, such as with the fallback photo', () => {
-    const { onChange } = renderPanel({
-      overrides: withPhotos({ tags: ['water'] }),
-      photos: [makePhoto('fallback')],
+      expect(press.defaultPrevented).toBe(false)
+      expect(screen.queryByRole('dialog', { name: 'Leave the tour?' })).toBeNull()
+      expect(onClose).toHaveBeenCalledOnce()
     })
-    openSection('General')
 
-    fireEvent.click(screen.getByRole('combobox', { name: 'Font' }))
-    fireEvent.click(screen.getByRole('option', { name: 'Instrument Serif' }))
+    it('starts on the first stop and its section', () => {
+      renderTour()
 
-    expect(onChange).toHaveBeenCalledWith({
-      ...settings,
-      font: 'instrument-serif',
-      photos: { ...settings.photos, tags: [] },
+      expect(selectedTab()).toBe('General')
+      const note = screen.getByRole('note')
+      expect(within(note).getByText('Font stop')).toBeTruthy()
+      expect(within(note).getByText('About the font.')).toBeTruthy()
+      expect(within(note).getByText('1 of 2')).toBeTruthy()
     })
-  })
 
-  it('keeps the tags while the photos are loading', () => {
-    const { onChange } = renderPanel({ overrides: withPhotos({ tags: ['water'] }), photos: [] })
+    it('moves to the next stop and its section, and ends after the last', async () => {
+      renderTour()
 
-    expect(screen.getByText('Loading photos…')).toBeTruthy()
-    fireEvent.click(screen.getByLabelText('Dim the photo'))
+      fireEvent.click(screen.getByRole('button', { name: COPY['tour.next'] }))
 
-    expect(onChange).toHaveBeenCalledWith({ ...withPhotos({ tags: ['water'] }), dim: false })
-  })
+      // The note fades out first, and comes back as the next stop.
+      expect(screen.getByRole('note').classList.contains('callout--leaving')).toBe(true)
+      await waitFor(() => expect(selectedTab()).toBe('Background'))
+      expect(within(screen.getByRole('note')).getByText('2 of 2')).toBeTruthy()
+      expect(screen.getByRole('note').classList.contains('callout--leaving')).toBe(false)
 
-  it('has no gallery or tags with only one photo', () => {
-    renderPanel({ photos: [makePhoto('fallback')] })
+      fireEvent.click(screen.getByRole('button', { name: COPY['tour.done'] }))
 
-    expect(screen.queryByRole('heading', { name: 'Gallery' })).toBeNull()
-    expect(screen.queryByRole('combobox', { name: 'Tags' })).toBeNull()
-  })
+      await waitFor(() => expect(screen.queryByRole('note')).toBeNull())
+      expect(selectedTab()).toBe('Background')
+    })
 
-  it('switches the photo wash off', () => {
-    const { onChange } = renderPanel()
+    it('follows a section opened by hand, and stays put on one it has no stop for', () => {
+      renderTour()
 
-    fireEvent.click(screen.getByLabelText('Dim the photo'))
+      openSection('Background')
+      expect(within(screen.getByRole('note')).getByText('Photos stop')).toBeTruthy()
 
-    expect(onChange).toHaveBeenCalledWith({ ...settings, dim: false })
-  })
+      openSection('General')
+      expect(within(screen.getByRole('note')).getByText('Font stop')).toBeTruthy()
+    })
 
-  it('grows before it scrolls, holding the top in place', () => {
-    renderPanel()
-    const dialog = screen.getByRole('dialog', { name: 'Settings' })
-    const body = screen.getByRole('tabpanel')
-    // No layout here: a 1000px section showing 200px, in a popover capped at 800px.
-    const grown = () => parseFloat(body.style.getPropertyValue('--popover-grow') || '0')
-    dialog.style.maxHeight = '800px'
-    Object.defineProperty(dialog, 'offsetHeight', { get: () => 300 + grown() })
-    Object.defineProperty(body, 'clientHeight', { get: () => 200 + grown() })
-    Object.defineProperty(body, 'scrollHeight', { value: 1000 })
-    Object.defineProperty(body, 'scrollTop', { value: 0, writable: true })
+    it('counts the stops with the ones on the page when it carries on from them', () => {
+      render(
+        <SettingsPanel
+          currentId="a"
+          onChange={vi.fn()}
+          onClose={vi.fn()}
+          photos={PHOTOS}
+          settings={settings}
+          tour={TOUR}
+          tourProgress={{ before: 5, total: 7 }}
+        />,
+      )
 
-    const first = new WheelEvent('wheel', { cancelable: true, deltaY: 450 })
-    body.dispatchEvent(first)
+      expect(within(screen.getByRole('note')).getByText('6 of 7')).toBeTruthy()
+    })
 
-    expect(first.defaultPrevented).toBe(true)
-    expect(grown()).toBe(450)
-    expect(body.scrollTop).toBe(0)
+    it('has focus on the Close button when it is opened alone, and on its Next button when it carries on from the page', () => {
+      const { unmount } = render(
+        <SettingsPanel
+          currentId="a"
+          onChange={vi.fn()}
+          onClose={vi.fn()}
+          photos={PHOTOS}
+          settings={settings}
+          tour={TOUR}
+        />,
+      )
+      expect(document.activeElement).toBe(screen.getByRole('button', { name: 'Close settings' }))
+      act(() => unmount())
 
-    // 50px short of the cap: the rest of the wheel scrolls.
-    body.dispatchEvent(new WheelEvent('wheel', { cancelable: true, deltaY: 100 }))
-    expect(grown()).toBe(500)
-    expect(body.scrollTop).toBe(50)
+      render(
+        <SettingsPanel
+          currentId="a"
+          onChange={vi.fn()}
+          onClose={vi.fn()}
+          photos={PHOTOS}
+          settings={settings}
+          tour={TOUR}
+          tourProgress={{ before: 5, total: 7 }}
+        />,
+      )
+      // Where the page's Next button had it: the next press goes on with the tour.
+      expect(document.activeElement).toBe(screen.getByRole('button', { name: COPY['tour.next'] }))
+    })
 
-    // At the cap, and scrolling up, the browser scrolls as usual.
-    const atCap = new WheelEvent('wheel', { cancelable: true, deltaY: 100 })
-    body.dispatchEvent(atCap)
-    const up = new WheelEvent('wheel', { cancelable: true, deltaY: -100 })
-    body.dispatchEvent(up)
-    expect(atCap.defaultPrevented).toBe(false)
-    expect(up.defaultPrevented).toBe(false)
-    expect(grown()).toBe(500)
+    it('puts focus on the Close button when the last stop is done, or the note dismissed', async () => {
+      renderTour()
+      fireEvent.click(screen.getByRole('button', { name: COPY['tour.next'] }))
+      await waitFor(() => expect(selectedTab()).toBe('Background'))
+      const done = screen.getByRole('button', { name: COPY['tour.done'] })
+      done.focus()
 
-    // Another section starts at rest again.
-    openSection('General')
-    expect(grown()).toBe(0)
-    expect(body.scrollTop).toBe(0)
-  })
-})
+      fireEvent.click(done)
 
-describe('general', () => {
-  it('changes the font', () => {
-    const { onChange } = renderPanel()
-    openSection('General')
+      await waitFor(() => expect(screen.queryByRole('note')).toBeNull())
+      expect(document.activeElement).toBe(screen.getByRole('button', { name: 'Close settings' }))
+    })
 
-    fireEvent.click(screen.getByRole('combobox', { name: 'Font' }))
-    fireEvent.click(screen.getByRole('option', { name: 'Instrument Serif' }))
+    it('leaves focus alone when the tour ends with it on something else', async () => {
+      renderTour()
+      const tab = screen.getByRole('tab', { name: 'Background' })
+      tab.focus()
 
-    expect(onChange).toHaveBeenCalledWith({ ...settings, font: 'instrument-serif' })
-  })
-})
+      fireEvent.click(screen.getByRole('button', { name: COPY['callout.dismiss'] }))
 
-describe('tour', () => {
-  const TOUR: SettingsStop[] = [
-    { body: 'About the font.', id: 'tour-general', section: 'general', title: 'Font stop' },
-    { body: 'About the photos.', id: 'tour-photos', section: 'photos', title: 'Photos stop' },
-  ]
+      await waitFor(() => expect(screen.queryByRole('note')).toBeNull())
+      expect(document.activeElement).toBe(tab)
+    })
 
-  const renderTour = () => {
-    const onClose = vi.fn()
-    render(
-      <SettingsPanel
-        currentId="a"
-        onChange={vi.fn()}
-        onClose={onClose}
-        photos={PHOTOS}
-        settings={settings}
-        tour={TOUR}
-      />,
-    )
-    return { onClose }
-  }
+    it('ends when dismissed, without closing the settings', async () => {
+      const { onClose } = renderTour()
 
-  const selectedTab = () => screen.getByRole('tab', { selected: true }).textContent
+      // A press on the note is inside the panel, not a click outside it.
+      fireEvent.pointerDown(screen.getByRole('note'))
+      fireEvent.click(screen.getByRole('button', { name: COPY['callout.dismiss'] }))
 
-  it('opens on the section named by initialSection', () => {
-    render(
-      <SettingsPanel
-        currentId="a"
-        initialSection="general"
-        onChange={vi.fn()}
-        onClose={vi.fn()}
-        photos={PHOTOS}
-        settings={settings}
-      />,
-    )
+      await waitFor(() => expect(screen.queryByRole('note')).toBeNull())
+      expect(onClose).not.toHaveBeenCalled()
 
-    expect(selectedTab()).toBe('General')
-    expect(screen.queryByRole('note')).toBeNull()
-  })
-
-  it('starts on the first stop and its section', () => {
-    renderTour()
-
-    expect(selectedTab()).toBe('General')
-    const note = screen.getByRole('note')
-    expect(within(note).getByText('Font stop')).toBeTruthy()
-    expect(within(note).getByText('About the font.')).toBeTruthy()
-    expect(within(note).getByText('1 of 2')).toBeTruthy()
-  })
-
-  it('moves to the next stop and its section, and ends after the last', async () => {
-    renderTour()
-
-    fireEvent.click(screen.getByRole('button', { name: 'Next' }))
-
-    // The note fades out first, and comes back as the next stop.
-    expect(screen.getByRole('note').classList.contains('callout--leaving')).toBe(true)
-    await waitFor(() => expect(selectedTab()).toBe('Photos'))
-    expect(within(screen.getByRole('note')).getByText('2 of 2')).toBeTruthy()
-    expect(screen.getByRole('note').classList.contains('callout--leaving')).toBe(false)
-
-    fireEvent.click(screen.getByRole('button', { name: 'Done' }))
-
-    await waitFor(() => expect(screen.queryByRole('note')).toBeNull())
-    expect(selectedTab()).toBe('Photos')
-  })
-
-  it('follows a section opened by hand, and stays put on one it has no stop for', () => {
-    renderTour()
-
-    openSection('Photos')
-    expect(within(screen.getByRole('note')).getByText('Photos stop')).toBeTruthy()
-
-    openSection('General')
-    expect(within(screen.getByRole('note')).getByText('Font stop')).toBeTruthy()
-  })
-
-  it('counts the stops with the ones on the page when it carries on from them', () => {
-    render(
-      <SettingsPanel
-        currentId="a"
-        onChange={vi.fn()}
-        onClose={vi.fn()}
-        photos={PHOTOS}
-        settings={settings}
-        tour={TOUR}
-        tourProgress={{ before: 5, total: 7 }}
-      />,
-    )
-
-    expect(within(screen.getByRole('note')).getByText('6 of 7')).toBeTruthy()
-  })
-
-  it('has focus on the Close button when it is opened alone, and on its Next button when it carries on from the page', () => {
-    const { unmount } = render(
-      <SettingsPanel
-        currentId="a"
-        onChange={vi.fn()}
-        onClose={vi.fn()}
-        photos={PHOTOS}
-        settings={settings}
-        tour={TOUR}
-      />,
-    )
-    expect(document.activeElement).toBe(screen.getByRole('button', { name: 'Close settings' }))
-    unmount()
-
-    render(
-      <SettingsPanel
-        currentId="a"
-        onChange={vi.fn()}
-        onClose={vi.fn()}
-        photos={PHOTOS}
-        settings={settings}
-        tour={TOUR}
-        tourProgress={{ before: 5, total: 7 }}
-      />,
-    )
-    // Where the page's Next button had it: the next press goes on with the tour.
-    expect(document.activeElement).toBe(screen.getByRole('button', { name: 'Next' }))
-  })
-
-  it('puts focus on the Close button when the last stop is done, or the note dismissed', async () => {
-    renderTour()
-    fireEvent.click(screen.getByRole('button', { name: 'Next' }))
-    await waitFor(() => expect(selectedTab()).toBe('Photos'))
-    const done = screen.getByRole('button', { name: 'Done' })
-    done.focus()
-
-    fireEvent.click(done)
-
-    await waitFor(() => expect(screen.queryByRole('note')).toBeNull())
-    expect(document.activeElement).toBe(screen.getByRole('button', { name: 'Close settings' }))
-  })
-
-  it('leaves focus alone when the tour ends with it on something else', async () => {
-    renderTour()
-    const tab = screen.getByRole('tab', { name: 'Photos' })
-    tab.focus()
-
-    fireEvent.click(screen.getByRole('button', { name: 'Dismiss' }))
-
-    await waitFor(() => expect(screen.queryByRole('note')).toBeNull())
-    expect(document.activeElement).toBe(tab)
-  })
-
-  it('ends when dismissed, without closing the settings', async () => {
-    const { onClose } = renderTour()
-
-    // A press on the note is inside the panel, not a click outside it.
-    fireEvent.pointerDown(screen.getByRole('note'))
-    fireEvent.click(screen.getByRole('button', { name: 'Dismiss' }))
-
-    await waitFor(() => expect(screen.queryByRole('note')).toBeNull())
-    expect(onClose).not.toHaveBeenCalled()
-
-    // And it doesn't come back with the next section.
-    openSection('General')
-    expect(screen.queryByRole('note')).toBeNull()
+      // And it doesn't come back with the next section.
+      openSection('General')
+      expect(screen.queryByRole('note')).toBeNull()
+    })
   })
 })
 
@@ -1086,7 +1196,7 @@ describe('SettingsPanel, when the settings are from a newer version', () => {
   it('does so in every section, and keeps the tabs enabled to look around', () => {
     renderReadOnly(true)
 
-    for (const name of ['General', 'Photos']) {
+    for (const name of ['General', 'Background']) {
       openSection(name)
       const { all, inside } = controlsInDisabledFieldset()
       expect(all.length).toBeGreaterThan(0)

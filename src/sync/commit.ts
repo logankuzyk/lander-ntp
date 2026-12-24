@@ -11,9 +11,13 @@ import { hasNewerVersion, type SyncedItemKey, syncedShapes } from './shapes'
 const isVersionRefusal = (error: unknown): boolean => error instanceof NewerVersionError
 
 const queues = {
-  layout: createWriteQueue((value: unknown) => layoutItem.setRemoteValue(value), isVersionRefusal),
+  layout: createWriteQueue(
+    (value: unknown) =>
+      value === null ? layoutItem.removeValue() : layoutItem.setRemoteValue(value),
+    isVersionRefusal,
+  ),
   onboarding: createWriteQueue(
-    (value: unknown) => onboardingItem.setValue(value as never),
+    (value: unknown) => onboardingItem.setRemoteValue(value),
     isVersionRefusal,
   ),
   settings: createWriteQueue(
@@ -24,7 +28,7 @@ const queues = {
 
 /** Commit one server item through its ordinary storage item, serially and with latest-wins writes. */
 export function commitPulledItem(key: SyncedItemKey, value: unknown): Promise<SaveResult> {
-  if (key === 'layout') {
+  if (key === 'layout' && value !== null) {
     const shapeReadable = v.safeParse(syncedShapes.layout.schema, value).success
     const currentVersion = syncedShapes.layout.check(value).ok
     const newerVersion =
@@ -34,7 +38,7 @@ export function commitPulledItem(key: SyncedItemKey, value: unknown): Promise<Sa
       'v' in value &&
       Number.isSafeInteger(value.v)
     if (!shapeReadable || (!currentVersion && !newerVersion)) return Promise.resolve('refused')
-  } else if (!syncedShapes[key].check(value).ok) {
+  } else if (key !== 'layout' && !syncedShapes[key].check(value).ok) {
     return Promise.resolve('refused')
   }
   return queues[key].save(value)

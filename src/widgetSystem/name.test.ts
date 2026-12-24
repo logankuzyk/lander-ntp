@@ -1,7 +1,5 @@
 import { describe, expect, it } from 'vitest'
 
-import { EXAMPLE_SIZES } from '@/test/fixtures'
-
 import type { WidgetDefinition } from './definition'
 import { accessibleName } from './name'
 
@@ -11,7 +9,6 @@ type Options = { place: string }
 const example = (summary?: WidgetDefinition<Options>['summary']): WidgetDefinition<Options> => ({
   name: 'Example',
   options: [],
-  sizes: EXAMPLE_SIZES,
   summary,
   type: 'example',
   View: () => null,

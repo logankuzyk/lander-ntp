@@ -9,7 +9,7 @@ import { fontStack } from '@/settings/fonts'
  * the display font, picked from the toolbar. Not for `App` stories, which draw their own
  * wrapper and set the font from settings.
  *
- * The page no longer centres what is in `.app`: its Widgets sit on the Grid, in a box each.
+ * The page no longer centres what is in `.app`: its Widgets sit in Slots, in a box each.
  * The story is centred here, for a panel or a control that has no box. A Widget story adds its
  * box with `withBox`.
  */

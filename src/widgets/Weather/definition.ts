@@ -15,10 +15,13 @@ import { weatherSource } from '@/weather/weatherSource'
 import type { SourceQuery, WidgetDefinition, WidgetViewProps } from '@/widgetSystem/definition'
 import type { Need } from '@/widgetSystem/needs'
 
+import { effectiveUnit, type WeatherUnit } from './units'
 import { Weather } from './Weather'
 
 /** What a Weather keeps of its own. The 12/24-hour switch is the page's, not the Weather's. */
-export type WeatherOptions = Pick<WeatherSettings, 'fields' | 'followDevice' | 'place' | 'unit'>
+export type WeatherOptions = Pick<WeatherSettings, 'fields' | 'followDevice' | 'place'> & {
+  unit: WeatherUnit
+}
 
 /** The name of the place the reading is for: the one the View draws. */
 type PlaceName = string
@@ -82,11 +85,12 @@ const deviceLocation: Need<WeatherOptions> = {
  * until there is a place, such as before the device's position is known.
  */
 function useWeatherQuery(options: WeatherOptions): SourceQuery<Reading, PlaceName> {
-  const { followDevice, unit } = options
+  const { followDevice } = options
   const position = useDevicePosition(followDevice)
   const found: Place | null = followDevice
     ? position && { ...position, name: position.name ?? CURRENT_LOCATION }
     : options.place
+  const unit = effectiveUnit(options.unit, found)
   return {
     // Not drawn without a reading, which needs a place; the empty name is never read.
     context: found?.name ?? '',
@@ -107,6 +111,15 @@ const LABELS: Record<WeatherField, string> = {
 
 export const weatherDefinition: WidgetDefinition<WeatherOptions, Reading, PlaceName> = {
   credit: { href: 'https://open-meteo.com/', text: 'Weather data by Open-Meteo.com' },
+  details: ({ followDevice, place, unit }) => {
+    if (!followDevice && !place) return 'No place chosen'
+    // Where the device is is not known from the options, and nor is the unit used there.
+    const degrees =
+      followDevice && unit === 'automatic'
+        ? []
+        : [effectiveUnit(unit, place) === 'fahrenheit' ? '°F' : '°C']
+    return [followDevice ? CURRENT_LOCATION : place?.name, ...degrees].join(', ')
+  },
   // Loading and switched off say what the shared words do.
   messages: { failed: "Can't reach the forecast" },
   name: 'Weather',
@@ -128,11 +141,12 @@ export const weatherDefinition: WidgetDefinition<WeatherOptions, Reading, PlaceN
     },
     {
       choices: [
+        { label: 'Automatic', value: 'automatic' },
         { label: 'Celsius', value: 'celsius' },
         { label: 'Fahrenheit', value: 'fahrenheit' },
       ],
       control: 'choice',
-      default: DEFAULT_SETTINGS.weather.unit,
+      default: 'automatic',
       id: 'unit',
       label: 'Units',
     },
@@ -146,18 +160,6 @@ export const weatherDefinition: WidgetDefinition<WeatherOptions, Reading, PlaceN
     // Label and value are opposite: checked means hour12 is false, so a form inverts it.
     { control: 'switch', id: 'hour12', invert: true, label: '24-hour time', shared: 'hour12' },
   ],
-  // The smallest holds every line the options can turn on, and a Weather starts there for
-  // everyone (owner answer 1 on LR-19, over LR-16's 2 by 1). Measured in Storybook (LR-87), in all
-  // four fonts at 1440 by 900, 1366 by 768, 1280 by 720, 800 by 600, 600 by 700 and 390 by 800:
-  // at 2 by 2 all five lines fit across and down, with type of 20px (1440 by 900) to 13px (800 by
-  // 600); below that the Grid's cells are too small to read and the type shrinks to fit. The
-  // Weather fills any box, as big as fits across and down. It is nearly as wide as tall, so 4 by
-  // 3 is as much room as it can use on a desktop window; the fourth column helps on a narrow one.
-  sizes: {
-    largest: { h: 3, w: 4 },
-    smallest: { h: 2, w: 2 },
-    starting: () => ({ h: 2, w: 2 }),
-  },
   source: { source: weatherSource, useQuery: useWeatherQuery },
   // From the options alone, as following the device is: the name of the place it is at is
   // looked up later, and a name that changed when it arrived would be announced again.

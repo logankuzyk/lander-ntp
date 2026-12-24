@@ -1,10 +1,8 @@
 import { defineGuardedItem } from '@/storage/guard'
+import { syncedShapes } from '@/sync/shapes'
 
-import { checkLayout, isLayoutReadable, storedLayout } from './check'
-import type { Layout } from './types'
-
-/** The version of the Layout this code knows. */
-const LAYOUT_VERSION = 1
+import { checkLayout, isLayoutReadable, storedLayout } from './slots'
+import type { Layout } from './slots'
 
 // A Layout of a newer version is read for what it shows and never written over (see the guard).
 // So is a value with no shape to read: nothing in it can be told, and nothing may be lost.
@@ -19,7 +17,7 @@ const guarded = defineGuardedItem<Layout | null>({
     return storedLayout(layout)
   },
   unreadable: (raw) => !isLayoutReadable(raw),
-  version: LAYOUT_VERSION,
+  version: syncedShapes.layout.version,
 })
 
 /**
@@ -33,12 +31,14 @@ export const layoutItem = {
   key: guarded.key,
   /** The Layout, and whether a newer version wrote it, which makes it read-only. */
   read: guarded.read,
+  /** Remove an account Layout only while the stored item is readable by this version. */
+  removeValue: guarded.remove,
+  /** Store a Layout pulled from an account without restamping its version or dropping unknown data. */
+  setRemoteValue: (value: unknown): Promise<void> => guarded.writeRaw(value),
   /**
    * Throws a `NewerVersionError`, writing nothing, when the stored Layout is newer or cannot be
    * read.
    */
-  /** Store a Layout pulled from an account without restamping its version or dropping unknown data. */
-  setRemoteValue: (value: unknown): Promise<void> => guarded.writeRaw(value),
   setValue: (value: Layout | null): Promise<void> => guarded.write(value),
   watch: (callback: (value: Layout | null, newer?: boolean) => void): (() => void) =>
     guarded.watch((read) => (read ? callback(read.value, read.newer) : callback(null))),

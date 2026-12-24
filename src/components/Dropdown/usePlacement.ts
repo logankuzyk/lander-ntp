@@ -16,8 +16,8 @@ const ROOM_BELOW = 200
  */
 export function usePlacement(
   open: boolean,
-  anchor: RefObject<HTMLElement>,
-  menu: RefObject<HTMLElement>,
+  anchor: RefObject<HTMLElement | null>,
+  menu: RefObject<HTMLElement | null>,
   align: 'end' | 'fill',
   moved?: unknown,
 ) {

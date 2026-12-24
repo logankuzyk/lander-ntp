@@ -193,6 +193,9 @@ export function useBeside(target: CalloutTarget | undefined, watch: unknown) {
     observer.current = typeof ResizeObserver === 'undefined' ? null : new ResizeObserver(changed)
     const onResize = () => latest.current.place()
     window.addEventListener('resize', onResize)
+    // On the way down, as scrolling is not heard further up: a page that scrolls takes the target
+    // with it.
+    window.addEventListener('scroll', onResize, true)
     // Something appeared or went: the target, or a menu or popover to keep clear of. Not text
     // (the Clock's minute) or attributes, which are most of what the page does.
     const watcher = new MutationObserver(() => {
@@ -210,6 +213,7 @@ export function useBeside(target: CalloutTarget | undefined, watch: unknown) {
     watcher.observe(document.body, { childList: true, subtree: true })
     return () => {
       window.removeEventListener('resize', onResize)
+      window.removeEventListener('scroll', onResize, true)
       watcher.disconnect()
       observer.current?.disconnect()
       observer.current = null

@@ -39,11 +39,16 @@ export default defineConfig({
       mode === 'development' ? 'development' : 'production',
     )
     return {
-      description: 'A minimal new tab page featuring photography from logankuzyk.com.',
+      // The store text the owner approved. Chrome and Edge show it as the listing's summary, and
+      // Chrome allows 132 characters.
+      description:
+        'A beautiful, customizable new tab featuring original photography, flexible widgets, weather, bookmarks and more.',
       homepage_url: 'https://logankuzyk.com',
       name: 'Lander',
       // The account API is separate from photo and weather endpoints, which use CORS.
       optional_host_permissions: [accountHostPermission(serverUrl)],
+      // Asked from the Bookmarks Setup button.
+      optional_permissions: ['bookmarks'],
       permissions: ['storage'],
       ...(browser === 'firefox' && {
         browser_specific_settings: {

@@ -2,23 +2,35 @@ import { useEffect, useId, useMemo, useRef, useState } from 'preact/hooks'
 
 import type { AccountState } from '@/account/account'
 import { AccountSection } from '@/account/AccountSection'
+import { presentFavourites } from '@/backdrop/favourites'
+import { type Background, DEFAULT_BACKGROUND, displayKind } from '@/backdrop/storage'
+import { useFavourites } from '@/backdrop/useFavourites'
+import type { BookmarksPort } from '@/bookmarks/types'
 import { Callout } from '@/components/Callout/Callout'
+import { ColourPicker } from '@/components/ColourPicker/ColourPicker'
 import { MultiSelect } from '@/components/Dropdown/MultiSelect'
 import { READ_ONLY_UPDATE_NOTE } from '@/components/EditMode/copy'
-import { useEditMode } from '@/components/EditMode/useEditMode'
 import { CloseIcon } from '@/components/Popover/CloseIcon'
-import { useGrowOnScroll } from '@/components/Popover/useGrowOnScroll'
 import { usePopover } from '@/components/Popover/usePopover'
+import { Welcome } from '@/components/Welcome/Welcome'
 import type { SettingsStop } from '@/onboarding/callouts'
+import { COPY } from '@/onboarding/copy'
+import { NewMark } from '@/onboarding/NewMark'
+import { useSeen } from '@/onboarding/useSeen'
+import { useStrayPress } from '@/onboarding/useStrayPress'
+import { poolFor } from '@/photos/pool'
 import { FREQUENCIES, type Frequency, type PhotoSettings } from '@/photos/rotation'
 import type { Photo } from '@/photos/schema'
 import { availableTags } from '@/photos/tags'
 import { FONT_IDS, type FontId, FONTS } from '@/settings/fonts'
 import type { Settings } from '@/settings/schema'
+import type { StorageItemOptions } from '@/settings/useStorageItem'
 import { Choice } from '@/widgetSystem/controls/Choice'
 import { Switch } from '@/widgetSystem/controls/Switch'
 
 import { Gallery } from './Gallery'
+import { PermissionsSection, type PermissionState } from './PermissionsSection'
+import { WidgetsSection, type WidgetsSectionProps } from './WidgetsSection'
 
 const FREQUENCY_LABELS: Record<Frequency, string> = {
   '1h': 'Every hour',
@@ -38,26 +50,120 @@ const UPDATE_TO_CHANGE = READ_ONLY_UPDATE_NOTE
 /** The "Change photo" choice that pins the photo on screen. */
 const NEVER = 'never'
 
-/** The Clock and the Weather are set up on their widgets (edit mode), not here. */
 const SECTIONS = [
-  ['photos', 'Photos'],
-  ['account', 'Account'],
+  ['photos', 'Background'],
+  ['widgets', 'Widgets'],
   ['general', 'General'],
+  ['permissions', 'Permissions'],
+  ['account', 'Account'],
 ] as const
 
 export type SectionId = (typeof SECTIONS)[number][0]
 
 type PhotosSectionProps = {
+  background: Background
   currentId: string | null
+  onBackgroundChange: (background: Background) => void
   onChange: (settings: Settings) => void
+  onSelectPhoto: (id: string) => void
   photos: readonly Photo[]
+  saveOutcome?: StorageItemOptions
   settings: Settings
 }
 
-function PhotosSection({ currentId, onChange, photos, settings }: PhotosSectionProps) {
+type BackgroundSectionProps = {
+  background: Background
+  currentId: string | null
+  onChange: (background: Background) => void
+  onPreviewColour?: (colour: string | null) => void
+  onSelectPhoto: (id: string) => void
+  onSettingsChange: (settings: Settings) => void
+  photos: readonly Photo[]
+  saveOutcome?: StorageItemOptions
+  settings: Settings
+}
+
+function BackgroundSection({
+  background,
+  currentId,
+  onChange,
+  onPreviewColour,
+  onSelectPhoto,
+  onSettingsChange,
+  photos,
+  saveOutcome,
+  settings,
+}: BackgroundSectionProps) {
+  const colourMode = displayKind(background) === 'colour'
+
+  return (
+    <>
+      <section>
+        <Choice<'colour' | 'photo'>
+          choices={[
+            { label: 'Photo', value: 'photo' },
+            { label: 'Colour', value: 'colour' },
+          ]}
+          label="Background"
+          onChange={(kind) => {
+            onPreviewColour?.(null)
+            onChange({
+              ...background,
+              colour: background.colour || DEFAULT_BACKGROUND.colour,
+              kind,
+            })
+          }}
+          value={displayKind(background)}
+        />
+      </section>
+      {colourMode ? (
+        <ColourPicker
+          label="Background colour"
+          onChange={(colour) => onChange({ ...background, colour })}
+          onPreview={onPreviewColour}
+          value={background.colour}
+        />
+      ) : (
+        <PhotosSection
+          background={background}
+          currentId={currentId}
+          onBackgroundChange={onChange}
+          onChange={onSettingsChange}
+          onSelectPhoto={onSelectPhoto}
+          photos={photos}
+          saveOutcome={saveOutcome}
+          settings={settings}
+        />
+      )}
+    </>
+  )
+}
+
+function PhotosSection({
+  background,
+  currentId,
+  onBackgroundChange,
+  onChange,
+  onSelectPhoto,
+  photos,
+  saveOutcome,
+  settings,
+}: PhotosSectionProps) {
   const cycling = settings.photos
   const pinned = cycling.mode === 'pinned'
   const tags = useMemo(() => availableTags(photos), [photos])
+  const favourites = useFavourites(saveOutcome)
+  const fallback = photos.length === 1 && photos[0]?.id === 'fallback'
+  const hasFavourite = fallback
+    ? favourites.value.ids.length > 0
+    : presentFavourites(favourites.value.ids, photos).length > 0
+  const pool = poolFor({
+    favourites: favourites.value.ids,
+    favouritesOnly: background.favouritesOnly,
+    photos,
+    tags: cycling.tags,
+  })
+  const favouritesGone = favourites.loaded && pool.favouritesGone
 
   const tagsLabel = useId()
 
@@ -81,8 +187,8 @@ function PhotosSection({ currentId, onChange, photos, settings }: PhotosSectionP
           }
           value={pinned ? NEVER : cycling.frequency}
         />
-        {/* Only while cycling. The tags are kept while a photo is pinned, for when it resumes. */}
-        {!pinned && tags.length > 0 && (
+        {/* Tags are kept while a photo is held with Never, for when cycling resumes. */}
+        {!pinned && !background.favouritesOnly && tags.length > 0 && (
           <div class="settings__row settings__row--wrap">
             <span id={tagsLabel}>Tags</span>
             <MultiSelect
@@ -96,10 +202,26 @@ function PhotosSection({ currentId, onChange, photos, settings }: PhotosSectionP
         )}
         {pinned && (
           <p class="settings__note">
-            Keeping this photo.{' '}
+            This photo is held.{' '}
             <button class="settings__link" onClick={() => update({ mode: 'cycle' })} type="button">
               Resume cycling
             </button>
+          </p>
+        )}
+        <Switch
+          checked={background.favouritesOnly}
+          disabled={!favourites.loaded || (!hasFavourite && !background.favouritesOnly)}
+          label="Favourites only"
+          onChange={(favouritesOnly) => onBackgroundChange({ ...background, favouritesOnly })}
+        />
+        {!hasFavourite && !background.favouritesOnly && favourites.loaded && (
+          <p class="settings__note">Mark photos with the heart to use this.</p>
+        )}
+        {favouritesGone && (
+          <p class="settings__note">
+            {pool.source === 'tags'
+              ? 'None of your favourites are on the site right now, so photos matching your selected Tags are cycled.'
+              : 'None of your favourites are on the site right now, so every photo is cycled.'}
           </p>
         )}
         <Switch
@@ -116,8 +238,9 @@ function PhotosSection({ currentId, onChange, photos, settings }: PhotosSectionP
           initialTag={cycling.tags.length === 1 ? (cycling.tags[0] ?? null) : null}
           // Remounted when the cycled tags change, so the filter follows them.
           key={cycling.tags.join(' ')}
-          onSelect={(id) => update({ mode: 'pinned', pinnedId: id })}
+          onSelect={onSelectPhoto}
           photos={photos}
+          saveOutcome={saveOutcome}
         />
       )}
     </>
@@ -128,6 +251,7 @@ type SectionProps = {
   onChange: (settings: Settings) => void
   settings: Settings
 }
+
 function GeneralSection({ onChange, settings }: SectionProps) {
   return (
     <section>
@@ -138,33 +262,6 @@ function GeneralSection({ onChange, settings }: SectionProps) {
         value={settings.font}
       />
     </section>
-  )
-}
-
-/**
- * Where the Clock's and the Weather's options went. The button is the Bottom bar's Edit button
- * from here: it closes the panel and enters edit mode, where every widget has its Options. It
- * changes no setting, so it sits outside the fieldset that a newer version's settings turn off.
- */
-function EditPointer({ onClose }: { onClose: () => void }) {
-  const { enter } = useEditMode()
-
-  return (
-    <p class="settings__note settings__edit">
-      Clock and Weather options are on the widgets now.{' '}
-      <button
-        class="settings__link"
-        onClick={() => {
-          enter()
-          // The panel is about to go, with focus in it; the page's button reads Done now.
-          document.querySelector<HTMLElement>('[data-edit-toggle]')?.focus()
-          onClose()
-        }}
-        type="button"
-      >
-        Edit
-      </button>
-    </p>
   )
 }
 
@@ -197,11 +294,21 @@ type SettingsPanelProps = {
     error?: string
     state?: AccountState
   }
+  background?: Background
+  backgroundLoaded?: boolean
+  backgroundReadOnly?: boolean
   currentId: string | null
   /** The section to open on, when there is no tour to say. */
   initialSection?: SectionId
+  onBackgroundChange?: (background: Background) => void
   onChange: (settings: Settings) => void
   onClose: () => void
+  onPreviewColour?: (colour: string | null) => void
+  onSelectPhoto?: (id: string) => void
+  permissionsBookmarks?: BookmarksPort
+  permissionsConsentState?: boolean
+  permissionsFirefox?: boolean
+  permissionsLocationState?: PermissionState
   /** Every photo in the manifest, for the gallery. */
   photos: readonly Photo[]
   /**
@@ -209,32 +316,51 @@ type SettingsPanelProps = {
    * this one saved over them: they can be looked at and not changed.
    */
   readOnly?: boolean
+  saveOutcome?: StorageItemOptions
   settings: Settings
   /** Stops to walk through, one note beside the panel at a time; see onboarding/callouts. */
   tour?: readonly SettingsStop[]
+  /** As for `PageTour`: whether a stray press asks before ending the tour. */
+  tourAsks?: boolean
   /**
    * Where the tour is on the page before it comes here: the stops already shown, and how many
    * there are in all, so that the first stop here reads "6 of 7" and not "1 of 2". Without it
    * the panel's stops are counted alone.
    */
   tourProgress?: { before: number; total: number }
+  /** The Widgets on the page, for their section. */
+  widgets?: WidgetsSectionProps
 }
 
 /** Settings, in the popover corner above the controls. Opened with the gear button. */
 export function SettingsPanel({
   accountPreview,
+  background = DEFAULT_BACKGROUND,
+  backgroundLoaded = true,
+  backgroundReadOnly = false,
   currentId,
   initialSection = 'photos',
+  onBackgroundChange = () => {},
   onChange,
   onClose,
+  onPreviewColour,
+  onSelectPhoto = () => {},
+  permissionsBookmarks,
+  permissionsConsentState,
+  permissionsFirefox,
+  permissionsLocationState,
   photos,
   readOnly = false,
+  saveOutcome,
   settings,
   tour = [],
+  tourAsks = true,
   tourProgress,
+  widgets,
 }: SettingsPanelProps) {
   const known = useKnownTags(settings, photos)
   const readOnlyId = useId()
+  const { markSeen: markPhotosSeen, seen: photosSeen } = useSeen('photos')
   // Carrying on from the tour on the page, focus is on the note's button, where the last stop had
   // it, and not on Close, which one more Enter would press.
   const carryingOn = tourProgress !== undefined && tour.length > 0
@@ -244,8 +370,27 @@ export function SettingsPanel({
   const [section, setSection] = useState<SectionId>(tour[0]?.section ?? initialSection)
   // Where the tour has got to; null when there is none, or once it is over.
   const [step, setStep] = useState<number | null>(tour.length > 0 ? 0 : null)
+  const [asking, setAsking] = useState(false)
+  const leaveAnswer = useRef<'leave' | 'stay' | null>(null)
   const stop = step === null ? undefined : tour[step]
-  const resetGrowth = useGrowOnScroll(container, body)
+  // These sections are not the settings': whether they can be changed is not up to who wrote those.
+  const isOwn = section === 'permissions' || section === 'widgets' || section === 'account'
+  useEffect(() => {
+    if (asking || !leaveAnswer.current) return
+    const choice = leaveAnswer.current
+    leaveAnswer.current = null
+    if (choice === 'stay') {
+      document.querySelector<HTMLElement>('.settings .callout__action')?.focus()
+    } else {
+      close.current?.focus()
+      setStep(null)
+    }
+  }, [asking, close])
+  useStrayPress(
+    tourAsks && carryingOn && stop !== undefined,
+    () => container.current,
+    () => setAsking(true),
+  )
   useEffect(() => {
     if (carryingOn) container.current?.querySelector<HTMLElement>('.callout__action')?.focus()
     // Once, as it opens.
@@ -256,15 +401,19 @@ export function SettingsPanel({
   // has a stop for moves it there.
   const show = (id: SectionId) => {
     setSection(id)
-    resetGrowth()
+    if (body.current) body.current.scrollTop = 0
     const index = tour.findIndex((callout) => callout.section === id)
     if (index !== -1) setStep((at) => (at === null ? null : index))
   }
 
+  useEffect(() => {
+    if (section === 'photos' && photosSeen === false) void markPhotosSeen()
+  }, [section, photosSeen, markPhotosSeen])
+
   // The tour ends with Done, or Dismiss: focus was on the note's button, which goes, so it goes to
   // the panel's Close button and not the page behind it.
   const endTour = () => {
-    if (document.activeElement?.closest('.callout')) close.current?.focus()
+    if (document.activeElement?.closest('.callout, .welcome')) close.current?.focus()
     setStep(null)
   }
 
@@ -294,19 +443,19 @@ export function SettingsPanel({
   }
 
   return (
-    <aside aria-label="Settings" class="popover settings" ref={container} role="dialog">
+    <div aria-label="Settings" class="popover settings" ref={container} role="dialog">
       {/* Inside the panel, so a press on it isn't a click outside. */}
       {stop && step !== null && (
         <Callout
           action={
             nextStop
               ? {
-                  label: 'Next',
+                  label: COPY['tour.next'],
                   onClick: () => {
                     if (latestSection.current === section) show(nextStop.section)
                   },
                 }
-              : { label: 'Done', onClick: endTour }
+              : { label: COPY['tour.done'], onClick: endTour }
           }
           body={stop.body}
           class="callout--tour"
@@ -328,7 +477,7 @@ export function SettingsPanel({
         </button>
       </header>
 
-      {readOnly && (
+      {readOnly && !isOwn && (
         <p class="settings__note settings__readonly" id={readOnlyId}>
           {UPDATE_TO_CHANGE}
         </p>
@@ -353,6 +502,7 @@ export function SettingsPanel({
               type="button"
             >
               {label}
+              {id === 'photos' && photosSeen === false && <NewMark />}
             </button>
           ))}
         </div>
@@ -364,32 +514,77 @@ export function SettingsPanel({
           ref={body}
           role="tabpanel"
         >
-          <fieldset
-            aria-describedby={readOnly ? readOnlyId : undefined}
-            class="settings__fieldset"
-            disabled={readOnly}
-          >
-            {section === 'photos' && (
-              <PhotosSection
-                currentId={currentId}
-                onChange={onChange}
-                photos={photos}
-                settings={known}
-              />
-            )}
-            {section === 'account' && (
-              <AccountSection
-                codeSentInitially={accountPreview?.codeSent}
-                deleteOpenInitially={accountPreview?.deleteOpen}
-                errorInitially={accountPreview?.error}
-                stateOverride={accountPreview?.state}
-              />
-            )}
-            {section === 'general' && <GeneralSection onChange={onChange} settings={known} />}
-          </fieldset>
-          {section === 'general' && <EditPointer onClose={onClose} />}
+          {/* Switches every control in the section off at once; the tabs stay, to look around. */}
+          {section === 'photos' && backgroundReadOnly && !readOnly && (
+            <p class="settings__note settings__readonly" id={readOnlyId}>
+              {UPDATE_TO_CHANGE}
+            </p>
+          )}
+          {section === 'widgets' && widgets && (
+            <div class="settings__widgets">
+              <WidgetsSection {...widgets} />
+            </div>
+          )}
+          {section === 'permissions' && (
+            <PermissionsSection
+              bookmarks={permissionsBookmarks}
+              consentState={permissionsConsentState}
+              firefox={permissionsFirefox}
+              locationState={permissionsLocationState}
+            />
+          )}
+          {section === 'account' && (
+            <AccountSection
+              codeSentInitially={accountPreview?.codeSent}
+              deleteOpenInitially={accountPreview?.deleteOpen}
+              errorInitially={accountPreview?.error}
+              stateOverride={accountPreview?.state}
+            />
+          )}
+          {!isOwn && (
+            <fieldset
+              aria-describedby={
+                readOnly || (section === 'photos' && backgroundReadOnly) ? readOnlyId : undefined
+              }
+              class="settings__fieldset"
+              disabled={
+                readOnly || (section === 'photos' && (backgroundReadOnly || !backgroundLoaded))
+              }
+            >
+              {section === 'photos' && (
+                <BackgroundSection
+                  background={background}
+                  currentId={currentId}
+                  onChange={(next) => {
+                    if (backgroundLoaded) onBackgroundChange(next)
+                  }}
+                  onPreviewColour={onPreviewColour}
+                  onSelectPhoto={onSelectPhoto}
+                  onSettingsChange={onChange}
+                  photos={photos}
+                  saveOutcome={saveOutcome}
+                  settings={known}
+                />
+              )}
+              {section === 'general' && <GeneralSection onChange={onChange} settings={known} />}
+            </fieldset>
+          )}
         </div>
       </div>
-    </aside>
+      {asking && (
+        <Welcome
+          tourLeave={{
+            onLeave: () => {
+              leaveAnswer.current = 'leave'
+              setAsking(false)
+            },
+            onStay: () => {
+              leaveAnswer.current = 'stay'
+              setAsking(false)
+            },
+          }}
+        />
+      )}
+    </div>
   )
 }

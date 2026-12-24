@@ -1,6 +1,7 @@
 import { describe, expect, it, vi } from 'vitest'
 import { storage } from 'wxt/utils/storage'
 
+import { MARKS } from './callouts'
 import { recordInstall } from './install'
 import { onboardingItem, pendingItem } from './storage'
 
@@ -20,7 +21,7 @@ describe('recordInstall', () => {
 
     // Kept back until the welcome is answered (see pendingItem), then synced.
     expect(await pendingItem.getValue()).toEqual({
-      dismissed: ['first', 'second'],
+      dismissed: ['first', 'second', ...MARKS],
       welcomed: false,
     })
   })

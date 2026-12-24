@@ -1,6 +1,8 @@
 import { DatabaseSync } from 'node:sqlite'
 import { afterEach, describe, expect, it } from 'vitest'
 
+import { SYNC_LAYOUT } from '@/sync/shapes/fixtures.js'
+
 import { SettingsStore } from './settingsStore.js'
 
 const databases: DatabaseSync[] = []
@@ -18,6 +20,15 @@ afterEach(() => {
 })
 
 describe('SettingsStore', () => {
+  it('round trips a 0.3.0 Layout unchanged', () => {
+    const store = makeStore()
+    expect(store.put('account-a', 'layout', SYNC_LAYOUT)).toMatchObject({
+      changed: true,
+      saved: { v: 2, value: SYNC_LAYOUT },
+    })
+    expect(store.get('account-a').items.layout).toEqual({ v: 2, value: SYNC_LAYOUT })
+  })
+
   it('keeps a 0.2.3 settings document for its account', () => {
     const store = makeStore()
     const settings = {
@@ -113,6 +124,14 @@ describe('SettingsStore', () => {
     })
     expect(store.put('account-a', 'layout', { v: 1, widgets: [] })).toBe('older_version')
     expect(store.get('account-a').items.layout).toEqual({ v: 2, value: { v: 2, widgets: [] } })
+  })
+
+  it('keeps an opaque newer Layout unchanged until the server understands it', () => {
+    const store = makeStore()
+    const future = { future: true, v: 3, widgets: [] }
+    expect(store.put('account-a', 'layout', future)).toMatchObject({ changed: true })
+    expect(store.put('account-a', 'layout', { ...future, future: false })).toBe('older_version')
+    expect(store.get('account-a').items.layout).toEqual({ v: 3, value: future })
   })
 
   it('updates account activity at most once an hour', () => {

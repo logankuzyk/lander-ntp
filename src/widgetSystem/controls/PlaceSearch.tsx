@@ -156,6 +156,8 @@ export function PlaceSearch({
             autocomplete="off"
             class="settings__input"
             disabled={disabled}
+            // No datalist: the suggestions are our own. Preact types a search combobox as needing one.
+            list={undefined}
             onBlur={close}
             onClick={() => {
               if (!disabled) setOpen(true)

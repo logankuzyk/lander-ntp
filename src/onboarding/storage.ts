@@ -1,7 +1,8 @@
 import * as v from 'valibot'
 import { storage } from 'wxt/utils/storage'
 
-import { hasNewerVersion, syncedShapes } from '@/sync/shapes'
+import { defineGuardedItem, NewerVersionError } from '@/storage/guard'
+import { syncedShapes } from '@/sync/shapes'
 
 export type Onboarding = {
   /** Ids of the news callouts that have been seen off, or never needed showing; see ./callouts. */
@@ -17,7 +18,12 @@ const current = (value: unknown): Onboarding | null => {
   return result.success ? (result.output as Onboarding) : null
 }
 
-const stored = storage.defineItem<Onboarding | null>('sync:onboarding', { fallback: null })
+const stored = defineGuardedItem<Onboarding | null>({
+  check: current,
+  fallback: null,
+  key: 'sync:onboarding',
+  version: syncedShapes.onboarding.version,
+})
 
 /**
  * A new install's record until the welcome is answered. Kept on this device: at install the
@@ -36,11 +42,15 @@ export const pendingItem = storage.defineItem<Onboarding | null>('local:onboardi
 export const onboardingItem = {
   fallback: null,
   getValue: async (): Promise<Onboarding | null> =>
-    current(await stored.getValue()) ?? current(await pendingItem.getValue()),
+    (await stored.read()).value ?? current(await pendingItem.getValue()),
+  /** Account pulls use the guard directly so a refusal is reported to the sync client. */
+  setRemoteValue: (value: unknown): Promise<void> => stored.writeRaw(value),
   setValue: async (value: Onboarding | null): Promise<void> => {
-    const existing = await stored.getValue()
-    if (hasNewerVersion(existing, syncedShapes.onboarding.version)) return
-    await stored.setValue(value)
+    try {
+      await stored.write(value)
+    } catch (error) {
+      if (!(error instanceof NewerVersionError)) throw error
+    }
   },
   watch: (callback: (value: Onboarding | null) => void): (() => void) => {
     const notify = () => void onboardingItem.getValue().then(callback)

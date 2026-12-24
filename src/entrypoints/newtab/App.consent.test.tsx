@@ -1,11 +1,15 @@
-import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/preact'
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/preact'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { browser } from 'wxt/browser'
 import { fakeBrowser } from 'wxt/testing/fake-browser'
 
 import { DEFAULT_SETTINGS } from '@/settings/schema'
 import { settingsItem } from '@/settings/storage'
+import { makePlace, makeWeather } from '@/test/fixtures'
 import { device, permissionEvents } from '@/test/permissions'
+import { devicePosition } from '@/weather/deviceLocation'
+import { cacheKey } from '@/weather/openMeteo'
+import { weatherSource } from '@/weather/weatherSource'
 
 import { App } from './App'
 
@@ -14,15 +18,12 @@ import { App } from './App'
 // another way into the place search, so it is held back too, and says why.
 
 const clock = {
-  col: 5,
-  h: 2,
   id: 'clock0aa',
   options: { showDate: false, showSeconds: false },
-  row: 4,
+  slot: 'middle-centre',
   type: 'clock',
-  w: 4,
 }
-const weather = { col: 11, h: 2, id: 'weather1', options: {}, row: 1, type: 'weather', w: 2 }
+const weather = { id: 'weather1', options: {}, slot: 'top-right', type: 'weather' }
 
 const VICTORIA = {
   admin1: 'British Columbia',
@@ -48,8 +49,8 @@ function network() {
 function firefox(agreed: boolean) {
   vi.stubEnv('BROWSER', 'firefox')
   const state = { agreed }
-  vi.spyOn(browser.permissions, 'contains').mockImplementation((() =>
-    Promise.resolve(state.agreed)) as never)
+  vi.spyOn(browser.permissions, 'contains').mockImplementation(((details: unknown) =>
+    Promise.resolve(JSON.stringify(details).includes('locationInfo') && state.agreed)) as never)
   const request = vi.spyOn(browser.permissions, 'request').mockImplementation((() => {
     state.agreed = true
     return Promise.resolve(true)
@@ -60,7 +61,7 @@ function firefox(agreed: boolean) {
 /** The page with a Weather that has no place, in edit mode, with its options open. */
 async function withOptionsOpen() {
   await settingsItem.setValue({ ...DEFAULT_SETTINGS, v: 1 })
-  await fakeBrowser.storage.sync.set({ layout: { v: 1, widgets: [clock, weather] } })
+  await fakeBrowser.storage.sync.set({ layout: { v: 2, widgets: [clock, weather] } })
   render(<App />)
   await screen.findByRole('group', { name: 'Weather' })
   fireEvent.click(screen.getByRole('button', { name: 'Edit' }))
@@ -81,9 +82,12 @@ let here: ReturnType<typeof device>
 beforeEach(() => {
   fetch = network()
   here = device('granted')
+  permissionEvents()
 })
 
 afterEach(() => {
+  act(cleanup)
+  vi.useRealTimers()
   vi.unstubAllGlobals()
   vi.unstubAllEnvs()
   vi.restoreAllMocks()
@@ -208,7 +212,7 @@ describe('where focus goes when the options open at the place, on Firefox', () =
   it('is the place search after the Weather’s own "Choose a place" button is pressed', async () => {
     firefox(true)
     await settingsItem.setValue({ ...DEFAULT_SETTINGS, v: 1 })
-    await fakeBrowser.storage.sync.set({ layout: { v: 1, widgets: [clock, weather] } })
+    await fakeBrowser.storage.sync.set({ layout: { v: 2, widgets: [clock, weather] } })
     render(<App />)
 
     fireEvent.click(await screen.findByRole('button', { name: 'Weather, Choose a place' }))
@@ -221,7 +225,7 @@ describe('where focus goes when the options open at the place, on Firefox', () =
   it('is the place search after "Allow sending your place" is pressed and the place is next', async () => {
     firefox(false)
     await settingsItem.setValue({ ...DEFAULT_SETTINGS, v: 1 })
-    await fakeBrowser.storage.sync.set({ layout: { v: 1, widgets: [clock, weather] } })
+    await fakeBrowser.storage.sync.set({ layout: { v: 2, widgets: [clock, weather] } })
     render(<App />)
 
     fireEvent.click(
@@ -257,7 +261,7 @@ describe('the settings panel before the user has agreed to send a place, on Fire
     const { request } = firefox(false)
     await syncedOn(place)
     render(<App />)
-    await waitFor(() => expect(document.querySelector('.grid')).not.toBeNull())
+    await waitFor(() => expect(document.querySelector('.slots')).not.toBeNull())
     fireEvent.click(screen.getByRole('button', { name: 'Settings' }))
     const panel = await screen.findByRole('dialog', { name: 'Settings' })
 
@@ -282,5 +286,54 @@ describe('the settings panel before the user has agreed to send a place, on Fire
     expect(here.getCurrentPosition).not.toHaveBeenCalled()
     // And nothing in the panel asks for the agreement either: that is the widget's button.
     expect(request).not.toHaveBeenCalled()
+  })
+
+  it('revoking consent removes Weather and stops forecast and position refreshes', async () => {
+    const { state } = firefox(true)
+    const events = permissionEvents()
+    const place = makePlace()
+    await settingsItem.setValue({ ...DEFAULT_SETTINGS, v: 1 })
+    await fakeBrowser.storage.sync.set({
+      layout: {
+        v: 2,
+        widgets: [clock, { ...weather, options: { followDevice: true, unit: 'celsius' } }],
+      },
+    })
+    await devicePosition.setValue({
+      latitude: place.latitude,
+      longitude: place.longitude,
+      name: place.name,
+    })
+    await weatherSource.cache.set(cacheKey(place, 'celsius'), {
+      data: makeWeather(),
+      fetchedAt: Date.now(),
+    })
+    const { container } = render(<App />)
+    await waitFor(() => expect(container.querySelector('.weather')).not.toBeNull())
+    const positionCalls = here.getCurrentPosition.mock.calls.length
+    const sentCalls = () =>
+      fetch.mock.calls.filter(([url]) => /open-meteo|api-bdc/i.test(String(url))).length
+    const initialSentCalls = sentCalls()
+
+    fireEvent.click(screen.getByRole('button', { name: 'Settings' }))
+    const panel = await screen.findByRole('dialog', { name: 'Settings' })
+    fireEvent.click(within(panel).getByRole('tab', { name: 'Permissions' }))
+    vi.spyOn(browser.permissions, 'remove').mockImplementation(async () => {
+      state.agreed = false
+      events.fire('onRemoved')
+      return true as never
+    })
+    fireEvent.click(await within(panel).findByRole('button', { name: 'Revoke Weather place' }))
+
+    expect(
+      await screen.findByRole('button', { name: 'Weather, Allow sending your place' }),
+    ).toBeTruthy()
+    expect(container.querySelector('.weather')).toBeNull()
+    vi.useFakeTimers()
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(60 * 60 * 1000)
+    })
+    expect(here.getCurrentPosition).toHaveBeenCalledTimes(positionCalls)
+    expect(sentCalls()).toBe(initialSentCalls)
   })
 })

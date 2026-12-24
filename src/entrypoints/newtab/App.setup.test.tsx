@@ -1,11 +1,14 @@
-import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/preact'
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/preact'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { browser } from 'wxt/browser'
 import { fakeBrowser } from 'wxt/testing/fake-browser'
 
+import type { Slot } from '@/layout/slots'
 import { DEFAULT_SETTINGS, type Settings } from '@/settings/schema'
 import { settingsItem } from '@/settings/storage'
 import { makePlace, makeWeather } from '@/test/fixtures'
 import { device } from '@/test/permissions'
+import { permissionEvents } from '@/test/permissions'
 import { cacheKey } from '@/weather/openMeteo'
 import { weatherSource } from '@/weather/weatherSource'
 import { weatherDefinition, type WeatherOptions } from '@/widgets/Weather/definition'
@@ -19,34 +22,28 @@ const SETTINGS: Settings = { ...DEFAULT_SETTINGS, v: 1 }
 const BUTTON = 'Weather, Choose a place'
 
 const clock = {
-  col: 5,
-  h: 2,
   id: 'clock0aa',
   options: { showDate: false, showSeconds: false },
-  row: 4,
+  slot: 'middle-centre',
   type: 'clock',
-  w: 4,
 }
 
 /** A Weather with no place: what the Add menu stores, and an update's Weather that had none. */
-const weather = (id: string, col: number, options: Record<string, unknown> = {}) => ({
-  col,
-  h: 2,
+const weather = (id: string, slot: Slot, options: Record<string, unknown> = {}) => ({
   id,
   options,
-  row: 1,
+  slot,
   type: 'weather',
-  w: 2,
 })
 
-const NO_PLACE = { v: 1, widgets: [clock, weather('weather1', 11)] }
+const NO_PLACE = { v: 2, widgets: [clock, weather('weather1', 'top-right')] }
 
 /** Draws the page, past its first load, with `layout` stored. */
 async function drawn(layout: unknown = NO_PLACE) {
   await settingsItem.setValue(SETTINGS)
   await fakeBrowser.storage.sync.set({ layout })
   const view = render(<App />)
-  await waitFor(() => expect(view.container.querySelector('.grid')).not.toBeNull())
+  await waitFor(() => expect(view.container.querySelector('.slots')).not.toBeNull())
   return view
 }
 
@@ -112,12 +109,84 @@ beforeEach(() => {
 })
 
 afterEach(() => {
+  act(cleanup)
   vi.restoreAllMocks()
   vi.unstubAllGlobals()
   document.documentElement.removeAttribute('style')
 })
 
 describe('App, the setup button', () => {
+  it('returns a revoked Bookmarks Widget to Setup without reloading the page', async () => {
+    const events = permissionEvents()
+    let granted = true
+    const tree = [
+      {
+        children: [
+          {
+            children: [{ id: 'one', title: 'One bookmark', url: 'https://example.com/one' }],
+            folderType: 'bookmarks-bar',
+            id: 'bar',
+            title: 'Bookmarks bar',
+          },
+        ],
+        id: 'root',
+        title: '',
+      },
+    ]
+    vi.spyOn(browser.permissions, 'contains').mockImplementation(async (details) =>
+      JSON.stringify(details).includes('bookmarks') ? granted : false,
+    )
+    vi.spyOn(browser.permissions, 'remove').mockImplementation(async (details) => {
+      granted = false
+      events.fire('onRemoved')
+      return JSON.stringify(details).includes('bookmarks') as never
+    })
+    vi.spyOn(browser.bookmarks, 'getTree').mockResolvedValue(tree as never)
+    vi.spyOn(browser.bookmarks, 'getSubTree').mockImplementation(
+      async (id) => tree[0]?.children?.filter((node) => node.id === id) as never,
+    )
+    for (const name of [
+      'onChanged',
+      'onChildrenReordered',
+      'onCreated',
+      'onImportBegan',
+      'onImportEnded',
+      'onMoved',
+      'onRemoved',
+    ] as const) {
+      vi.spyOn(browser.bookmarks[name], 'addListener').mockImplementation(() => {})
+      vi.spyOn(browser.bookmarks[name], 'removeListener').mockImplementation(() => {})
+    }
+    await settingsItem.setValue(SETTINGS)
+    await fakeBrowser.storage.sync.set({
+      layout: {
+        v: 2,
+        widgets: [
+          clock,
+          {
+            id: 'bookmarks1',
+            options: { folder: 'bar', openInNewTab: false, showFolderName: true },
+            slot: 'top-left',
+            type: 'bookmarks',
+          },
+        ],
+      },
+    })
+    const { container } = render(<App />)
+    await screen.findByText('One bookmark')
+
+    fireEvent.click(screen.getByRole('button', { name: 'Settings' }))
+    const panel = await screen.findByRole('dialog', { name: 'Settings' })
+    fireEvent.click(within(panel).getByRole('tab', { name: 'Permissions' }))
+    fireEvent.click(await within(panel).findByRole('button', { name: 'Revoke Bookmarks' }))
+
+    expect(
+      await screen.findByRole('button', { name: 'Bookmarks, Allow access to bookmarks' }),
+    ).toBeTruthy()
+    expect(container.querySelector('.bookmarks')).toBeNull()
+    expect(screen.queryByText('One bookmark')).toBeNull()
+  })
+
   describe('what the page draws', () => {
     it('gives a Weather with no place a button saying so, outside edit mode, and no Options button', async () => {
       await drawn()
@@ -141,8 +210,8 @@ describe('App, the setup button', () => {
         fetchedAt: Date.now(),
       })
       const { container } = await drawn({
-        v: 1,
-        widgets: [clock, weather('weather1', 11, { place, unit: 'celsius' })],
+        v: 2,
+        widgets: [clock, weather('weather1', 'top-right', { place, unit: 'celsius' })],
       })
 
       await waitFor(() => expect(container.querySelector('.weather')).not.toBeNull())
@@ -152,8 +221,8 @@ describe('App, the setup button', () => {
     it('gives a Weather that follows the device no button where the browser lets the page have its location', async () => {
       device('granted')
       const { container } = await drawn({
-        v: 1,
-        widgets: [clock, weather('weather1', 11, { followDevice: true })],
+        v: 2,
+        widgets: [clock, weather('weather1', 'top-right', { followDevice: true })],
       })
       await settled()
 
@@ -163,8 +232,8 @@ describe('App, the setup button', () => {
     it('gives a Weather that follows the device a button for the location where the browser has not', async () => {
       device('prompt')
       await drawn({
-        v: 1,
-        widgets: [clock, weather('weather1', 11, { followDevice: true })],
+        v: 2,
+        widgets: [clock, weather('weather1', 'top-right', { followDevice: true })],
       })
 
       expect(await screen.findByRole('button', { name: 'Weather, Allow location' })).toBeTruthy()
@@ -243,7 +312,10 @@ describe('App, the setup button', () => {
     })
 
     it('moves the popover from one Weather to the other when the other’s button is pressed', async () => {
-      await drawn({ v: 1, widgets: [clock, weather('weather1', 11), weather('weather2', 1)] })
+      await drawn({
+        v: 2,
+        widgets: [clock, weather('weather1', 'top-right'), weather('weather2', 'top-left')],
+      })
       const [first, second] = screen.getAllByRole('button', { name: BUTTON })
       press(first!)
       expect(screen.getAllByRole('dialog')).toHaveLength(1)
@@ -427,7 +499,7 @@ describe('App, the setup button', () => {
       press(setup())
 
       await act(async () => {
-        await fakeBrowser.storage.sync.set({ layout: { v: 1, widgets: [clock] } })
+        await fakeBrowser.storage.sync.set({ layout: { v: 2, widgets: [clock] } })
       })
       await waitFor(() => expect(popover()).toBeNull())
     })
@@ -502,8 +574,8 @@ describe('App, the setup button', () => {
         fetchedAt: Date.now(),
       })
       await drawn({
-        v: 1,
-        widgets: [clock, weather('weather1', 11, { place, unit: 'celsius' })],
+        v: 2,
+        widgets: [clock, weather('weather1', 'top-right', { place, unit: 'celsius' })],
       })
 
       fireEvent.click(allowButton())

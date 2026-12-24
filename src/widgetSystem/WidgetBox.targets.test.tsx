@@ -2,18 +2,21 @@ import { fireEvent, render, screen } from '@testing-library/preact'
 import { describe, expect, it, vi } from 'vitest'
 
 import { EditModeProvider, useEditMode } from '@/components/EditMode/useEditMode'
-import { checkLayout } from '@/layout/check'
+import { checkLayout } from '@/layout/slots'
 import { clockDefinition } from '@/widgets/Clock/definition'
 
 import { OptionsPopoverProvider } from './useOptionsPopover'
 import { WidgetBox } from './WidgetBox'
 
-const RECT = { col: 5, h: 2, row: 4, w: 4 }
-
 describe('WidgetBox, for a callout', () => {
   it('names its box for the Widget’s type, to point at', () => {
     const { container } = render(
-      <WidgetBox definition={clockDefinition} options={{}} page={{ hour12: false }} rect={RECT} />,
+      <WidgetBox
+        definition={clockDefinition}
+        options={{}}
+        page={{ hour12: false }}
+        slot="middle-centre"
+      />,
     )
 
     expect(container.querySelector('.widget-box')?.getAttribute('data-callout-target')).toBe(
@@ -28,7 +31,7 @@ describe('WidgetBox, for a callout', () => {
         <Edit />
         <OptionsPopoverProvider
           commit={vi.fn()}
-          layout={checkLayout({ v: 1, widgets: [] })}
+          layout={checkLayout({ v: 2, widgets: [] })}
           loaded
           onOpen={vi.fn()}
           onPageValueChange={vi.fn()}
@@ -40,7 +43,7 @@ describe('WidgetBox, for a callout', () => {
             id="clock0aa"
             options={{}}
             page={{ hour12: false }}
-            rect={RECT}
+            slot="middle-centre"
           />
         </OptionsPopoverProvider>
       </EditModeProvider>,

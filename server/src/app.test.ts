@@ -1,6 +1,8 @@
 import { DatabaseSync } from 'node:sqlite'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 
+import { SYNC_LAYOUT } from '@/sync/shapes/fixtures.js'
+
 import { createApp } from './app.js'
 import { createConsoleMailer } from './auth.js'
 import type { ServerConfig } from './config.js'
@@ -754,7 +756,7 @@ describe('createApp', () => {
 
     expect((await request(null, '/v1/sync')).status).toBe(401)
     const saved = await request(firstToken, '/v1/sync/layout', {
-      body: JSON.stringify({ value: { v: 1, widgets: [{ type: 'future-widget' }] } }),
+      body: JSON.stringify({ value: SYNC_LAYOUT }),
       headers: { 'content-type': 'application/json' },
       method: 'PUT',
     })
@@ -766,7 +768,7 @@ describe('createApp', () => {
     expect(firstSnapshot.headers.get('cache-control')).toBe('no-store')
     expect(firstSnapshot.headers.get('etag')).toBe('"1"')
     expect(await firstSnapshot.json()).toMatchObject({
-      items: { layout: { v: 1, value: { v: 1, widgets: [{ type: 'future-widget' }] } } },
+      items: { layout: { v: 2, value: SYNC_LAYOUT } },
       rev: 1,
     })
     const notModified = await request(firstToken, '/v1/sync', {

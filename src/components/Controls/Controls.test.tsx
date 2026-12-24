@@ -2,7 +2,7 @@ import { fireEvent, render, screen } from '@testing-library/preact'
 import { describe, expect, it, vi } from 'vitest'
 
 import { EditModeProvider } from '@/components/EditMode/useEditMode'
-import { deriveLayout } from '@/layout/derive'
+import { deriveLayout } from '@/layout/slots'
 import { DEFAULT_SETTINGS } from '@/settings/schema'
 
 import { Controls } from './Controls'
@@ -32,6 +32,22 @@ const renderControls = ({ busy = false, canChange = true, withInfo = true } = {}
 }
 
 describe('Controls', () => {
+  it('hides photo actions and leaves their keys alone when the page has no photo', () => {
+    render(
+      <EditModeProvider>
+        <Controls layout={LAYOUT} layoutLoaded onCommit={vi.fn()} onToggleSettings={vi.fn()} />
+      </EditModeProvider>,
+    )
+    const event = new KeyboardEvent('keydown', { cancelable: true, key: 'ArrowRight' })
+    window.dispatchEvent(event)
+    fireEvent.keyDown(window, { key: 'i' })
+
+    expect(screen.getByRole('button', { name: 'Edit' })).toBeTruthy()
+    expect(screen.queryByRole('button', { name: 'Next photo' })).toBeNull()
+    expect(screen.queryByRole('button', { name: 'Photo details' })).toBeNull()
+    expect(event.defaultPrevented).toBe(false)
+  })
+
   it('shows the next photo from the button', () => {
     const { onNext } = renderControls()
 
@@ -100,9 +116,9 @@ describe('Controls', () => {
   it('ignores shortcuts pressed inside a popover', () => {
     const { onNext, onToggleInfo } = renderControls()
     render(
-      <aside aria-label="Settings" class="popover" role="dialog">
+      <div aria-label="Settings" class="popover" role="dialog">
         <button type="button">Beach</button>
-      </aside>,
+      </div>,
     )
     const button = screen.getByRole('button', { name: 'Beach' })
 
@@ -270,9 +286,9 @@ describe('Controls', () => {
       renderControls()
       render(<input aria-label="Search" />)
       render(
-        <aside aria-label="Settings" class="popover" role="dialog">
+        <div aria-label="Settings" class="popover" role="dialog">
           <button type="button">Beach</button>
-        </aside>,
+        </div>,
       )
       render(
         <dialog open>

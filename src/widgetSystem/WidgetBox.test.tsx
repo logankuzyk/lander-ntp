@@ -1,15 +1,12 @@
 import { act, render } from '@testing-library/preact'
 import { describe, expect, it, vi } from 'vitest'
 
-import { EXAMPLE_SIZES } from '@/test/fixtures'
 import { clockDefinition } from '@/widgets/Clock/definition'
 
-import type { WidgetDefinition } from './definition'
+import type { WidgetDefinition, WidgetViewProps } from './definition'
 import type { Need } from './needs'
 import type { Query, Reading, Source } from './source'
 import { WidgetBox } from './WidgetBox'
-
-const RECT = { col: 5, h: 2, row: 4, w: 4 }
 
 const time = (container: ParentNode) => container.querySelector('.clock__time')?.textContent
 
@@ -21,13 +18,38 @@ const box = (container: ParentNode) => {
 }
 
 describe('WidgetBox', () => {
+  it('tells the View its Slot and its size', () => {
+    const received: unknown[] = []
+    const definition: WidgetDefinition<Record<string, never>> = {
+      name: 'Example',
+      options: [],
+      type: 'example',
+      View: ({ size, slot }) => {
+        received.push({ size, slot })
+        return <p />
+      },
+    }
+
+    render(
+      <WidgetBox
+        definition={definition}
+        options={{}}
+        page={{ hour12: false }}
+        size="L"
+        slot="top-right"
+      />,
+    )
+
+    expect(received).toEqual([{ size: 'L', slot: 'top-right' }])
+  })
+
   it("draws the Widget's View with its options and the page's values", () => {
     const { container } = render(
       <WidgetBox
         definition={clockDefinition}
         options={{ showDate: true, showSeconds: true }}
         page={{ hour12: true }}
-        rect={RECT}
+        slot="middle-centre"
       />,
     )
     expect(time(container)).toMatch(/^\d{1,2}:\d{2}:\d{2}$/)
@@ -40,7 +62,12 @@ describe('WidgetBox', () => {
     vi.setSystemTime(new Date(2026, 8, 11, 21, 5, 9))
     try {
       const twelve = render(
-        <WidgetBox definition={clockDefinition} options={{}} page={{ hour12: true }} rect={RECT} />,
+        <WidgetBox
+          definition={clockDefinition}
+          options={{}}
+          page={{ hour12: true }}
+          slot="middle-centre"
+        />,
       )
       expect(time(twelve.container)).toBe('9:05')
       const twentyFour = render(
@@ -48,7 +75,7 @@ describe('WidgetBox', () => {
           definition={clockDefinition}
           options={{}}
           page={{ hour12: false }}
-          rect={RECT}
+          slot="middle-centre"
         />,
       )
       expect(time(twentyFour.container)).toBe('21:05')
@@ -59,7 +86,12 @@ describe('WidgetBox', () => {
 
   it('adds one element, the box, and the Widget is its only child', () => {
     const { container } = render(
-      <WidgetBox definition={clockDefinition} options={{}} page={{ hour12: false }} rect={RECT} />,
+      <WidgetBox
+        definition={clockDefinition}
+        options={{}}
+        page={{ hour12: false }}
+        slot="middle-centre"
+      />,
     )
     expect(container.children).toHaveLength(1)
     expect(container.firstElementChild).toBe(box(container))
@@ -67,23 +99,39 @@ describe('WidgetBox', () => {
     expect(box(container).firstElementChild?.classList.contains('clock')).toBe(true)
   })
 
-  it('sits in the cells of its place: columns and rows count from 1, as CSS lines do', () => {
+  it('says its Slot and its size, Medium unless it is given one, for the styles', () => {
+    const { container, rerender } = render(
+      <WidgetBox
+        definition={clockDefinition}
+        options={{}}
+        page={{ hour12: false }}
+        slot="bottom-left"
+      />,
+    )
+    const drawn = box(container) as HTMLElement
+    expect(drawn.dataset).toMatchObject({ size: 'M', slot: 'bottom-left' })
+    expect(drawn.style.getPropertyValue('--widget-size')).toBe('1')
+
+    rerender(
+      <WidgetBox
+        definition={clockDefinition}
+        options={{}}
+        page={{ hour12: false }}
+        size="S"
+        slot="bottom-left"
+      />,
+    )
+    expect(drawn.style.getPropertyValue('--widget-size')).toBe('0.75')
+  })
+
+  it('is named for the Widget it holds, so a page and a test can tell the boxes apart', () => {
     const { container } = render(
       <WidgetBox
         definition={clockDefinition}
         options={{}}
         page={{ hour12: false }}
-        rect={{ col: 11, h: 2, row: 1, w: 2 }}
+        slot="middle-centre"
       />,
-    )
-    const { style } = box(container) as HTMLElement
-    expect(style.gridColumn).toBe('11 / span 2')
-    expect(style.gridRow).toBe('1 / span 2')
-  })
-
-  it('is named for the Widget it holds, so a page and a test can tell the boxes apart', () => {
-    const { container } = render(
-      <WidgetBox definition={clockDefinition} options={{}} page={{ hour12: false }} rect={RECT} />,
     )
     expect(box(container).getAttribute('data-widget')).toBe('clock')
   })
@@ -93,12 +141,11 @@ describe('WidgetBox', () => {
       name: 'Example',
       needs: [{ id: 'a', met: () => false }],
       options: [{ control: 'switch', default: false, id: 'on', label: 'On' }],
-      sizes: EXAMPLE_SIZES,
       type: 'example',
       View: () => <p class="example" />,
     }
     const { container } = render(
-      <WidgetBox definition={waiting} options={{}} page={{ hour12: false }} rect={RECT} />,
+      <WidgetBox definition={waiting} options={{}} page={{ hour12: false }} slot="middle-centre" />,
     )
     expect(box(container).children).toHaveLength(0)
   })
@@ -111,7 +158,6 @@ describe('WidgetBox', () => {
         { control: 'switch', default: true, id: 'flag', label: 'Flag' },
         { control: 'switch', default: false, id: 'other', label: 'Other' },
       ],
-      sizes: EXAMPLE_SIZES,
       type: 'example',
       View: ({ options }) => {
         seen.push(options)
@@ -124,7 +170,7 @@ describe('WidgetBox', () => {
         definition={example}
         options={{ other: true }}
         page={{ hour12: false }}
-        rect={RECT}
+        slot="middle-centre"
       />,
     )
     render(
@@ -132,7 +178,7 @@ describe('WidgetBox', () => {
         definition={example}
         options={{ flag: false, other: 'nope' }}
         page={{ hour12: false }}
-        rect={RECT}
+        slot="middle-centre"
       />,
     )
 
@@ -158,7 +204,6 @@ describe('WidgetBox with needs', () => {
     name: 'Example',
     needs,
     options: [{ control: 'switch', default: false, id: 'on', label: 'On' }],
-    sizes: EXAMPLE_SIZES,
     type: 'example',
     View: ({ options }) => <p class="example">{options.on ? 'on' : 'off'}</p>,
   })
@@ -170,7 +215,7 @@ describe('WidgetBox with needs', () => {
         definition={example([{ id: 'a', met: () => true }])}
         options={{ on: true }}
         page={page}
-        rect={RECT}
+        slot="middle-centre"
       />,
     )
     expect(container.querySelector('.example')?.textContent).toBe('on')
@@ -185,7 +230,7 @@ describe('WidgetBox with needs', () => {
         ])}
         options={{ on: true }}
         page={page}
-        rect={RECT}
+        slot="middle-centre"
       />,
     )
     expect(box(container).children).toHaveLength(0)
@@ -197,7 +242,7 @@ describe('WidgetBox with needs', () => {
       { id: 'a', met: () => new Promise<boolean>((resolve) => (answer = resolve)) },
     ])
     const { container } = render(
-      <WidgetBox definition={definition} options={{ on: true }} page={page} rect={RECT} />,
+      <WidgetBox definition={definition} options={{ on: true }} page={page} slot="middle-centre" />,
     )
     expect(box(container).children).toHaveLength(0)
 
@@ -212,7 +257,7 @@ describe('WidgetBox with needs', () => {
       { id: 'a', met: () => new Promise<boolean>((resolve) => (answer = resolve)) },
     ])
     const { container } = render(
-      <WidgetBox definition={definition} options={{ on: true }} page={page} rect={RECT} />,
+      <WidgetBox definition={definition} options={{ on: true }} page={page} slot="middle-centre" />,
     )
 
     await settle(() => answer(false))
@@ -223,18 +268,25 @@ describe('WidgetBox with needs', () => {
   it('asks the needs with the options as the definition reads them', () => {
     const met = vi.fn(() => true)
     render(
-      <WidgetBox definition={example([{ id: 'a', met }])} options={{}} page={page} rect={RECT} />,
+      <WidgetBox
+        definition={example([{ id: 'a', met }])}
+        options={{}}
+        page={page}
+        slot="middle-centre"
+      />,
     )
     expect(met).toHaveBeenCalledWith({ on: false })
   })
 
   it('checks again when the stored options change, and draws once they meet the need', () => {
     const definition = example([{ id: 'on', met: (options) => options.on }])
-    const view = render(<WidgetBox definition={definition} options={{}} page={page} rect={RECT} />)
+    const view = render(
+      <WidgetBox definition={definition} options={{}} page={page} slot="middle-centre" />,
+    )
     expect(box(view.container).children).toHaveLength(0)
 
     view.rerender(
-      <WidgetBox definition={definition} options={{ on: true }} page={page} rect={RECT} />,
+      <WidgetBox definition={definition} options={{ on: true }} page={page} slot="middle-centre" />,
     )
 
     expect(view.container.querySelector('.example')?.textContent).toBe('on')
@@ -243,9 +295,16 @@ describe('WidgetBox with needs', () => {
   it('does not check again when it is drawn again with the same options', () => {
     const met = vi.fn(() => true)
     const definition = example([{ id: 'a', met }])
-    const view = render(<WidgetBox definition={definition} options={{}} page={page} rect={RECT} />)
+    const view = render(
+      <WidgetBox definition={definition} options={{}} page={page} slot="middle-centre" />,
+    )
     view.rerender(
-      <WidgetBox definition={definition} options={{}} page={{ hour12: true }} rect={RECT} />,
+      <WidgetBox
+        definition={definition}
+        options={{}}
+        page={{ hour12: true }}
+        slot="middle-centre"
+      />,
     )
     expect(met).toHaveBeenCalledTimes(1)
   })
@@ -255,12 +314,14 @@ describe('WidgetBox with needs', () => {
     const definition = example([
       { id: 'a', met: () => new Promise<boolean>((resolve) => answers.push(resolve)) },
     ])
-    const view = render(<WidgetBox definition={definition} options={{}} page={page} rect={RECT} />)
+    const view = render(
+      <WidgetBox definition={definition} options={{}} page={page} slot="middle-centre" />,
+    )
     await settle(() => answers[0]!(true))
     expect(view.container.querySelector('.example')?.textContent).toBe('off')
 
     view.rerender(
-      <WidgetBox definition={definition} options={{ on: true }} page={page} rect={RECT} />,
+      <WidgetBox definition={definition} options={{ on: true }} page={page} slot="middle-centre" />,
     )
     expect(view.container.querySelector('.example')?.textContent).toBe('on')
 
@@ -278,18 +339,23 @@ describe('WidgetBox with needs', () => {
       },
     ])
     const view = render(
-      <WidgetBox definition={definition} options={{ on: true }} page={page} rect={RECT} />,
+      <WidgetBox definition={definition} options={{ on: true }} page={page} slot="middle-centre" />,
     )
     await settle(() => answers[0]!(true))
     expect(box(view.container).children).toHaveLength(1)
 
     view.rerender(
-      <WidgetBox definition={definition} options={{ on: false }} page={page} rect={RECT} />,
+      <WidgetBox
+        definition={definition}
+        options={{ on: false }}
+        page={page}
+        slot="middle-centre"
+      />,
     )
     expect(box(view.container).children).toHaveLength(0)
 
     view.rerender(
-      <WidgetBox definition={definition} options={{ on: true }} page={page} rect={RECT} />,
+      <WidgetBox definition={definition} options={{ on: true }} page={page} slot="middle-centre" />,
     )
     expect(box(view.container).children).toHaveLength(0)
 
@@ -303,7 +369,7 @@ describe('WidgetBox with needs', () => {
         definition={example([{ id: 'a', met: () => true }])}
         options={{ on: true }}
         page={page}
-        rect={RECT}
+        slot="middle-centre"
       />,
     )
     expect(box(container).children).toHaveLength(1)
@@ -343,7 +409,6 @@ describe('WidgetBox with a source', () => {
         label: 'Name',
       },
     ],
-    sizes: EXAMPLE_SIZES,
     source: {
       source: from,
       useQuery: (options) => {
@@ -368,21 +433,34 @@ describe('WidgetBox with a source', () => {
 
   it('draws the View with the reading and what the source carried once it has one', async () => {
     const fetch = vi.fn(() => Promise.resolve(7))
-    const definition = example(() => ({ fetch, key: 'k' }))
+    const received: unknown[] = []
+    const base = example(() => ({ fetch, key: 'k' }))
+    const definition = {
+      ...base,
+      View: (props: WidgetViewProps<Options, number, string>) => {
+        received.push({ size: props.size, slot: props.slot })
+        return (
+          <p class="example">
+            {props.reading} {props.context}
+          </p>
+        )
+      },
+    }
     const { container } = render(
-      <WidgetBox definition={definition} options={{}} page={page} rect={RECT} />,
+      <WidgetBox definition={definition} options={{}} page={page} slot="middle-centre" />,
     )
     expect(box(container).children).toHaveLength(0)
 
     await settleSource()
 
     expect(container.querySelector('.example')?.textContent).toBe('7 context a')
+    expect(received).toEqual([{ size: 'M', slot: 'middle-centre' }])
     expect(box(container).children).toHaveLength(1)
   })
 
   it('draws nothing while there is no query to load', async () => {
     const { container } = render(
-      <WidgetBox definition={example(() => null)} options={{}} page={page} rect={RECT} />,
+      <WidgetBox definition={example(() => null)} options={{}} page={page} slot="middle-centre" />,
     )
     await settleSource()
     expect(box(container).children).toHaveLength(0)
@@ -395,7 +473,7 @@ describe('WidgetBox with a source', () => {
         definition={example(() => ({ fetch, key: 'k' }))}
         options={{}}
         page={page}
-        rect={RECT}
+        slot="middle-centre"
       />,
     )
     await settleSource()
@@ -412,7 +490,7 @@ describe('WidgetBox with a source', () => {
         definition={example(() => null, undefined, seen)}
         options={{ name: 'not a choice' }}
         page={page}
-        rect={RECT}
+        slot="middle-centre"
       />,
     )
     await settleSource()
@@ -432,7 +510,7 @@ describe('WidgetBox with a source', () => {
       seen,
     )
     const { container } = render(
-      <WidgetBox definition={definition} options={{}} page={page} rect={RECT} />,
+      <WidgetBox definition={definition} options={{}} page={page} slot="middle-centre" />,
     )
     await settleSource()
     expect(seen).toEqual([])
@@ -453,7 +531,7 @@ describe('WidgetBox with a source', () => {
         definition={example(() => ({ fetch, key: 'k' }), [{ id: 'a', met: () => false }], seen)}
         options={{}}
         page={page}
-        rect={RECT}
+        slot="middle-centre"
       />,
     )
     await settleSource()
@@ -474,7 +552,7 @@ describe('WidgetBox with a source', () => {
         definition={example(() => ({ fetch, key: 'k' }), undefined, [], cachedSource)}
         options={{}}
         page={page}
-        rect={RECT}
+        slot="middle-centre"
       />,
     )
     await settleSource()

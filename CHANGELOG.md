@@ -1,5 +1,32 @@
 # Changelog
 
+## [0.3.0](https://github.com/logankuzyk/lander-ntp/compare/v0.2.3...v0.3.0) (2026-12-22)
+
+
+### Features
+
+* Add a Permissions page to the settings ([#181](https://github.com/logankuzyk/lander-ntp/issues/181)) ([5b2edff](https://github.com/logankuzyk/lander-ntp/commit/5b2edff47fbe8044a2888ea6e2b8e0bd2e9ddeb9))
+* Add the Analog clock widget ([#113](https://github.com/logankuzyk/lander-ntp/issues/113)) ([5b2edff](https://github.com/logankuzyk/lander-ntp/commit/5b2edff47fbe8044a2888ea6e2b8e0bd2e9ddeb9))
+* Add the Bookmarks widget, with an optional permission asked for at setup ([#125](https://github.com/logankuzyk/lander-ntp/issues/125)) ([5b2edff](https://github.com/logankuzyk/lander-ntp/commit/5b2edff47fbe8044a2888ea6e2b8e0bd2e9ddeb9))
+* Add the Date widget, as a line, a day card, a week or a month ([#191](https://github.com/logankuzyk/lander-ntp/issues/191)) ([5b2edff](https://github.com/logankuzyk/lander-ntp/commit/5b2edff47fbe8044a2888ea6e2b8e0bd2e9ddeb9))
+* Add the Quick dial widget, with the site's icon, your own or a letter ([#196](https://github.com/logankuzyk/lander-ntp/issues/196)) ([5b2edff](https://github.com/logankuzyk/lander-ntp/commit/5b2edff47fbe8044a2888ea6e2b8e0bd2e9ddeb9))
+* Arrange widgets in nine places on the page, and stack them in each ([#183](https://github.com/logankuzyk/lander-ntp/issues/183)) ([5b2edff](https://github.com/logankuzyk/lander-ntp/commit/5b2edff47fbe8044a2888ea6e2b8e0bd2e9ddeb9))
+* Choose a solid colour as the background ([#127](https://github.com/logankuzyk/lander-ntp/issues/127)) ([5b2edff](https://github.com/logankuzyk/lander-ntp/commit/5b2edff47fbe8044a2888ea6e2b8e0bd2e9ddeb9))
+* Choose Small, Medium or Large for each widget ([#187](https://github.com/logankuzyk/lander-ntp/issues/187)) ([5b2edff](https://github.com/logankuzyk/lander-ntp/commit/5b2edff47fbe8044a2888ea6e2b8e0bd2e9ddeb9))
+* Choose Weather units from the selected location by default ([#182](https://github.com/logankuzyk/lander-ntp/issues/182)) ([5b2edff](https://github.com/logankuzyk/lander-ntp/commit/5b2edff47fbe8044a2888ea6e2b8e0bd2e9ddeb9))
+* Cycle only your favourite photos ([#131](https://github.com/logankuzyk/lander-ntp/issues/131)) ([5b2edff](https://github.com/logankuzyk/lander-ntp/commit/5b2edff47fbe8044a2888ea6e2b8e0bd2e9ddeb9))
+* Free widgets and backgrounds (phase 3) ([#175](https://github.com/logankuzyk/lander-ntp/issues/175)) ([5b2edff](https://github.com/logankuzyk/lander-ntp/commit/5b2edff47fbe8044a2888ea6e2b8e0bd2e9ddeb9))
+* List, move, add and remove widgets from the settings ([#195](https://github.com/logankuzyk/lander-ntp/issues/195)) ([5b2edff](https://github.com/logankuzyk/lander-ntp/commit/5b2edff47fbe8044a2888ea6e2b8e0bd2e9ddeb9))
+* Mark favourite photos with a heart ([#118](https://github.com/logankuzyk/lander-ntp/issues/118)) ([5b2edff](https://github.com/logankuzyk/lander-ntp/commit/5b2edff47fbe8044a2888ea6e2b8e0bd2e9ddeb9))
+* Widgets you can add, move, resize and remove ([#100](https://github.com/logankuzyk/lander-ntp/issues/100)) ([c6460d7](https://github.com/logankuzyk/lander-ntp/commit/c6460d77570d582d3606d33a46a12ed3c27bf611))
+
+
+### Bug Fixes
+
+* Keep cycling after a photo is picked from the gallery ([#148](https://github.com/logankuzyk/lander-ntp/issues/148)) ([5b2edff](https://github.com/logankuzyk/lander-ntp/commit/5b2edff47fbe8044a2888ea6e2b8e0bd2e9ddeb9))
+* Keep the newest change when settings are changed quickly ([#166](https://github.com/logankuzyk/lander-ntp/issues/166)) ([5b2edff](https://github.com/logankuzyk/lander-ntp/commit/5b2edff47fbe8044a2888ea6e2b8e0bd2e9ddeb9))
+* Open the settings at full height ([#194](https://github.com/logankuzyk/lander-ntp/issues/194)) ([5b2edff](https://github.com/logankuzyk/lander-ntp/commit/5b2edff47fbe8044a2888ea6e2b8e0bd2e9ddeb9))
+
 ## [0.2.3](https://github.com/logankuzyk/lander-ntp/compare/v0.2.2...v0.2.3) (2026-10-04)
 
 

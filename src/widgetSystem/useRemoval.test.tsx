@@ -1,40 +1,36 @@
-import { act, render, screen } from '@testing-library/preact'
+import { act, render, screen, waitFor } from '@testing-library/preact'
 import { useState } from 'preact/hooks'
 import { describe, expect, it, vi } from 'vitest'
+import { fakeBrowser } from 'wxt/testing/fake-browser'
 
-import { checkLayout } from '@/layout/check'
-import type { Layout } from '@/layout/types'
+import type { Slot } from '@/layout/slots'
+import { checkLayout } from '@/layout/slots'
+import type { Layout } from '@/layout/slots'
 
 import { useRemovalController } from './useRemoval'
 
 const clock = {
-  col: 5,
-  h: 2,
   id: 'clock0aa',
   options: { showDate: false, showSeconds: false },
-  row: 4,
+  slot: 'middle-centre',
   type: 'clock',
-  w: 4,
 }
-const LAYOUT = checkLayout({ v: 1, widgets: [clock] })
+const LAYOUT = checkLayout({ v: 2, widgets: [clock] })
 
 /** A Widget of a type this version does not know, and another of that type, and a third kind. */
-const future = (id: string, type: string, col: number) => ({
-  col,
-  h: 2,
+const future = (id: string, type: string, slot: Slot) => ({
   id,
   options: { colour: 'teal' },
-  row: 1,
+  slot,
   type,
-  w: 2,
 })
 const WITH_UNKNOWN = checkLayout({
-  v: 1,
+  v: 2,
   widgets: [
     clock,
-    future('futr0001', 'bookmarks', 1),
-    future('futr0002', 'bookmarks', 3),
-    future('futr0003', 'calendar', 7),
+    future('futr0001', 'future-widget', 'top-left'),
+    future('futr0002', 'future-widget', 'top-left'),
+    future('futr0003', 'calendar', 'top-centre'),
   ],
 })
 
@@ -155,6 +151,63 @@ describe('useRemovalController', () => {
 
     // Two of a type are told apart as they are on the page, by their order in the Layout.
     act(() => screen.getByRole('button', { name: 'remove futr0002' }).click())
-    expect(screen.getByTestId('notice').textContent).toBe('Unknown widget, bookmarks 2 removed.')
+    expect(screen.getByTestId('notice').textContent).toBe(
+      'Unknown widget, future-widget 2 removed.',
+    )
+  })
+})
+
+describe('what a removed Quick dial kept outside the Layout', () => {
+  const dial = {
+    id: 'dial0001',
+    options: { icon: 'abcdefgh', label: 'Example', url: 'example.com' },
+    slot: 'bottom-centre',
+    type: 'quick-dial',
+  }
+  const hasIcon = async () =>
+    Object.hasOwn(await fakeBrowser.storage.sync.get(null), 'icon:abcdefgh')
+
+  function Page() {
+    const [layout, setLayout] = useState(checkLayout({ v: 2, widgets: [dial, clock] }))
+    const { controls, notice } = useRemovalController({
+      commit: setLayout,
+      layout,
+      loaded: true,
+      readOnly: false,
+      saveFailures: 0,
+    })
+    return (
+      <>
+        <button onClick={() => controls.remove('dial0001')}>Remove dial</button>
+        <button onClick={() => controls.remove('clock0aa')}>Remove clock</button>
+        <button onClick={() => notice?.action?.onClick()}>Undo</button>
+        <button onClick={() => notice?.onDismiss()}>Dismiss</button>
+      </>
+    )
+  }
+  const press = (name: string) => act(() => screen.getByRole('button', { name }).click())
+  const draw = async () => {
+    await fakeBrowser.storage.sync.set({
+      'icon:abcdefgh': { data: 'data:image/webp;base64,YQ==', v: 1 },
+    })
+    render(<Page />)
+  }
+
+  it('stays while Undo can bring it back, and goes with the notice', async () => {
+    await draw()
+    press('Remove dial')
+    expect(await hasIcon()).toBe(true)
+    press('Undo')
+    expect(await hasIcon()).toBe(true)
+    press('Remove dial')
+    press('Dismiss')
+    await waitFor(async () => expect(await hasIcon()).toBe(false))
+  })
+
+  it('goes when another removal takes the notice', async () => {
+    await draw()
+    press('Remove dial')
+    press('Remove clock')
+    await waitFor(async () => expect(await hasIcon()).toBe(false))
   })
 })
