@@ -256,14 +256,34 @@ describe('the words', () => {
       '30',
       '10',
       '8',
+      '5',
       '3',
+      'person@example.com',
       'support@logankuzyk.com',
       'privacy@logankuzyk.com',
     ]
     const seen = new Set<string>()
+    const { connectPage, outcomePage } = await import('./googlePages.js')
+    const outcomes = [
+      'connected',
+      'denied',
+      'expired',
+      'failed',
+      'missing',
+      'notPaid',
+      'tooMany',
+    ] as const
+    const pages = [
+      ['connect', connectPage('/', 'person@example.com', 'https://example.com')],
+      ...outcomes.map((outcome) => [outcome, outcomePage('/', outcome)]),
+    ] as [string, string][]
     for (const path of PATHS) {
       for (const isSelling of [false, true]) {
-        const html = await readAnew(path, { isSelling })
+        pages.push([path, await readAnew(path, { isSelling })])
+      }
+    }
+    for (const [path, html] of pages) {
+      {
         const labels = [...html.matchAll(/\s(?:alt|aria-label|title)="([^"]*)"/g)]
         let rest = [textOf(html), ...labels.map((match) => match[1])].join(' ')
         for (const [, key] of rest.matchAll(/⟦([^⟧]+)⟧/g)) seen.add(key ?? '')
