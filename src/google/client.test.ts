@@ -251,6 +251,19 @@ describe('who has what', () => {
     expect(google.state.connections).toHaveLength(count)
   })
 
+  it('keeps nothing of the calendars here once a Lapse is a month old', async () => {
+    server.addConnection('home@example.com')
+    await google.refresh()
+    await load()
+    await plan(ended(3))
+    await flush()
+    expect(await kept('googleConnections')).toBeTruthy()
+    await plan(ended(31))
+    await flush()
+    for (const name of ['googleConnections', 'calendarEvents', 'googleConnecting'])
+      expect(await kept(name)).toBeFalsy()
+  })
+
   it('comes back by itself when the account pays again', async () => {
     server.addConnection('home@example.com')
     google.watch()

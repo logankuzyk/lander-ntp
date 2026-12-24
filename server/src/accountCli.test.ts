@@ -193,7 +193,15 @@ describe('account CLI', () => {
       subscriptionIds: ['sub_1', 'sub_2'],
     }
     expect(await show()).toEqual(expected)
-    expect(await show('export-account')).toMatchObject({ ...expected, user: { email: EMAIL } })
+    expect(await show('export-account')).toMatchObject({
+      ...expected,
+      photosBlockedSince: null,
+      subscriptions: [
+        { customerId: 'cus_1', id: 'sub_1', plan: 'monthly', status: 'active' },
+        { customerId: 'cus_1', id: 'sub_2' },
+      ],
+      user: { email: EMAIL },
+    })
   })
 
   it('deletes an account', async () => {
@@ -332,6 +340,7 @@ describe('account CLI', () => {
         {
           bytes: 1000,
           created: '2027-01-01T00:00:00.000Z',
+          focus: { x: 50, y: 50 },
           height: 1600,
           id: 'own-1',
           width: 2560,

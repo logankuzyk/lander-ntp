@@ -534,6 +534,9 @@ export class GoogleClient {
     this.#session = session
     const allows = billing && capabilities(billing.entitlement, new Date())
     const plan = allows?.calendar.state ?? null
+    // Its Connections are gone from the server too, so nothing of them stays here.
+    if (plan === 'off' && kept) await this.#store.clear()
+    if (turn !== this.#turn) return this.#looking
     const connections = plan === 'off' ? [] : kept && kept.connections.map(toConnection(kept))
     for (const id of this.#tokens.keys())
       if (!connections?.some((connection) => connection.id === id)) this.#tokens.delete(id)

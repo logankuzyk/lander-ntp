@@ -569,9 +569,7 @@ describe('what is stored', () => {
     await connect()
     const exported = exportAccount(db, 'person@example.com')
     const [connection] = await list()
-    expect(exported?.googleConnections).toEqual([
-      { ...connection, calendarKey: undefined, connected: undefined },
-    ])
+    expect(exported?.googleConnections).toEqual([{ ...connection, calendarKey: undefined }])
     expect(JSON.stringify(exported)).not.toMatch(/token|calendarKey/)
   })
 })
@@ -614,6 +612,8 @@ describe('disconnecting', () => {
     await two.connect()
     await one.send('DELETE', `/google/${(await one.list())[0]!.id}`)
     expect(google.revoked).toEqual([])
+    // The other's own token ends the grant, so this one's is not kept for it.
+    expect(rows('google_revocation')).toEqual([])
     const [left] = await two.list()
     expect((await two.askToken(left!))[0]).toBe(200)
     await two.send('DELETE', `/google/${left!.id}`)

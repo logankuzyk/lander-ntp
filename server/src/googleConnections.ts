@@ -340,13 +340,18 @@ export class GoogleConnections {
     const isUsed = db
       .prepare('SELECT 1 FROM google_connection WHERE google_account = ? AND needs_reconnect = 0')
       .get(account)
-    if (isUsed) return
+    // Google ends all that the Google account agreed to, which is for the last connection to ask.
+    if (isUsed) return this.forgetRevocation(id)
     const token = google.seal.open(sealed, id)
     if (!token)
       return log('A token to revoke cannot be read. Its key is not in the settings', { id })
     await google.gateway.revoke(token)
     if (signal.aborted) return
-    db.prepare('DELETE FROM google_revocation WHERE connection_id = ?').run(id)
+    this.forgetRevocation(id)
+  }
+
+  private forgetRevocation(id: string): void {
+    this.dependencies.db.prepare('DELETE FROM google_revocation WHERE connection_id = ?').run(id)
   }
 
   private row(accountId: string, id: string): Row | undefined {

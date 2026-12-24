@@ -398,8 +398,8 @@ the Layout holds: not the browser's sync, and not who has a dump. The running se
 **Revoking.** A Connection that is deleted, by the person, with the account, or 30 days after a Lapse, leaves its
 encrypted token in `google_revocation` until Google has revoked it: at once, or in the sweep of each night
 if Google does not answer. Google revokes everything that a Google account agreed to for Lander, so while
-another account here has a working Connection to the same Google account, the token waits. One whose key
-is missing waits too, so put the key back. After 180 days a token is dropped, as Google ends one that was not
+another account here has a working Connection to the same Google account, the token is only dropped, and that one's
+ends it all later. One whose key is missing waits, so put the key back. After 180 days a token is dropped, as Google ends one that was not
 used for six months.
 
 **To turn Google off for good**, delete the Connections first and let a night pass: without the settings the
@@ -663,9 +663,9 @@ docker compose exec server npm run delete-account -- person@example.com
 ```
 
 The export prints every synced item, the icons with their pictures included, a reduced device list,
-the entitlement, the preview mark, the Stripe subscription ids, and the ids, sizes and dates of the own
-photos, without the pictures. It does not include IP addresses,
-authentication tokens or the note on a complimentary plan. Add `--silent` after `npm run` to save only the export to a
+the entitlement, the preview mark, what is on record of its Stripe subscriptions, its Google accounts, and what is on
+record of the own photos, without the pictures. It does not include IP addresses, authentication tokens or the note
+on a complimentary plan: tell someone who asks for all that is stored about them what the note says. Add `--silent` after `npm run` to save only the export to a
 file. Deletion has Stripe [cancel what is still open](#deleting-an-account), removes the account and
 publishes its id to `deleted-ids.json` for restored backups. When a subscription cannot be cancelled it
 says that nothing was deleted, and exits with 1: put right what the line above says, and run it again.
