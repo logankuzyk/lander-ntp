@@ -40,7 +40,7 @@ const newInstall = async () => {
   return sendNothing()
 }
 
-/** The welcome: "Show me around" starts the tour, Skip does not. */
+/** The welcome: "Show me around" starts the tour, Close does not. */
 export const Welcome: Story = {
   beforeEach: newInstall,
   globals: { viewport: { value: 'laptop1440' } },
@@ -52,7 +52,7 @@ export const WelcomePhone: Story = {
 }
 
 /**
- * Stop 1 of 3: beside the Edit button, with the page not yet in edit mode. In Chrome, as here, it
+ * Stop 1 of 4: beside the Edit button, with the page not yet in edit mode. In Chrome, as here, it
  * ends with how to hide the bar Chrome can draw under the page.
  */
 export const Edit: Story = {
@@ -88,13 +88,33 @@ export const AddStop: Story = {
 }
 
 /**
- * Stop 3, the last: Next on Add has left edit mode and opened the settings panel, whose own note
+ * Stop 3: Next on Add has left edit mode and opened the settings panel, whose own note
  * carries on the count.
  */
 export const BackgroundStop: Story = {
   beforeEach: newInstall,
   play: async ({ canvasElement }) => {
     await takeTour(canvasElement, COPY['tour-photos.title'])
+  },
+}
+
+/** A widget added at stop 2: the note moves to Done, and the page is the person's meanwhile. */
+export const DoneStop: Story = {
+  beforeEach: newInstall,
+  play: async ({ canvasElement }) => {
+    const canvas = await takeTour(canvasElement, COPY['tour-add.title'])
+    await userEvent.click(canvas.getByRole('menuitem', { name: 'Weather' }))
+    await waitFor(() =>
+      expect(canvas.getByRole('note').textContent).toContain(COPY['tour-done.title']),
+    )
+  },
+}
+
+/** Stop 4, the last: the settings have closed, and signing in is offered at their button. */
+export const SignInStop: Story = {
+  beforeEach: newInstall,
+  play: async ({ canvasElement }) => {
+    await takeTour(canvasElement, COPY['sign-in-invite.title'])
   },
 }
 
@@ -149,7 +169,7 @@ export const SkippedWelcome: Story = {
   beforeEach: newInstall,
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement)
-    await userEvent.click(await canvas.findByRole('button', { name: COPY['welcome.skip'] }))
+    await userEvent.click(await canvas.findByRole('button', { name: COPY['welcome.close'] }))
     await waitFor(() => expect(canvas.queryByRole('dialog')).toBeNull())
     await expect(canvas.queryByRole('note')).toBeNull()
   },
@@ -185,7 +205,7 @@ export const Setup: Story = {
   },
 }
 
-/** The Clock and a Weather for Victoria: the same three stops. */
+/** The Clock and a Weather for Victoria: the same stops. */
 export const ClockAndWeather: Story = {
   beforeEach: async () => {
     await seedPage(PAGE_SEEDS.tourClockAndWeather)
@@ -196,7 +216,7 @@ export const ClockAndWeather: Story = {
   },
 }
 
-/** An empty page: the same three stops (2 of 3 is Add). */
+/** An empty page: the same stops (2 of 4 is Add). */
 export const EmptyPage: Story = {
   beforeEach: async () => {
     await seedPage(PAGE_SEEDS.tourEmptyPage)
@@ -209,7 +229,7 @@ export const EmptyPage: Story = {
 
 /**
  * A Layout that a newer version of the page wrote, which this one cannot change: the tour has
- * the Edit stop and the panel's (1 of 2), and the Edit stop says to update.
+ * the Edit stop and the panel's (1 of 3), and the Edit stop says to update.
  */
 export const NewerLayout: Story = {
   beforeEach: async () => {

@@ -7,7 +7,7 @@ import { planTour } from './tour'
 const ids = (stops: readonly { id: string }[]) => stops.map(({ id }) => id)
 
 describe('planTour', () => {
-  it('has Edit and Add on the page, then Background, for a page with a widget', () => {
+  it('has Edit and Add on the page, Done for after adding, then Background, for a page with a widget', () => {
     const plan = planTour({
       canChange: true,
       menu: 'menu:clock',
@@ -15,7 +15,7 @@ describe('planTour', () => {
       widget: 'widget:clock',
     })
 
-    expect(ids(plan.page)).toEqual(['tour-edit', 'tour-add'])
+    expect(ids(plan.page)).toEqual(['tour-edit', 'tour-add', 'tour-done'])
     expect(ids(plan.settings)).toEqual(['tour-photos'])
     expect(plan.total).toBe(3)
   })
@@ -29,7 +29,7 @@ describe('planTour', () => {
         widget: 'widget:weather',
       })
 
-      expect(ids(plan.page)).toEqual(['tour-edit', 'tour-add'])
+      expect(ids(plan.page)).toEqual(['tour-edit', 'tour-add', 'tour-done'])
       expect(plan.total).toBe(3)
     }
   })
@@ -101,7 +101,7 @@ describe('planTour', () => {
   it('has the same stops for a page with no widget (an empty page)', () => {
     const plan = planTour({ canChange: true, menu: 'menu:clock', setup: false, widget: null })
 
-    expect(ids(plan.page)).toEqual(['tour-edit', 'tour-add'])
+    expect(ids(plan.page)).toEqual(['tour-edit', 'tour-add', 'tour-done'])
     expect(plan.total).toBe(3)
   })
 
@@ -127,9 +127,21 @@ describe('planTour', () => {
       widget: 'widget:clock',
     })
 
-    expect(plan.page.map(({ number }) => number)).toEqual([1, 2])
+    expect(plan.page.map(({ number }) => number)).toEqual([1, 2, 2])
     expect(plan.settings).toHaveLength(1)
-    expect(plan.page.length + plan.settings.length).toBe(plan.total)
+    // The stop at Done is only for someone who adds a Widget, and is not counted.
+    expect(plan.shown).toBe(2)
+    expect(plan.total).toBe(3)
+  })
+
+  it('counts what comes after the panel’s stops', () => {
+    const facts = {
+      canChange: true,
+      menu: 'menu:clock',
+      setup: false,
+      widget: 'widget:clock',
+    } as const
+    expect(planTour(facts, undefined, 1).total).toBe(4)
   })
 
   describe('for a Layout that cannot be changed (a newer version wrote it)', () => {

@@ -38,9 +38,9 @@ export const COPY = {
   'news.got-it': 'Got it',
   // Action on an update note with a walk, or one that opens the settings; button-sized.
   'news.show-me': 'Show me',
-  // Welcome dialog's third action, and the later invite's action.
+  // Action on the invite and on the update note about accounts; button-sized.
   'sign-in': 'Sign in',
-  // At Settings after the first change on this device; 16rem maximum.
+  // At Settings: the last stop of the new install tour, and once after the first Done; 16rem maximum.
   'sign-in-invite.title': 'Sync your layout',
   // New install and update walk, beside the first Add menu item; 16rem maximum.
   'tour-add.body': 'Here you can choose a widget to add.',
@@ -48,6 +48,10 @@ export const COPY = {
   'tour-add.setup': 'A widget will indicate if it requires additional setup.',
   // New install tour, beside the first Add menu item while Edit mode is on; 16rem maximum.
   'tour-add.title': 'Add a widget',
+  // New install tour, beside Done once a widget has been added: set it up, then press Done; 16rem maximum.
+  'tour-done.body': placeholder('tour-done.body'),
+  // New install tour, beside Done once a widget has been added; 16rem maximum.
+  'tour-done.title': placeholder('tour-done.title'),
   // New install and update walk, beside Edit before Edit mode begins; 16rem maximum.
   'tour-edit.body': 'Press Edit to add, remove, or drag widgets.',
   // New install tour in Chrome, at the end of the Edit stop, which is just over the bar Chrome can
@@ -70,16 +74,18 @@ export const COPY = {
     'Pick a photo or a solid colour, or choose tags to cycle through and how often the photo changes.',
   // New install tour, inside Settings on the Background section; 16rem maximum.
   'tour-photos.title': 'Background',
-  // Final action on the Background tour stop inside Settings; button-sized.
+  // Final action of a tour or walk that ends inside Settings; button-sized.
   'tour.done': 'Done',
   // Action on each non-final tour stop, beside its target or inside Settings; button-sized.
   'tour.next': 'Next',
   // Welcome dialog on a new install; body spans the centered dialog (max-width 30rem).
   'welcome.body': 'Want help setting up your page?',
+  // Close control in the welcome's corner, the one way past it; icon button has fixed size.
+  'welcome.close': 'Close',
   // Its own line above the Wordmark in the welcome dialog; 30rem maximum.
   'welcome.heading-prefix': 'Welcome to ',
-  // Welcome dialog's first action; button width follows its label.
-  'welcome.skip': 'No thanks',
-  // Welcome dialog's second action; button width follows its label.
+  // Under the welcome's button, and the heading of the dialog it opens.
+  'welcome.sign-in': 'Sign in/sign up',
+  // Welcome dialog's one button; its width follows its label.
   'welcome.tour': 'Show me around',
 } as const

@@ -1,4 +1,4 @@
-import { useEffect, useId, useMemo, useRef, useState } from 'preact/hooks'
+import { useCallback, useEffect, useId, useMemo, useRef, useState } from 'preact/hooks'
 
 import type { AccountState } from '@/account/account'
 import { AccountSection } from '@/account/AccountSection'
@@ -333,6 +333,11 @@ type SettingsPanelProps = {
    * the panel's stops are counted alone.
    */
   tourProgress?: { before: number; total: number }
+  /**
+   * What the tour has after its last stop here, instead of ending. Closing the panel at that stop
+   * goes there too.
+   */
+  tourThen?: () => void
   /** The Widgets on the page, for their section. */
   widgets?: WidgetsSectionProps
 }
@@ -363,6 +368,7 @@ export function SettingsPanel({
   tour = [],
   tourAsks = true,
   tourProgress,
+  tourThen,
   widgets,
 }: SettingsPanelProps) {
   const known = useKnownTags(settings, photos)
@@ -371,7 +377,13 @@ export function SettingsPanel({
   // Carrying on from the tour on the page, focus is on the note's button, where the last stop had
   // it, and not on Close, which one more Enter would press.
   const carryingOn = tourProgress !== undefined && tour.length > 0
-  const { close, container } = usePopover(onClose, { keepFocus: carryingOn, returnTo })
+  // Read as it closes, by when the step below is known.
+  const goesOn = useRef(false)
+  const closePanel = useCallback(
+    () => (goesOn.current && tourThen ? tourThen() : onClose()),
+    [onClose, tourThen],
+  )
+  const { close, container } = usePopover(closePanel, { keepFocus: carryingOn, returnTo })
   const body = useRef<HTMLDivElement>(null)
   const tabs = useRef<(HTMLButtonElement | null)[]>([])
   const [section, setSection] = useState<SectionId>(tour[0]?.section ?? initialSection)
@@ -425,6 +437,7 @@ export function SettingsPanel({
   }
 
   const nextStop = step === null ? undefined : tour[step + 1]
+  goesOn.current = stop !== undefined && nextStop === undefined
   // "Next" acts after its note has faded: not if a section was opened by hand meanwhile.
   const latestSection = useRef(section)
   latestSection.current = section
@@ -462,7 +475,9 @@ export function SettingsPanel({
                     if (latestSection.current === section) show(nextStop.section)
                   },
                 }
-              : { label: COPY['tour.done'], onClick: endTour }
+              : tourThen
+                ? { label: COPY['tour.next'], onClick: tourThen }
+                : { label: COPY['tour.done'], onClick: endTour }
           }
           body={stop.body}
           class="callout--tour"
@@ -476,7 +491,7 @@ export function SettingsPanel({
         <button
           aria-label="Close settings"
           class="popover__close"
-          onClick={onClose}
+          onClick={closePanel}
           ref={close}
           type="button"
         >

@@ -60,6 +60,9 @@ type SettingsEntry = {
 
 const FROM_GEAR: SettingsEntry = { section: 'photos', tour: false }
 
+/** How long the welcome waits for a new sign-in's first sync. */
+const HEARING_MS = 5_000
+
 /** How long "Couldn't save that" stays, unless it is dismissed or a save goes through first. */
 const SAVE_FAILED_MS = 8_000
 
@@ -85,11 +88,20 @@ export function App() {
   // The Layout is the stored one, or worked out from the settings while there is none. Only
   // right once the stored settings have loaded, as the hook starts from the defaults.
   const {
-    commit,
+    commit: commitLayout,
     layout,
     loaded: layoutLoaded,
     readOnly: layoutReadOnly,
   } = useLayout(settings, saveOutcome)
+  // Counted for the sign-in invite, which comes after an edit made here and not after an arrival.
+  const edits = useRef(0)
+  const commit = useCallback(
+    (next: typeof layout) => {
+      edits.current += 1
+      return commitLayout(next)
+    },
+    [commitLayout],
+  )
   // Readings no Weather uses are forgotten once both are known: before that the Layout is the
   // one worked out from the defaults, which has no Weather. Read-only settings count as well as
   // a read-only Layout: with no Layout stored, newer settings are read as the defaults, and a
@@ -114,7 +126,7 @@ export function App() {
     onboardingItem,
     saveOutcome,
   )
-  const invited = useInvite()
+  const invite = useInvite()
   const signedIn = useSignedIn()
   useEffect(() => {
     if (!signedIn || !onboarding?.welcomed) return
@@ -126,6 +138,8 @@ export function App() {
   }, [onboarding, saveRejected, signedIn])
   const [signingIn, setSigningIn] = useState(false)
   const signIn = useCallback(() => setSigningIn(true), [])
+  // The tour's last stop, once the others are done: where it is in the tour.
+  const [lastStop, setLastStop] = useState<string | null>(null)
   const [popover, setPopover] = useState<Popover>(null)
   const [entry, setEntry] = useState<SettingsEntry>(FROM_GEAR)
   const [photoLoading, setPhotoLoading] = useState(false)
@@ -136,7 +150,7 @@ export function App() {
   const [quietInfo, setQuietInfo] = useState(false)
   const [previewColour, setPreviewColour] = useState<string | null>(null)
   // Which page to keep is asked before anything else is: the welcome, the tour and the news wait.
-  const { needsChoice } = useSyncStatus()
+  const { lastSyncedAt, needsChoice } = useSyncStatus()
   useEffect(startSync, [])
   // Wait for the stored settings: the fallback is every-visit, which would move the photo on
   // in every new tab regardless of the setting.
@@ -155,6 +169,11 @@ export function App() {
     setQuietInfo(false)
     setPopover(null)
   }, [])
+  const tourTotal = entry.tour ? entry.tour.total : 0
+  const endInSignIn = useCallback(() => {
+    close()
+    setLastStop(`${tourTotal} of ${tourTotal}`)
+  }, [close, tourTotal])
   const openSettings = (how: SettingsEntry) => {
     setEntry(how)
     setPopover('settings')
@@ -190,14 +209,18 @@ export function App() {
   )
   const hadNews = useRef(false)
   if (news) hadNews.current = true
-  const inviteReady =
-    invited &&
+  const canInvite =
     !onboardingReadOnly &&
     signedIn === false &&
     onboarding?.welcomed === true &&
-    !onboarding.dismissed.includes('sign-in-invite') &&
+    !onboarding.dismissed.includes('sign-in-invite')
+  const invited =
+    invite.offered &&
     !hadNews.current &&
-    !NEWS.some((note) => !onboarding.dismissed.includes(note.id)) &&
+    !NEWS.some((note) => !onboarding?.dismissed.includes(note.id))
+  const inviteReady =
+    canInvite &&
+    (invited || lastStop !== null) &&
     settingsLoaded &&
     layoutLoaded &&
     !settingsReadOnly &&
@@ -205,10 +228,21 @@ export function App() {
     popover === null &&
     !touring &&
     !needsChoice &&
+    !signingIn &&
     removal.notice === null
   const dismiss = (id: string) => {
     if (onboarding) setOnboarding(dismissNews(onboarding, id))
   }
+
+  // Someone who signs in from the welcome may have an account that has had it answered: the page
+  // waits a moment to hear, so that the welcome does not come back only to go again.
+  const [hearing, setHearing] = useState(false)
+  useEffect(() => {
+    if (!hearing) return
+    if (lastSyncedAt !== null) return setHearing(false)
+    const timer = setTimeout(() => setHearing(false), HEARING_MS)
+    return () => clearTimeout(timer)
+  }, [hearing, lastSyncedAt])
 
   // While a photo is pinned, → pins the next one instead, so the next tab keeps it too.
   const showNext = () => {
@@ -340,6 +374,7 @@ export function App() {
         */}
           {touring && !needsChoice && settingsLoaded && layoutLoaded && popover !== 'settings' && (
             <PageTour
+              after={signedIn === false ? 1 : 0}
               closeInfo={() => {
                 setQuietInfo(false)
                 setPopover((open) => (open === 'info' ? null : open))
@@ -350,7 +385,7 @@ export function App() {
                 setTouring(false)
                 openSettings({
                   section: 'photos',
-                  tour: { before: plan.page.length, total: plan.total },
+                  tour: { before: plan.shown, total: plan.total },
                 })
               }}
               openInfo={() => {
@@ -378,8 +413,16 @@ export function App() {
             pageValuesDisabled={!settingsLoaded || settingsReadOnly}
           >
             <PageSignInInvite
-              dismiss={dismiss}
+              counts={!touring && !walkingNews}
+              // As the tour's last stop it ends nothing: the invite is still to come, once.
+              dismiss={(id) => (invited ? dismiss(id) : setLastStop(null))}
+              edits={edits}
               layout={layout}
+              onEdited={() => {
+                setLastStop(null)
+                if (canInvite) invite.earn()
+              }}
+              progress={invited ? undefined : (lastStop ?? undefined)}
               ready={inviteReady}
               signIn={signIn}
             />
@@ -420,6 +463,9 @@ export function App() {
               // An update's walk brings its own stops.
               tourAsks={!(entry.tour && entry.tour.stops)}
               tourProgress={entry.tour || undefined}
+              tourThen={
+                entry.tour && !entry.tour.stops && signedIn === false ? endInSignIn : undefined
+              }
               widgets={{
                 commit,
                 hasRoom,
@@ -433,12 +479,10 @@ export function App() {
               }}
             />
           )}
-          {onboarding && !onboarding.welcomed && !needsChoice && (
+          {onboarding && !onboarding.welcomed && !needsChoice && !signingIn && !hearing && (
             <Welcome
-              onSignIn={() => {
-                setOnboarding(dismissNews(answerWelcome(onboarding), 'sign-in-invite'))
-                signIn()
-              }}
+              // Answers nothing yet: only Close skips the tour.
+              onSignIn={signedIn === false ? signIn : undefined}
               onSkip={() => setOnboarding(answerWelcome(onboarding))}
               onTour={() => {
                 setOnboarding(answerWelcome(onboarding))
@@ -446,7 +490,15 @@ export function App() {
               }}
             />
           )}
-          {signingIn && !needsChoice && <SignInDialog onClose={() => setSigningIn(false)} />}
+          {signingIn && !needsChoice && (
+            <SignInDialog
+              onClose={() => {
+                setSigningIn(false)
+                setLastStop(null)
+                if (account.state.status === 'signed-in') setHearing(true)
+              }}
+            />
+          )}
           {/* One notice, one live region: a refused save outranks a Widget that can be put back. */}
           <Notice
             {...(saveFailed || removal.notice === null

@@ -120,7 +120,7 @@ describe('the guided tour, from the welcome of a new install', () => {
     await startTour()
 
     expect(title()).toBe(COPY['tour-edit.title'])
-    expect(progress()).toBe('1 of 3')
+    expect(progress()).toBe('1 of 4')
     expect(note().classList.contains('callout--beside')).toBe(true)
     expect(note().dataset.side).toBe('above')
     expect(editing()).toBe(false)
@@ -164,10 +164,10 @@ describe('the guided tour, from the welcome of a new install', () => {
     }
 
     expect(seen).toEqual([
-      [COPY['tour-edit.title'], '1 of 3', false],
-      [COPY['tour-add.title'], '2 of 3', true],
+      [COPY['tour-edit.title'], '1 of 4', false],
+      [COPY['tour-add.title'], '2 of 4', true],
       // Leaving edit mode is Next's work: the panel's own stop is next.
-      [COPY['tour-photos.title'], '3 of 3', false],
+      [COPY['tour-photos.title'], '3 of 4', false],
     ])
     expect(screen.getByRole('dialog', { name: 'Settings' })).toBeTruthy()
   })
@@ -378,12 +378,15 @@ describe('the guided tour, from the welcome of a new install', () => {
     expect(screen.getByRole('button', { name: 'Edit' }).getAttribute('aria-pressed')).toBe('false')
     // The page's note is gone; the panel draws its own.
     expect(screen.getAllByRole('note')).toHaveLength(1)
-    expect(within(settings).getByRole('note').textContent).toContain('3 of 3')
+    expect(within(settings).getByRole('note').textContent).toContain('3 of 4')
     expect(within(settings).getByRole('note').textContent).toContain(COPY['tour-photos.title'])
 
-    fireEvent.click(within(settings).getByRole('button', { name: COPY['tour.done'] }))
+    // Only the offer to sign in is left, back on the page.
+    fireEvent.click(within(settings).getByRole('button', { name: COPY['tour.next'] }))
     await act(async () => {})
-    expect(within(settings).queryByRole('note')).toBeNull()
+    expect(screen.queryByRole('dialog')).toBeNull()
+    expect(title()).toBe(COPY['sign-in-invite.title'])
+    expect(progress()).toBe('4 of 4')
   })
 
   it('writes nothing to the Layout or the settings, and the record only gains welcomed', async () => {
@@ -391,8 +394,11 @@ describe('the guided tour, from the welcome of a new install', () => {
 
     await nextUntil(COPY['tour-photos.title'])
     const settings = screen.getByRole('dialog', { name: 'Settings' })
-    fireEvent.click(within(settings).getByRole('button', { name: COPY['tour.done'] }))
+    fireEvent.click(within(settings).getByRole('button', { name: COPY['tour.next'] }))
     await act(async () => {})
+    fireEvent.click(within(note()).getByRole('button', { name: COPY['callout.dismiss'] }))
+    await act(async () => {})
+    expect(screen.queryByRole('note')).toBeNull()
 
     const stored = await fakeBrowser.storage.sync.get(null)
     expect(stored.layout).toBeUndefined()
@@ -438,31 +444,80 @@ describe('the guided tour, from the welcome of a new install', () => {
     expect(document.activeElement).toBe(screen.getByRole('button', { name: 'Edit' }))
   })
 
-  it('ends when edit mode is left by hand, and leaves nothing on', async () => {
+  it.each([
+    ['Done', () => mousePress(screen.getByRole('button', { name: 'Done' }))],
+    ['E', () => fireEvent.keyDown(window, { key: 'e' })],
+    ['Escape', () => fireEvent.keyDown(window, { key: 'Escape' })],
+  ])('goes on to Background, and asks nothing, when %s leaves edit mode', async (_name, leave) => {
     await startTour()
     await nextUntil(COPY['tour-add.title'])
 
-    fireEvent.click(screen.getByRole('button', { name: 'Done' }))
+    leave()
     await act(async () => {})
 
-    expect(screen.queryByRole('note')).toBeNull()
+    expect(title()).toBe(COPY['tour-photos.title'])
+    expect(progress()).toBe('3 of 4')
     expect(editing()).toBe(false)
-    expect(screen.queryByRole('dialog', { name: 'Settings' })).toBeNull()
+    expect(addMenu()).toBeNull()
+    expect(screen.queryByRole('dialog', { name: 'Leave the tour?' })).toBeNull()
   })
 
-  it('is over when edit mode is left by hand: going back into it does not bring the tour back', async () => {
-    await startTour()
-    await nextUntil(COPY['tour-add.title'])
-    fireEvent.click(screen.getByRole('button', { name: 'Done' }))
-    await act(async () => {})
+  describe('once a Widget is added', () => {
+    const addDate = async () => {
+      await startTour()
+      await nextUntil(COPY['tour-add.title'])
+      fireEvent.click(within(addMenu()!).getByRole('menuitem', { name: 'Date' }))
+      await waitFor(() => expect(title()).toBe(COPY['tour-done.title']))
+    }
 
-    // E enters edit mode again, as it would for anyone: the tour is not in it.
-    fireEvent.keyDown(window, { key: 'e' })
-    await act(async () => {})
-    await new Promise((resolve) => setTimeout(resolve, 30))
+    it('says to press Done, in edit mode, under the same number', async () => {
+      await addDate()
 
-    expect(editing()).toBe(true)
-    expect(screen.queryByRole('note')).toBeNull()
+      expect(progress()).toBe('2 of 4')
+      expect(note().textContent).toContain(COPY['tour-done.body'])
+      expect(editing()).toBe(true)
+      expect(addMenu()).toBeNull()
+      expect(screen.queryByRole('dialog')).toBeNull()
+    })
+
+    it('leaves the Widgets and their options to the person, and stays', async () => {
+      await addDate()
+      const date = screen.getByRole('group', { name: 'Date' })
+
+      mousePress(date)
+      mousePress(document.querySelector('.slots')!)
+      date.focus()
+      fireEvent.keyDown(date, { key: 'o' })
+      const options = await screen.findByRole('dialog', { name: 'Date options' })
+      mousePress(options)
+      await act(async () => {})
+
+      expect(screen.queryByRole('dialog', { name: 'Leave the tour?' })).toBeNull()
+      expect(title()).toBe(COPY['tour-done.title'])
+      expect(editing()).toBe(true)
+    })
+
+    it.each(['Settings', 'Next photo'])('still asks before %s takes it away', async (name) => {
+      await addDate()
+      mousePress(screen.getByRole('button', { name }))
+      expect(await screen.findByRole('dialog', { name: 'Leave the tour?' })).toBeTruthy()
+      expect(screen.queryByRole('dialog', { name: 'Settings' })).toBeNull()
+    })
+
+    it.each([
+      ['Done', () => mousePress(screen.getByRole('button', { name: 'Done' }))],
+      ['Next', () => press(COPY['tour.next'])],
+    ])('goes on to Background with %s, and earns no invite', async (_name, go) => {
+      await addDate()
+      go()
+      await act(async () => {})
+
+      expect(title()).toBe(COPY['tour-photos.title'])
+      expect(progress()).toBe('3 of 4')
+      expect(editing()).toBe(false)
+      expect(screen.queryByRole('dialog', { name: 'Leave the tour?' })).toBeNull()
+      expect(await fakeBrowser.storage.local.get('sign-in-invite')).toEqual({})
+    })
   })
 
   it('ends when Escape is pressed on Next at the Edit stop', async () => {
@@ -476,18 +531,6 @@ describe('the guided tour, from the welcome of a new install', () => {
     expect(screen.queryByRole('note')).toBeNull()
     expect(editing()).toBe(false)
     expect(screen.queryByRole('dialog', { name: 'Settings' })).toBeNull()
-  })
-
-  it('ends when Escape leaves edit mode, with the Add menu shut', async () => {
-    await startTour()
-    await nextUntil(COPY['tour-add.title'])
-
-    fireEvent.keyDown(window, { key: 'Escape' })
-    await act(async () => {})
-
-    expect(screen.queryByRole('note')).toBeNull()
-    expect(editing()).toBe(false)
-    expect(addMenu()).toBeNull()
   })
 
   it('ends when Settings is opened from the gear, and edit mode goes with it', async () => {
@@ -519,40 +562,6 @@ describe('the guided tour, from the welcome of a new install', () => {
   })
 
   describe('where focus goes when the run ends, so that a keyboard is not dropped on the page', () => {
-    const editButton = () => screen.getByRole('button', { name: 'Edit' })
-
-    it('is the Edit button after Escape', async () => {
-      await startTour()
-      await nextUntil(COPY['tour-add.title'])
-      expect(note().contains(document.activeElement)).toBe(true)
-
-      fireEvent.keyDown(window, { key: 'Escape' })
-      await act(async () => {})
-
-      expect(screen.queryByRole('note')).toBeNull()
-      expect(document.activeElement).toBe(editButton())
-    })
-
-    it('is the Edit button after E', async () => {
-      await startTour()
-      await nextUntil(COPY['tour-add.title'])
-
-      fireEvent.keyDown(window, { key: 'e' })
-      await act(async () => {})
-
-      expect(document.activeElement).toBe(editButton())
-    })
-
-    it('is the Edit button after Done is pressed with focus still in the note', async () => {
-      await startTour()
-      await nextUntil(COPY['tour-add.title'])
-
-      fireEvent.click(screen.getByRole('button', { name: 'Done' }))
-      await act(async () => {})
-
-      expect(document.activeElement).toBe(editButton())
-    })
-
     it('is the settings panel when the gear opened it: its Close button, as for any settings', async () => {
       await startTour()
       await nextUntil(COPY['tour-add.title'])
@@ -569,26 +578,18 @@ describe('the guided tour, from the welcome of a new install', () => {
       const photo = screen.getByRole('button', { name: 'Next photo' })
       photo.focus()
 
-      fireEvent.keyDown(window, { key: 'Escape' })
+      fireEvent.click(within(note()).getByRole('button', { name: COPY['callout.dismiss'] }))
       await act(async () => {})
 
       expect(document.activeElement).toBe(photo)
     })
 
-    it('is the note’s button in the settings panel as the page’s stops end, then its Close button once the panel’s stop ends', async () => {
+    it('is the note’s button in the settings panel as the page’s stops end', async () => {
       await startTour()
       await nextUntil(COPY['tour-photos.title'])
       const panel = screen.getByRole('dialog', { name: 'Settings' })
       expect(document.activeElement).toBe(
-        within(panel).getByRole('button', { name: COPY['tour.done'] }),
-      )
-
-      fireEvent.click(within(panel).getByRole('button', { name: COPY['tour.done'] }))
-      await act(async () => {})
-
-      expect(within(panel).queryByRole('note')).toBeNull()
-      expect(document.activeElement).toBe(
-        within(panel).getByRole('button', { name: 'Close settings' }),
+        within(panel).getByRole('button', { name: COPY['tour.next'] }),
       )
     })
 
@@ -606,6 +607,51 @@ describe('the guided tour, from the welcome of a new install', () => {
     })
   })
 
+  describe('at the end', () => {
+    const toBackground = async (seed?: Parameters<typeof seedPage>[0]) => {
+      await startTour(seed)
+      await nextUntil(COPY['tour-photos.title'])
+    }
+
+    it.each([
+      [
+        'the Close button',
+        () => fireEvent.click(screen.getByRole('button', { name: 'Close settings' })),
+      ],
+      ['Escape', () => fireEvent.keyDown(document.activeElement!, { key: 'Escape' })],
+    ])('offers signing in after the settings are closed with %s too', async (_name, close) => {
+      await toBackground()
+      close()
+      await act(async () => {})
+      expect(title()).toBe(COPY['sign-in-invite.title'])
+      expect(progress()).toBe('4 of 4')
+    })
+
+    it('does not, once the tour was dismissed in the settings', async () => {
+      await toBackground()
+      fireEvent.click(within(note()).getByRole('button', { name: COPY['callout.dismiss'] }))
+      await act(async () => {})
+      fireEvent.click(screen.getByRole('button', { name: 'Close settings' }))
+      await act(async () => {})
+      expect(screen.queryByRole('note')).toBeNull()
+    })
+
+    it('has no such stop for someone signed in: Done ends it, in the settings', async () => {
+      await toBackground({ ...NEW_INSTALL, account: 'person@example.com' })
+      expect(progress()).toBe('3 of 3')
+      const panel = screen.getByRole('dialog', { name: 'Settings' })
+      fireEvent.click(within(panel).getByRole('button', { name: COPY['tour.done'] }))
+      await act(async () => {})
+      expect(within(panel).queryByRole('note')).toBeNull()
+      expect(document.activeElement).toBe(
+        within(panel).getByRole('button', { name: 'Close settings' }),
+      )
+      fireEvent.click(screen.getByRole('button', { name: 'Close settings' }))
+      await act(async () => {})
+      expect(screen.queryByRole('note')).toBeNull()
+    })
+  })
+
   it('moves on to the next stop when Edit is pressed by hand on the first', async () => {
     await startTour()
 
@@ -613,7 +659,7 @@ describe('the guided tour, from the welcome of a new install', () => {
     await act(async () => {})
 
     expect(title()).toBe(COPY['tour-add.title'])
-    expect(progress()).toBe('2 of 3')
+    expect(progress()).toBe('2 of 4')
     // The person's edit mode is theirs: dismissing the tour leaves it on.
     fireEvent.click(within(note()).getByRole('button', { name: COPY['callout.dismiss'] }))
     await act(async () => {})
@@ -686,9 +732,9 @@ describe('the tour for a page that has a widget waiting for setup', () => {
   it('has no stop of its own for the setup button: the Add stop says it', async () => {
     await startTour(PAGE_SEEDS.tourWeatherWaiting)
 
-    expect(progress()).toBe('1 of 3')
+    expect(progress()).toBe('1 of 4')
     await nextUntil(COPY['tour-add.title'])
-    expect(progress()).toBe('2 of 3')
+    expect(progress()).toBe('2 of 4')
     expect(document.querySelector('[data-callout-target="setup"]')).not.toBeNull()
     expect(note().textContent).toContain(COPY['tour-add.setup'])
   })
@@ -752,10 +798,10 @@ describe('the tour for a page that has a widget waiting for setup', () => {
 })
 
 describe('the tour for a page with the Clock and a Weather', () => {
-  it('has the same three stops, and presses nothing', async () => {
+  it('has the same stops, and presses nothing', async () => {
     await startTour(PAGE_SEEDS.tourClockAndWeather)
 
-    expect(progress()).toBe('1 of 3')
+    expect(progress()).toBe('1 of 4')
     await nextUntil(COPY['tour-add.title'])
     expect(document.querySelector('[data-callout-target="setup"]')).toBeNull()
     await nextUntil(COPY['tour-photos.title'])
@@ -785,7 +831,7 @@ describe('the tour for a Layout that a newer version wrote, which cannot be chan
   it('has only the stops that do not tell the person to change anything, and says to update', async () => {
     await startNewer()
 
-    expect(progress()).toBe('1 of 2')
+    expect(progress()).toBe('1 of 3')
     expect(note().textContent).toContain(COPY['tour-edit.read-only-body'])
     expect(note().textContent).not.toMatch(/keyboard|\bE\b|Tab|Enter|arrow|Shift/i)
 
@@ -793,7 +839,7 @@ describe('the tour for a Layout that a newer version wrote, which cannot be chan
     press(COPY['tour.next'])
     await act(async () => {})
     expect(addMenu()).toBeNull()
-    expect(progress()).toBe('2 of 2')
+    expect(progress()).toBe('2 of 3')
     expect(title()).toBe(COPY['tour-photos.title'])
     expect(editing()).toBe(false)
     expect((await fakeBrowser.storage.sync.get('layout')).layout).toEqual(NEWER.layout)
@@ -801,18 +847,18 @@ describe('the tour for a Layout that a newer version wrote, which cannot be chan
 })
 
 describe('the tour for an empty page', () => {
-  it('has the same three stops', async () => {
+  it('has the same stops', async () => {
     await startTour(PAGE_SEEDS.tourEmptyPage)
 
-    expect(progress()).toBe('1 of 3')
+    expect(progress()).toBe('1 of 4')
     press(COPY['tour.next'])
     await act(async () => {})
     expect(title()).toBe(COPY['tour-add.title'])
-    expect(progress()).toBe('2 of 3')
+    expect(progress()).toBe('2 of 4')
     await nextUntil(COPY['tour-photos.title'])
     expect(
       within(screen.getByRole('dialog', { name: 'Settings' })).getByRole('note').textContent,
-    ).toContain('3 of 3')
+    ).toContain('3 of 4')
   })
 })
 
@@ -821,7 +867,7 @@ describe('who sees the tour', () => {
     await seedPage(NEW_INSTALL)
     render(<App />)
 
-    fireEvent.click(await screen.findByRole('button', { name: COPY['welcome.skip'] }))
+    fireEvent.click(await screen.findByRole('button', { name: COPY['welcome.close'] }))
     await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull())
     await new Promise((resolve) => setTimeout(resolve, 30))
 

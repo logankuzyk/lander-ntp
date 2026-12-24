@@ -5,14 +5,15 @@ import { useLeave } from '@/onboarding/useLeave'
 
 type WelcomeProps =
   | {
-      /** The warning shown when a stray press would end the new-install tour. */
-      tourLeave: { onLeave: () => void; onStay: () => void }
-    }
-  | {
-      onSignIn: () => void
-      /** Closed without the tour: Skip or Escape. */
+      /** Left out for someone who is signed in already. */
+      onSignIn?: () => void
+      /** Closed without the tour: Close or Escape. */
       onSkip: () => void
       onTour: () => void
+    }
+  | {
+      /** The warning shown when a stray press would end the new-install tour. */
+      tourLeave: { onLeave: () => void; onStay: () => void }
     }
 
 /**
@@ -29,6 +30,7 @@ export function Welcome(props: WelcomeProps) {
 
   return (
     <Dialog
+      close={onSkip && { label: COPY['welcome.close'], onPress: () => leave(onSkip) }}
       label={tourLeave ? 'Leave the tour?' : `${COPY['welcome.heading-prefix']}Lander`}
       leaving={leaving}
       onEscape={() => answer && leave(answer)}
@@ -57,16 +59,20 @@ export function Welcome(props: WelcomeProps) {
       ) : (
         <>
           <p>{COPY['welcome.body']}</p>
-          <div class="dialog__actions">
-            <button class="dialog__link" onClick={() => onSkip && leave(onSkip)} type="button">
-              {COPY['welcome.skip']}
-            </button>
-            <button class="dialog__button" onClick={() => onTour && leave(onTour)} type="button">
+          <div class="dialog__actions dialog__actions--stacked">
+            <button
+              class="dialog__button"
+              data-dialog-focus
+              onClick={() => onTour && leave(onTour)}
+              type="button"
+            >
               {COPY['welcome.tour']}
             </button>
-            <button class="dialog__link" onClick={() => onSignIn && leave(onSignIn)} type="button">
-              {COPY['sign-in']}
-            </button>
+            {onSignIn && (
+              <button class="dialog__link" onClick={() => leave(onSignIn)} type="button">
+                {COPY['welcome.sign-in']}
+              </button>
+            )}
           </div>
         </>
       )}
