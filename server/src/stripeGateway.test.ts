@@ -385,6 +385,23 @@ describe('the Stripe adapter', () => {
     expect(gateway.verifyEvent(Buffer.from(payload), signature)).toBeUndefined()
   })
 
+  it('opens a customer’s own page', async () => {
+    const { gateway, request } = makeAdapter(async () =>
+      json({ id: 'bps_1', object: 'billing_portal.session', url: 'https://billing.example/1' }),
+    )
+    expect(await gateway.createPortalSession('cus_1', 'https://lander.example/thanks')).toEqual({
+      url: 'https://billing.example/1',
+    })
+    const { body, method, url } = request()
+    expect(`${method} ${String(url)}`).toBe(
+      'POST https://api.stripe.com/v1/billing_portal/sessions',
+    )
+    expect(Object.fromEntries(new URLSearchParams(String(body)))).toEqual({
+      customer: 'cus_1',
+      return_url: 'https://lander.example/thanks',
+    })
+  })
+
   it('fails when the session has no address to go to', async () => {
     const { gateway } = makeAdapter(async () => json({ id: 'cs_1', url: null }))
     await expect(gateway.createCheckoutSession(params, 'one-key')).rejects.toThrow(StripeFailure)

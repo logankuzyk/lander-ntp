@@ -101,6 +101,21 @@ export class Entitlements {
     return capabilities(this.view(accountId), this.clock.now())
   }
 
+  /**
+   * The customer at Stripe through whom the account pays, or last did, or undefined when it never has.
+   * One that bought twice may have several.
+   */
+  customerOf(accountId: string): string | undefined {
+    const subscription = this.db
+      .prepare(
+        `SELECT customer_id FROM subscription WHERE user_id = ? AND status != 'incomplete'
+         ORDER BY status IN ('active', 'past_due') AND refunded_at IS NULL DESC, period_end DESC, id
+         LIMIT 1`,
+      )
+      .get(accountId) as { customer_id: string } | undefined
+    return subscription?.customer_id
+  }
+
   /** What the account's export says of all this. */
   forExport(accountId: string) {
     const subscriptions = this.db

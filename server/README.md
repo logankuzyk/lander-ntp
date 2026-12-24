@@ -186,6 +186,18 @@ plan, it gives the same page, which closes after about half an hour. It refuses 
 | 429 `rate_limited`        | More than ten tries in an hour by the account, failed ones included                        |
 | 503 `billing_unavailable` | Stripe is not configured, or failed. The log has the kind of failure alone                 |
 
+`POST /v1/billing/portal` takes nothing and answers `{url}`, the person's own page at Stripe, where
+they cancel, change their card and see their invoices. It leads back to `/thanks`. It works whatever
+the switch says, and after a Lapse too. What the page offers is set in Stripe's dashboard, under
+Billing, Customer portal; until that is saved there once, Stripe refuses.
+
+| Answer                    | When                                                                            |
+| ------------------------- | ------------------------------------------------------------------------------- |
+| 401 and 403               | As for checkout                                                                 |
+| 404 `no_billing_profile`  | The account has never paid, though it may have a complimentary plan             |
+| 429 `rate_limited`        | More than thirty tries in an hour by the account                                |
+| 503 `billing_unavailable` | Stripe is not configured, or failed. It also fails for a customer deleted there |
+
 ### Stripe's events
 
 Stripe tells the server of each payment and change at `POST /v1/stripe/webhook`. In Stripe's dashboard,

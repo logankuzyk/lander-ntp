@@ -13,6 +13,7 @@ import { Entitlements } from './entitlements.js'
 import { errorKind } from './errors.js'
 import { MailLimits } from './mailLimits.js'
 import type { ObjectStore } from './objectStore.js'
+import { Portal } from './portal.js'
 import { readMark, SettingsStore } from './settingsStore.js'
 import { StripeEvents } from './stripeEvents.js'
 import type { StripeGateway } from './stripeGateway.js'
@@ -71,6 +72,12 @@ export async function createApp(dependencies: AppDependencies) {
   const checkouts = new Checkouts({
     billing,
     clock: dependencies.clock,
+    serverUrl,
+    stripe: dependencies.stripe,
+  })
+  const portal = new Portal({
+    clock: dependencies.clock,
+    entitlements,
     serverUrl,
     stripe: dependencies.stripe,
   })
@@ -383,6 +390,14 @@ export async function createApp(dependencies: AppDependencies) {
       return context.json({ error: 'already_subscribed' }, 409)
     }
     const result = await checkouts.start({ accountId, email: context.get('email'), plan })
+    if (result === 'rate_limited') return context.json({ error: result }, 429)
+    if (result === 'billing_unavailable') return context.json({ error: result }, 503)
+    return context.json({ url: result.url })
+  })
+
+  app.post('/v1/billing/portal', async (context) => {
+    const result = await portal.open(context.get('userId'))
+    if (result === 'no_billing_profile') return context.json({ error: result }, 404)
     if (result === 'rate_limited') return context.json({ error: result }, 429)
     if (result === 'billing_unavailable') return context.json({ error: result }, 503)
     return context.json({ url: result.url })
