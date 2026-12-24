@@ -152,6 +152,7 @@ export function AccountSection({
           cancelsPlan={entitlement !== null && isCharged(entitlement)}
           email={state.email}
           error={error}
+          hasPaidData={entitlement !== null && entitlement.plan !== null}
           onCancel={() => {
             setDeleteOpen(false)
             setError('')

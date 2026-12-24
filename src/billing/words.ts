@@ -133,6 +133,7 @@ export const words = {
   'plan.unchanged': 'Your plan has not changed.',
   'device.limit': 'Up to {count} devices',
   'device.remove': 'Sign out {count} devices so this one can sync',
+  'delete.stored': 'It also deletes the photos you added and disconnects your Google calendars.',
   'delete.subscription': 'This also cancels your Lander Plus subscription. It is not a refund.',
   'delete.refused':
     'Your account was not deleted, because your subscription could not be cancelled. Try again later, or write to {supportEmail}.',

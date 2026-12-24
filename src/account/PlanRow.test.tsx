@@ -190,6 +190,20 @@ describe('in the account section', () => {
     expect(screen.getAllByRole('button', { name: 'Upgrade' })).toHaveLength(1)
   })
 
+  it('names photos and calendars before deleting an account that has or had the plan', () => {
+    const says = () => screen.queryByText(/deletes the photos you added/) !== null
+    for (const [entitlement, expected] of [
+      [plan(), true],
+      [ended, true],
+      [NO_ENTITLEMENT, false],
+      [null, false],
+    ] as const) {
+      const { unmount } = section(entitlement)
+      expect(says()).toBe(expected)
+      unmount()
+    }
+  })
+
   it.each<[string, Entitlement | null, boolean]>([
     ['one that renews', plan(), true],
     ['one that is cancelled for later', plan({ cancelsAt: '2027-02-10T12:00:00.000Z' }), true],

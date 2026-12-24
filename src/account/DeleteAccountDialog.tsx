@@ -9,6 +9,8 @@ type DeleteAccountDialogProps = {
   email: string
   /** What went wrong the last time, if it did. */
   error: string
+  /** Whether it may have photos and Google calendars: it has Lander Plus, or had it. */
+  hasPaidData?: boolean
   onCancel: () => void
   onDelete: () => Promise<void>
 }
@@ -18,6 +20,7 @@ export function DeleteAccountDialog({
   cancelsPlan = false,
   email,
   error,
+  hasPaidData = false,
   onCancel,
   onDelete,
 }: DeleteAccountDialogProps) {
@@ -40,6 +43,7 @@ export function DeleteAccountDialog({
         This removes the server’s copy of your email, settings and device list. Your page and
         browser sync stay on every device.
       </p>
+      {hasPaidData && <p>{billingWords('delete.stored')}</p>}
       {cancelsPlan && <p>{billingWords('delete.subscription')}</p>}
       <form onSubmit={submit}>
         <label class="dialog__field">
