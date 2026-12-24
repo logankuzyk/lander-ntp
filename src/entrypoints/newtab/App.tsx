@@ -115,8 +115,12 @@ export function App() {
   const invited = useInvite()
   const signedIn = useSignedIn()
   useEffect(() => {
-    if (signedIn && onboarding?.welcomed)
-      void recordSeen(['accounts', 'sign-in-invite']).catch(saveRejected)
+    if (!signedIn || !onboarding?.welcomed) return
+    // Only once the welcome's answer is stored: until then its record stays on this device.
+    void onboardingItem
+      .getValue()
+      .then((stored) => stored?.welcomed && recordSeen(['accounts', 'sign-in-invite']))
+      .catch(saveRejected)
   }, [onboarding, saveRejected, signedIn])
   const [popover, setPopover] = useState<Popover>(null)
   const [entry, setEntry] = useState<SettingsEntry>(FROM_GEAR)

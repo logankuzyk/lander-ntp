@@ -476,6 +476,18 @@ describe('the sign-in invite after a change', () => {
     )
   })
 
+  it('syncs no unanswered welcome when its answer could not be saved', async () => {
+    await seedPage({ ...PAGE_SEEDS.newInstall, account: 'person@example.com' })
+    await drawPage()
+    await screen.findByRole('dialog', { name: 'Welcome to Lander' })
+    const set = vi.spyOn(fakeBrowser.storage.sync, 'set')
+    set.mockRejectedValueOnce(new Error('QUOTA_BYTES quota exceeded'))
+    press('No thanks')
+    await waitFor(() => expect(set).toHaveBeenCalled())
+    await settle()
+    expect((await fakeBrowser.storage.sync.get('onboarding')).onboarding).toBeUndefined()
+  })
+
   it.each(['settings', 'layout'])('does not offer on a page with newer %s', async (key) => {
     await seedPage(PAGE_SEEDS.settledInstall)
     await fakeBrowser.storage.sync.set({
