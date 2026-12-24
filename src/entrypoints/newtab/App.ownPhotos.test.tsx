@@ -248,7 +248,10 @@ it('keeps the photo that is held when an own photo asked for cannot be had', asy
   for (const id of ['own-1', 'own-2', 'own-3']) server.addPhoto(id)
   const stored = await settingsItem.getValue()
   const mode = async () => (await settingsItem.getValue()).photos.mode
-  await settingsItem.setValue({ ...stored, photos: { ...stored.photos, mode: 'pinned', pinnedId: 'own-held' } })
+  await settingsItem.setValue({
+    ...stored,
+    photos: { ...stored.photos, mode: 'pinned', pinnedId: 'own-held' },
+  })
   server.answer = ({ path }) => {
     if (/^\/v1\/photos\/[^/]+$/.test(path)) throw new TypeError('No network')
     return undefined
