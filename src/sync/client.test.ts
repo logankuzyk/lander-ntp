@@ -1310,6 +1310,163 @@ describe('icons', () => {
     expect((await record()).arriving).toBeUndefined()
   })
 
+  it('wait for a clean-up that has begun before their Layout is said to be on its way', async () => {
+    const { comeBack } = await dialsTab(TWO)
+    await save({ [`icon:${ONE}`]: icon() })
+    server.putIcon(`icon:${ONE}`, icon())
+    server.put('layout', dials(ONE))
+    let finish = () => {}
+    const cleaning = syncedItems.icons.exclusively(
+      () =>
+        new Promise<void>((resolve) => {
+          finish = resolve
+        }),
+    )
+    await comeBack()
+    expect((await record()).arriving).toBeUndefined()
+    expect((await synced()).layout).toEqual(dials(TWO))
+
+    // It had found that no Layout names this one.
+    await fakeBrowser.storage.sync.remove(`icon:${ONE}`)
+    finish()
+    await cleaning
+    await flush()
+    expect((await synced()).layout).toEqual(dials(ONE))
+    expect(await here()).toEqual(names(ONE, TWO))
+  })
+
+  it('are not stored when someone signed out in another tab while one was on its way', async () => {
+    const { comeBack } = await syncedTab({ layout: dials(ONE) })
+    server.putIcon(`icon:${ONE}`, icon())
+    const { fetch } = server
+    server.fetch = async (input, init) => {
+      const response = await fetch(input, { ...init, signal: undefined })
+      if (!String(input).includes('/icon:')) return response
+      // Only what is stored tells: this tab has not heard of it yet.
+      const { json } = response
+      response.json = async () => {
+        vi.spyOn(AbortController.prototype, 'abort').mockImplementation(() => {})
+        await signOut()
+        return json.call(response)
+      }
+      return response
+    }
+    await comeBack()
+    expect(server.of('GET', '/v1/sync/icon:')).toHaveLength(1)
+    expect(await synced()).toEqual({ layout: dials(ONE) })
+  })
+
+  describe('when browser sync has no room for two pages of them', () => {
+    const big = (id: string) => icon(Buffer.from(id.padEnd(4482)).toString('base64'))
+    const eight = (name: string) => Array.from({ length: 8 }, (_, at) => `${name}${at}000`)
+    const [MINE, THEIRS] = [eight('mine'), eight('acct')]
+    /** With the addresses that take the account's Layout to several KB. */
+    const long = (...ids: string[]) => {
+      const { v, widgets } = dials(...ids)
+      const url = `https://example.com/${'x'.repeat(700)}`
+      return {
+        v,
+        widgets: widgets.map((one) => ({ ...one, options: { ...one.options, url } })),
+      }
+    }
+    /** The browser's limit on all that it syncs, with something that happens before each write. */
+    const limit = (before: (items: object) => void) => {
+      const area = fakeBrowser.storage.sync
+      const set = area.set.bind(area) as (items: object) => Promise<void>
+      vi.spyOn(area, 'set').mockImplementation(async (items) => {
+        before(items)
+        const all = Object.entries({ ...(await synced()), ...items })
+        const bytes = all.reduce((sum, [key, value]) => sum + key.length + content(value).length, 0)
+        if (bytes > 102_400) throw new Error('QUOTA_BYTES quota exceeded')
+        return set(items)
+      })
+    }
+    const question = async (before: (items: object) => void = () => {}) => {
+      for (const id of MINE) await save({ [`icon:${id}`]: big(id) })
+      // Of a Widget taken off the page just now, whose Undo is still up.
+      await save({ [`icon:${ONE}`]: icon(), layout: dials(...MINE) })
+      // With this there is no room for all 16 pictures, whatever the Layout.
+      const favourites = { ids: MINE.map((id) => id.repeat(90)), v: 1 }
+      await save({ favourites })
+      server.put('favourites', favourites)
+      for (const id of THEIRS) server.putIcon(`icon:${id}`, big(id))
+      server.put('layout', long(...THEIRS))
+      limit(before)
+      await signIn()
+      const tab = await openTab()
+      expect(tab.sync.status.needsChoice).toBe(true)
+      return tab
+    }
+
+    it('the account’s page is taken with all of its own, and only as many old ones go', async () => {
+      const { sync } = await question()
+      await sync.choose('account')
+      await settle()
+      expect((await synced()).layout).toEqual(long(...THEIRS))
+      const stored = await here()
+      expect(stored).toEqual(expect.arrayContaining(names(ONE, ...THEIRS)))
+      expect(stored.filter((name) => name.startsWith('icon:mine')).length).toBeGreaterThan(4)
+      expect(sync.status.lastSyncedAt).not.toBeNull()
+      expect((await record()).arriving).toBeUndefined()
+    })
+
+    it('the rest of it comes in a later pass, also from a tab that closed in between', async () => {
+      const { stop, sync } = await question()
+      server.answer = async ({ path }) =>
+        path.startsWith('/v1/sync/icon:') &&
+        content((await synced()).layout) === content(long(...THEIRS))
+          ? new Response(null, { status: 503 })
+          : undefined
+      await sync.choose('account')
+      await settle()
+      expect((await synced()).layout).toEqual(long(...THEIRS))
+      expect(await here()).toEqual(names(ONE, ...MINE))
+
+      stop()
+      up()
+      await vi.advanceTimersByTimeAsync(MINUTE)
+      await openTab()
+      expect(await here()).toEqual(expect.arrayContaining(names(ONE, ...THEIRS)))
+    })
+
+    it('it is taken though a tab closed once the icons had come, and before the Layout', async () => {
+      let close = () => {}
+      const { stop, sync } = await question((items) => {
+        if ('layout' in items) close()
+      })
+      close = stop
+      await sync.choose('account')
+      expect((await synced()).layout).toEqual(dials(...MINE))
+      expect((await here()).length).toBeGreaterThan(14)
+      close = () => {}
+
+      await vi.advanceTimersByTimeAsync(MINUTE)
+      const tab = await openTab()
+      await flush()
+      expect((await synced()).layout).toEqual(long(...THEIRS))
+      expect(await here()).toEqual(expect.arrayContaining(names(ONE, ...THEIRS)))
+      expect(tab.sync.status.lastSyncedAt).not.toBeNull()
+    })
+
+    it('no icon goes for a page that has been changed since it was taken', async () => {
+      const { sync } = await question()
+      let edited: object | undefined
+      server.answer = async ({ path }) => {
+        if (path !== `/v1/sync/icon:${THEIRS[0]}` || edited) return undefined
+        if (content((await synced()).layout) !== content(long(...THEIRS))) return undefined
+        // One of the old ones is on it again, and taken off: its Undo may be up.
+        edited = { ...long(...THEIRS), edited: true }
+        await save({ layout: edited })
+        return undefined
+      }
+      await sync.choose('account')
+      await flush()
+      expect(edited).toBeDefined()
+      expect((await synced()).layout).toEqual(edited)
+      expect(await here()).toEqual(expect.arrayContaining(names(ONE, ...MINE)))
+    })
+  })
+
   it('of a newer version are stored as they are, and never sent', async () => {
     const { comeBack } = await dialsTab()
     const newer = { ...icon(), v: 2 }

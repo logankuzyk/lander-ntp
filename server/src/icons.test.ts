@@ -188,12 +188,17 @@ describe('at the limit of 32', () => {
   }
 
   it('the icon not named for longest goes first, whatever its age', () => {
-    const { add, icons, ids, name } = fill()
+    const { add, icons, ids, name, pass } = fill()
+    name(...ids)
+    pass(DAY)
+    // The newer of the two is let go of first.
+    name(...ids.filter((id) => id !== ids[9]))
+    pass(DAY)
     name(...ids.filter((id) => id !== ids[4] && id !== ids[9]))
     expect(add('new00000')).toMatchObject({ changed: true })
     expect(icons()).toHaveLength(32)
-    expect(icons()).not.toContain(ids[4])
-    expect(icons()).toContain(ids[9])
+    expect(icons()).not.toContain(ids[9])
+    expect(icons()).toContain(ids[4])
   })
 
   it('one more is refused when all are named, and nothing goes', () => {

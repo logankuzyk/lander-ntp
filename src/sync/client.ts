@@ -4,7 +4,7 @@ import { account, type AccountClient, type Session } from '@/account/account'
 import { exclusively, type ItemStorage } from '@/storage/guard'
 
 import { contentHash, type Edit } from './edits'
-import { createSyncedItems, type SyncedItems, type SyncValues } from './items'
+import { createSyncedItems, type PullResult, type SyncedItems, type SyncValues } from './items'
 import {
   contents,
   isBehind,
@@ -245,7 +245,11 @@ export class SyncClient {
       known: { ...known, [name]: now },
       refused: { ...refused, [name]: undefined },
       uncommitted: { ...uncommitted, [name]: since },
-      ...(this.#items.item(name)?.namesIcons && { arriving: undefined }),
+      ...(this.#items.item(name)?.namesIcons && {
+        arriving: undefined,
+        fetched: undefined,
+        leaving: undefined,
+      }),
       ...(earlier && { was: { ...was, [name]: earlier } }),
       ...change,
     })
@@ -275,6 +279,23 @@ export class SyncClient {
   #clearSend(): void {
     clearTimeout(this.#sendTimer)
     this.#sendTimer = undefined
+  }
+
+  /**
+   * Takes away again the icons that were stored here for a Layout there was then no room for. They are
+   * fetched once more when it is in place, as those of the one before it may go then. Says whether
+   * there were any.
+   */
+  async #dropFetched(pass: Pass): Promise<boolean> {
+    const { fetched = [], icons = [] } = pass.record
+    const here = await this.#items.icons.ids()
+    const again = fetched.filter((id) => here.includes(id) && icons.includes(id))
+    if (again.length === 0) return false
+    await this.#check(pass)
+    // One that the browser will not delete now is as if it had not been tried.
+    for (const id of again) await this.#items.icons.drop(id).catch(() => {})
+    pass.missingIcons.clear()
+    return true
   }
 
   async #followSession(): Promise<void> {
@@ -349,6 +370,25 @@ export class SyncClient {
       edit: await this.#state.edits.get(name, email),
       value: (await this.#items.read())[name],
     }))
+  }
+
+  /**
+   * Lets one icon go that only the Layout before the account's named. Not once the Layout here has
+   * been changed since: an open Undo may then hold one. Says whether another try may fit.
+   */
+  async #makeRoom(pass: Pass): Promise<boolean> {
+    const { known, leaving: [id, ...leaving] = [] } = pass.record
+    if (id === undefined) return false
+    const local = Object.entries(await this.#items.read())
+    const isTaken = local.some(
+      ([name, value]) => this.#items.item(name)?.namesIcons && content(value) === known[name],
+    )
+    if (!isTaken) return false
+    await this.#save(pass, { leaving })
+    return this.#items.icons.release(id).then(
+      () => true,
+      () => false,
+    )
   }
 
   /** Notes what is still in place here, so long after it was written that browser sync has it by now. */
@@ -443,12 +483,17 @@ export class SyncClient {
         for (const other of missing) pass.missingIcons.add(other)
         return
       }
-      await this.#check(pass)
-      const result = await this.#items.icons.write(
-        id,
-        isRecord(item) ? item.value : undefined,
-        pass.signal,
-      )
+      const { arriving, fetched = [] } = pass.record
+      if (arriving) await this.#save(pass, { fetched: [...new Set([...fetched, id])] })
+      let result: PullResult
+      do {
+        await this.#check(pass)
+        result = await this.#items.icons.write(
+          id,
+          isRecord(item) ? item.value : undefined,
+          pass.signal,
+        )
+      } while (result === 'rejected' && (await this.#makeRoom(pass)))
       if (result === 'rejected') pass.missingIcons.add(id)
     }
   }
@@ -476,13 +521,18 @@ export class SyncClient {
         )
         await this.#pullIcons(pass, plan[name])
       }
-      const result = await this.#write(pass, name, plan[name], mine)
+      let result = await this.#write(pass, name, plan[name], mine)
+      if (result === 'rejected' && (await this.#dropFetched(pass))) {
+        result = await this.#write(pass, name, plan[name], mine)
+      }
       if (result === 'changed') continue
       // What is here is still the older one, and must not look like a change to send.
       if (result === 'rejected') pass.rejected.add(name)
       if (result !== 'saved') return
       if (edit) await this.#state.edits.drop(name, edit)
-      return this.#agree(pass, name, value, written)
+      const here = this.#items.item(name)?.namesIcons ? await this.#items.icons.ids() : []
+      const leaving = here.filter((id) => isIconNamed(mine, id) && !isIconNamed(value, id))
+      return this.#agree(pass, name, value, written, leaving.length > 0 ? { leaving } : {})
     }
   }
 

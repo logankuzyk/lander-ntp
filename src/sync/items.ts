@@ -11,6 +11,7 @@ import { deriveLayout, storedLayout } from '@/layout/slots'
 import { layoutItem } from '@/layout/storage'
 import { onboardingItem } from '@/onboarding/storage'
 import { type Icons, icons as pageIcons } from '@/quickDial/iconStorage'
+import { createUnusedIcons } from '@/quickDial/unusedIcons'
 import { DEFAULT_SETTINGS } from '@/settings/schema'
 import { currentSettings, settingsItem } from '@/settings/storage'
 import {
@@ -24,6 +25,7 @@ import {
   content,
   hasNewerVersion,
   iconName,
+  isIconNamed,
   syncedIcon,
   type SyncedItemKey,
   syncedShapes,
@@ -61,7 +63,11 @@ export type PullResult = 'changed' | 'refused' | 'rejected' | 'saved'
 
 /** What the account sync knows of the icons, which are written once and never edited. */
 export type SyncedIcons = Pick<Icons, 'exclusively' | 'ids'> & {
+  /** Deletes an icon that the account has too, unless the Layout stored here names it. */
+  drop: (id: string) => Promise<void>
   read: (id: string) => Promise<unknown>
+  /** Deletes an icon that neither the Layout stored here nor the account's names. */
+  release: (id: string) => Promise<void>
   sendable: (value: unknown) => boolean
   /** Writes an account's icon through its guarded item, where there is none; `signal` as above. */
   write: (id: string, value: unknown, signal?: AbortSignal) => Promise<PullResult>
@@ -243,9 +249,14 @@ export function createSyncedItems(
 
   return {
     icons: {
+      drop: (id) =>
+        icons.exclusively(async () => {
+          if (!isIconNamed(await store.getItem('sync:layout'), id)) await icons.deleteIcon(id)
+        }),
       exclusively: icons.exclusively,
       ids: icons.ids,
       read: (id) => store.getItem<unknown>(`sync:${iconName(id)}`),
+      release: createUnusedIcons(store, icons).releaseIcon,
       sendable: isIconSendable,
       write: async (id, value, signal) =>
         isIconSendable(value) || isNewer(value, syncedIcon.version)
