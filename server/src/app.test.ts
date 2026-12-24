@@ -1,17 +1,34 @@
 import { DatabaseSync } from 'node:sqlite'
+import { inspect } from 'node:util'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 
 import { SYNC_LAYOUT } from '@/sync/shapes/fixtures.js'
 
 import { createApp } from './app.js'
-import { createConsoleMailer } from './auth.js'
+import { createAuth, createConsoleMailer, type MailMessage } from './auth.js'
 import type { ServerConfig } from './config.js'
+import { MailLimits } from './mailLimits.js'
 import type { ObjectStore } from './objectStore.js'
 
 const databases: DatabaseSync[] = []
 let testClientAddress = 1
 
-type MailMessage = { subject: string; text: string; to: string }
+// Everything the server writes to stdout or stderr, as one text.
+function captureOutput() {
+  const written: string[] = []
+  for (const method of ['debug', 'error', 'info', 'log', 'warn'] as const) {
+    vi.spyOn(console, method).mockImplementation((...values: unknown[]) => {
+      written.push(values.map((value) => inspect(value, { depth: 10 })).join(' '))
+    })
+  }
+  for (const stream of [process.stdout, process.stderr]) {
+    vi.spyOn(stream, 'write').mockImplementation((chunk) => {
+      written.push(String(chunk))
+      return true
+    })
+  }
+  return () => written.join('\n')
+}
 
 async function makeApp() {
   const db = new DatabaseSync(':memory:')
@@ -23,6 +40,7 @@ async function makeApp() {
       databasePath: ':memory:',
       nodeEnv: 'test',
       port: 3000,
+      serverUrl: 'http://localhost:3000',
       trustAnyExtensionOrigin: false,
       trustedExtensionIds: ['ocglhjclnhfbgbccffinhioaangigioa'],
     },
@@ -53,6 +71,7 @@ async function makeAuthApp(
     databasePath: ':memory:',
     nodeEnv: 'test',
     port: 3000,
+    serverUrl: 'http://localhost:3000',
     trustAnyExtensionOrigin: false,
     trustedExtensionIds: ['ocglhjclnhfbgbccffinhioaangigioa'],
     trustProxyHeader: 'x-test-client-ip',
@@ -66,7 +85,7 @@ async function makeAuthApp(
     getClientAddress: (context) => new URL(context.req.url).hostname,
     mailer: {
       send: async (message) => {
-        messages.push(message as MailMessage)
+        messages.push(message)
       },
     },
     objectStore: {
@@ -90,6 +109,30 @@ async function makeAuthApp(
     return request(input, { ...init, headers })
   }
   return { app, db, messages, publishedObjects }
+}
+
+const extensionOrigin = 'chrome-extension://ocglhjclnhfbgbccffinhioaangigioa'
+
+type TestApp = Awaited<ReturnType<typeof makeAuthApp>>['app']
+
+function postJson(
+  app: TestApp,
+  path: string,
+  body: Record<string, unknown>,
+  headers: Record<string, string> = {},
+) {
+  return app.request(path, {
+    body: JSON.stringify(body),
+    headers: { 'content-type': 'application/json', origin: extensionOrigin, ...headers },
+    method: 'POST',
+  })
+}
+
+async function signInTo(app: TestApp, messages: MailMessage[], email: string) {
+  await postJson(app, '/api/auth/email-otp/send-verification-otp', { email, type: 'sign-in' })
+  const otp = messages.at(-1)?.text.match(/\b\d{6}\b/)?.[0]
+  const response = await postJson(app, '/api/auth/sign-in/email-otp', { email, otp })
+  return response.headers.get('set-auth-token')
 }
 
 afterEach(() => {
@@ -553,10 +596,10 @@ describe('createApp', () => {
     expect((await signIn(expiredEmail, expiredOtp)).status).not.toBe(200)
   })
 
-  it('keeps a session until just before 60 days and expires it just after', async () => {
+  it('expires a session just after 60 days', async () => {
     vi.useFakeTimers({ toFake: ['Date'] })
     vi.setSystemTime(new Date('2026-01-01T00:00:00.000Z'))
-    const { app, messages } = await makeAuthApp()
+    const { app, db, messages } = await makeAuthApp({}, () => new Date())
     const email = 'session-expiry@example.com'
     const origin = 'chrome-extension://ocglhjclnhfbgbccffinhioaangigioa'
     await app.request('/api/auth/email-otp/send-verification-otp', {
@@ -574,16 +617,29 @@ describe('createApp', () => {
     expect(signIn.status).toBe(200)
     expect(token).toBeTruthy()
 
-    const checkSession = () =>
-      app.request('/api/auth/get-session?disableRefresh=true', {
-        headers: { authorization: `Bearer ${token}`, origin },
-      })
-    vi.setSystemTime(new Date('2026-03-01T23:59:59.000Z'))
-    expect((await checkSession()).status).toBe(200)
-    expect(await (await checkSession()).json()).not.toBeNull()
+    // Read from the database, because a request to a /v1 route extends the session.
+    expect(db.prepare('SELECT expiresAt FROM session').get()).toEqual({
+      expiresAt: '2026-03-02T00:00:00.000Z',
+    })
 
     vi.setSystemTime(new Date('2026-03-02T00:00:01.000Z'))
-    expect(await (await checkSession()).json()).toBeNull()
+    const expired = await app.request('/v1/me', {
+      headers: { authorization: `Bearer ${token}`, origin },
+    })
+    expect(expired.status).toBe(401)
+  })
+
+  it('accepts a session just before its 60 days are up', async () => {
+    vi.useFakeTimers({ toFake: ['Date'] })
+    vi.setSystemTime(new Date('2026-01-01T00:00:00.000Z'))
+    const { app, messages } = await makeAuthApp({}, () => new Date())
+    const token = await signInTo(app, messages, 'session-kept@example.com')
+
+    vi.setSystemTime(new Date('2026-03-01T23:59:59.000Z'))
+    const kept = await app.request('/v1/me', {
+      headers: { authorization: `Bearer ${token}`, origin: extensionOrigin },
+    })
+    expect(kept.status).toBe(200)
   })
 
   it('rejects untrusted origins and accepts distinct Firefox extension origins', async () => {
@@ -826,7 +882,6 @@ describe('createApp', () => {
     expect(await me.json()).toMatchObject({ limit: 3, pending: true })
     expect((await request(tokens[3] ?? null, '/v1/sync')).status).toBe(403)
     expect((await request(tokens[3] ?? null, '/v1/devices')).status).toBe(200)
-    expect((await request(tokens[3] ?? null, '/api/auth/get-session')).status).toBe(403)
 
     const deviceList = (await (await request(tokens[3] ?? null, '/v1/devices')).json()) as {
       devices: { current: boolean; id: string }[]
@@ -1083,5 +1138,247 @@ describe('createApp', () => {
     expect(response.status).toBe(500)
     expect(response.headers.get('content-type')).toMatch(/application\/json/)
     expect(await response.json()).toEqual({ error: 'internal_error' })
+  })
+
+  it.each([
+    ['POST', '/api/auth/email-otp/request-password-reset'],
+    ['POST', '/api/auth/forget-password/email-otp'],
+    ['POST', '/api/auth/email-otp/check-verification-otp'],
+    ['POST', '/api/auth/email-otp/verify-email'],
+    ['POST', '/api/auth/email-otp/request-email-change'],
+    ['POST', '/api/auth/delete-user'],
+    ['POST', '/api/auth/update-user'],
+    ['GET', '/api/auth/get-session'],
+    ['GET', '/api/auth/list-sessions'],
+    ['GET', '/api/auth/ok'],
+    ['GET', '/api/auth/sign-out'],
+    ['POST', '/api/auth/email-otp/send-verification-otp/'],
+    ['POST', '/api/auth//email-otp/send-verification-otp'],
+  ])('does not serve %s %s, which the extension never calls', async (method, path) => {
+    const { app, messages } = await makeAuthApp()
+    const email = 'person@example.com'
+    const token = await signInTo(app, messages, email)
+
+    const response = await app.request(path, {
+      headers: {
+        authorization: `Bearer ${token}`,
+        'content-type': 'application/json',
+        origin: extensionOrigin,
+      },
+      method,
+      ...(method === 'POST' ? { body: JSON.stringify({ email, type: 'sign-in' }) } : {}),
+    })
+
+    expect(response.status).toBe(404)
+    expect(await response.json()).toEqual({ error: 'not_found' })
+    expect(messages).toHaveLength(1)
+  })
+
+  it.each(['email-verification', 'forget-password', 'change-email'])(
+    'sends no code of the type %s',
+    async (type) => {
+      const { app, messages } = await makeAuthApp()
+      const email = 'person@example.com'
+      await signInTo(app, messages, email)
+
+      const response = await postJson(app, '/api/auth/email-otp/send-verification-otp', {
+        email,
+        type,
+      })
+
+      expect(response.status).toBe(422)
+      expect(await response.json()).toEqual({ error: 'invalid' })
+      expect(messages).toHaveLength(1)
+    },
+  )
+
+  it('applies the email limits where mail is sent, whatever route asks for it', async () => {
+    captureOutput()
+    const db = new DatabaseSync(':memory:')
+    databases.push(db)
+    const messages: MailMessage[] = []
+    const now = new Date('2026-01-01T00:00:00.000Z')
+    const auth = await createAuth(
+      {
+        config: {
+          authSecret: 'a'.repeat(32),
+          databasePath: ':memory:',
+          nodeEnv: 'test',
+          port: 3000,
+          serverUrl: 'http://localhost:3000',
+          trustAnyExtensionOrigin: false,
+          trustedExtensionIds: [],
+        },
+        db,
+        mailer: {
+          send: async (message) => {
+            messages.push(message)
+          },
+        },
+        mailLimits: new MailLimits({ now: () => now }),
+      },
+      async () => undefined,
+    )
+    const send = (email: string) =>
+      auth.api.sendVerificationOTP({ body: { email, type: 'sign-in' } })
+
+    for (let attempt = 0; attempt < 6; attempt += 1) await send('person@example.com')
+    expect(messages).toHaveLength(5)
+    for (let attempt = 0; attempt < 90; attempt += 1) await send(`person-${attempt}@example.com`)
+    expect(messages).toHaveLength(90)
+  })
+
+  it('refuses the fourth request from one address in a minute without sending mail', async () => {
+    captureOutput()
+    // The same request as the 429 check in ops/stand-up.sh.
+    const { app, messages } = await makeAuthApp({ trustProxyHeader: 'cf-connecting-ip' })
+    const send = (ip: string, origin: string) =>
+      postJson(
+        app,
+        '/api/auth/email-otp/send-verification-otp',
+        { email: 'stand-up@example.com', type: 'sign-in' },
+        { 'cf-connecting-ip': ip, origin },
+      )
+    const statuses: number[] = []
+    for (let attempt = 0; attempt < 4; attempt += 1) {
+      statuses.push((await send('203.0.113.1', 'https://stand-up.invalid')).status)
+    }
+
+    expect(statuses).toEqual([403, 403, 403, 429])
+    expect(messages).toHaveLength(0)
+    expect((await send('203.0.113.2', extensionOrigin)).status).toBe(200)
+  })
+
+  it('stops reading a streamed code request at the body limit', async () => {
+    const { app } = await makeAuthApp()
+    let controller: ReadableStreamDefaultController<Uint8Array> | undefined
+    const body = new ReadableStream<Uint8Array>({
+      start(streamController) {
+        controller = streamController
+        streamController.enqueue(new Uint8Array(17 * 1024))
+      },
+    })
+
+    try {
+      const response = await Promise.race([
+        app.request('/api/auth/email-otp/send-verification-otp', {
+          body,
+          duplex: 'half',
+          headers: { 'content-type': 'application/json', origin: extensionOrigin },
+          method: 'POST',
+        } as RequestInit),
+        new Promise<null>((resolve) => setTimeout(() => resolve(null), 200)),
+      ])
+
+      expect(response?.status).toBe(413)
+      expect(response?.headers.get('access-control-allow-origin')).toBe('*')
+    } finally {
+      controller?.close()
+    }
+  })
+
+  it('logs every request once, a refused or oversized one and a preflight included', async () => {
+    const log = vi.spyOn(console, 'info').mockImplementation(() => undefined)
+    const { app } = await makeAuthApp()
+    const path = '/api/auth/email-otp/send-verification-otp'
+    for (let attempt = 0; attempt < 4; attempt += 1) {
+      await postJson(app, path, { email: 'person@example.com', type: 'sign-in' })
+    }
+    await postJson(app, path, { email: 'x'.repeat(17 * 1024) })
+    await app.request(path, {
+      headers: { 'access-control-request-method': 'POST', origin: extensionOrigin },
+      method: 'OPTIONS',
+    })
+
+    const lines = log.mock.calls.map(
+      ([line]) => JSON.parse(String(line)) as { route: string; status: number },
+    )
+    expect(lines.map(({ status }) => status)).toEqual([200, 200, 200, 429, 413, 204])
+    expect(lines[3]?.route).toBe(path)
+  })
+
+  it('writes no address, email, code or token to stdout or stderr', async () => {
+    const output = captureOutput()
+    const address = '203.0.113.77'
+    const email = 'private@example.com'
+    const { app, db, messages } = await makeAuthApp({ trustProxyHeader: 'cf-connecting-ip' })
+    const headers = { 'cf-connecting-ip': address, 'x-forwarded-for': address }
+    app.get('/crash', (context) => {
+      throw new Error(`${address} ${email} ${context.req.header('authorization')}`)
+    })
+    const sendPath = '/api/auth/email-otp/send-verification-otp'
+    const signInPath = '/api/auth/sign-in/email-otp'
+    const code = { email, type: 'sign-in' }
+
+    expect((await postJson(app, sendPath, code, headers)).status).toBe(200)
+    const otp = messages[0]?.text.match(/\b\d{6}\b/)?.[0]
+    const wrongOtp = otp === '135790' ? '135791' : '135790'
+    const refused = await postJson(app, signInPath, { email, otp: wrongOtp }, headers)
+    expect(refused.status).toBe(400)
+    const signedIn = await postJson(app, signInPath, { email, otp }, headers)
+    const token = signedIn.headers.get('set-auth-token')
+    expect(token).toBeTruthy()
+    const me = await app.request('/v1/me', {
+      headers: { ...headers, authorization: `Bearer ${token}` },
+    })
+    expect(me.status).toBe(200)
+
+    // An Origin header is whatever the caller says it is, and Better Auth logs a refused one.
+    const untrusted = await postJson(app, sendPath, code, {
+      ...headers,
+      origin: `https://${email}:${otp}@${address}/${token}`,
+    })
+    expect(untrusted.status).toBe(403)
+    const callback = await postJson(
+      app,
+      sendPath,
+      { ...code, callbackURL: `https://${address}/${email}` },
+      headers,
+    )
+    expect(callback.status).toBe(403)
+    expect((await postJson(app, sendPath, code, headers)).status).toBe(429)
+
+    expect(
+      (await app.request('/crash', { headers: { ...headers, authorization: `Bearer ${token}` } }))
+        .status,
+    ).toBe(500)
+    db.exec(`CREATE TRIGGER refuse_code BEFORE INSERT ON verification
+      BEGIN SELECT RAISE(ABORT, '${address} ${email}'); END`)
+    const broken = await postJson(app, sendPath, code, { 'cf-connecting-ip': '203.0.113.78' })
+    expect(broken.status).toBe(500)
+    expect(await broken.json()).toEqual({ error: 'internal_error' })
+
+    const text = output()
+    expect(text).toContain('"status":429')
+    expect(text).toContain('"status":500')
+    expect(text).toContain('Invalid origin')
+    expect(text).toContain('"error":"Error"')
+    for (const secret of [address, '203.0.113.78', email, otp, wrongOtp, token]) {
+      expect(text).not.toContain(secret)
+    }
+  })
+
+  it('writes neither the address nor the code when the mail cannot be sent', async () => {
+    const output = captureOutput()
+    const { app, messages } = await makeAuthApp()
+    messages.push = (message) => {
+      throw new Error(`Could not mail ${message.to}: ${message.text}`)
+    }
+
+    await postJson(app, '/api/auth/email-otp/send-verification-otp', {
+      email: 'private@example.com',
+      type: 'sign-in',
+    })
+
+    expect(output()).toContain('Failed to run background task')
+    expect(output()).not.toContain('private@example.com')
+    expect(output()).not.toMatch(/\b\d{6}\b/)
+  })
+
+  it('starts without a warning from Better Auth', async () => {
+    const output = captureOutput()
+    await makeAuthApp({ nodeEnv: 'production', serverUrl: 'https://lander.logankuzyk.com' })
+
+    expect(output()).toBe('')
   })
 })

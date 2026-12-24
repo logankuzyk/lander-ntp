@@ -1,4 +1,16 @@
-import { copyFile, mkdir, mkdtemp, readFile, rename, rm, writeFile } from 'node:fs/promises'
+import { randomUUID } from 'node:crypto'
+import { existsSync } from 'node:fs'
+import {
+  copyFile,
+  link,
+  mkdir,
+  mkdtemp,
+  open,
+  readFile,
+  rename,
+  rm,
+  writeFile,
+} from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { dirname, resolve } from 'node:path'
 import { DatabaseSync } from 'node:sqlite'
@@ -208,6 +220,89 @@ function parseDeletedAccounts(data: Uint8Array | undefined): DeletedAccount[] {
   })
 }
 
+function checkDatabase(db: DatabaseSync): void {
+  const result = db.prepare('PRAGMA integrity_check').get() as { integrity_check?: string }
+  if (result.integrity_check !== 'ok') {
+    throw new Error('Restored database failed integrity_check')
+  }
+  const userTable = db
+    .prepare("SELECT 1 FROM sqlite_schema WHERE type = 'table' AND name = 'user'")
+    .get()
+  if (!userTable) throw new Error('Restored database does not contain the user table')
+}
+
+// Leaving WAL mode writes the log of an unclean stop into the old database and removes the log. It
+// needs every other connection closed, and the server keeps its own open for as long as it runs.
+function settleOldDatabase(path: string): void {
+  const sqliteBusy = 5
+  const sqliteCorrupt = 11
+  const sqliteNotADatabase = 26
+  const db = new DatabaseSync(path)
+  try {
+    db.prepare('PRAGMA journal_mode = DELETE').get()
+  } catch (error) {
+    // The low byte is the kind of error, the rest says more about it.
+    const code = ((error as { errcode?: number }).errcode ?? 0) & 0xff
+    if (code === sqliteBusy) {
+      throw new Error('The database is in use. Stop the server, then restore again', {
+        cause: error,
+      })
+    }
+    // A database that cannot be read is a reason to restore, and has nothing to settle.
+    if (code !== sqliteCorrupt && code !== sqliteNotADatabase) throw error
+  } finally {
+    db.close()
+  }
+}
+
+// Puts the restored file in place of the old one, and the old one back if the result is not good.
+// SQLite applies any log it finds beside a database, so none of the old ones may stay.
+async function installDatabase(source: string, destination: string): Promise<void> {
+  await mkdir(dirname(destination), { recursive: true })
+  const id = randomUUID()
+  const stagedPath = `${destination}.restore-${id}`
+  const oldPath = `${destination}.old-${id}`
+  const logSuffixes = ['-wal', '-shm', '-journal']
+  const moveLogs = async (from: string, to: string) => {
+    for (const suffix of logSuffixes) {
+      if (existsSync(from + suffix)) await rename(from + suffix, to + suffix)
+    }
+  }
+  try {
+    await copyFile(source, stagedPath)
+    const staged = await open(stagedPath, 'r+')
+    try {
+      await staged.sync()
+    } finally {
+      await staged.close()
+    }
+    const hadDatabase = existsSync(destination)
+    if (hadDatabase) {
+      settleOldDatabase(destination)
+      await link(destination, oldPath)
+    }
+    try {
+      await moveLogs(destination, oldPath)
+      await rename(stagedPath, destination)
+      const db = new DatabaseSync(destination)
+      try {
+        checkDatabase(db)
+      } finally {
+        db.close()
+      }
+    } catch (error) {
+      if (hadDatabase) await rename(oldPath, destination)
+      else await rm(destination, { force: true })
+      await moveLogs(oldPath, destination)
+      await rm(oldPath, { force: true })
+      throw error
+    }
+    for (const suffix of ['', ...logSuffixes]) await rm(oldPath + suffix, { force: true })
+  } finally {
+    await rm(stagedPath, { force: true })
+  }
+}
+
 export async function restoreDump(key: string, options: RestoreOptions): Promise<RestoreResult> {
   const { liveDatabasePath, objectStore, replace = false, targetPath } = options
   const destination = resolve(targetPath)
@@ -232,16 +327,7 @@ export async function restoreDump(key: string, options: RestoreOptions): Promise
     const db = new DatabaseSync(temporaryDatabase)
     let deletedAccounts = 0
     try {
-      const result = db.prepare('PRAGMA integrity_check').get() as { integrity_check?: string }
-      if (result.integrity_check !== 'ok') {
-        throw new Error('Restored database failed integrity_check')
-      }
-      const tables = db.prepare("SELECT name FROM sqlite_master WHERE type = 'table'").all() as {
-        name: string
-      }[]
-      if (!tables.some(({ name }) => name === 'user')) {
-        throw new Error('Restored database does not contain the user table')
-      }
+      checkDatabase(db)
       db.exec('PRAGMA foreign_keys = ON')
       ensureDeletedAccountsTable(db)
       const storedDeleted = db
@@ -265,21 +351,7 @@ export async function restoreDump(key: string, options: RestoreOptions): Promise
       db.close()
     }
 
-    const integrityDb = new DatabaseSync(temporaryDatabase)
-    try {
-      const result = integrityDb.prepare('PRAGMA integrity_check').get() as {
-        integrity_check?: string
-      }
-      if (result.integrity_check !== 'ok') {
-        throw new Error('Restored database failed integrity_check')
-      }
-    } finally {
-      integrityDb.close()
-    }
-    await mkdir(dirname(destination), { recursive: true })
-    const stagedPath = `${destination}.restore-${process.pid}`
-    await copyFile(temporaryDatabase, stagedPath)
-    await rename(stagedPath, destination)
+    await installDatabase(temporaryDatabase, destination)
     return { deletedAccounts, integrity: 'ok', key: selectedKey }
   } finally {
     await rm(temporaryDirectory, { force: true, recursive: true })

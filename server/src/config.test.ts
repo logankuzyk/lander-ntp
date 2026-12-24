@@ -118,4 +118,44 @@ describe('loadConfig', () => {
     expect(() => loadConfig({ AUTH_SECRET: secret, PORT: '99999' })).toThrow(/PORT/)
     expect(() => loadConfig({ AUTH_SECRET: ' '.repeat(32) })).toThrow(/AUTH_SECRET/)
   })
+
+  const production = {
+    AUTH_SECRET: 'a'.repeat(32),
+    MAIL_FROM: 'Lander <sign-in@example.com>',
+    MAIL_REPLY_TO: 'privacy@example.com',
+    NODE_ENV: 'production',
+    RESEND_API_KEY: 'test-only-mail-key',
+  }
+
+  it('reads the client address from Cloudflare in production unless another header is named', () => {
+    expect(loadConfig(production).trustProxyHeader).toBe('cf-connecting-ip')
+    expect(loadConfig({ ...production, TRUST_PROXY_HEADER: 'X-Real-IP' }).trustProxyHeader).toBe(
+      'x-real-ip',
+    )
+  })
+
+  it('knows its own address in production and in development', () => {
+    expect(loadConfig(production).serverUrl).toBe('https://lander.logankuzyk.com')
+    expect(loadConfig({ AUTH_SECRET: 'a'.repeat(32), PORT: '4000' }).serverUrl).toBe(
+      'http://localhost:4000',
+    )
+    expect(loadConfig({ ...production, SERVER_URL: 'https://lander.example.com/' }).serverUrl).toBe(
+      'https://lander.example.com',
+    )
+  })
+
+  it.each(['not a URL', 'ftp://lander.example.com', 'https://lander.example.com/path'])(
+    'rejects %s as its own address',
+    (serverUrl) => {
+      expect(() => loadConfig({ AUTH_SECRET: 'a'.repeat(32), SERVER_URL: serverUrl })).toThrow(
+        /SERVER_URL/,
+      )
+    },
+  )
+
+  it('rejects a plain HTTP address in production', () => {
+    expect(() => loadConfig({ ...production, SERVER_URL: 'http://lander.example.com' })).toThrow(
+      /SERVER_URL/,
+    )
+  })
 })

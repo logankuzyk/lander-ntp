@@ -16,6 +16,7 @@ describe('startServer shutdown', () => {
           databasePath: ':memory:',
           nodeEnv: 'test',
           port: 0,
+          serverUrl: 'http://localhost:3000',
           trustAnyExtensionOrigin: false,
           trustedExtensionIds: ['ocglhjclnhfbgbccffinhioaangigioa'],
         },

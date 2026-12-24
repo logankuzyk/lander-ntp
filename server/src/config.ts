@@ -30,6 +30,7 @@ const environmentSchema = v.object({
     v.pipe(v.string(), v.regex(/^\d{6}$/, 'REVIEWER_CODE must be six digits')),
   ),
   REVIEWER_EMAIL: v.optional(v.pipe(v.string(), v.trim(), v.email())),
+  SERVER_URL: v.optional(v.pipe(v.string(), v.trim())),
   TRUST_ANY_EXTENSION_ORIGIN: v.optional(v.picklist(['true', 'false']), 'false'),
   TRUST_PROXY_HEADER: v.optional(
     v.pipe(
@@ -56,6 +57,7 @@ const backupEnvironmentSchema = v.object({
   R2_SECRET_ACCESS_KEY: v.optional(v.pipe(v.string(), v.trim())),
 })
 
+const productionServerUrl = 'https://lander.logankuzyk.com'
 const chromeStoreExtensionId = 'ocglhjclnhfbgbccffinhioaangigioa'
 
 export type ServerConfig = {
@@ -71,6 +73,7 @@ export type ServerConfig = {
   resendApiKey?: string
   reviewerCode?: string
   reviewerEmail?: string
+  serverUrl: string
   trustAnyExtensionOrigin: boolean
   trustedExtensionIds: string[]
   trustProxyHeader?: string
@@ -123,6 +126,17 @@ export function loadBackupConfig(
         }
       : {}),
   }
+}
+
+function readServerUrl(value: string, nodeEnv: ServerConfig['nodeEnv']): string {
+  const url = URL.canParse(value) ? new URL(value) : undefined
+  const protocols = nodeEnv === 'production' ? ['https:'] : ['http:', 'https:']
+  if (!url || !protocols.includes(url.protocol) || url.href !== `${url.origin}/`) {
+    throw new Error(
+      'SERVER_URL must be an address with no path, and use https in production, such as https://lander.example.com',
+    )
+  }
+  return url.origin
 }
 
 export function loadConfig(
@@ -213,6 +227,11 @@ export function loadConfig(
           },
         }
       : {}),
+    serverUrl: readServerUrl(
+      values.SERVER_URL ||
+        (values.NODE_ENV === 'production' ? productionServerUrl : `http://localhost:${port}`),
+      values.NODE_ENV,
+    ),
     trustAnyExtensionOrigin,
     trustedExtensionIds: [
       ...new Set([
@@ -222,6 +241,10 @@ export function loadConfig(
           .filter(Boolean),
       ]),
     ],
-    trustProxyHeader: values.TRUST_PROXY_HEADER?.toLowerCase(),
+    // Production is behind Cloudflare. Without the header, everyone would share the edge proxy's
+    // address and so one limit of three codes a minute.
+    trustProxyHeader:
+      values.TRUST_PROXY_HEADER?.toLowerCase() ??
+      (values.NODE_ENV === 'production' ? 'cf-connecting-ip' : undefined),
   }
 }

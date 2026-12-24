@@ -197,66 +197,212 @@ finish() {
 # the whole file before the first prompt, so an edit mid-run can't break it.
 # ──────────────────────────────────────────────────────────────────────────
 
-print_snippets() {
-  cat <<'COMPOSE'
-services:
-  server:
-    image: ghcr.io/OWNER/lander-server:TAG
-    restart: unless-stopped
-    env_file: .env
-    environment:
-      NODE_ENV: production
-      PORT: "3000"
-      DATABASE_PATH: /app/data/lander.sqlite
-      OBJECT_STORE_DIR: /app/data/objects
-    ports:
-      - "127.0.0.1:3000:3000"
-    volumes:
-      - ./data:/app/data
-COMPOSE
+# Usage: stand-up.sh [--from <stage>] | --list | --print-snippets | --print-vhost
+#
+# The answers, none of them secret, and the next stage are kept in ENV_FILE, so a stopped run can go
+# on later. Nothing here runs on the VPS: it prints those commands, then checks what it can from here.
 
+SERVER_DIR=$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)
+ENV_FILE="${LANDER_STAND_UP_FILE:-$HOME/.lander-stand-up}"
+
+ROOT_DOMAIN='logankuzyk.com'
+LANDER_HOSTNAME="lander.$ROOT_DOMAIN"
+PRIVACY_ADDRESS="privacy@$ROOT_DOMAIN"
+IMAGE_REPOSITORY='logankuzyk/lander-ntp-server'
+INFRA_DIR='/home/debian/infra'
+DEPLOY_DIR='/home/debian/lander'
+VHOST_FILE="nginx/conf.d/$LANDER_HOSTNAME.conf"
+EXTENSION_ORIGIN='chrome-extension://ocglhjclnhfbgbccffinhioaangigioa'
+CLOUDFLARE_RANGES='https://www.cloudflare.com/ips/'
+
+STAGES=(
+  stage_names
+  stage_vps
+  stage_image
+  stage_email_routing
+  stage_resend
+  stage_r2
+  stage_monitors
+  stage_policy_facts
+  stage_cloudflare
+  stage_deploy
+  stage_vhost
+  stage_public_checks
+  stage_live_checks
+  stage_restore_test
+)
+
+print_compose() {
+  cat "$SERVER_DIR/compose.example.yaml"
+}
+
+print_vhost() {
   cat <<'NGINX'
 server {
-    listen 443 ssl http2;
-    server_name YOUR_HOSTNAME;
+    listen 443 ssl;
+    server_name lander.logankuzyk.com;
 
-    # Configure certificate paths for the certificate manager you use.
-    ssl_certificate     /etc/ssl/certs/YOUR_HOSTNAME.crt;
-    ssl_certificate_key /etc/ssl/private/YOUR_HOSTNAME.key;
+    # The certificate for *.logankuzyk.com. Copy these two lines from the logankuzyk.com vhost, as
+    # Nginx sees the files at its own path: a missing file stops the edge from starting.
+    ssl_certificate     /etc/nginx/certs/logankuzyk.com.pem;
+    ssl_certificate_key /etc/nginx/certs/logankuzyk.com.key;
+
+    # No log for this host may hold an address.
+    access_log off;
+    error_log /dev/null;
+
+    client_max_body_size 16k;
+
+    # Advised: allow only Cloudflare, or a caller can make up CF-Connecting-IP. One line for each
+    # range in https://www.cloudflare.com/ips/, then the last line.
+    # allow <range>;
+    # deny all;
 
     location / {
-        proxy_pass http://127.0.0.1:3000;
+        # Looked up again as the container's address changes, and not needed for Nginx to start.
+        resolver 127.0.0.11 valid=30s;
+        set $lander http://lander-server:3000;
+        proxy_pass $lander;
+
         proxy_http_version 1.1;
         proxy_set_header Host $host;
-        proxy_set_header X-Real-IP $remote_addr;
         proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
         proxy_set_header X-Forwarded-Proto $scheme;
+        # CF-Connecting-IP reaches the server as Cloudflare sent it. Never set or clear it here.
+
+        proxy_cache off;
     }
 }
 NGINX
+}
 
-  cat <<'ENVVARS'
-Production .env variable names (enter real values directly on the VPS):
-  AUTH_SECRET (required; at least 32 characters)
-  NODE_ENV=production
-  RESEND_API_KEY, MAIL_FROM, MAIL_REPLY_TO (required for production email)
-  DATABASE_PATH=data/lander.sqlite (optional; default)
-  PORT=3000 (optional; default)
-  OBJECT_STORE_DIR=data/objects (optional; default)
-  R2_ACCOUNT_ID, R2_BUCKET, R2_ACCESS_KEY_ID, R2_SECRET_ACCESS_KEY (optional; set all four together)
-  HEARTBEAT_URL (optional)
-  TRUSTED_EXTENSION_IDS (optional; Chrome store ID is already trusted)
-  TRUST_ANY_EXTENSION_ORIGIN=false (optional; keep false in production)
-  TRUST_PROXY_HEADER (optional; only if the proxy guarantees that header)
-  REVIEWER_EMAIL and REVIEWER_CODE (optional; set together)
+print_env_names() {
+  cat <<ENVVARS
+Names for .env. Write the values on the VPS only:
+  AUTH_SECRET (required; the command below makes it)
+  RESEND_API_KEY (required)
+  MAIL_FROM='Lander <sign-in@${MAIL_DOMAIN:-mail.$ROOT_DOMAIN}>'
+  MAIL_REPLY_TO=$PRIVACY_ADDRESS
+  R2_ACCOUNT_ID, R2_BUCKET, R2_ACCESS_KEY_ID, R2_SECRET_ACCESS_KEY (all four, required before launch)
+  HEARTBEAT_URL (the heartbeat monitor's address)
+  REVIEWER_EMAIL and REVIEWER_CODE (for the stores' reviewers; six digits; set together)
+  TRUSTED_EXTENSION_IDS (the ID of an unpacked Chrome build you test with; later the Edge store ID)
+Leave these out, as production has the right defaults:
+  SERVER_URL=https://$LANDER_HOSTNAME
+  TRUST_PROXY_HEADER=cf-connecting-ip
+  TRUST_ANY_EXTENSION_ORIGIN=false
+Leave these out, as compose.yaml sets them:
+  NODE_ENV, PORT, DATABASE_PATH, OBJECT_STORE_DIR
 ENVVARS
 }
 
+print_snippets() {
+  print_compose
+  printf '\n'
+  print_vhost
+  printf '\n'
+  print_env_names
+}
+
+print_stages() {
+  local index
+  for index in "${!STAGES[@]}"; do
+    printf '%2s  %s\n' "$((index + 1))" "${STAGES[index]#stage_}"
+  done
+}
+
+# on_vps and on_laptop show a command for the owner to run.
+on_vps() { printf '\n    %sVPS $%s %s\n' "$BOLD" "$RESET" "$1"; }
+on_laptop() { printf '\n    %slaptop $%s %s\n' "$BOLD" "$RESET" "$1"; }
+
+# remember KEY VALUE keeps an answer for a later run, and recall KEY "Prompt" reads it or asks.
+remember() { write_env "$1" "$2" >/dev/null; }
+recall() {
+  local saved
+  saved=$(_existing "$1" || true)
+  if [[ -n "$saved" ]]; then
+    printf -v "$1" '%s' "$saved"
+  else
+    ask "$1" "$2"
+    remember "$1" "${!1}"
+  fi
+}
+
+# require "question" stops the run unless the answer is yes.
+require() {
+  confirm "$1" || {
+    warn 'The next stage needs this first.'
+    return 1
+  }
+}
+
+# until_ok "warning" command... repeats a check until it passes or the owner stops.
+until_ok() {
+  local warning="$1"
+  shift
+  until "$@"; do
+    warn "$warning"
+    confirm 'Check again?' || return 1
+  done
+}
+
+resume_hint() {
+  printf '\n'
+  note "Stopped at stage $_STAGE_INDEX. Go on with: server/ops/stand-up.sh --from $_STAGE_INDEX"
+}
+
+is_ipv4() { [[ "$1" =~ ^([0-9]{1,3}\.){3}[0-9]{1,3}$ ]]; }
+
+recall_server_ipv4() {
+  recall SERVER_IPV4 'VPS public IPv4 address:'
+  is_ipv4 "$SERVER_IPV4" || {
+    warn 'That is not an IPv4 address.'
+    remember SERVER_IPV4 ''
+    return 1
+  }
+}
+
+check_image() {
+  local token status
+  token=$(curl --silent --show-error "https://ghcr.io/token?scope=repository:$IMAGE_REPOSITORY:pull" |
+    sed -n 's/.*"token":"\([^"]*\)".*/\1/p')
+  status=$(curl --silent --show-error --output /dev/null --write-out '%{http_code}' \
+    --header "Authorization: Bearer $token" \
+    --header 'Accept: application/vnd.oci.image.index.v1+json' \
+    --header 'Accept: application/vnd.oci.image.manifest.v1+json' \
+    --header 'Accept: application/vnd.docker.distribution.manifest.v2+json' \
+    "https://ghcr.io/v2/$IMAGE_REPOSITORY/manifests/$IMAGE_TAG") || true
+  say "ghcr.io answered $status for $IMAGE_REPOSITORY:$IMAGE_TAG without signing in."
+  [[ "$status" == 200 ]]
+}
+
+check_email_routing() {
+  local mx spf
+  mx=$(dig +short MX "$ROOT_DOMAIN")
+  spf=$(dig +short TXT "$ROOT_DOMAIN" | grep 'v=spf1' || true)
+  printf '  MX: %s\n  SPF: %s\n' "${mx:-not found}" "${spf:-not found}"
+  # Two SPF records on one name make both invalid.
+  [[ "$mx" == *mx.cloudflare.net* && "$spf" == *_spf.mx.cloudflare.net* ]] &&
+    [[ $(grep -c 'v=spf1' <<<"$spf") == 1 ]]
+}
+
+check_mail_records() {
+  local dkim dmarc spf
+  dkim=$(dig +short TXT "resend._domainkey.$MAIL_DOMAIN")
+  spf=$(dig +short TXT "send.$MAIL_DOMAIN")
+  dmarc=$(dig +short TXT "_dmarc.$MAIL_DOMAIN")
+  [[ -n "$dmarc" ]] || dmarc=$(dig +short TXT "_dmarc.$ROOT_DOMAIN")
+  printf '  DKIM: %s\n  SPF: %s\n  DMARC: %s\n' \
+    "${dkim:-not found}" "${spf:-not found}" "${dmarc:-not found}"
+  [[ "$dkim" == *p=* && "$spf" == *v=spf1* && "$dmarc" == *v=DMARC1* ]]
+}
+
+# A proxied record answers with Cloudflare's addresses, never the VPS's own.
 check_dns() {
-  local actual
-  actual=$(dig +short A "$LANDER_HOSTNAME" | awk '/^[0-9.]+$/ { print; exit }')
-  printf '  DNS A record: %s\n' "${actual:-not found}"
-  [[ "$actual" == "$SERVER_IPV4" ]]
+  local addresses
+  addresses=$(dig +short A "$LANDER_HOSTNAME" | grep -E '^[0-9.]+$' || true)
+  printf '  DNS A record: %s\n' "${addresses//$'\n'/, }"
+  [[ -n "$addresses" ]] && ! grep -qxF "$SERVER_IPV4" <<<"$addresses"
 }
 
 check_tls() {
@@ -272,70 +418,402 @@ check_tls() {
   say 'TLS certificate is valid and matches the hostname.'
 }
 
-run_wizard() {
-  if [[ "${1:-}" == '--print-snippets' ]]; then
-    print_snippets
-    return
-  fi
+check_health() {
+  local response
+  response=$(curl --fail --silent --show-error "https://$LANDER_HOSTNAME/health") || return 1
+  say "Health response: $response"
+  [[ "$response" == '{"ok":true}' ]]
+}
 
-  TOTAL_STAGES=5
-  banner 'Lander server stand-up'
+check_preflight() {
+  local response
+  response=$(curl --silent --show-error --include --request OPTIONS \
+    --header "Origin: $EXTENSION_ORIGIN" \
+    --header 'Access-Control-Request-Method: PUT' \
+    --header 'Access-Control-Request-Headers: authorization,content-type,if-none-match' \
+    "https://$LANDER_HOSTNAME/v1/sync/layout" | tr -d '\r') || return 1
+  grep -E '^HTTP/|^[Aa]ccess-[Cc]ontrol-' <<<"$response" | sed 's/^/  /' || true
+  grep -qE '^HTTP/[0-9.]+ 204' <<<"$response" &&
+    grep -qi '^access-control-allow-origin: \*' <<<"$response" &&
+    grep -qi '^access-control-allow-methods:.*PUT' <<<"$response" &&
+    grep -qi '^access-control-allow-headers:.*authorization' <<<"$response"
+}
 
-  stage 'Choose the server hostname'
-  say 'Use the HTTPS subdomain selected for the server in the owner checklist.'
-  ask LANDER_HOSTNAME 'Server hostname (without https://):'
-  [[ "$LANDER_HOSTNAME" != *'/'* && "$LANDER_HOSTNAME" != *' '* && -n "$LANDER_HOSTNAME" ]] || {
-    warn 'Enter a hostname without a scheme, path, or spaces.'
+# The origin is one the server refuses, so this counts four requests and sends no email.
+check_rate_limit() {
+  local attempt status statuses=''
+  for attempt in 1 2 3 4; do
+    status=$(curl --silent --show-error --output /dev/null --write-out '%{http_code}' \
+      --request POST \
+      --header 'Origin: https://stand-up.invalid' \
+      --header 'Content-Type: application/json' \
+      --data '{"email":"stand-up@example.com","type":"sign-in"}' \
+      "https://$LANDER_HOSTNAME/api/auth/email-otp/send-verification-otp") || return 1
+    statuses="$statuses $status"
+  done
+  say "Four requests answered:$statuses"
+  [[ "$statuses" != *' 200'* && "$status" == 429 ]]
+}
+
+# Asks the VPS itself, past Cloudflare.
+origin_is_open() {
+  local status
+  status=$(curl --silent --insecure --max-time 10 --output /dev/null --write-out '%{http_code}' \
+    --resolve "$LANDER_HOSTNAME:443:$SERVER_IPV4" "https://$LANDER_HOSTNAME/health") || true
+  [[ "$status" == 200 ]]
+}
+
+# ask_dump_key asks for a dump's name as R2 shows it, no older than yesterday's.
+ask_dump_key() {
+  local yesterday
+  ask DUMP_KEY 'Full name of the newest dump in the bucket (dumps/lander-...db.gz):'
+  yesterday=$(date -u -v-1d +%Y%m%d 2>/dev/null || date -u -d yesterday +%Y%m%d)
+  [[ "$DUMP_KEY" =~ ^dumps/lander-([0-9]{8})T[0-9]{6}Z\.db\.gz$ ]] || return 1
+  (( BASH_REMATCH[1] >= yesterday )) || return 1
+  remember DUMP_KEY "$DUMP_KEY"
+}
+
+ask_test_email() {
+  ask TEST_EMAIL 'Email of a test account that is signed in and that you can delete:'
+  [[ "$TEST_EMAIL" =~ ^[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+$ ]] || return 1
+  remember TEST_EMAIL "$TEST_EMAIL"
+}
+
+# check_restored FILE COUNT reads a restored database and counts the test account in it.
+check_restored() {
+  local result
+  [[ -f "$1" ]] || return 1
+  result=$(sqlite3 -readonly "$1" "PRAGMA integrity_check; SELECT count(*) FROM user WHERE lower(email) = lower('$TEST_EMAIL');") || return 1
+  say "integrity_check and test accounts found: ${result//$'\n'/, }"
+  [[ "$result" == "ok"$'\n'"$2" ]]
+}
+
+# Checklist item 1.
+stage_names() {
+  stage 'Confirm the names'
+  say "Server: https://$LANDER_HOSTNAME. Every shipped build has this name in it."
+  say "Replies and privacy requests: $PRIVACY_ADDRESS."
+  say 'Sign-in emails need their own subdomain, so that the records Resend gives do not clash with'
+  say "Cloudflare Email Routing's at $ROOT_DOMAIN."
+  ask MAIL_DOMAIN "Sending subdomain (Enter with none kept uses mail.$ROOT_DOMAIN):"
+  MAIL_DOMAIN="${MAIL_DOMAIN:-mail.$ROOT_DOMAIN}"
+  [[ "$MAIL_DOMAIN" =~ ^[a-z0-9-]+\.logankuzyk\.com$ && "$MAIL_DOMAIN" != "$LANDER_HOSTNAME" ]] || {
+    warn "Enter one name under $ROOT_DOMAIN, other than $LANDER_HOSTNAME."
     return 1
   }
-  say "The server base URL will be https://$LANDER_HOSTNAME."
-  pause 'Continue with this hostname?'
+  remember MAIL_DOMAIN "$MAIL_DOMAIN"
+  recall_server_ipv4
+  say "Emails will come from $MAIL_DOMAIN."
+}
 
-  stage 'Point DNS to the VPS'
-  say 'In your DNS provider dashboard, open the zone for the hostname and add an A record.'
-  step "Set the record name to the hostname label for $LANDER_HOSTNAME and the value to the VPS public IPv4 address."
-  step 'Keep proxying disabled until the direct HTTPS origin check succeeds, if your DNS provider offers proxying.'
-  ask SERVER_IPV4 'VPS public IPv4 address:'
-  pause 'After saving the record, press Enter to verify DNS.'
-  until check_dns; do
-    warn 'The A record does not yet match the VPS address. Correct DNS, then try again.'
-    pause 'Press Enter to check DNS again.'
-  done
+# Checklist items 2 and 4.
+stage_vps() {
+  stage 'Check the VPS'
+  say 'These only read. Sign in to the VPS and run them:'
+  on_vps 'uname -m'
+  note 'x86_64, which is what the image is built for.'
+  on_vps 'df -h / && docker system df'
+  note 'At least 2 GB free.'
+  on_vps 'docker compose version && docker network inspect website-net --format "{{.Name}}"'
+  note 'A version, then website-net, the network the edge Nginx is on.'
+  on_vps "cd $INFRA_DIR && openssl x509 -in certs/$ROOT_DOMAIN.pem -noout -enddate -ext subjectAltName"
+  note "*.$ROOT_DOMAIN until August 2040, so no new certificate is needed."
+  on_vps 'crontab -l; sudo crontab -l; systemctl list-timers --all'
+  note 'Any backup job of your own. OVH keeps one day of backups, which is why R2 is required.'
+  on_vps "grep -rn 'access_log\|error_log\|ssl_certificate' $INFRA_DIR/nginx"
+  note 'What the edge logs today, and the certificate paths to copy. This host will have no logs.'
+  printf '\n'
+  require 'Does the VPS show all of this?'
+}
 
-  stage 'Check VPS access'
-  ask SSH_TARGET 'SSH destination (for example, deploy@hostname):'
-  say 'This read-only command checks Docker, Compose, and free disk space:'
-  printf '  ssh %q %q\n' "$SSH_TARGET" 'docker --version && docker compose version && df -h /'
-  if confirm 'Run this exact read-only SSH command now?'; then
-    ssh "$SSH_TARGET" 'docker --version && docker compose version && df -h /'
-  else
-    warn 'Run the displayed command yourself and confirm Docker, Compose, and disk space before continuing.'
-    pause 'Press Enter after the VPS check is complete.'
+# Checklist item 6.
+stage_image() {
+  stage 'Make the server image available'
+  IMAGE_TAG='phase-4'
+  if confirm 'Has phase 4 been merged into main?'; then IMAGE_TAG='latest'; fi
+  remember IMAGE_TAG "$IMAGE_TAG"
+  say "The VPS will run ghcr.io/$IMAGE_REPOSITORY:$IMAGE_TAG."
+  open_url "https://github.com/$IMAGE_REPOSITORY/pkgs/container/lander-ntp-server"
+  step "In the package's settings, change its visibility to public. It holds no secret."
+  pause 'Press Enter to check it.'
+  if ! check_image; then
+    warn 'The image cannot be pulled without signing in.'
+    say 'To keep it private, make a classic token with only read:packages, then sign in on the VPS,'
+    say 'which asks for the token there:'
+    on_vps 'docker login ghcr.io --username logankuzyk'
+    printf '\n'
+    require 'Is the VPS signed in, or is the package public now?'
   fi
+  open_url 'https://github.com/logankuzyk/lander-ntp/settings/rules'
+  step 'Add the checks Server and Integration to the ruleset for main and the one for phase/*.'
+  require 'Do both rulesets require both checks?'
+}
 
-  stage 'Configure the server and reverse proxy'
-  say 'On the VPS, create the server directory and .env file. Type all secrets directly into that VPS file.'
-  say 'Do not paste secrets into this wizard or your terminal command history.'
-  print_snippets
-  say 'Replace OWNER/TAG with the server image published for this repository and YOUR_HOSTNAME with the hostname.'
-  say 'The compose example expects a published image; this repository checkout does not define its image name.'
-  say 'Configure your certificate manager to provision TLS, then install the vhost with its actual certificate paths.'
-  say 'Set TRUST_PROXY_HEADER only to a client-address header your reverse proxy overwrites safely.'
-  pause 'After creating .env, compose configuration, and the HTTPS vhost on the VPS, press Enter to verify TLS.'
-  until check_tls; do
-    warn 'TLS is not valid for this hostname yet. Check the vhost, certificate paths, and firewall.'
-    pause 'Press Enter to check TLS again.'
-  done
+# Checklist item 8.
+stage_email_routing() {
+  stage "Receive mail at $PRIVACY_ADDRESS"
+  say "If $ROOT_DOMAIN already receives mail somewhere else, stop: Email Routing replaces its MX records."
+  open_url 'https://dash.cloudflare.com/?to=/:account/:zone/email/routing'
+  step "Turn on Email Routing for $ROOT_DOMAIN and let it add its MX and SPF records at the root."
+  step "Create $PRIVACY_ADDRESS, send it to your inbox, and open the link that verifies the inbox."
+  pause 'Press Enter to check the records.'
+  until_ok "The root needs Cloudflare's MX records and exactly one SPF record. DNS can take a few minutes." \
+    check_email_routing
+  step "Send an email to $PRIVACY_ADDRESS from another address."
+  require 'Did it reach your inbox?'
+}
 
-  stage 'Check the public health endpoint'
-  say "This read-only check requests https://$LANDER_HOSTNAME/health. It does not sign in or send account data."
-  local health_response
-  until health_response=$(curl --fail --silent --show-error "https://$LANDER_HOSTNAME/health") && [[ "$health_response" == '{"ok":true}' ]]; do
-    warn 'The health check did not return HTTP 200. Check container logs and the proxy on the VPS.'
-    pause 'Press Enter to check health again.'
+# Checklist item 7.
+stage_resend() {
+  stage 'Send mail with Resend'
+  recall MAIL_DOMAIN 'Sending subdomain:'
+  open_url 'https://resend.com/domains'
+  step "Add the domain $MAIL_DOMAIN. Leave click and open tracking off."
+  step 'Add the DKIM and SPF records it gives, and its MX record, in Cloudflare DNS, as DNS only.'
+  step "Add a TXT record _dmarc.$MAIL_DOMAIN with the value v=DMARC1; p=none; or the one it gives."
+  pause 'Press Enter to check the records.'
+  until_ok 'A record is missing. DNS can take a few minutes.' check_mail_records
+  require "Does Resend show $MAIL_DOMAIN as verified?"
+  ask RESEND_REGION 'Sending region that Resend shows, for the privacy policy:'
+  remember RESEND_REGION "$RESEND_REGION"
+  open_url 'https://resend.com/api-keys'
+  step "Create an API key with sending access only, for $MAIL_DOMAIN only."
+  note 'Keep it in your password manager. It goes into .env on the VPS, never in here.'
+  require 'Is the key saved?'
+}
+
+# Checklist item 9.
+stage_r2() {
+  stage 'Make the bucket for database dumps'
+  say 'This is required before launch: OVH keeps one day of backups, so without R2 a loss found on'
+  say 'the second day is final.'
+  open_url 'https://dash.cloudflare.com/?to=/:account/r2'
+  step 'Create a private bucket. Leave its public address off.'
+  step 'Add a lifecycle rule: delete objects with the prefix dumps/ after 30 days.'
+  note 'The server removes old dumps too. deleted-ids.json, beside them, has to stay.'
+  step 'Create an API token with Object Read & Write, for this bucket only.'
+  note 'Keep the account ID, bucket name, key ID and secret in your password manager.'
+  ask R2_LOCATION "The bucket's location, for the privacy policy:"
+  remember R2_LOCATION "$R2_LOCATION"
+  require 'Are the bucket, the rule and the token ready?'
+}
+
+# Checklist item 10.
+stage_monitors() {
+  stage 'Set up the outside checks'
+  say 'Use any free service that emails you.'
+  step "Add an uptime check for https://$LANDER_HOSTNAME/health, every 5 minutes at most often."
+  note 'It stays red until the server is up.'
+  step 'Add a heartbeat monitor that expects a ping every day, with a few hours of grace.'
+  note 'The server pings it after each good dump, at 03:17 UTC. Keep its address for .env.'
+  require 'Are both ready?'
+}
+
+# Checklist item 11.
+stage_policy_facts() {
+  stage 'Note the facts for the privacy policy'
+  recall R2_LOCATION "The bucket's location:"
+  recall RESEND_REGION "Resend's sending region:"
+  say 'Server: OVH, Beauharnois, Canada.'
+  say 'VPS backup: OVH keeps it for one day.'
+  say "Database dumps: Cloudflare R2, $R2_LOCATION, for 30 days."
+  say "Sign-in emails: Resend, sent from $RESEND_REGION."
+  say 'Nginx logs: none for this host.'
+  say "The server's own log: no address, email, code or token; at most 30 MB is kept."
+  require 'Are they noted in the ticket for the privacy policy?'
+}
+
+# Checklist item 3.
+stage_cloudflare() {
+  stage 'Point the name at the VPS through Cloudflare'
+  recall_server_ipv4
+  open_url 'https://dash.cloudflare.com/?to=/:account/:zone/dns'
+  step "Add an A record: lander, $SERVER_IPV4, proxied."
+  step "Set the SSL/TLS mode to Full (strict). It is for the whole zone, so open https://$ROOT_DOMAIN after."
+  step "Add a cache rule: when the hostname is $LANDER_HOSTNAME, bypass the cache."
+  step 'Look at Bot Fight Mode and the WAF rules: neither may challenge a request from the extension.'
+  note 'A challenge only shows with the real extension, which the live checks use.'
+  pause 'Press Enter to check DNS.'
+  until_ok 'The name has to resolve, and to Cloudflare rather than the VPS. Is the record proxied?' \
+    check_dns
+  require "Does https://$ROOT_DOMAIN still open, and are the mode and the cache rule set?"
+}
+
+# Checklist item 12. Before the vhost, so that there is something for it to reach.
+stage_deploy() {
+  stage 'Start the server'
+  recall_server_ipv4
+  recall MAIL_DOMAIN 'Sending subdomain:'
+  recall IMAGE_TAG 'Image tag (phase-4 or latest):'
+  on_vps "mkdir -p $DEPLOY_DIR"
+  on_laptop "scp '$SERVER_DIR/compose.example.yaml' debian@$SERVER_IPV4:$DEPLOY_DIR/compose.yaml"
+  if [[ "$IMAGE_TAG" != latest ]]; then
+    note 'There is no latest until phase 4 is on main, so name the tag:'
+    on_vps "cd $DEPLOY_DIR && sed -i 's|lander-ntp-server\$|lander-ntp-server:$IMAGE_TAG|' compose.yaml"
+    note 'After that merge, take the tag off again and pull.'
+  fi
+  printf '\n'
+  warn 'Write .env on the VPS, in an editor. Never type a secret here or in a command.'
+  on_vps "cd $DEPLOY_DIR && umask 077 && test ! -e .env && printf 'AUTH_SECRET=%s\n' \"\$(openssl rand -base64 48)\" > .env"
+  note 'It leaves a .env that is already there alone: a new AUTH_SECRET signs everyone out.'
+  on_vps "nano $DEPLOY_DIR/.env"
+  printf '\n'
+  print_env_names
+  on_vps "cd $DEPLOY_DIR && docker compose pull && docker compose up -d"
+  on_vps "cd $DEPLOY_DIR && docker compose ps"
+  note 'healthy within a minute, which means /health answers inside the container.'
+  on_vps "cd $DEPLOY_DIR && docker compose logs server"
+  note "A dump uploaded, and no warning but Node's own about SQLite."
+  printf '\n'
+  require 'Is the server healthy?'
+}
+
+# Checklist items 4 and 5.
+stage_vhost() {
+  stage 'Add the vhost to the edge Nginx'
+  recall_server_ipv4
+  say 'In a checkout of the infra repository:'
+  on_laptop "'$SERVER_DIR/ops/stand-up.sh' --print-vhost > $VHOST_FILE"
+  printf '\n'
+  print_vhost
+  printf '\n'
+  step "Make the two certificate lines the same as in the $ROOT_DOMAIN vhost."
+  step "Advised: allow only Cloudflare's ranges, from $CLOUDFLARE_RANGES"
+  note 'The server believes CF-Connecting-IP, so a caller that gets past Cloudflare can make up an'
+  note 'address for each request and has no limit.'
+  step 'Commit and push it, then on the VPS:'
+  on_vps "cd $INFRA_DIR && git pull"
+  on_vps 'docker compose exec nginx nginx -t && docker compose exec nginx nginx -s reload'
+  note "Reload only when the test passes, which && does. Use the edge service's name if it is not nginx."
+  printf '\n'
+  require 'Did the test pass and Nginx reload?'
+  if origin_is_open; then
+    warn 'The VPS answers without Cloudflare. Allow only its ranges before launch:'
+    say "$CLOUDFLARE_RANGES"
+    pause 'Press Enter to go on.'
+  else
+    say 'The VPS does not answer without Cloudflare.'
+  fi
+}
+
+# Checklist items 12 and 13, what can be seen from here.
+stage_public_checks() {
+  stage 'Check the server from outside'
+  until_ok 'TLS is not valid for this name. Check the record and the SSL/TLS mode.' check_tls
+  until_ok 'Health is not right. A 526 is the certificate, a 502 the container or website-net.' \
+    check_health
+  until_ok 'A browser would refuse the extension. Look for a Cloudflare challenge or a cached answer.' \
+    check_preflight
+}
+
+# Checklist item 13.
+stage_live_checks() {
+  stage 'Check the live server with the extension'
+  step 'In Chrome, sign in with a real email. The code arrives, and Reply goes to the privacy address.'
+  note 'An unpacked build has its own ID, which has to be in TRUSTED_EXTENSION_IDS.'
+  step 'In Firefox, sign in with the same email. A change in one shows in the other.'
+  require 'Did both sign in?'
+
+  say 'Next, four requests in a minute from this address, which send no email.'
+  say 'Have another network ready to move this computer to, such as a phone hotspot.'
+  pause 'Wait a minute since the last sign-in, then press Enter.'
+  until_ok 'The fourth has to answer 429 and the others 403. Wait a minute before trying again.' \
+    check_rate_limit
+  step 'Within the minute, ask for a sign-in code from the other network.'
+  require 'Did that code arrive? If not, the server does not see the real client address.'
+
+  open_url 'https://dash.cloudflare.com/?to=/:account/r2'
+  say 'Open the bucket. The server wrote its first dump as it started.'
+  until_ok 'That is not the name of a dump from today or yesterday. R2 is required before launch.' \
+    ask_dump_key
+  require 'Is that name in the R2 bucket itself, and not only in the server log?'
+  require 'Does the heartbeat monitor show a ping?'
+
+  on_vps "cd $DEPLOY_DIR && docker compose logs server | grep -E '([0-9]{1,3}[.]){3}[0-9]{1,3}|@'"
+  note 'Nothing, as no log may hold an address.'
+  printf '\n'
+  require 'Did it print nothing?'
+
+  on_vps "cd $DEPLOY_DIR && docker compose stop server"
+  printf '\n'
+  require 'Did the uptime check go red and email you?'
+  on_vps "cd $DEPLOY_DIR && docker compose up -d"
+  printf '\n'
+  pause 'Press Enter to check that it is back.'
+  until_ok 'The server is not back yet.' check_health
+}
+
+# Checklist item 14.
+stage_restore_test() {
+  local restore_dir="$HOME/lander-restore-test" command
+  stage 'Restore a real dump on this computer'
+  say 'This shows that a dump restores, and that an account deleted after it does not come back.'
+  say 'The dump has to be newer than the test account. The next one is at 03:17 UTC, so stop here and'
+  say 'go on tomorrow if the account is new.'
+  until_ok 'That is not an email address.' ask_test_email
+  until_ok 'That is not the name of a dump from today or yesterday.' ask_dump_key
+  (umask 077 && mkdir -p "$restore_dir/dumps")
+  command="cd '$SERVER_DIR' && OBJECT_STORE_DIR='$restore_dir' npm run restore -- $DUMP_KEY --to"
+
+  open_url 'https://dash.cloudflare.com/?to=/:account/r2'
+  step "Download that dump into $restore_dir/dumps, with its name as it is."
+  note 'Not with Safari, which unpacks it.'
+  on_laptop "cd '$SERVER_DIR' && npm ci"
+  on_laptop "$command '$restore_dir/before.sqlite'"
+  printf '\n'
+  pause 'Press Enter to check the restored database.'
+  until_ok 'before.sqlite has to be sound and have the test account in it. Is the dump newer than the account?' \
+    check_restored "$restore_dir/before.sqlite" 1
+
+  step "In the extension, delete the account $TEST_EMAIL."
+  step "Then download deleted-ids.json from the bucket into $restore_dir."
+  on_laptop "$command '$restore_dir/after.sqlite'"
+  note 'It says deleted accounts removed=1.'
+  printf '\n'
+  pause 'Press Enter to check the second one.'
+  until_ok 'after.sqlite has to be sound and not have the test account in it.' \
+    check_restored "$restore_dir/after.sqlite" 0
+
+  say 'The same dump had the account before, and does not have it now.'
+  step "Record the result, with today's date and $DUMP_KEY, in the ticket."
+  step 'Remove the copies, as they hold real accounts:'
+  on_laptop "rm -r '$restore_dir'"
+  printf '\n'
+  require 'Are the result recorded and the copies gone?'
+}
+
+run_wizard() {
+  local first=1 index saved
+  TOTAL_STAGES=${#STAGES[@]}
+
+  case "${1:-}" in
+    --print-snippets) print_snippets; return ;;
+    --print-vhost) print_vhost; return ;;
+    --list) print_stages; return ;;
+    --from) first="${2:-}" ;;
+    '')
+      saved=$(_existing NEXT_STAGE || true)
+      if [[ -n "$saved" ]] && confirm "Go on at stage $saved?"; then first="$saved"; fi
+      ;;
+    *) first='' ;;
+  esac
+  [[ "$first" =~ ^[0-9]{1,2}$ ]] && ((10#$first >= 1 && 10#$first <= TOTAL_STAGES)) || {
+    warn "Usage: stand-up.sh [--from <1 to $TOTAL_STAGES>] | --list | --print-snippets | --print-vhost"
+    return 1
+  }
+  first=$((10#$first))
+
+  banner 'Lander server stand-up'
+  _STAGE_INDEX=$first
+  trap resume_hint EXIT
+  for ((index = first; index <= TOTAL_STAGES; index++)); do
+    remember NEXT_STAGE "$index"
+    _STAGE_INDEX=$((index - 1)) # `stage` adds one
+    "${STAGES[index - 1]}"
   done
-  say "Health response: $health_response"
-  pause 'Confirm the server is ready.'
+  trap - EXIT
+  rm -f "$ENV_FILE"
+  WRITTEN_ENV=()
   finish
 }
 

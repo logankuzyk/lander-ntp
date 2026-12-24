@@ -1,4 +1,5 @@
 import type { DatabaseSync } from 'node:sqlite'
+import { isDeepStrictEqual } from 'node:util'
 import * as v from 'valibot'
 
 import { itemBytes, syncedShapes } from '@/sync/shapes/index.js'
@@ -53,6 +54,8 @@ export class SettingsStore {
     if (version === undefined) return 'invalid'
     const json = JSON.stringify(value)
 
+    // The account tools write from a second process. `ensureAccount` writes first, so a plain BEGIN
+    // would take the write lock just as early; IMMEDIATE keeps that true if a read ever comes first.
     this.db.exec('BEGIN IMMEDIATE')
     try {
       this.ensureAccount(userId)
@@ -63,7 +66,11 @@ export class SettingsStore {
         this.db.exec('ROLLBACK')
         return 'older_version'
       }
-      if (existing && version === existing.v && existing.value === json) {
+      if (
+        existing &&
+        version === existing.v &&
+        isDeepStrictEqual(JSON.parse(existing.value), JSON.parse(json))
+      ) {
         const account = this.db
           .prepare('SELECT rev FROM settings_account WHERE user_id = ?')
           .get(userId) as { rev: number }
