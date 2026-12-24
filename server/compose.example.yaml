@@ -1,0 +1,30 @@
+services:
+  server:
+    image: ghcr.io/logankuzyk/lander-ntp-server
+    restart: unless-stopped
+    env_file: .env
+    # These win over .env, so the data stays on the volume.
+    environment:
+      NODE_ENV: production
+      PORT: '3000'
+      DATABASE_PATH: /data/lander.sqlite
+      OBJECT_STORE_DIR: /data/objects
+    volumes:
+      - data:/data
+    networks:
+      website-net:
+        aliases:
+          - lander-server
+    mem_limit: 512m
+    logging:
+      driver: json-file
+      options:
+        max-size: 10m
+        max-file: '3'
+
+volumes:
+  data:
+
+networks:
+  website-net:
+    external: true
