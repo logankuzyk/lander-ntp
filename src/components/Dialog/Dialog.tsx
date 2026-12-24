@@ -73,13 +73,14 @@ export function Dialog({
       // The browser would close it on the spot: held back, so it can fade, or stay.
       onCancel={(event) => {
         event.preventDefault()
-        onEscape?.()
+        if (event.cancelable) onEscape?.()
       }}
-      // The browser closes it regardless on a second Escape.
+      // A second Escape with no press between them cannot be held back. It is opened again, so that
+      // what it says of itself and what is on the page stay the same.
       onClose={() => {
         if (gone.current) return
-        if (onEscape) onEscape()
-        else show()
+        show()
+        onEscape?.()
       }}
       // Not also the Escape of what is open behind it.
       onKeyDown={(event) => {
