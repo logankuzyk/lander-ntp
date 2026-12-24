@@ -200,9 +200,10 @@ describe('starting a checkout', () => {
     const other = await signIn('other@example.com')
     expect(await answer(account.buy())).toBe('200 ok')
     time.now += 30 * MINUTE
+    // At once, so any of them may be the one too many.
     const many = await Promise.all(Array.from({ length: 10 }, () => answer(account.buy())))
     expect(many.filter((line) => line === '200 ok')).toHaveLength(9)
-    expect(many.at(-1)).toBe('429 rate_limited')
+    expect(many.filter((line) => line === '429 rate_limited')).toHaveLength(1)
     expect(await answer(other.buy())).toBe('200 ok')
     time.now += 30 * MINUTE - 1
     expect(await answer(account.buy())).toBe('429 rate_limited')
