@@ -81,7 +81,6 @@ describe('the news', () => {
   it('has no entry that opens a settings section the panel no longer has', () => {
     for (const callout of NEWS) {
       if (callout.section !== undefined) expect(['photos', 'general']).toContain(callout.section)
-      if ('opens' in callout) expect(['photos', 'general', 'account']).toContain(callout.opens)
     }
   })
 
@@ -132,12 +131,12 @@ describe('the news', () => {
   describe('the update note about accounts', () => {
     const note = NEWS.find(({ id }) => id === 'accounts')
 
-    it('is at the Settings button, for someone signed out, and opens Account', () => {
+    it('is at the Settings button, for someone signed out, and opens signing in', () => {
       expect(note).toEqual({
-        actionLabel: COPY['news.show-me'],
+        actionLabel: COPY['sign-in'],
         body: COPY['news-accounts.body'],
         id: 'accounts',
-        opens: 'account',
+        opens: 'sign-in',
         signedOut: true,
         target: 'settings',
         title: COPY['news-accounts.title'],

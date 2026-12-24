@@ -260,14 +260,6 @@ export const WithTheTour: Story = { args: { tour: SETTINGS_TOUR } }
 
 export const AccountSignedOut: Story = { args: { initialSection: 'account' } }
 
-export const AccountCodeSent: Story = {
-  args: { accountPreview: { codeSent: true }, initialSection: 'account' },
-}
-
-export const AccountWrongCode: Story = {
-  args: { accountPreview: { codeSent: true, error: 'wrong-code' }, initialSection: 'account' },
-}
-
 export const AccountSignedIn: Story = {
   args: {
     accountPreview: {
@@ -356,10 +348,6 @@ export const AccountPaused: Story = {
     accountPreview: { state: { notice: 'paused-no-consent', status: 'signed-out' } },
     initialSection: 'account',
   },
-}
-
-export const AccountConsentRefused: Story = {
-  args: { accountPreview: { error: 'consent-refused' }, initialSection: 'account' },
 }
 
 function storyDevice(id: string, current = false) {

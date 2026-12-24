@@ -290,7 +290,6 @@ function useKnownTags(settings: Settings, photos: readonly Photo[]): Settings {
 type SettingsPanelProps = {
   /** Seeded account presentation for Storybook; production pages leave these unset. */
   accountPreview?: {
-    codeSent?: boolean
     deleteOpen?: boolean
     error?: string
     state?: AccountState
@@ -307,6 +306,8 @@ type SettingsPanelProps = {
   onClose: () => void
   onPreviewColour?: (colour: string | null) => void
   onSelectPhoto?: (id: string) => void
+  /** Signing in is the page's: it covers the settings too. */
+  onSignIn?: () => void
   permissionsBookmarks?: BookmarksPort
   permissionsConsentState?: boolean
   permissionsFirefox?: boolean
@@ -349,6 +350,7 @@ export function SettingsPanel({
   onClose,
   onPreviewColour,
   onSelectPhoto = () => {},
+  onSignIn = () => {},
   permissionsBookmarks,
   permissionsConsentState,
   permissionsFirefox,
@@ -540,9 +542,9 @@ export function SettingsPanel({
           )}
           {section === 'account' && (
             <AccountSection
-              codeSentInitially={accountPreview?.codeSent}
               deleteOpenInitially={accountPreview?.deleteOpen}
               errorInitially={accountPreview?.error}
+              onSignIn={onSignIn}
               stateOverride={accountPreview?.state}
               syncOverride={accountPreview?.sync}
             />

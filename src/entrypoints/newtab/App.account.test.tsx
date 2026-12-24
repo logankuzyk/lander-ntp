@@ -256,14 +256,15 @@ describe('the question of a first sign-in', () => {
     render(<App />)
     press('Settings')
     fireEvent.click(await screen.findByRole('tab', { name: 'Account' }))
+    press('Sign in')
     fireEvent.input(await screen.findByLabelText('Email'), {
       target: { value: 'person@example.com' },
     })
     fireEvent.submit(screen.getByRole('button', { name: 'Send code' }).closest('form')!)
     fireEvent.input(await screen.findByLabelText('Code'), { target: { value: '123456' } })
-    fireEvent.submit(screen.getByRole('button', { name: 'Sign in' }).closest('form')!)
 
     await findQuestion()
+    expect(screen.queryByRole('dialog', { name: 'Check your email' })).toBeNull()
     expect(await layout()).toEqual(SYNC_LAYOUT)
     expect(server.of('PUT', '/v1/sync')).toEqual([])
     fireEvent.click(screen.getByRole('button', { name: 'Close settings' }))

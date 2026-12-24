@@ -19,13 +19,14 @@ type PageNewsProps = {
   openInfo?: () => void
   openSettings?: (
     section: SettingsStop['section'],
-    tour: { before: number; stops: readonly SettingsStop[]; total: number } | false,
+    tour: { before: number; stops: readonly SettingsStop[]; total: number },
   ) => void
+  signIn?: () => void
 }
 
 /**
  * News about a thing on the page, drawn beside it. "Show me" starts its walk or, for a one-step
- * note, enters edit mode (`showMe`) or opens a settings section (`opens`) as it dismisses the
+ * note, enters edit mode (`showMe`) or opens signing in (`opens`) as it dismisses the
  * note. It is drawn inside the edit mode provider, which is why `App` itself cannot draw it.
  */
 export function PageNews({
@@ -36,6 +37,7 @@ export function PageNews({
   onWalkChange,
   openInfo,
   openSettings,
+  signIn,
 }: PageNewsProps) {
   const { enter } = useEditMode()
   const [walking, setWalking] = useState(false)
@@ -94,10 +96,10 @@ export function PageNews({
         ? {
             label: news.actionLabel ?? COPY['news.show-me'],
             onClick: () => {
-              // Before the settings open: they give focus back to what had it when they close.
+              // Before the dialog opens: it gives focus back to what had it when it goes.
               focusTarget()
               finish()
-              if (news.opens !== undefined) openSettings?.(news.opens, false)
+              signIn?.()
             },
           }
         : { label: COPY['news.got-it'], onClick: () => finish() }

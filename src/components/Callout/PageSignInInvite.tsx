@@ -9,12 +9,12 @@ import { PageNews } from './PageNews'
 type PageSignInInviteProps = {
   dismiss: (id: string) => void
   layout: Layout
-  openSettings: () => void
   ready: boolean
+  signIn: () => void
 }
 
 /** The same note as account news, once the person's own change is finished. */
-export function PageSignInInvite({ dismiss, layout, openSettings, ready }: PageSignInInviteProps) {
+export function PageSignInInvite({ dismiss, layout, ready, signIn }: PageSignInInviteProps) {
   const { editing } = useEditMode()
   const adding = useAddMenuControl()
   const options = useOptionsPopover()
@@ -28,11 +28,11 @@ export function PageSignInInvite({ dismiss, layout, openSettings, ready }: PageS
         actionLabel: COPY['sign-in'],
         body: COPY['news-accounts.body'],
         id: 'sign-in-invite',
-        opens: 'account',
+        opens: 'sign-in',
         target: 'settings',
         title: COPY['sign-in-invite.title'],
       }}
-      openSettings={openSettings}
+      signIn={signIn}
     />
   )
 }

@@ -38,6 +38,10 @@ afterEach(() => {
 
 const settle = () => act(() => new Promise((resolve) => setTimeout(resolve, 50)))
 const press = (name: string) => fireEvent.click(screen.getByRole('button', { name }))
+const giveUp = () => {
+  press('Close')
+  press('Cancel sign-in')
+}
 const invite = () => screen.queryByText('Sync your layout')
 const changed = () => fakeBrowser.storage.local.get('sign-in-invite')
 const ownChange = async () => {
@@ -57,14 +61,14 @@ const ready = async () => {
 }
 
 describe('the welcome sign-in offer', () => {
-  it('answers once, opens Account without a tour, and dismisses the invite in that write', async () => {
+  it('answers once, opens signing in without a tour, and dismisses the invite in that write', async () => {
     // Native modal dialogs refuse focus on the page behind them until they have closed.
     const focus = HTMLElement.prototype.focus
     vi.spyOn(HTMLElement.prototype, 'focus').mockImplementation(function (
       this: HTMLElement,
       options,
     ) {
-      const modal = document.querySelector('dialog.welcome[open]')
+      const modal = document.querySelector('dialog[open]')
       if (modal && !modal.contains(this)) return
       focus.call(this, options)
     })
@@ -80,8 +84,7 @@ describe('the welcome sign-in offer', () => {
 
     fireEvent.click(within(welcome).getByRole('button', { name: 'Sign in' }))
 
-    const settings = await screen.findByRole('dialog', { name: 'Settings' })
-    expect(within(settings).getByRole('tab', { name: 'Account', selected: true })).toBeTruthy()
+    expect(await screen.findByRole('dialog', { name: 'Sign in/sign up' })).toBeTruthy()
     await waitFor(async () =>
       expect(await onboardingItem.getValue()).toMatchObject({
         dismissed: expect.arrayContaining(['sign-in-invite']),
@@ -91,8 +94,9 @@ describe('the welcome sign-in offer', () => {
     await settle()
     expect(set.mock.calls.map(([items]) => Object.keys(items))).toEqual([['onboarding']])
     expect(screen.queryByRole('note')).toBeNull()
-    press('Close settings')
-    expect(document.activeElement).toBe(screen.getByRole('button', { name: 'Settings' }))
+    giveUp()
+    expect(screen.queryByRole('dialog')).toBeNull()
+    expect(document.activeElement).toBe(screen.getByRole('button', { name: 'Edit' }))
   })
 })
 
@@ -250,10 +254,9 @@ describe('the sign-in invite after a change', () => {
       await settle()
       expect(set.mock.calls.map(([items]) => Object.keys(items))).toEqual([['onboarding']])
       if (answer === 'Sign in') {
-        const panel = screen.getByRole('dialog', { name: 'Settings' })
-        expect(within(panel).getByRole('tab', { name: 'Account', selected: true })).toBeTruthy()
-        expect(panel.contains(document.activeElement)).toBe(true)
-        press('Close settings')
+        const dialog = screen.getByRole('dialog', { name: 'Sign in/sign up' })
+        expect(dialog.contains(document.activeElement)).toBe(true)
+        giveUp()
       }
       expect(document.activeElement).toBe(screen.getByRole('button', { name: 'Settings' }))
       act(first.unmount)
@@ -362,9 +365,9 @@ describe('the sign-in invite after a change', () => {
     await seedPage(PAGE_SEEDS.newInstall)
     await drawPage()
     press('Sign in')
-    await screen.findByRole('dialog', { name: 'Settings' })
+    await screen.findByRole('dialog', { name: 'Sign in/sign up' })
     await ownChange()
-    press('Close settings')
+    giveUp()
     await settle()
     expect(await changed()).toEqual({})
     expect(invite()).toBeNull()
@@ -427,7 +430,7 @@ describe('the sign-in invite after a change', () => {
     expect(invite()).toBeNull()
   })
 
-  it.each(['Dismiss', 'Show me'])(
+  it.each(['Dismiss', 'Sign in'])(
     'ends both offers when accounts is answered with %s',
     async (answer) => {
       await seedPage(PAGE_SEEDS.accountsNews)

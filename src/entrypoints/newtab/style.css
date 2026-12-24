@@ -1553,16 +1553,6 @@ button.widget-list__row:hover {
   flex-basis: 100%;
 }
 
-.account-settings form {
-  display: grid;
-  gap: var(--popover-gap);
-  justify-items: start;
-}
-
-.account-settings form .settings__row {
-  justify-self: stretch;
-}
-
 .settings :focus-visible,
 .options-form :focus-visible {
   outline: 2px solid currentColor;
@@ -2582,8 +2572,8 @@ button.chip:hover {
   border: 1px solid rgb(255 255 255 / 20%);
 }
 
-.dialog form {
-  display: block;
+.dialog__actions--after {
+  margin-top: 1.25rem;
 }
 
 .dialog__field {
@@ -2619,6 +2609,12 @@ button.chip:hover {
   cursor: pointer;
 }
 
+/* One thing to do, as wide as what it is under. */
+.dialog__button--wide {
+  width: 100%;
+  min-height: 3.25rem;
+}
+
 .dialog__button:hover {
   background: #fff;
 }
@@ -2627,6 +2623,36 @@ button.chip:hover {
   background: rgb(255 255 255 / 90%);
   cursor: default;
   opacity: 0.45;
+}
+
+.dialog__close {
+  position: absolute;
+  top: 1rem;
+  right: 1rem;
+}
+
+/* The six digits, read one by one. */
+.dialog__field .dialog__code {
+  height: 3.5rem;
+  font-size: 1.75rem;
+  font-variant-numeric: tabular-nums;
+  letter-spacing: 0.4em;
+  text-align: center;
+  text-indent: 0.4em;
+}
+
+.dialog .dialog__small {
+  margin: 0 0 1rem;
+  font-size: 0.75rem;
+}
+
+.dialog .dialog__small a {
+  color: inherit;
+}
+
+.dialog .account-devices {
+  margin-bottom: 2rem;
+  text-align: left;
 }
 
 .dialog__link {
