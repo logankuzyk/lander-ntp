@@ -5,6 +5,7 @@ import { PLAN_IDS, type PlanId } from '@/billing/shared/plans.js'
 import { orAborted } from './abort.js'
 import type { Devices } from './devices.js'
 import { CrossedError, type Entitlements, type SubscriptionChange } from './entitlements.js'
+import type { PaidTwice } from './paidTwice.js'
 import {
   type StripeGateway,
   SubscriptionError,
@@ -19,6 +20,8 @@ export type SubscriptionsDependencies = {
   db: DatabaseSync
   devices: Devices
   entitlements: Entitlements
+  /** Left out where no email is sent: it is only logged then. */
+  paidTwice?: Pick<PaidTwice, 'tell'>
   prices: Record<PlanId, string>
   stripe: StripeGateway
 }
@@ -160,6 +163,7 @@ export class Subscriptions {
       log('error', cause, 'An account pays for more than one. Cancel and refund one', {
         subscriptions: paid,
       })
+      await this.dependencies.paidTwice?.tell(accountId, paid, cause, signal)
     }
     return { isChanged, isRecorded: true }
   }

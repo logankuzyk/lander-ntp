@@ -287,7 +287,9 @@ Lines in the log with `"source":"stripe"` and `"level":"error"` are for the owne
 the event's id, by which Stripe's dashboard finds it. Those of the [reconcile](#the-reconcile-with-stripe)
 have the type `reconcile` and the subscription's id instead, and come again each night until it is put right:
 
-- `An account pays for more than one`: cancel and refund one of the two that it names.
+- `An account pays for more than one`: refund the last payment of one of the two that it names, in full,
+  and the server has Stripe cancel it. The owner is also emailed about it, once, at `MAIL_REPLY_TO`.
+- `The email about it failed`: it is tried again at the next event of either, or the next reconcile.
 - `Asking Stripe to cancel, as the account was deleted`: refund what was paid.
 - `Asking Stripe to cancel, after a refund or a lost dispute`: refund what was paid since, if anything.
 - `Its accountId is gone`: its metadata was removed. Put the account's id back.
@@ -298,14 +300,16 @@ have the type `reconcile` and the subscription's id instead, and come again each
 - `The subscription is on record for another account`: its metadata was changed. Nothing was recorded.
 - `Failed`: with the kind of failure. `UNKNOWN_PRICE` is a plan still going, of a price that is in
   neither setting.
-- `The list of new subscriptions failed`: only the reconcile says this, with the kind of failure.
+- `The list of new subscriptions failed`, `The list of lost disputes failed` and `What a lost dispute was
+over could not be found`: only the reconcile says these, with the kind of failure.
 
 ### The reconcile with Stripe
 
 Every night, and whenever the owner asks, the server asks Stripe afresh about each subscription on
 record that is not closed there, and records the answer as it does after an event. It then goes
 through the subscriptions made at Stripe in the last 35 days, and records those that name an account of
-ours and are not on record. So it makes good an event that was missed, a payment made while the
+ours and are not on record. Last, it ends the plans that a dispute was lost over, of those opened in the
+last 180 days. So it makes good an event that was missed, a payment made while the
 webhook was down, a refund whose cancelling failed, and a database that was restored. It leaves a
 second between subscriptions. When nothing changed it writes nothing that a device would hear of.
 

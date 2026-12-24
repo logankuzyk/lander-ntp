@@ -389,6 +389,24 @@ describe('the Stripe adapter', () => {
     expect((await gateway.getSubscription('sub_made_up')).refund).toEqual({ at: null })
   })
 
+  it('asks for the payments of the disputes opened since a time and lost, on every page', async () => {
+    const { fetch, gateway } = makeAdapter(
+      inPages({
+        '/v1/disputes': [
+          { ...dispute, payment_intent: 'pi_won' },
+          { ...dispute, id: 'dp_2', payment_intent: 'pi_1', status: 'lost' },
+          { ...dispute, id: 'dp_3', payment_intent: null, status: 'lost' },
+          { ...dispute, id: 'dp_4', payment_intent: 'pi_2', status: 'lost' },
+        ],
+      }),
+    )
+    const since = new Date('2027-01-01')
+    expect(await gateway.listLostPayments(since)).toEqual(['pi_1', 'pi_2'])
+    expect(decodeURIComponent(String(fetch.mock.calls[0]?.[0]))).toBe(
+      `https://api.stripe.com/v1/disputes?created[gte]=${since.getTime() / 1000}&limit=100`,
+    )
+  })
+
   it('finds what a payment was for wherever it is in a long list', async () => {
     const other = { ...stripeObject('invoice'), id: 'in_other', parent: null }
     const { gateway } = makeAdapter(

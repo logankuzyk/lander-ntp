@@ -15,6 +15,7 @@ import type { ImageProcessor } from './images.js'
 import { MailLimits } from './mailLimits.js'
 import type { ObjectStore } from './objectStore.js'
 import { servePages } from './pages/pages.js'
+import { PaidTwice } from './paidTwice.js'
 import { Photos } from './photos.js'
 import { Portal } from './portal.js'
 import { giveToReviewer, isReviewer, reviewerKind, takeBackFromReviewers } from './reviewers.js'
@@ -106,12 +107,25 @@ export async function createApp(dependencies: AppDependencies) {
   let subscriptions: Subscriptions | undefined
   if (dependencies.stripe && billing?.prices && billing.webhookSecret) {
     const { clock, stripe } = dependencies
+    const { mailReplyTo } = dependencies.config
     // One for the events, the sweep and deletions, so that they take turns.
     subscriptions = new Subscriptions({
       clock,
       db,
       devices,
       entitlements,
+      // The owner reads what comes to that address.
+      ...(mailReplyTo
+        ? {
+            paidTwice: new PaidTwice({
+              clock,
+              db,
+              send: (message) =>
+                mailLimits.send(message.to, () => dependencies.mailer.send(message)),
+              to: mailReplyTo,
+            }),
+          }
+        : {}),
       prices: billing.prices,
       stripe,
     })
