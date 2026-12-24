@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'preact/hooks'
 
 import { Dialog } from '@/components/Dialog/Dialog'
+import { COPY } from '@/onboarding/copy'
 
 import { account, type AccountError, type AccountState, type Device, useAccount } from './account'
 import { ACCOUNT_DATA_DISCLOSURE, ERROR_COPY, POLICY_URL } from './copy'
@@ -144,7 +145,7 @@ export function SignInDialog({ onClose, preview }: SignInDialogProps) {
             void sendCode(String(typed ?? email).trim())
           }}
         >
-          <h2 id="sign-in-title">Sign in/sign up</h2>
+          <h2 id="sign-in-title">{COPY['welcome.sign-in']}</h2>
           <p>We’ll email you a code. There’s no password.</p>
           <label class="dialog__field">
             <span>Email</span>

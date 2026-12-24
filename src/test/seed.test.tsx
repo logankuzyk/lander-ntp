@@ -121,7 +121,7 @@ describe('the page stories', () => {
       within(screen.getByRole('dialog'))
         .getAllByRole('button')
         .map((button) => button.textContent),
-    ).toEqual(['No thanks', 'Show me around', 'Sign in'])
+    ).toEqual(['', 'Show me around', 'Sign in/sign up'])
     expect(fetchSpy).not.toHaveBeenCalled()
   })
 

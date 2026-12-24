@@ -1,7 +1,14 @@
 import { useEffect, useRef } from 'preact/hooks'
 
-/** Holds a primary press outside the current tour note and target before it can change the page. */
-export function useStrayPress(active: boolean, target: () => Element | null, onStray: () => void) {
+/**
+ * Holds a primary press outside the current tour note and target before it can change the page.
+ * `target` may also say, for the thing pressed, whether it is one the stop leaves to the person.
+ */
+export function useStrayPress(
+  active: boolean,
+  target: (pressed: Element | undefined) => boolean | Element | null,
+  onStray: () => void,
+) {
   const latest = useRef({ onStray, target })
   latest.current = { onStray, target }
 
@@ -12,10 +19,13 @@ export function useStrayPress(active: boolean, target: () => Element | null, onS
     const isInside = (event: Event) => {
       const path = event.composedPath()
       const node = path.find((part): part is Element => part instanceof Element)
-      return (
-        path.some((part) => part instanceof Element && part.matches('.callout, .dialog')) ||
-        (node !== undefined && latest.current.target()?.contains(node) === true)
-      )
+      if (path.some((part) => part instanceof Element && part.matches('.callout, .dialog'))) {
+        return true
+      }
+      const allowed = latest.current.target(node)
+      return allowed instanceof Element
+        ? node !== undefined && allowed.contains(node)
+        : allowed === true
     }
     const holdPress = (event: PointerEvent) => {
       if (event.button !== 0 || isInside(event)) return

@@ -21,6 +21,8 @@ type PageNewsProps = {
     section: SettingsStop['section'],
     tour: { before: number; stops: readonly SettingsStop[]; total: number },
   ) => void
+  /** Where it is in a run of notes, for one that ends a tour. */
+  progress?: string
   signIn?: () => void
 }
 
@@ -37,6 +39,7 @@ export function PageNews({
   onWalkChange,
   openInfo,
   openSettings,
+  progress,
   signIn,
 }: PageNewsProps) {
   const { enter } = useEditMode()
@@ -113,6 +116,8 @@ export function PageNews({
         focusTarget()
         finish()
       }}
+      progress={progress}
+      takesFocus={progress !== undefined}
       target={news.target}
       title={news.title}
     />

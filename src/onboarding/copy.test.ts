@@ -13,7 +13,10 @@ const KEYS = [
   'sign-in-invite.title',
   'welcome.body',
   'welcome.heading-prefix',
-  'welcome.skip',
+  'tour-done.body',
+  'tour-done.title',
+  'welcome.close',
+  'welcome.sign-in',
   'welcome.tour',
   'tour-edit.title',
   'tour-edit.body',
@@ -47,6 +50,7 @@ const KEYS = [
 ].sort()
 
 const UI_FILES = [
+  '../account/SignInDialog.tsx',
   '../components/Welcome/Welcome.tsx',
   '../components/Callout/Callout.tsx',
   '../components/Callout/PageTour.tsx',
@@ -60,7 +64,7 @@ describe('onboarding copy', () => {
   it('uses the owners words for the sign-in offers', () => {
     expect(COPY['sign-in']).toBe('Sign in')
     expect(COPY['sign-in-invite.title']).toBe('Sync your layout')
-    expect(COPY['welcome.skip']).toBe('No thanks')
+    expect(COPY['welcome.sign-in']).toBe('Sign in/sign up')
   })
   it('has the words about accounts exactly as the owner wrote them', () => {
     expect(COPY['news-accounts.title']).toBe('New: accounts')

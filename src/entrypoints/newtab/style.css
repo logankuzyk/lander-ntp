@@ -2572,6 +2572,10 @@ button.chip:hover {
   border: 1px solid rgb(255 255 255 / 20%);
 }
 
+.dialog__actions--stacked {
+  flex-direction: column;
+}
+
 .dialog__actions--after {
   margin-top: 1.25rem;
 }

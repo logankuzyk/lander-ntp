@@ -26,7 +26,7 @@ describe('Welcome', () => {
     })
     expect(dialog.open).toBe(true)
     expect(screen.getByText(COPY['welcome.body'])).toBeTruthy()
-    expect(screen.getByRole('button', { name: COPY['welcome.skip'] })).toBeTruthy()
+    expect(screen.getByRole('button', { name: COPY['welcome.close'] })).toBeTruthy()
     expect(screen.getByRole('button', { name: COPY['welcome.tour'] })).toBeTruthy()
   })
 
@@ -48,7 +48,7 @@ describe('Welcome', () => {
   it('can be skipped with the button', async () => {
     const { onSkip, onTour } = renderWelcome()
 
-    fireEvent.click(screen.getByRole('button', { name: COPY['welcome.skip'] }))
+    fireEvent.click(screen.getByRole('button', { name: COPY['welcome.close'] }))
 
     await waitFor(() => expect(onSkip).toHaveBeenCalledOnce())
     expect(onTour).not.toHaveBeenCalled()
@@ -78,7 +78,7 @@ describe('Welcome', () => {
     vi.stubGlobal('matchMedia', () => ({ matches: true }))
     const { onSkip } = renderWelcome()
 
-    fireEvent.click(screen.getByRole('button', { name: COPY['welcome.skip'] }))
+    fireEvent.click(screen.getByRole('button', { name: COPY['welcome.close'] }))
 
     expect(onSkip).toHaveBeenCalledOnce()
   })
