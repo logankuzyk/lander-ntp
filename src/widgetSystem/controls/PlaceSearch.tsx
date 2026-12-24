@@ -23,8 +23,6 @@ type PlaceSearchProps = {
    */
   focusOnMount?: boolean
   locateFailed: boolean
-  /** Show or clear the shared weather consent-needed state. */
-  onConsentNeeded?: (needed: boolean) => void
   /** Follow the device instead of a place searched for. */
   onLocate: () => void
   onSelect: (place: Place) => void
@@ -41,7 +39,6 @@ export function PlaceSearch({
   disabled = false,
   focusOnMount = false,
   locateFailed,
-  onConsentNeeded = () => {},
   onLocate,
   onSelect,
 }: PlaceSearchProps) {
@@ -79,15 +76,11 @@ export function PlaceSearch({
   const name = query.trim()
   useEffect(() => {
     const mine = ++request.current
-    if (disabled || name.length < MIN_LENGTH) {
-      setResults(null)
-      onConsentNeeded(false)
-      return
-    }
+    // A box that is held back sends nothing, whatever gets typed into it.
+    if (disabled || name.length < MIN_LENGTH) return setResults(null)
     const timer = setTimeout(() => {
       void locationConsented().then((consented) => {
         if (mine !== request.current) return
-        onConsentNeeded(!consented)
         if (!consented) {
           setResults(null)
           setActive(null)
@@ -102,7 +95,7 @@ export function PlaceSearch({
       })
     }, DEBOUNCE_MS)
     return () => clearTimeout(timer)
-  }, [disabled, name, onConsentNeeded])
+  }, [disabled, name])
 
   const found = results !== 'failed' && results ? results : []
   const suggestions =

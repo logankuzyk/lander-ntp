@@ -1,12 +1,9 @@
 import { browser } from 'wxt/browser'
 
 import config from '../../wxt.config'
-import accountConfig from './config'
 import { requestSignInConsent, signInConsented } from './consent'
-import { accountHostPermission } from './serverAddress'
 
 const SIGN_IN_DATA = ['locationInfo', 'personallyIdentifyingInfo', 'authenticationInfo']
-const ACCOUNT_ORIGIN = [accountHostPermission(accountConfig.serverUrl)]
 
 describe('sign-in consent', () => {
   afterEach(() => {
@@ -29,20 +26,6 @@ describe('sign-in consent', () => {
     })
   })
 
-  it('grants host access to the configured account server origin', async () => {
-    if (typeof config.manifest !== 'function') throw new Error('Manifest must be generated')
-    vi.stubEnv('WXT_SERVER_URL', 'https://account.example.test:8443/base')
-
-    const manifest = await config.manifest({
-      browser: 'chrome',
-      command: 'build',
-      manifestVersion: 3,
-      mode: 'production',
-    })
-
-    expect(manifest?.optional_host_permissions).toEqual(['https://account.example.test:8443/*'])
-  })
-
   it('asks Firefox to consent to all data sent by sync', async () => {
     vi.stubEnv('BROWSER', 'firefox')
     const request = vi.spyOn(browser.permissions, 'request').mockResolvedValue(true as never)
@@ -50,7 +33,6 @@ describe('sign-in consent', () => {
     await expect(requestSignInConsent()).resolves.toBe(true)
     expect(request).toHaveBeenCalledWith({
       data_collection: SIGN_IN_DATA,
-      origins: ACCOUNT_ORIGIN,
     })
   })
 
@@ -65,13 +47,13 @@ describe('sign-in consent', () => {
 
   it.each(['chrome', 'edge'])('treats pressing Send code as consent on %s', async (browserName) => {
     vi.stubEnv('BROWSER', browserName)
-    const request = vi.spyOn(browser.permissions, 'request').mockResolvedValue(true as never)
-    const contains = vi.spyOn(browser.permissions, 'contains').mockResolvedValue(true as never)
+    const request = vi.spyOn(browser.permissions, 'request').mockResolvedValue(false as never)
+    const contains = vi.spyOn(browser.permissions, 'contains').mockResolvedValue(false as never)
 
     await expect(requestSignInConsent()).resolves.toBe(true)
     await expect(signInConsented()).resolves.toBe(true)
-    expect(request).toHaveBeenCalledWith({ origins: ACCOUNT_ORIGIN })
-    expect(contains).toHaveBeenCalledWith({ origins: ACCOUNT_ORIGIN })
+    expect(request).not.toHaveBeenCalled()
+    expect(contains).not.toHaveBeenCalled()
   })
 
   it('requires all three Firefox data consents to remain present', async () => {
@@ -81,7 +63,6 @@ describe('sign-in consent', () => {
     await expect(signInConsented()).resolves.toBe(true)
     expect(contains).toHaveBeenCalledWith({
       data_collection: SIGN_IN_DATA,
-      origins: ACCOUNT_ORIGIN,
     })
     contains.mockResolvedValueOnce(false as never)
     await expect(signInConsented()).resolves.toBe(false)

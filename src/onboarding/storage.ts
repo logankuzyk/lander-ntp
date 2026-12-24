@@ -13,7 +13,6 @@ export type Onboarding = {
 
 /** Anything in another shape counts as nothing stored. */
 const current = (value: unknown): Onboarding | null => {
-  if (!syncedShapes.onboarding.check(value).ok) return null
   const result = v.safeParse(syncedShapes.onboarding.schema, value)
   return result.success ? (result.output as Onboarding) : null
 }

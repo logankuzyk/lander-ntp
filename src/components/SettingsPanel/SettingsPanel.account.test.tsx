@@ -401,6 +401,8 @@ describe('SettingsPanel accounts', () => {
 })
 
 describe('account', () => {
+  afterEach(() => vi.unstubAllEnvs())
+
   const openAccount = () => {
     renderPanel()
     openSection('Account')
@@ -563,7 +565,8 @@ describe('account', () => {
     expect((await screen.findByRole('alert')).textContent).toContain('Check your connection')
   })
 
-  it('explains when consent is refused', async () => {
+  it('explains when Firefox consent is refused', async () => {
+    vi.stubEnv('BROWSER', 'firefox')
     vi.spyOn(browser.permissions, 'contains').mockResolvedValue(false as never)
     vi.spyOn(browser.permissions, 'request').mockResolvedValue(false as never)
     const fetch = vi.fn<typeof globalThis.fetch>()

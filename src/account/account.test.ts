@@ -27,6 +27,19 @@ describe('account', () => {
     vi.restoreAllMocks()
   })
 
+  it.each(['chrome', 'edge', 'firefox'])(
+    'shows no notice without a stored account on %s, even without consent',
+    async (browserName) => {
+      vi.stubEnv('BROWSER', browserName)
+      vi.spyOn(browser.permissions, 'contains').mockResolvedValue(false as never)
+
+      await account.initialize()
+
+      expect(account.state).toEqual({ notice: 'none', status: 'signed-out' })
+      expect(fetch).not.toHaveBeenCalled()
+    },
+  )
+
   it('asks for consent inside Send code before making the request', async () => {
     const order: string[] = []
     vi.spyOn(browser.permissions, 'request').mockImplementation(async () => {
@@ -58,18 +71,17 @@ describe('account', () => {
     expect(account.state).toMatchObject({ notice: 'paused-no-consent' })
   })
 
-  it('does not send a code when Chrome host access is refused', async () => {
-    vi.stubEnv('BROWSER', 'chrome')
-    vi.spyOn(browser.permissions, 'request').mockResolvedValue(false as never)
-    const fetcher = vi.fn()
-    vi.stubGlobal('fetch', fetcher)
+  it.each(['chrome', 'edge'])(
+    'sends a code without requesting permissions on %s',
+    async (browserName) => {
+      vi.stubEnv('BROWSER', browserName)
+      const request = vi.spyOn(browser.permissions, 'request').mockResolvedValue(false as never)
 
-    await expect(account.sendCode('person@example.com')).resolves.toMatchObject({
-      error: 'consent-refused',
-      ok: false,
-    })
-    expect(fetcher).not.toHaveBeenCalled()
-  })
+      await expect(account.sendCode('person@example.com')).resolves.toMatchObject({ ok: true })
+      expect(request).not.toHaveBeenCalled()
+      expect(fetch).toHaveBeenCalledTimes(1)
+    },
+  )
 
   it('requests a code, verifies it, and then reports the signed-in account', async () => {
     const fetcher = vi
@@ -494,6 +506,7 @@ describe('account', () => {
   })
 
   it('does not make account requests after consent is withdrawn', async () => {
+    await browser.storage.local.set({ account: { email: 'person@example.com', token: 'token' } })
     vi.spyOn(browser.permissions, 'contains').mockResolvedValue(false as never)
     const fetcher = vi.fn()
     vi.stubGlobal('fetch', fetcher)

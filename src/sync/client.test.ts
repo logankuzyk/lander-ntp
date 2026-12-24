@@ -44,6 +44,42 @@ it.each([
   expect(syncClient.status.ready).toBe(true)
 })
 
+it('downloads onboarding without a version and keeps unknown keys from both devices', async () => {
+  await fakeBrowser.storage.sync.set({
+    onboarding: { dismissed: ['browser'], futureBrowser: true, welcomed: false },
+  })
+  vi.stubGlobal(
+    'fetch',
+    vi.fn(async (_input, init) =>
+      init?.method === 'PUT'
+        ? json({ changed: true, rev: 2 })
+        : json({
+            items: {
+              onboarding: {
+                v: 1,
+                value: {
+                  dismissed: ['account'],
+                  futureAccount: true,
+                  v: 1,
+                  welcomed: true,
+                },
+              },
+            },
+            rev: 1,
+          }),
+    ),
+  )
+
+  await syncClient.initialize()
+
+  expect((await fakeBrowser.storage.sync.get('onboarding')).onboarding).toEqual({
+    dismissed: ['account', 'browser'],
+    futureAccount: true,
+    futureBrowser: true,
+    welcomed: true,
+  })
+})
+
 describe('versions on first sign-in', () => {
   const newerItems = [
     ['settings', { ...DEFAULT_SETTINGS, v: 2 }],

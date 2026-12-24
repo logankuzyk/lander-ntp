@@ -1,19 +1,13 @@
 import { browser } from 'wxt/browser'
 
-import config from './config'
-import { accountHostPermission } from './serverAddress'
-
 const SIGN_IN_DATA = ['locationInfo', 'personallyIdentifyingInfo', 'authenticationInfo'] as const
-const ACCOUNT_ORIGIN = [accountHostPermission(config.serverUrl)]
 
 /** Ask before sending an email address or syncing a Layout from this device. */
 export async function requestSignInConsent(): Promise<boolean> {
+  if (import.meta.env.BROWSER !== 'firefox') return true
   try {
-    // `data_collection` is newer than the typings. The origin is an optional host permission.
-    const permissions =
-      import.meta.env.BROWSER === 'firefox'
-        ? { data_collection: [...SIGN_IN_DATA], origins: ACCOUNT_ORIGIN }
-        : { origins: ACCOUNT_ORIGIN }
+    // `data_collection` is newer than the typings.
+    const permissions = { data_collection: [...SIGN_IN_DATA] }
     return await browser.permissions.request(
       permissions as Parameters<typeof browser.permissions.request>[0],
     )
@@ -22,13 +16,11 @@ export async function requestSignInConsent(): Promise<boolean> {
   }
 }
 
-/** Whether this device still allows the data and server origin the account client needs. */
+/** Whether this device still allows the data the account client sends. */
 export async function signInConsented(): Promise<boolean> {
+  if (import.meta.env.BROWSER !== 'firefox') return true
   try {
-    const permissions =
-      import.meta.env.BROWSER === 'firefox'
-        ? { data_collection: [...SIGN_IN_DATA], origins: ACCOUNT_ORIGIN }
-        : { origins: ACCOUNT_ORIGIN }
+    const permissions = { data_collection: [...SIGN_IN_DATA] }
     return await browser.permissions.contains(
       permissions as Parameters<typeof browser.permissions.contains>[0],
     )

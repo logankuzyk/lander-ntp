@@ -58,10 +58,10 @@ describe('recordInstall', () => {
     expect(await storage.getItem('sync:onboarding')).toEqual(newer)
   })
 
-  it('does not read onboarding from a newer version', async () => {
+  it('reads known onboarding fields from a newer version', async () => {
     await storage.setItem('sync:onboarding', { dismissed: [], v: 2, welcomed: true })
 
-    expect(await onboardingItem.getValue()).toBeNull()
+    expect(await onboardingItem.getValue()).toMatchObject({ dismissed: [], welcomed: true })
   })
 
   it('ignores the browser itself updating', async () => {

@@ -2,12 +2,6 @@ import { mkdirSync } from 'node:fs'
 import { resolve } from 'node:path'
 import { defineConfig } from 'wxt'
 
-import {
-  accountHostPermission,
-  accountServerUrl,
-  PRODUCTION_SERVER_URL,
-} from './src/account/serverAddress'
-
 // See https://wxt.dev/api/config.html
 export default defineConfig({
   dev: {
@@ -28,46 +22,35 @@ export default defineConfig({
   },
   // Explicit imports keep modules greppable and lint-friendly.
   imports: false,
-  manifest: async ({ browser, mode }) => {
-    const { loadEnv } = await import('vite')
-    const configuredServerUrl =
-      loadEnv(mode, process.cwd(), 'WXT_').WXT_SERVER_URL ??
-      process.env.WXT_SERVER_URL ??
-      PRODUCTION_SERVER_URL
-    const serverUrl = accountServerUrl(
-      configuredServerUrl,
-      mode === 'development' ? 'development' : 'production',
-    )
-    return {
-      // The store text the owner approved. Chrome and Edge show it as the listing's summary, and
-      // Chrome allows 132 characters.
-      description:
-        'A beautiful, customizable new tab featuring original photography, flexible widgets, weather, bookmarks and more.',
-      homepage_url: 'https://logankuzyk.com',
-      name: 'Lander',
-      // The account API is separate from photo and weather endpoints, which use CORS.
-      optional_host_permissions: [accountHostPermission(serverUrl)],
-      // Asked from the Bookmarks Setup button.
-      optional_permissions: ['bookmarks'],
-      permissions: ['storage'],
-      ...(browser === 'firefox' && {
-        browser_specific_settings: {
-          gecko: {
-            // Location and account data are optional; install and update do not prompt.
-            data_collection_permissions: {
-              optional: ['locationInfo', 'personallyIdentifyingInfo', 'authenticationInfo'],
-              required: ['none'],
-            },
-            id: 'lander-ntp@logankuzyk.com',
-            strict_min_version: '140.0',
+  manifest: ({ browser }) => ({
+    // The store text the owner approved. Chrome and Edge show it as the listing's summary, and
+    // Chrome allows 132 characters.
+    description:
+      'A beautiful, customizable new tab featuring original photography, flexible widgets, weather, bookmarks and more.',
+    homepage_url: 'https://logankuzyk.com',
+    name: 'Lander',
+    // Asked from the Bookmarks Setup button.
+    optional_permissions: ['bookmarks'],
+    permissions: ['storage'],
+    ...(browser === 'firefox' && {
+      browser_specific_settings: {
+        gecko: {
+          // Location and account data are optional; install and update do not prompt.
+          data_collection_permissions: {
+            optional: ['locationInfo', 'personallyIdentifyingInfo', 'authenticationInfo'],
+            required: ['none'],
           },
-          // data_collection_permissions landed in Firefox for Android 142.
-          gecko_android: { strict_min_version: '142.0' },
+          id: 'lander-ntp@logankuzyk.com',
+          strict_min_version: '140.0',
         },
-      }),
+        // data_collection_permissions landed in Firefox for Android 142.
+        gecko_android: { strict_min_version: '142.0' },
+      },
+      // Lists the page under Settings > Home > "Homepage and new windows". Firefox keeps that
+      // separate from new tabs, which chrome_url_overrides covers.
       chrome_settings_overrides: { homepage: 'newtab.html' },
-    }
-  },
+    }),
+  }),
   // WXT defaults Firefox to MV2; ship MV3 everywhere.
   manifestVersion: 3,
   srcDir: 'src',

@@ -965,32 +965,36 @@ describe('createApp', () => {
     expect(await response.json()).toEqual({ error: 'unavailable' })
   })
 
-  it('answers extension preflight requests and adds CORS headers to plain responses', async () => {
-    const app = await makeApp()
-    const preflight = await app.request('/health', {
-      headers: {
-        'Access-Control-Request-Headers': 'authorization,content-type',
-        'Access-Control-Request-Method': 'GET',
-        Origin: 'chrome-extension://example',
-      },
-      method: 'OPTIONS',
-    })
+  it.each(['GET', 'PUT', 'DELETE'])(
+    'answers %s extension preflights and adds CORS headers to responses',
+    async (method) => {
+      const app = await makeApp()
+      const preflight = await app.request('/health', {
+        headers: {
+          'Access-Control-Request-Headers': 'authorization,content-type,if-none-match',
+          'Access-Control-Request-Method': method,
+          Origin: 'chrome-extension://example',
+        },
+        method: 'OPTIONS',
+      })
 
-    expect(preflight.status).toBe(204)
-    expect(preflight.headers.get('access-control-allow-origin')).toBe('*')
-    expect(preflight.headers.get('access-control-allow-credentials')).toBeNull()
-    expect(preflight.headers.get('access-control-allow-headers')).toContain('authorization')
-    expect(preflight.headers.get('access-control-allow-headers')).toContain('if-none-match')
-    expect(preflight.headers.get('access-control-allow-methods')).toBe(
-      'GET,POST,PUT,DELETE,OPTIONS',
-    )
-    expect(preflight.headers.get('access-control-max-age')).toBe('600')
-    expect(preflight.headers.get('access-control-expose-headers')).toContain('set-auth-token')
-    expect(preflight.headers.get('access-control-expose-headers')).toContain('etag')
+      expect(preflight.status).toBe(204)
+      expect(preflight.headers.get('access-control-allow-origin')).toBe('*')
+      expect(preflight.headers.get('access-control-allow-credentials')).toBeNull()
+      expect(preflight.headers.get('access-control-allow-headers')).toContain('authorization')
+      expect(preflight.headers.get('access-control-allow-headers')).toContain('content-type')
+      expect(preflight.headers.get('access-control-allow-headers')).toContain('if-none-match')
+      expect(preflight.headers.get('access-control-allow-methods')).toBe(
+        'GET,POST,PUT,DELETE,OPTIONS',
+      )
+      expect(preflight.headers.get('access-control-max-age')).toBe('600')
+      expect(preflight.headers.get('access-control-expose-headers')).toContain('set-auth-token')
+      expect(preflight.headers.get('access-control-expose-headers')).toContain('etag')
 
-    const response = await app.request('/health')
-    expect(response.headers.get('access-control-allow-origin')).toBe('*')
-  })
+      const response = await app.request('/v1/sync', { method })
+      expect(response.headers.get('access-control-allow-origin')).toBe('*')
+    },
+  )
 
   it('refuses a request body larger than 16 KiB with a JSON error', async () => {
     const app = await makeApp()

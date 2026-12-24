@@ -83,6 +83,8 @@ const syncWrites: { assert: () => Promise<void>; commit: () => Promise<void>; na
       })
       expect(await readFrozenOnboarding()).toMatchObject({
         dismissed: ['account-callout', 'browser-callout'],
+        futureAccount: { kept: true },
+        futureBrowser: { kept: true },
         welcomed: true,
       })
       expect(await readFrozenSyncChoice()).toEqual({
@@ -103,12 +105,21 @@ const syncWrites: { assert: () => Promise<void>; commit: () => Promise<void>; na
         email: 'person@example.com',
         local: {
           layout: localLayout,
-          onboarding: { dismissed: ['browser-callout'], welcomed: false },
+          onboarding: {
+            dismissed: ['browser-callout'],
+            futureBrowser: { kept: true },
+            welcomed: false,
+          },
           settings: local,
         },
         remote: {
           layout: { v: 2, widgets: [] },
-          onboarding: { dismissed: ['account-callout'], v: 1, welcomed: true },
+          onboarding: {
+            dismissed: ['account-callout'],
+            futureAccount: { kept: true },
+            v: 1,
+            welcomed: true,
+          },
           settings: remote,
         },
         rev: 1,
@@ -212,6 +223,7 @@ const syncWrites: { assert: () => Promise<void>; commit: () => Promise<void>; na
 const writes: {
   commit: () => Promise<void>
   expected: { email: string; token: string } | null
+  expectedStaleToken?: string
   name: string
 }[] = [
   {
@@ -304,6 +316,7 @@ const writes: {
       await account.signOut()
     },
     expected: null,
+    expectedStaleToken: 'account-token',
     name: 'local:account stale token from unavailable signOut',
   },
   {
@@ -334,6 +347,7 @@ const writes: {
       await account.initialize()
     },
     expected: null,
+    expectedStaleToken: 'account-token',
     name: 'local:account stale token after consent withdrawal',
   },
 ]
@@ -352,16 +366,27 @@ describe('stored account compatibility', () => {
     vi.restoreAllMocks()
   })
 
-  it.each(writes)('$name remains readable by the frozen reader', async ({ commit, expected }) => {
-    await commit()
+  it.each(writes)(
+    '$name remains readable by the frozen reader',
+    async ({ commit, expected, expectedStaleToken }) => {
+      await commit()
 
-    expect(await readFrozenAccount()).toEqual(expected)
-    asV030(await fakeBrowser.storage.sync.get(null))
-  })
+      expect(await readFrozenAccount()).toEqual(expected)
+      if (expectedStaleToken) {
+        expect((await browser.storage.local.get('account')).account).toEqual({
+          email: 'person@example.com',
+          staleToken: expectedStaleToken,
+        })
+      }
+      asV030(await fakeBrowser.storage.sync.get(null))
+    },
+  )
 
   it.each(syncWrites)('$name remains readable by frozen readers', async ({ assert, commit }) => {
     await commit()
     await assert()
+    const raw = await fakeBrowser.storage.sync.get(null)
+    if (raw.onboarding !== undefined) expect(raw.onboarding).not.toHaveProperty('v')
     asV030(await fakeBrowser.storage.sync.get(null))
   })
 })

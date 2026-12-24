@@ -49,12 +49,15 @@ const onboardingContent = (value: unknown): Onboarding | undefined => {
     ? (item as Onboarding)
     : undefined
 }
-const versionedOnboarding = (value: unknown): Onboarding & { v: number } => ({
-  ...record(value),
-  dismissed: onboardingContent(value)?.dismissed ?? [],
-  v: syncedShapes.onboarding.version,
-  welcomed: onboardingContent(value)?.welcomed ?? false,
-})
+const unversionedOnboarding = (value: unknown): Onboarding => {
+  const item = { ...record(value) }
+  delete item.v
+  return {
+    ...item,
+    dismissed: onboardingContent(value)?.dismissed ?? [],
+    welcomed: onboardingContent(value)?.welcomed ?? false,
+  }
+}
 const readable = (items: SyncValues): boolean =>
   (Object.keys(syncedShapes) as SyncedItemKey[]).every(
     (key) => items[key] === undefined || syncedShapes[key].check(items[key]).ok,
@@ -117,7 +120,7 @@ class SyncClient {
     if ((await commitPulledItem('settings', versionedSettings(selectedSettings))) !== 'saved') {
       return this.#pause()
     }
-    if ((await commitPulledItem('onboarding', versionedOnboarding(onboarding))) !== 'saved') {
+    if ((await commitPulledItem('onboarding', unversionedOnboarding(onboarding))) !== 'saved') {
       return this.#pause()
     }
     await choiceItem.setValue({ email: stored.email, state: 'complete', v: 1 })
@@ -222,7 +225,7 @@ class SyncClient {
       )
         return false
     }
-    return (await commitPulledItem('onboarding', versionedOnboarding(merged))) === 'saved'
+    return (await commitPulledItem('onboarding', unversionedOnboarding(merged))) === 'saved'
   }
 
   #pause(): void {
