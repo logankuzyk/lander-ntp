@@ -31,6 +31,8 @@ import { usePruneIcons } from '@/quickDial/usePruneIcons'
 import { fontStack } from '@/settings/fonts'
 import { settingsItem } from '@/settings/storage'
 import { useStorageItem } from '@/settings/useStorageItem'
+import { startSync, syncClient, useSyncStatus } from '@/sync/client'
+import { FirstSignInChoice } from '@/sync/FirstSignInChoice'
 import { usePruneReadings } from '@/widgets/Weather/usePruneReadings'
 import type { PageValueName, PageValues } from '@/widgetSystem/definition'
 import { pageValues } from '@/widgetSystem/fromSettings'
@@ -110,6 +112,12 @@ export function App() {
   const [walkingNews, setWalkingNews] = useState(false)
   const [quietInfo, setQuietInfo] = useState(false)
   const [previewColour, setPreviewColour] = useState<string | null>(null)
+  // Which page to keep is asked before anything else is: the welcome, the tour and the news wait.
+  const { needsChoice } = useSyncStatus()
+  useEffect(startSync, [])
+  const question = needsChoice && (
+    <FirstSignInChoice choose={(choice) => void syncClient.choose(choice)} />
+  )
   // Wait for the stored settings: the fallback is every-visit, which would move the photo on
   // in every new tab regardless of the setting.
   const photoBackground = background.loaded && displayKind(background.value) === 'photo'
@@ -138,6 +146,11 @@ export function App() {
     if (popover === 'settings') setTouring(false)
   }, [popover])
 
+  // A walk the question interrupts is offered again, from its note.
+  useEffect(() => {
+    if (needsChoice) setWalkingNews(false)
+  }, [needsChoice])
+
   useEffect(() => {
     if (!photoBackground && popover === 'info') setPopover(null)
   }, [photoBackground, popover])
@@ -146,7 +159,10 @@ export function App() {
   // A note at a thing on the page is placed by the Layout, so it waits for it as the Widgets do.
   // Not alongside the tour, which is the one note a new install sees.
   const news = useNews(
-    (popover === null || (walkingNews && popover === 'info')) && layoutLoaded && !touring
+    (popover === null || (walkingNews && popover === 'info')) &&
+      layoutLoaded &&
+      !touring &&
+      !needsChoice
       ? onboarding
       : null,
     settingsLoaded ? settings : null,
@@ -231,6 +247,8 @@ export function App() {
               photo={photo}
             />
           )}
+          {/* In the news' place in the document, or in the settings while they are open. */}
+          {popover !== 'settings' && question}
           {/*
           News is before the Widgets and the Bottom bar in the document, so a keyboard comes to it
           first; it takes no focus when it appears. One about the settings sits at a fixed spot
@@ -276,7 +294,7 @@ export function App() {
           same Tab order; its notes take no focus either. It waits for the Layout, as the news
           does, and for the settings: the stops it has depend on what the page draws.
         */}
-          {touring && settingsLoaded && layoutLoaded && popover !== 'settings' && (
+          {touring && !needsChoice && settingsLoaded && layoutLoaded && popover !== 'settings' && (
             <PageTour
               closeInfo={() => {
                 setQuietInfo(false)
@@ -343,10 +361,11 @@ export function App() {
               onPreviewColour={setPreviewColour}
               onSelectPhoto={selectPhoto}
               photos={availablePhotos}
+              question={question}
               readOnly={settingsReadOnly}
               saveOutcome={saveOutcome}
               settings={settings}
-              tour={entry.tour ? (entry.tour.stops ?? SETTINGS_TOUR) : undefined}
+              tour={entry.tour && !needsChoice ? (entry.tour.stops ?? SETTINGS_TOUR) : undefined}
               // An update's walk brings its own stops.
               tourAsks={!(entry.tour && entry.tour.stops)}
               tourProgress={entry.tour || undefined}
@@ -363,7 +382,7 @@ export function App() {
               }}
             />
           )}
-          {onboarding && !onboarding.welcomed && (
+          {onboarding && !onboarding.welcomed && !needsChoice && (
             <Welcome
               onSkip={() => setOnboarding(answerWelcome(onboarding))}
               onTour={() => {

@@ -1,315 +1,333 @@
-import { DatabaseSync } from 'node:sqlite'
-import { afterEach, describe, expect, it } from 'vitest'
+import { describe, expect, it } from 'vitest'
 
-import { createApp } from '../server/src/app.js'
-import type { ServerConfig } from '../server/src/config.js'
-import type { ObjectStore } from '../server/src/objectStore.js'
 import { exampleLayout } from '../src/layout/fixtures.js'
 import type { StoredLayout } from '../src/layout/slots/types.js'
-import { planFirstSignIn } from '../src/sync/planning.js'
+import { DEFAULT_SETTINGS } from '../src/settings/schema.js'
 import { SYNC_LAYOUT } from '../src/sync/shapes/fixtures.js'
+import { accountItems, makeDevice, makeServer, puts, quiet } from './devices.js'
+import { FakeBrowserSync } from './fakeStorage.js'
 
-type SyncItem = { v: number; value: unknown }
-
-type Device = {
-  account: { email: string; token: string } | null
-  browserStorage: Map<string, unknown>
-  get: (path: string) => Promise<Response>
-  name: string
-  put: (item: string, value: unknown) => Promise<Response>
-  signIn: (email: string) => Promise<void>
-}
-
-const databases: DatabaseSync[] = []
-const extensionOrigin = 'chrome-extension://ocglhjclnhfbgbccffinhioaangigioa'
 const layoutValue = (type: 'clock' | 'weather' = 'clock'): StoredLayout => {
   const layout = exampleLayout()
   return { ...layout, widgets: layout.widgets.filter((widget) => widget.type === type) }
 }
+const DIM_OFF = { ...DEFAULT_SETTINGS, dim: false }
 
-async function makeServer(options: { reviewer?: boolean } = {}) {
-  const db = new DatabaseSync(':memory:')
-  databases.push(db)
-  const mail: string[] = []
-  const config: ServerConfig = {
-    authSecret: 'a'.repeat(32),
-    databasePath: ':memory:',
-    nodeEnv: 'test',
-    port: 3000,
-    serverUrl: 'http://localhost:3000',
-    trustAnyExtensionOrigin: false,
-    trustedExtensionIds: ['ocglhjclnhfbgbccffinhioaangigioa'],
-    trustProxyHeader: 'x-test-client-ip',
-    ...(options.reviewer ? { reviewerCode: '246810', reviewerEmail: 'reviewer@example.com' } : {}),
-  }
-  const objectStore: ObjectStore = {
-    delete: async () => undefined,
-    get: async () => undefined,
-    list: async () => [],
-    put: async () => undefined,
-  }
-  const app = await createApp({
-    clock: { now: () => new Date() },
-    config,
-    db,
-    getClientAddress: () => '127.0.0.1',
-    mailer: {
-      send: async (message) => {
-        mail.push(message.text)
-      },
-    },
-    objectStore,
+describe('two devices with one account', () => {
+  it('shows an edit made on either one on the other, with everything unknown in it', async () => {
+    const server = await makeServer()
+    const first = makeDevice(server)
+    const second = makeDevice(server)
+    await first.edit({ layout: SYNC_LAYOUT })
+    await first.signIn()
+    await second.signIn()
+    expect(await second.page()).toMatchObject({ layout: SYNC_LAYOUT })
+
+    const later = { ...SYNC_LAYOUT, widgets: SYNC_LAYOUT.widgets.slice(0, 2) }
+    await second.edit({ layout: later })
+    await quiet(server)
+    await first.view()
+    expect((await first.page()).layout).toEqual(later)
+
+    const settings = { ...DIM_OFF, future: { kept: true } }
+    await first.edit({ settings })
+    await quiet(server)
+    await second.view()
+    expect(await second.page()).toEqual({ layout: later, settings })
+
+    // Nothing pulled was sent back.
+    expect(puts(first)).toEqual(['/v1/sync/layout', '/v1/sync/settings'])
+    expect(puts(second)).toEqual(['/v1/sync/layout'])
   })
-  return { app, mail }
-}
 
-function makeDevice(
-  app: Awaited<ReturnType<typeof makeServer>>['app'],
-  mail: string[],
-  name: string,
-  serverIsUp: () => boolean = () => true,
-): Device {
-  const browserStorage = new Map<string, unknown>()
-  const clientIp = `192.0.2.${([...name].reduce((total, character) => total + character.charCodeAt(0), 0) % 250) + 1}`
-  const callServer = (path: string, token?: string, init?: RequestInit) =>
-    serverIsUp()
-      ? request(app, path, token, init)
-      : Promise.reject(new TypeError('The server is unavailable'))
-  const device: Device = {
-    account: null,
-    browserStorage,
-    get: (path) => callServer(path, device.account?.token),
-    name,
-    put: (item, value) =>
-      callServer(`/v1/sync/${item}`, device.account?.token, {
-        body: JSON.stringify({ value }),
-        headers: { 'content-type': 'application/json' },
-        method: 'PUT',
-      }),
-    signIn: async (email) => {
-      const sent = await app.request('/api/auth/email-otp/send-verification-otp', {
-        body: JSON.stringify({ email, type: 'sign-in' }),
-        headers: {
-          'content-type': 'application/json',
-          origin: extensionOrigin,
-          'x-test-client-ip': clientIp,
-        },
-        method: 'POST',
-      })
-      expect(sent.status).toBe(200)
-      const code =
-        email === 'reviewer@example.com' ? '246810' : mail.at(-1)?.match(/\b\d{6}\b/)?.[0]
-      const response = await app.request('/api/auth/sign-in/email-otp', {
-        body: JSON.stringify({ email, otp: code }),
-        headers: {
-          'content-type': 'application/json',
-          origin: extensionOrigin,
-          'x-test-client-ip': clientIp,
-        },
-        method: 'POST',
-      })
-      const data = (await response.json()) as { token?: string }
-      expect(response.status).toBe(200)
-      expect(data.token).toBeTypeOf('string')
-      device.account = { email, token: data.token! }
-    },
-  }
-  return device
-}
+  it('keeps every onboarding id that either has seen, edited on both at once', async () => {
+    const server = await makeServer()
+    const first = makeDevice(server)
+    const second = makeDevice(server)
+    await first.signIn()
+    await second.signIn()
+    await first.edit({ onboarding: { dismissed: ['a'], welcomed: true } })
+    await second.edit({ onboarding: { dismissed: ['b'], welcomed: false } })
+    await quiet(server)
+    await first.view()
+    await second.view()
+    await first.view()
 
-function request(
-  app: Awaited<ReturnType<typeof makeServer>>['app'],
-  path: string,
-  token?: string,
-  init: RequestInit = {},
-): Promise<Response> {
-  const headers = new Headers(init.headers)
-  headers.set('origin', extensionOrigin)
-  if (token) headers.set('authorization', `Bearer ${token}`)
-  return Promise.resolve(app.request(path, { ...init, headers }))
-}
-
-afterEach(() => {
-  for (const db of databases.splice(0)) db.close()
-})
-
-describe('two devices against the server app', () => {
-  it('keeps account sync shared while each device keeps its own browser storage', async () => {
-    const { app, mail } = await makeServer()
-    const first = makeDevice(app, mail, 'first')
-    const second = makeDevice(app, mail, 'second')
-    const email = 'person@example.com'
-
-    await first.signIn(email)
-    await second.signIn(email)
-
-    const storedLayoutValue = SYNC_LAYOUT
-    const saved = { layout: { v: 2, value: storedLayoutValue } }
-    first.browserStorage.set('layout', saved.layout)
-    expect((await first.put('layout', storedLayoutValue)).status).toBe(200)
-    const snapshot = (await (await second.get('/v1/sync')).json()) as {
-      items: Record<string, SyncItem>
+    for (const device of [first, second]) {
+      const { onboarding } = (await device.page()) as {
+        onboarding: { dismissed: string[]; welcomed: boolean }
+      }
+      expect([...onboarding.dismissed].sort()).toEqual(['a', 'b'])
+      expect(onboarding.welcomed).toBe(true)
     }
-    const layout = snapshot.items.layout
-    expect(layout).toBeDefined()
-    second.browserStorage.set('layout', { v: layout!.v, value: layout!.value })
+    const settledAt = server.requests.length
+    await first.view()
+    await second.view()
+    expect(server.requests.slice(settledAt).filter(({ method }) => method === 'PUT')).toEqual([])
+  })
 
-    expect(second.browserStorage.get('layout')).toEqual(saved.layout)
-    expect(first.browserStorage).not.toBe(second.browserStorage)
-    expect(snapshot.items.layout).toEqual({ v: 2, value: storedLayoutValue })
+  it('does not trade writes when both are on one browser sync too', async () => {
+    const server = await makeServer()
+    const browserSync = new FakeBrowserSync()
+    const areas = [browserSync.join(), browserSync.join()]
+    const first = makeDevice(server, areas[0])
+    const second = makeDevice(server, areas[1])
+    await first.signIn()
+    await second.signIn()
 
-    const unchanged = await second.put('layout', storedLayoutValue)
-    expect(await unchanged.json()).toEqual({ changed: false, rev: 1 })
-
-    const later = layoutValue('weather')
-    expect(await (await second.put('layout', later)).json()).toEqual({ changed: true, rev: 2 })
-    const latest = (await (await first.get('/v1/sync')).json()) as {
-      items: Record<string, SyncItem>
+    await first.edit({ layout: layoutValue() })
+    await first.edit({ layout: layoutValue('weather') })
+    await quiet(server)
+    // What browser sync brings the second is offered once, and is the account's already.
+    for (const area of areas) area.deliver()
+    await quiet(server)
+    expect(puts(second)).toHaveLength(1)
+    const settledAt = server.requests.length
+    for (const device of [first, second, first, second]) {
+      for (const area of areas) area.deliver()
+      await device.view()
     }
-    expect(latest.items.layout).toEqual({ v: 2, value: later })
+
+    expect(server.requests.slice(settledAt).filter(({ method }) => method === 'PUT')).toEqual([])
+    expect(await accountItems(first)).toEqual({ layout: layoutValue('weather') })
+    expect(await second.page()).toEqual({ layout: layoutValue('weather') })
   })
 
   it.each([
-    { local: {}, remote: {}, result: 'nothing', when: 'neither side is arranged' },
+    { account: {}, browser: {}, ends: {}, when: 'neither side is arranged' },
     {
-      local: { layout: layoutValue() },
-      remote: {},
-      result: 'upload',
+      account: {},
+      browser: { layout: layoutValue() },
+      ends: { layout: layoutValue() },
       when: 'only this browser has a Layout',
     },
     {
-      local: {},
-      remote: { layout: layoutValue() },
-      result: 'download',
+      account: { layout: layoutValue(), settings: DIM_OFF },
+      browser: {},
+      ends: { layout: layoutValue(), settings: DIM_OFF },
       when: 'only the account has a Layout',
     },
     {
-      local: { settings: { ...settingsValue(), dim: true } },
-      remote: { settings: settingsValue() },
-      result: 'ask',
-      when: 'both sides are arranged differently',
-    },
-    {
-      local: { settings: settingsValue() },
-      remote: { settings: settingsValue() },
-      result: 'nothing',
+      account: { settings: DIM_OFF },
+      browser: { settings: DIM_OFF },
+      ends: { settings: DIM_OFF },
       when: 'both sides have the same settings',
     },
-  ])('chooses first sign-in behavior when $when', ({ local, remote, result }) => {
-    expect(planFirstSignIn(local, remote)).toBe(result)
+    {
+      account: { layout: layoutValue('weather'), settings: DIM_OFF },
+      browser: { layout: layoutValue() },
+      choice: 'account' as const,
+      ends: { layout: layoutValue('weather'), settings: DIM_OFF },
+      when: 'both sides are arranged differently and the account’s is chosen',
+    },
+    {
+      account: { layout: layoutValue('weather') },
+      browser: { layout: layoutValue(), settings: DIM_OFF },
+      choice: 'browser' as const,
+      ends: { layout: layoutValue(), settings: DIM_OFF },
+      when: 'both sides are arranged differently and this browser’s is chosen',
+    },
+  ])(
+    'ends with one page and onboarding merged when $when',
+    async ({ account, browser, choice, ends }) => {
+      const server = await makeServer()
+      const first = makeDevice(server)
+      await first.edit({ ...account, onboarding: { dismissed: ['there'], welcomed: true } })
+      await first.signIn()
+
+      const second = makeDevice(server)
+      await second.edit({ ...browser, onboarding: { dismissed: ['here'], welcomed: false } })
+      await second.signIn()
+      expect(second.sync.status.needsChoice).toBe(choice !== undefined)
+      if (choice) {
+        expect(await second.page()).toMatchObject(browser)
+        expect(puts(second)).toEqual([])
+        await second.sync.choose(choice)
+        await quiet(server)
+      }
+      await first.view()
+
+      const { onboarding, ...page } = await second.page()
+      expect(page).toEqual(ends)
+      const seen = onboarding as { dismissed: string[]; welcomed: boolean }
+      expect([...seen.dismissed].sort()).toEqual(['here', 'there'])
+      expect(seen.welcomed).toBe(true)
+      expect(await first.page()).toEqual(await second.page())
+      expect(await accountItems(second)).toEqual(await second.page())
+    },
+  )
+
+  it('waits as a fourth device, and syncs once the picker frees a place', async () => {
+    const server = await makeServer()
+    const first = makeDevice(server)
+    await first.edit({ layout: layoutValue() })
+    await first.signIn()
+    await makeDevice(server).signIn()
+    await makeDevice(server).signIn()
+    const fourth = makeDevice(server)
+    await fourth.signIn()
+
+    const { state } = fourth.account
+    if (state.status !== 'pending-device') throw new Error(`the fourth device is ${state.status}`)
+    await fourth.view()
+    expect(fourth.requests.filter(({ path }) => path.startsWith('/v1/sync'))).toEqual([])
+    expect(await fourth.page()).toEqual({})
+
+    // The oldest is the first device, listed last.
+    await fourth.account.removeDevice(state.devices.at(-1)!.id)
+    await quiet(server)
+    expect(await fourth.page()).toEqual({ layout: layoutValue() })
+
+    await first.view()
+    expect(first.account.state).toEqual({ notice: 'signed-out-elsewhere', status: 'signed-out' })
+    expect(await first.page()).toEqual({ layout: layoutValue() })
+    const { length } = first.requests
+    await first.edit({ layout: layoutValue('weather') })
+    await first.view()
+    expect(first.requests).toHaveLength(length)
+    await fourth.view()
+    expect(await fourth.page()).toEqual({ layout: layoutValue() })
   })
 
-  it('admits a fourth device after the picker frees a place', async () => {
-    const { app, mail } = await makeServer()
-    const devices = ['first', 'second', 'third', 'fourth'].map((name) =>
-      makeDevice(app, mail, name),
-    )
-    for (const device of devices) await device.signIn('person@example.com')
-
-    const pending = await (await devices[3]!.get('/v1/me')).json()
-    expect(pending).toMatchObject({ limit: 3, pending: true })
-    const firstDevice = (await (await devices[0]!.get('/v1/me')).json()) as { deviceId: string }
-    const list = (await (await devices[3]!.get('/v1/devices')).json()) as {
-      devices: { current: boolean; id: string }[]
+  it('frees its place at sign-out, and once the server is back if it was down', async () => {
+    const server = await makeServer()
+    const [first, second, watcher] = [makeDevice(server), makeDevice(server), makeDevice(server)]
+    for (const device of [first, second, watcher]) await device.signIn()
+    const places = async () => {
+      const listed = await watcher.account.devices()
+      return listed.ok ? listed.value.length : listed.error
     }
-    expect(list.devices.some(({ id }) => id === firstDevice.deviceId)).toBe(true)
-    expect(
-      (
-        await request(app, `/v1/devices/${firstDevice.deviceId}`, devices[3]!.account?.token, {
-          method: 'DELETE',
-        })
-      ).status,
-    ).toBe(204)
-    expect((await devices[0]!.get('/v1/me')).status).toBe(401)
-    expect(await (await devices[3]!.get('/v1/me')).json()).toMatchObject({ pending: false })
+    expect(await places()).toBe(3)
+
+    await expect(first.account.signOut()).resolves.toMatchObject({ ok: true })
+    expect(await places()).toBe(2)
+    expect(await first.storage.getItem('local:account')).toBeNull()
+
+    server.isUp = false
+    await expect(second.account.signOut()).resolves.toMatchObject({ ok: false })
+    server.isUp = true
+    expect(await places()).toBe(2)
+    await second.view()
+    expect(await places()).toBe(1)
+    expect(await second.storage.getItem('local:account')).toBeNull()
   })
 
-  it('revokes every device on account deletion while keeping each local page', async () => {
-    const { app, mail } = await makeServer()
-    const first = makeDevice(app, mail, 'first')
-    const second = makeDevice(app, mail, 'second')
-    await first.signIn('person@example.com')
-    await second.signIn('person@example.com')
-    const clockLayout = layoutValue()
-    const weatherLayout = layoutValue('weather')
-    first.browserStorage.set('layout', { v: 2, value: clockLayout })
-    second.browserStorage.set('layout', { v: 2, value: weatherLayout })
+  it('signs every device out when the account is deleted, and keeps each page', async () => {
+    const server = await makeServer()
+    const first = makeDevice(server)
+    const second = makeDevice(server)
+    await first.edit({ layout: layoutValue() })
+    await first.signIn()
+    await second.signIn()
 
-    expect(
-      (await request(app, '/v1/account', first.account?.token, { method: 'DELETE' })).status,
-    ).toBe(204)
-    expect((await first.get('/v1/sync')).status).toBe(401)
-    expect((await second.get('/v1/sync')).status).toBe(401)
-    expect(first.browserStorage.get('layout')).toEqual({ v: 2, value: clockLayout })
-    expect(second.browserStorage.get('layout')).toEqual({ v: 2, value: weatherLayout })
-  })
+    await expect(first.account.deleteAccount()).resolves.toMatchObject({ ok: true })
+    await second.view()
 
-  it('keeps a device local page while the server is down and resumes sync when it returns', async () => {
-    const { app, mail } = await makeServer()
-    let serverIsUp = true
-    const device = makeDevice(app, mail, 'returning', () => serverIsUp)
-    await device.signIn('person@example.com')
-    const layout = { v: 2, value: layoutValue() }
-    device.browserStorage.set('layout', layout)
-
-    serverIsUp = false
-    await expect(device.put('layout', layout.value)).rejects.toThrow('The server is unavailable')
-    expect(device.browserStorage.get('layout')).toEqual(layout)
-
-    serverIsUp = true
-    expect((await device.put('layout', layout.value)).status).toBe(200)
-    const snapshot = (await (await device.get('/v1/sync')).json()) as {
-      items: Record<string, SyncItem>
+    for (const device of [first, second]) {
+      expect(device.account.state.status).toBe('signed-out')
+      expect(await device.page()).toEqual({ layout: layoutValue() })
     }
-    expect(snapshot.items.layout).toEqual({ v: 2, value: layout.value })
+    for (const key of ['local:account', 'local:sync', 'local:sync-choice']) {
+      expect(await first.storage.getItem(key)).toBeNull()
+    }
+
+    // Made again with the same address, the account starts over, its revisions too.
+    await first.edit({ layout: layoutValue('weather') })
+    await first.signIn()
+    await second.signIn()
+    expect((await second.page()).layout).toEqual(layoutValue('weather'))
   })
 
-  it('refuses oversized and lower-version Layout writes and admits the reviewer sign-in', async () => {
-    const { app, mail } = await makeServer({ reviewer: true })
-    const device = makeDevice(app, mail, 'reviewer')
-    await device.signIn('reviewer@example.com')
+  it('keeps the page while the server is down, and sends the change when it is back', async () => {
+    const server = await makeServer()
+    const first = makeDevice(server)
+    const second = makeDevice(server)
+    await first.signIn()
+    await second.signIn()
 
-    expect((await device.put('layout', layoutValue())).status).toBe(200)
-    const newerLayout = layoutValue()
-    expect((await device.put('layout', { v: 1, widgets: [] })).status).toBe(409)
-    let payloadLength = 0
-    let boundaryValue = { ...newerLayout, padding: 'x'.repeat(payloadLength) }
-    while (new TextEncoder().encode(`layout${JSON.stringify(boundaryValue)}`).length < 8192) {
-      payloadLength += 1
-      boundaryValue = { ...newerLayout, padding: 'x'.repeat(payloadLength) }
-    }
-    expect(new TextEncoder().encode(`layout${JSON.stringify(boundaryValue)}`).length).toBe(8192)
-    expect((await device.put('layout', boundaryValue)).status).toBe(200)
-    expect(
-      (await device.put('layout', { ...newerLayout, padding: 'x'.repeat(payloadLength + 1) }))
-        .status,
-    ).toBe(413)
-    const futureLayout = { ...layoutValue(), v: 3 }
-    expect((await device.put('layout', futureLayout)).status).toBe(200)
-    expect((await device.put('layout', layoutValue())).status).toBe(409)
-    expect((await device.get('/v1/me')).status).toBe(200)
+    server.isUp = false
+    await first.edit({ layout: layoutValue() })
+    await first.view()
+    expect(await first.page()).toEqual({ layout: layoutValue() })
+    expect(first.account.state.status).toBe('signed-in')
+
+    server.isUp = true
+    await first.view()
+    await second.view()
+    expect(await second.page()).toEqual({ layout: layoutValue() })
+  })
+
+  it('sends the change of a browser that was closed when the next tab opens', async () => {
+    const server = await makeServer()
+    const first = makeDevice(server)
+    await first.signIn()
+    first.stop()
+    await first.edit({ layout: layoutValue() })
+    await quiet(server)
+    expect(await accountItems(first)).toEqual({})
+    first.open()
+    await quiet(server)
+    expect(await accountItems(first)).toEqual({ layout: layoutValue() })
   })
 })
 
-function settingsValue() {
-  return {
-    clock: { enabled: true, hour12: true, showDate: false, showSeconds: false },
-    dim: false,
-    font: 'geist-sans',
-    photos: { frequency: 'daily', mode: 'cycle', pinnedId: null, tags: [] },
-    v: 1,
-    weather: {
-      enabled: false,
-      fields: [
-        { id: 'location', shown: false },
-        { id: 'condition', shown: true },
-        { id: 'feelsLike', shown: false },
-        { id: 'highLow', shown: true },
-        { id: 'sun', shown: false },
-      ],
-      followDevice: false,
-      place: null,
-      unit: 'celsius',
-    },
-  }
-}
+describe('what the server refuses', () => {
+  it('refuses oversized and lower-version Layout writes and admits the reviewer sign-in', async () => {
+    const server = await makeServer({ reviewer: true })
+    const device = makeDevice(server)
+    await device.signIn('reviewer@example.com')
+    device.stop()
+    const session = await device.account.session()
+    const put = (value: unknown) =>
+      device.account.send(session?.token, '/v1/sync/layout', {
+        body: JSON.stringify({ value }),
+        method: 'PUT',
+      })
+
+    expect((await put(layoutValue())).status).toBe(200)
+    expect((await put({ v: 1, widgets: [] })).status).toBe(409)
+    const bytes = (value: unknown) =>
+      new TextEncoder().encode(`layout${JSON.stringify(value)}`).length
+    const padded = (length: number) => ({ ...layoutValue(), padding: 'x'.repeat(length) })
+    const room = 8192 - bytes(padded(0))
+    expect((await put(padded(room))).status).toBe(200)
+    expect((await put(padded(room + 1))).status).toBe(413)
+    expect((await put({ ...layoutValue(), v: 3 })).status).toBe(200)
+    expect((await put(layoutValue())).status).toBe(409)
+  })
+
+  it('sends an item that is too large once, and the next one that fits', async () => {
+    const server = await makeServer()
+    const device = makeDevice(server)
+    await device.signIn()
+    await device.edit({ layout: { ...layoutValue(), padding: 'x'.repeat(9000) } })
+    await quiet(server)
+    await device.view()
+    await device.view()
+    expect(puts(device)).toHaveLength(1)
+    await device.edit({ layout: layoutValue() })
+    await quiet(server)
+    expect(await accountItems(device)).toEqual({ layout: layoutValue() })
+  })
+
+  it('takes a newer Layout from the account and never sends an older one over it', async () => {
+    const server = await makeServer()
+    const newerDevice = makeDevice(server)
+    const device = makeDevice(server)
+    await device.edit({ layout: layoutValue() })
+    await device.signIn()
+    await newerDevice.signIn()
+    const session = await newerDevice.account.session()
+    const newer = { future: true, v: 3, widgets: [] }
+    await newerDevice.account.send(session?.token, '/v1/sync/layout', {
+      body: JSON.stringify({ value: newer }),
+      method: 'PUT',
+    })
+    await device.edit({ layout: layoutValue('weather') })
+    await quiet(server)
+    await device.view()
+
+    expect(await device.page()).toEqual({ layout: newer })
+    expect(await accountItems(device)).toEqual({ layout: newer })
+  })
+})

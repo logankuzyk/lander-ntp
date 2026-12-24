@@ -2,21 +2,45 @@ import { describe, expect, it } from 'vitest'
 
 import { DEFAULT_SETTINGS } from '@/settings/schema'
 
-import { canon, mergeOnboarding, planFirstSignIn, planPull } from './planning'
+import type { Edit } from './edits'
+import { syncedItems } from './items'
+import { contents, isUnsent, planFirstSignIn, planPull } from './planning'
+import { canon, content } from './shapes'
 
-describe('sync planning', () => {
+const DIM_OFF = { ...DEFAULT_SETTINGS, dim: false }
+const font = (name: string) => ({ ...DEFAULT_SETTINGS, font: name })
+
+const firstSignIn = (local: Record<string, unknown>, remote: Record<string, unknown>) =>
+  planFirstSignIn(syncedItems, local, remote)
+const pull = (
+  local: Record<string, unknown>,
+  remote: Record<string, unknown>,
+  lastKnown: Record<string, unknown>,
+) => planPull(syncedItems, local, remote, contents(lastKnown))
+
+describe('canon and content', () => {
+  it('canonicalizes object keys without changing array order', () => {
+    const value = JSON.parse('{"z":1,"nested":{"y":2,"x":3},"a":[2,1]}')
+    expect(canon(value)).toBe('{"a":[2,1],"nested":{"x":3,"y":2},"z":1}')
+  })
+
+  it('counts a missing version as version 1, and a higher one as a difference', () => {
+    expect(content({ dim: true, v: 1 })).toBe(content({ dim: true }))
+    expect(content({ dim: true, v: 2 })).not.toBe(content({ dim: true }))
+  })
+})
+
+describe('planFirstSignIn', () => {
   it('takes this browser’s settings when the account has no copy', () => {
-    const settings = { clock: { enabled: true }, v: 1 }
-
-    expect(planFirstSignIn({ settings }, {})).toBe('upload')
+    expect(firstSignIn({ settings: DIM_OFF }, {})).toBe('upload')
   })
 
   it('recognizes a stored Layout as arranged', () => {
-    expect(planFirstSignIn({ layout: { widgets: [] } }, {})).toBe('upload')
+    expect(firstSignIn({ layout: { widgets: [] } }, {})).toBe('upload')
   })
 
   it('downloads an arranged account copy when this browser has nothing arranged', () => {
-    expect(planFirstSignIn({}, { settings: { dim: false } })).toBe('download')
+    expect(firstSignIn({}, { settings: DIM_OFF })).toBe('download')
   })
 
   it('treats v0.2.3 default settings as unarranged when their version is absent', () => {
@@ -24,70 +48,122 @@ describe('sync planning', () => {
       Object.entries(DEFAULT_SETTINGS).filter(([key]) => key !== 'v'),
     )
 
-    expect(planFirstSignIn({ settings: legacyDefaults }, {})).toBe('nothing')
-    expect(planFirstSignIn({ settings: legacyDefaults }, { layout: { v: 1, widgets: [] } })).toBe(
+    expect(firstSignIn({ settings: legacyDefaults }, {})).toBe('nothing')
+    expect(firstSignIn({ settings: legacyDefaults }, { layout: { v: 1, widgets: [] } })).toBe(
       'download',
     )
   })
 
-  it('merges differing onboarding without asking when arranged settings match', () => {
+  it('never counts onboarding as arranged, and never asks about it', () => {
+    const onboarding = { dismissed: ['weather'], welcomed: true }
+    expect(firstSignIn({ onboarding }, { settings: DIM_OFF })).toBe('download')
     expect(
-      planFirstSignIn(
-        { onboarding: { dismissed: ['weather'] }, settings: { dim: false } },
-        { onboarding: { dismissed: [] }, settings: { dim: false } },
+      firstSignIn(
+        { onboarding, settings: DIM_OFF },
+        { onboarding: { dismissed: [], welcomed: false }, settings: DIM_OFF },
       ),
     ).toBe('nothing')
   })
 
-  it('canonicalizes object keys without changing array order', () => {
-    const value = JSON.parse('{"z":1,"nested":{"y":2,"x":3},"a":[2,1]}')
-    expect(canon(value)).toBe('{"a":[2,1],"nested":{"x":3,"y":2},"z":1}')
+  it('asks when both sides are arranged and differ in any item', () => {
+    expect(firstSignIn({ settings: DIM_OFF }, { layout: { v: 2, widgets: [] } })).toBe('ask')
   })
+})
 
-  it('merges onboarding by keeping every dismissed callout and either welcome', () => {
+describe('planPull', () => {
+  it('pulls only remote values that changed since the last one known', () => {
     expect(
-      mergeOnboarding(
-        { dismissed: ['weather'], welcomed: false },
-        { dismissed: ['accounts'], welcomed: true },
+      pull(
+        { layout: { widgets: [1] }, settings: { dim: false } },
+        { layout: { widgets: [2] }, settings: { dim: true } },
+        { layout: { widgets: [1] }, settings: { dim: false } },
       ),
-    ).toEqual({ dismissed: ['accounts', 'weather'], welcomed: true })
+    ).toEqual({ layout: { widgets: [2] }, settings: { dim: true } })
   })
 
-  it('keeps the local value when devices disagree on an unknown onboarding field', () => {
+  it('leaves out a remote change to an item that changed here too', () => {
     expect(
-      mergeOnboarding(
-        { dismissed: [], futureField: 'local', welcomed: false },
-        { dismissed: [], futureField: 'remote', welcomed: false },
-      ),
-    ).toEqual({ dismissed: [], futureField: 'local', welcomed: false })
+      pull({ settings: font('mine') }, { settings: font('theirs') }, { settings: font('old') }),
+    ).toEqual({})
   })
 
-  it('pulls only remote values that changed since the saved snapshot', () => {
+  it('pulls nothing when the account still holds what was last known', () => {
+    const known = { settings: { dim: true } }
+    expect(pull({ settings: { dim: false } }, known, known)).toEqual({})
+  })
+
+  it('pulls an item this browser has none of, unless the account’s is the one already known', () => {
+    const layout = { v: 2, widgets: [] }
+    expect(pull({}, { layout }, {})).toEqual({ layout })
+    expect(pull({}, { layout }, { layout })).toEqual({})
+  })
+
+  it('goes on to the items after an older one and after a merged one', () => {
     expect(
-      planPull(
-        { onboarding: { dismissed: [] }, settings: { dim: false } },
-        { onboarding: { dismissed: ['weather'] }, settings: { dim: true } },
-        { onboarding: { dismissed: [] }, settings: { dim: false } },
+      pull(
+        {
+          layout: { v: 3 },
+          onboarding: { dismissed: [], welcomed: true },
+          settings: { dim: true },
+        },
+        {
+          layout: { v: 2 },
+          onboarding: { dismissed: ['a'], welcomed: true },
+          settings: { dim: false },
+        },
+        { onboarding: { dismissed: [], welcomed: true }, settings: { dim: true } },
       ),
     ).toEqual({
-      onboarding: { dismissed: ['weather'], welcomed: false },
-      settings: { dim: true },
+      onboarding: { dismissed: ['a'], welcomed: true },
+      settings: { dim: false },
     })
   })
 
-  it('keeps a newer local item when the remote item has an older version', () => {
+  it('goes on to the items after an equal one', () => {
     expect(
-      planPull(
-        { settings: { v: 2, value: 'local' } },
-        { settings: { v: 1, value: 'remote' } },
-        { settings: { v: 2, value: 'local' } },
+      pull(
+        { onboarding: { dismissed: [], welcomed: true }, settings: { dim: true } },
+        { onboarding: { dismissed: [], welcomed: true }, settings: { dim: false } },
+        { settings: { dim: true } },
+      ),
+    ).toEqual({ settings: { dim: false } })
+  })
+
+  it('merges onboarding that changed on both sides, and leaves it when nothing is gained', () => {
+    const known = { onboarding: { dismissed: [], welcomed: false } }
+    expect(
+      pull(
+        { onboarding: { dismissed: ['here'], welcomed: false } },
+        { onboarding: { dismissed: ['there'], welcomed: true } },
+        known,
+      ),
+    ).toEqual({ onboarding: { dismissed: ['here', 'there'], welcomed: true } })
+    expect(
+      pull(
+        { onboarding: { dismissed: ['here'], welcomed: true } },
+        { onboarding: { dismissed: [], welcomed: true } },
+        known,
       ),
     ).toEqual({})
   })
 
+  it('keeps an unknown onboarding field from the side that changed last', () => {
+    const known = { onboarding: { dismissed: [], future: 'old', welcomed: true } }
+    const remote = { onboarding: { dismissed: ['a'], future: 'theirs', welcomed: true } }
+    expect(pull(known, remote, known)).toEqual(remote)
+    expect(
+      pull({ onboarding: { dismissed: [], future: 'mine', welcomed: true } }, remote, known),
+    ).toEqual({ onboarding: { dismissed: ['a'], future: 'mine', welcomed: true } })
+  })
+
+  it('keeps a newer local item when the remote item has an older version', () => {
+    const local = { settings: { v: 2, value: 'local' } }
+    expect(pull(local, { settings: { v: 1, value: 'remote' } }, local)).toEqual({})
+  })
+
   it('pulls a higher-version remote item even when local content changed', () => {
     expect(
-      planPull(
+      pull(
         { settings: { v: 1, value: 'local edit' } },
         { settings: { v: 2, value: 'server' } },
         { settings: { v: 1, value: 'last synced' } },
@@ -95,44 +171,115 @@ describe('sync planning', () => {
     ).toEqual({ settings: { v: 2, value: 'server' } })
   })
 
-  it('pulls changed content when settings versions are equal', () => {
-    expect(
-      planPull(
-        { settings: { v: 2, value: 'local' } },
-        { settings: { v: 2, value: 'remote' } },
-        { settings: { v: 2, value: 'local' } },
-      ),
-    ).toEqual({ settings: { v: 2, value: 'remote' } })
+  it.each([2.5, 2 ** 53, '2', Number.NaN])(
+    'does not take a version of %j for a higher one',
+    (v) => {
+      expect(
+        pull(
+          { settings: font('local edit') },
+          { settings: { ...font('server'), v } },
+          { settings: font('last synced') },
+        ),
+      ).toEqual({})
+    },
+  )
+})
+
+describe('what cannot be read, and what is drawn the same', () => {
+  /** As 0.1.1 stored them, which this version draws as the defaults. */
+  const flat = { favouriteSites: [], frequency: 'daily' }
+  const withoutWeather = Object.fromEntries(
+    Object.entries(DEFAULT_SETTINGS).filter(([key]) => key !== 'weather'),
+  )
+
+  it.each([
+    ['settings of 0.1.1', flat],
+    ['settings with no weather', withoutWeather],
+  ])('raises no question for %s, which are drawn as the defaults', (_name, settings) => {
+    const layout = { v: 2, widgets: [] }
+    expect(firstSignIn({ settings }, {})).toBe('nothing')
+    expect(firstSignIn({ settings }, { layout, settings: DIM_OFF })).toBe('download')
+    expect(firstSignIn({ layout, settings }, { layout, settings: DEFAULT_SETTINGS })).toBe(
+      'nothing',
+    )
+    expect(firstSignIn({ layout, settings }, { layout })).toBe('nothing')
+    expect(firstSignIn({ layout, settings }, { layout, settings: DIM_OFF })).toBe('ask')
   })
 
-  it('pulls a changed Layout as the item named layout', () => {
-    const local = { v: 1, widgets: [] }
-    const remote = { v: 1, widgets: [{ id: 'clock01', type: 'clock' }] }
+  it('takes the account’s in place of settings that can never be sent', () => {
+    expect(pull({ settings: flat }, { settings: DIM_OFF }, {})).toEqual({ settings: DIM_OFF })
+    expect(pull({ settings: flat }, { settings: DIM_OFF }, { settings: DEFAULT_SETTINGS })).toEqual(
+      { settings: DIM_OFF },
+    )
+  })
+})
 
-    expect(planPull({ layout: local }, { layout: remote }, { layout: local })).toEqual({
-      layout: remote,
-    })
+describe('an edit', () => {
+  const settings = syncedItems.item('settings')!
+  const edit = (value: unknown, replaced: string[] = []): Edit => ({
+    at: 0,
+    content: content(value),
+    email: 'person@example.com',
+    id: 'edit',
+    replaced,
+    v: 1,
   })
 
-  it('treats absent settings and onboarding versions as version 1', () => {
+  it('stays when it goes back to what was last known, if something was saved in between', () => {
+    const local = { settings: DEFAULT_SETTINGS }
+    const remote = { settings: DIM_OFF }
+    const plan = (replaced: string[]) =>
+      planPull(syncedItems, local, remote, contents(local), {
+        settings: edit(DEFAULT_SETTINGS, replaced),
+      })
+    expect(plan(['hash'])).toEqual({})
+    expect(plan([])).toEqual(remote)
+  })
+
+  it('is sent for the same reason, and says nothing of another value', () => {
+    const known = content(DEFAULT_SETTINGS)
+    const back = edit(DEFAULT_SETTINGS, ['hash'])
+    expect(isUnsent(settings, DEFAULT_SETTINGS, { edit: back, known })).toBe(true)
+    expect(isUnsent(settings, DEFAULT_SETTINGS, { edit: edit(DEFAULT_SETTINGS), known })).toBe(
+      false,
+    )
+    expect(isUnsent(settings, DEFAULT_SETTINGS, { edit: edit(DIM_OFF, ['hash']), known })).toBe(
+      false,
+    )
+  })
+})
+
+describe('isUnsent', () => {
+  const settings = syncedItems.item('settings')!
+  const changed = { ...DEFAULT_SETTINGS, dim: false }
+
+  it('is true for content the account is not known to hold', () => {
     expect(
-      planPull(
-        {
-          onboarding: { dismissed: [], welcomed: false },
-          settings: { value: 'local' },
-        },
-        {
-          onboarding: { dismissed: ['weather'], welcomed: true },
-          settings: { value: 'remote' },
-        },
-        {
-          onboarding: { dismissed: [], welcomed: false },
-          settings: { value: 'local' },
-        },
-      ),
-    ).toEqual({
-      onboarding: { dismissed: ['weather'], welcomed: true },
-      settings: { value: 'remote' },
-    })
+      isUnsent(settings, changed, { known: content(DEFAULT_SETTINGS), refused: undefined }),
+    ).toBe(true)
+    expect(isUnsent(settings, changed, { known: undefined, refused: undefined })).toBe(true)
+  })
+
+  it('is false for what the account holds, or refused', () => {
+    expect(isUnsent(settings, changed, { known: content(changed), refused: undefined })).toBe(false)
+    expect(isUnsent(settings, changed, { known: undefined, refused: content(changed) })).toBe(false)
+  })
+
+  it('is false for the defaults when the account has no settings, and true to go back to them', () => {
+    expect(isUnsent(settings, DEFAULT_SETTINGS, { known: undefined, refused: undefined })).toBe(
+      false,
+    )
+    expect(
+      isUnsent(settings, DEFAULT_SETTINGS, { known: content(changed), refused: undefined }),
+    ).toBe(true)
+  })
+
+  it('is false for a newer version than is known here, and for one older than the account’s', () => {
+    expect(isUnsent(settings, { ...changed, v: 2 }, { known: undefined, refused: undefined })).toBe(
+      false,
+    )
+    expect(
+      isUnsent(settings, changed, { known: content({ ...changed, v: 2 }), refused: undefined }),
+    ).toBe(false)
   })
 })

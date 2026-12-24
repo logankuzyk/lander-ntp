@@ -5,6 +5,7 @@ import { browser } from 'wxt/browser'
 import { App } from '@/entrypoints/newtab/App'
 import { COPY } from '@/onboarding/copy'
 import { MANIFEST_CACHE_SHAPE, manifestCache } from '@/photos/storage'
+import { SYNC_LAYOUT } from '@/sync/shapes/fixtures'
 
 import { STORY_PHOTOS } from './fixtures'
 import { device } from './permissions'
@@ -12,6 +13,7 @@ import {
   PAGE_SEEDS,
   type PageSeed,
   seedPage,
+  stubAccount,
   type WeatherBoxSize,
   weatherSetupSeed,
   weatherStateSeed,
@@ -170,6 +172,31 @@ describe('the page stories', () => {
     expect(await screen.findByRole('dialog', { name: 'Settings' })).toBeTruthy()
     expect(fetchSpy).not.toHaveBeenCalled()
   })
+})
+
+describe('the first sign-in stories’ seeds', () => {
+  it.each(['twoPages', 'twoPagesLongEmail'] as const)(
+    'give %s the question over the page, answered in memory',
+    async (name) => {
+      const seed = PAGE_SEEDS[name]
+      await seedPage(seed)
+      const restore = stubAccount({ email: seed.account, layout: SYNC_LAYOUT })
+      const { container } = render(<App />)
+
+      expect(await screen.findByRole('region', { name: 'Choose which page to keep' })).toBeTruthy()
+      await waitFor(() =>
+        expect(boxes(container)).toEqual([
+          ['weather', 'top-left', 'M'],
+          ['clock', 'middle-centre', 'M'],
+        ]),
+      )
+      fireEvent.click(screen.getByRole('button', { name: 'Settings' }))
+      fireEvent.click(await screen.findByRole('tab', { name: 'Account' }))
+      expect(await screen.findByText(seed.account)).toBeTruthy()
+      expect(fetchSpy).not.toHaveBeenCalled()
+      restore()
+    },
+  )
 })
 
 describe('the tour stories’ seeds', () => {

@@ -1,6 +1,6 @@
 import * as v from 'valibot'
 
-import { defineGuardedItem } from '@/storage/guard'
+import { defineGuardedItem, type ItemStorage } from '@/storage/guard'
 import { syncedShapes } from '@/sync/shapes'
 
 import { DEFAULT_SETTINGS, type Settings } from './schema'
@@ -19,7 +19,7 @@ const SettingsSchema = v.omit(syncedShapes.settings.schema, ['v'])
  * them, are version 1; a `v` that is there is kept, so a newer version's stays on what is drawn
  * (and is never written over: see the guard below).
  */
-const current = (value: unknown): Settings => {
+export const currentSettings = (value: unknown): Settings => {
   const parsed = v.safeParse(SettingsSchema, value)
   if (!parsed.success) return DEFAULT_SETTINGS
   return {
@@ -31,24 +31,32 @@ const current = (value: unknown): Settings => {
   } as Settings
 }
 
-// No WXT version or migrations: the version is `v`, in the value, where every device sees it.
-// A save never goes over settings that a newer version wrote.
-const guarded = defineGuardedItem<Settings>({
-  check: current,
-  fallback: DEFAULT_SETTINGS,
-  key: 'sync:settings',
-  version: DEFAULT_SETTINGS.v,
-})
-
 /** Synced by the browser, so settings follow you between devices. */
-export const settingsItem = {
-  fallback: DEFAULT_SETTINGS,
-  getValue: async (): Promise<Settings> => (await guarded.read()).value,
-  key: guarded.key,
-  /** The settings, and whether a newer version wrote them, which makes them read-only. */
-  read: guarded.read,
-  /** Throws a `NewerVersionError`, writing nothing, when the stored settings are newer. */
-  setValue: (value: Settings): Promise<void> => guarded.write(value),
-  watch: (callback: (value: Settings | null, newer?: boolean) => void): (() => void) =>
-    guarded.watch((read) => (read ? callback(read.value, read.newer) : callback(null))),
+export function createSettingsItem(store?: ItemStorage) {
+  // No WXT version or migrations: the version is `v`, in the value, where every device sees it.
+  // A save never goes over settings that a newer version wrote.
+  const guarded = defineGuardedItem<Settings>({
+    check: currentSettings,
+    fallback: DEFAULT_SETTINGS,
+    key: 'sync:settings',
+    storage: store,
+    version: DEFAULT_SETTINGS.v,
+  })
+
+  return {
+    fallback: DEFAULT_SETTINGS,
+    getValue: async (): Promise<Settings> => (await guarded.read()).value,
+    key: guarded.key,
+    onSave: guarded.onSave,
+    /** The settings, and whether a newer version wrote them, which makes them read-only. */
+    read: guarded.read,
+    /** Store settings pulled from an account, which are not an edit made on this page. */
+    setRemoteValue: guarded.writeRaw,
+    /** Throws a `NewerVersionError`, writing nothing, when the stored settings are newer. */
+    setValue: (value: Settings): Promise<void> => guarded.write(value),
+    watch: (callback: (value: Settings | null, newer?: boolean) => void): (() => void) =>
+      guarded.watch((read) => (read ? callback(read.value, read.newer) : callback(null))),
+  }
 }
+
+export const settingsItem = createSettingsItem()

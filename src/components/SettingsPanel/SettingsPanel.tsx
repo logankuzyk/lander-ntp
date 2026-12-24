@@ -1,3 +1,4 @@
+import type { ComponentChildren } from 'preact'
 import { useEffect, useId, useMemo, useRef, useState } from 'preact/hooks'
 
 import type { AccountState } from '@/account/account'
@@ -25,6 +26,7 @@ import { availableTags } from '@/photos/tags'
 import { FONT_IDS, type FontId, FONTS } from '@/settings/fonts'
 import type { Settings } from '@/settings/schema'
 import type { StorageItemOptions } from '@/settings/useStorageItem'
+import type { SyncStatus } from '@/sync/client'
 import { Choice } from '@/widgetSystem/controls/Choice'
 import { Switch } from '@/widgetSystem/controls/Switch'
 
@@ -293,6 +295,7 @@ type SettingsPanelProps = {
     deleteOpen?: boolean
     error?: string
     state?: AccountState
+    sync?: SyncStatus
   }
   background?: Background
   backgroundLoaded?: boolean
@@ -311,6 +314,11 @@ type SettingsPanelProps = {
   permissionsLocationState?: PermissionState
   /** Every photo in the manifest, for the gallery. */
   photos: readonly Photo[]
+  /**
+   * The question of a first sign-in, while it is open. It is the panel's to place, as only the panel
+   * knows whether there is room beside it.
+   */
+  question?: ComponentChildren
   /**
    * The settings were written by a newer version of the page, which would lose something if
    * this one saved over them: they can be looked at and not changed.
@@ -350,6 +358,7 @@ export function SettingsPanel({
   permissionsFirefox,
   permissionsLocationState,
   photos,
+  question,
   readOnly = false,
   saveOutcome,
   settings,
@@ -444,6 +453,7 @@ export function SettingsPanel({
 
   return (
     <div aria-label="Settings" class="popover settings" ref={container} role="dialog">
+      {question}
       {/* Inside the panel, so a press on it isn't a click outside. */}
       {stop && step !== null && (
         <Callout
@@ -539,6 +549,7 @@ export function SettingsPanel({
               deleteOpenInitially={accountPreview?.deleteOpen}
               errorInitially={accountPreview?.error}
               stateOverride={accountPreview?.state}
+              syncOverride={accountPreview?.sync}
             />
           )}
           {!isOwn && (

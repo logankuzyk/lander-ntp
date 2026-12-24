@@ -1,7 +1,6 @@
 import { useEffect, useRef, useState } from 'preact/hooks'
 
-import { syncClient, useSyncStatus } from '@/sync/client'
-import { FirstSignInChoice } from '@/sync/FirstSignInChoice'
+import { type SyncStatus, useSyncStatus } from '@/sync/client'
 
 import { account, useAccount } from './account'
 import type { AccountState } from './account'
@@ -23,6 +22,7 @@ type AccountSectionProps = {
   deleteOpenInitially?: boolean
   errorInitially?: string
   stateOverride?: AccountState
+  syncOverride?: SyncStatus
 }
 
 export function AccountSection({
@@ -30,11 +30,12 @@ export function AccountSection({
   deleteOpenInitially = false,
   errorInitially = '',
   stateOverride,
+  syncOverride,
 }: AccountSectionProps = {}) {
   const currentState = useAccount()
   const state = stateOverride ?? currentState
-  const signedInEmail = state.status === 'signed-in' ? state.email : null
-  const syncStatus = useSyncStatus()
+  const currentSyncStatus = useSyncStatus()
+  const syncStatus = syncOverride ?? currentSyncStatus
   const [email, setEmail] = useState('')
   const latestEmail = useRef('')
   const [code, setCode] = useState('')
@@ -43,12 +44,6 @@ export function AccountSection({
   const [devices, setDevices] = useState(state.status === 'signed-in' ? (state.devices ?? []) : [])
   const [deleteOpen, setDeleteOpen] = useState(deleteOpenInitially)
   const [deleted, setDeleted] = useState(false)
-
-  useEffect(() => {
-    if (stateOverride) return
-    if (state.status === 'signed-in') void syncClient.initialize()
-    else syncClient.reset()
-  }, [signedInEmail, state.status, stateOverride])
 
   useEffect(() => {
     if (state.status === 'pending-device') setDevices(state.devices)
@@ -132,9 +127,6 @@ export function AccountSection({
               <button class="settings__button" onClick={cancelPending} type="button">
                 Cancel
               </button>
-              <button class="settings__link" onClick={() => setDeleteOpen(true)} type="button">
-                Delete account
-              </button>
             </>
           ) : (
             <>
@@ -142,14 +134,12 @@ export function AccountSection({
                 <p role="status">Sync is paused until you choose a page.</p>
               ) : (
                 <p>
-                  {syncStatus.syncing ? 'Syncing…' : syncStatus.ready ? 'Synced' : 'Not synced yet'}
+                  {syncStatus.syncing
+                    ? 'Syncing…'
+                    : syncStatus.lastSyncedAt === null
+                      ? 'Not synced yet'
+                      : `Last synced ${syncedAgo(syncStatus.lastSyncedAt)}`}
                 </p>
-              )}
-              {syncStatus.needsChoice && (
-                <FirstSignInChoice
-                  choose={(choice) => void syncClient.choose(choice)}
-                  syncStatus={syncStatus}
-                />
               )}
               <p>Up to 3 devices</p>
               <DeviceList devices={devices} onSignOut={signOutDevice} />
@@ -236,7 +226,7 @@ export function AccountSection({
       )}
       {error && <p role="alert">{error}</p>}
       {deleted && <p role="status">Your account has been deleted.</p>}
-      {deleteOpen && (
+      {deleteOpen && state.status === 'signed-in' && (
         <dialog aria-labelledby="delete-account-title" open>
           <h2 id="delete-account-title">Delete account</h2>
           <p>This removes the server’s copy of your email, settings and device list.</p>
@@ -269,7 +259,7 @@ function DeviceList({
         .map((device) => (
           <li key={device.id}>
             <span>
-              {device.browser} on {device.os}, {timeAgo(device.lastUsedAt)}
+              {device.browser} on {device.os}, {timeAgo(Date.parse(device.lastUsedAt))}
             </span>
             {device.current && <span>This device</span>}
             <button class="settings__link" onClick={() => onSignOut(device.id)} type="button">
@@ -281,8 +271,14 @@ function DeviceList({
   )
 }
 
-function timeAgo(value: string): string {
-  const elapsedDays = Math.max(0, Math.floor((Date.now() - Date.parse(value)) / 86_400_000))
+/** The devices' words, with the hours of the last day: a device's own time is only good to the day. */
+function syncedAgo(at: number): string {
+  const hours = Math.floor((Date.now() - at) / 3_600_000)
+  return hours >= 1 && hours < 24 ? `${hours} ${hours === 1 ? 'hour' : 'hours'} ago` : timeAgo(at)
+}
+
+function timeAgo(at: number): string {
+  const elapsedDays = Math.max(0, Math.floor((Date.now() - at) / 86_400_000))
   if (elapsedDays < 1) return 'today'
   if (elapsedDays < 7) return `${elapsedDays} ${elapsedDays === 1 ? 'day' : 'days'} ago`
   const weeks = Math.floor(elapsedDays / 7)

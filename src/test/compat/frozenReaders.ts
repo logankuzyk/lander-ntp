@@ -16,12 +16,11 @@ export async function readFrozenAccount(): Promise<{ email: string; token: strin
   return { email: value.email, token: value.token }
 }
 
-/** Read the pending first-sign-in snapshot using the frozen record shape. */
-export async function readFrozenSyncChoice(): Promise<
-  | { email: string; local: Record<string, unknown>; remote: Record<string, unknown>; rev: number }
-  | { email: string; state: 'complete' }
-  | null
-> {
+/** Read whether a first sign-in is settled using the frozen record shape. */
+export async function readFrozenSyncChoice(): Promise<{
+  email: string
+  state: 'complete' | 'needs-choice'
+} | null> {
   const value: unknown = (await browser.storage.local.get('sync-choice'))['sync-choice']
   if (
     typeof value !== 'object' ||
@@ -33,25 +32,46 @@ export async function readFrozenSyncChoice(): Promise<
   ) {
     return null
   }
-  if (value.state === 'complete') return { email: value.email, state: 'complete' }
+  return { email: value.email, state: value.state }
+}
+
+/** Read what this browser knows of its account's items using the frozen record shape. */
+export async function readFrozenSync(): Promise<Record<string, unknown> | null> {
+  const value: unknown = (await browser.storage.local.get('sync')).sync
   if (
-    !('local' in value) ||
-    typeof value.local !== 'object' ||
-    value.local === null ||
-    !('remote' in value) ||
-    typeof value.remote !== 'object' ||
-    value.remote === null ||
-    !('rev' in value) ||
-    typeof value.rev !== 'number'
+    typeof value !== 'object' ||
+    value === null ||
+    !('email' in value) ||
+    typeof value.email !== 'string' ||
+    !('known' in value) ||
+    typeof value.known !== 'object' ||
+    !('refused' in value) ||
+    typeof value.refused !== 'object'
   ) {
     return null
   }
-  return {
-    email: value.email,
-    local: value.local as Record<string, unknown>,
-    remote: value.remote as Record<string, unknown>,
-    rev: value.rev,
+  return value as Record<string, unknown>
+}
+
+/** Read the record of an edit that was not sent yet using the frozen record shape. */
+export async function readFrozenEdit(name: string): Promise<Record<string, unknown> | null> {
+  const key = `sync-edit:${name}`
+  const value: unknown = (await browser.storage.local.get(key))[key]
+  if (
+    typeof value !== 'object' ||
+    value === null ||
+    !('content' in value) ||
+    typeof value.content !== 'string' ||
+    !('email' in value) ||
+    typeof value.email !== 'string' ||
+    !('id' in value) ||
+    typeof value.id !== 'string' ||
+    !('replaced' in value) ||
+    !Array.isArray(value.replaced)
+  ) {
+    return null
   }
+  return value as Record<string, unknown>
 }
 
 /** Read Settings with the frozen synced shape. */

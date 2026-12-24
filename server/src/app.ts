@@ -11,7 +11,7 @@ import { Devices } from './devices.js'
 import { errorKind } from './errors.js'
 import { MailLimits } from './mailLimits.js'
 import type { ObjectStore } from './objectStore.js'
-import { SettingsStore } from './settingsStore.js'
+import { readMark, SettingsStore } from './settingsStore.js'
 import { pruneExpiredSyncWrites } from './syncWriteLimit.js'
 
 const maximumBodyBytes = 16 * 1024
@@ -74,7 +74,7 @@ export async function createApp(dependencies: AppDependencies) {
     cors({
       allowHeaders: ['authorization', 'content-type', 'if-none-match'],
       allowMethods: ['GET', 'POST', 'PUT', 'DELETE', 'OPTIONS'],
-      exposeHeaders: ['etag', 'set-auth-token'],
+      exposeHeaders: ['date', 'etag', 'set-auth-token'],
       maxAge: 600,
       origin: '*',
     }),
@@ -178,6 +178,8 @@ export async function createApp(dependencies: AppDependencies) {
   )
 
   app.use('/v1/*', async (context, next) => {
+    // Devices go by this and not by their own clocks, which can be wrong.
+    context.header('Date', dependencies.clock.now().toUTCString())
     devices?.pruneExpired()
     const session = await auth.api.getSession({ headers: context.req.raw.headers })
     if (!session) return context.json({ error: 'signed_out' }, 401)
@@ -247,11 +249,12 @@ export async function createApp(dependencies: AppDependencies) {
 
   app.get('/v1/sync', (context) => {
     const snapshot = settings.get(context.get('userId'))
-    const etag = `"${snapshot.rev}"`
+    const tag = settings.tag(snapshot.rev)
+    const etag = `"${tag}"`
     context.header('Cache-Control', 'no-store')
     context.header('ETag', etag)
     if (context.req.header('If-None-Match') === etag) return context.body(null, 304)
-    return context.json(snapshot)
+    return context.json({ ...snapshot, tag })
   })
 
   app.put('/v1/sync/:item', async (context) => {
@@ -272,7 +275,9 @@ export async function createApp(dependencies: AppDependencies) {
     if (typeof body !== 'object' || body === null || !('value' in body)) {
       return context.json({ error: 'invalid' }, 422)
     }
-    const result = settings.put(context.get('userId'), context.req.param('item'), body.value)
+    const mark = readMark(body)
+    if (!mark) return context.json({ error: 'invalid' }, 422)
+    const result = settings.put(context.get('userId'), context.req.param('item'), body.value, mark)
     if (result === 'unknown_item') return context.json({ error: result }, 404)
     if (result === 'too_large') return context.json({ error: result }, 413)
     if (result === 'invalid') return context.json({ error: result }, 422)
@@ -281,6 +286,9 @@ export async function createApp(dependencies: AppDependencies) {
         context.req.param('item') as 'layout' | 'onboarding' | 'settings'
       ]?.v
       return context.json({ error: result, storedV }, 409)
+    }
+    if (result === 'already_taken' || result === 'held_before') {
+      return context.json({ error: result }, 409)
     }
     return context.json({ changed: result.changed, rev: result.rev })
   })

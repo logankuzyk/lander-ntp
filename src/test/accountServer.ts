@@ -1,0 +1,166 @@
+import * as v from 'valibot'
+
+import { contentHash } from '@/sync/edits'
+import {
+  content,
+  hasNewerVersion,
+  itemBytes,
+  type SyncedItemKey,
+  syncedShapes,
+} from '@/sync/shapes'
+
+type StoredItem = { v: number; value: unknown }
+
+type SentValue = {
+  dryRun?: boolean
+  edit?: { base?: number; id: string; replaced?: string[] }
+  over?: string
+  value: unknown
+}
+
+/** What an item remembers. `arrivals` has the revision at which a content last came as one. */
+type Memory = {
+  arrivals: Map<string, number>
+  contents: Set<string>
+  edits: Set<string>
+  replaced: Set<string>
+}
+
+export type ServerRequest = {
+  body: unknown
+  headers: Headers
+  method: string
+  /** Without the server's address, e.g. `/v1/sync/layout`. */
+  path: string
+}
+
+const json = (body: unknown, status = 200) =>
+  new Response(JSON.stringify(body), { headers: { 'content-type': 'application/json' }, status })
+
+/**
+ * The account server's contract in memory, for tests and stories: one account, any token. What the
+ * real server does is tested in integration/. `answer` steps in front of it for one request, and a
+ * request waits for a promise it returns.
+ */
+export function fakeAccountServer({ email = 'person@example.com' } = {}) {
+  const items: Partial<Record<string, StoredItem>> = {}
+  const memories: Partial<Record<string, Memory>> = {}
+  const memoryOf = (name: string) =>
+    (memories[name] ??= {
+      arrivals: new Map(),
+      contents: new Set(),
+      edits: new Set(),
+      replaced: new Set(),
+    })
+  const requests: ServerRequest[] = []
+  const server = {
+    answer: undefined as
+      | ((request: ServerRequest) => Promise<Response | undefined> | Response | undefined)
+      | undefined,
+    fetch: async (input: RequestInfo | URL, init: RequestInit = {}): Promise<Response> => {
+      const request: ServerRequest = {
+        body: typeof init.body === 'string' ? JSON.parse(init.body) : undefined,
+        headers: new Headers(init.headers),
+        method: init.method ?? 'GET',
+        path: new URL(String(input)).pathname,
+      }
+      requests.push(request)
+      const answered = await Promise.race([
+        server.answer?.(request),
+        ...(init.signal ? [aborted(init.signal)] : []),
+      ])
+      const response = answered ?? (await respond(request))
+      response.headers.set('date', new Date(server.now()).toUTCString())
+      return response
+    },
+    /** Changes when the server starts over a restored dump. */
+    history: 'one',
+    items,
+    /** The server's own clock. */
+    now: () => Date.now(),
+    /** The requests to one path: every conditional read, or every send of an item. */
+    of: (method: string, path: string) =>
+      requests.filter((request) => request.method === method && request.path.startsWith(path)),
+    /** Stores an item as another device would. */
+    put: (name: string, value: unknown) => {
+      items[name] = { v: (value as { v?: number }).v ?? 1, value }
+      memoryOf(name).contents.add(content(value))
+      server.rev += 1
+    },
+    requests,
+    rev: 0,
+  }
+
+  const tag = () => `${server.history}.${server.rev}`
+
+  const respond = async ({ body, headers, method, path }: ServerRequest): Promise<Response> => {
+    if (path === '/api/auth/email-otp/send-verification-otp') return json({ success: true })
+    if (path === '/api/auth/sign-in/email-otp') return json({ token: 'token', user: { email } })
+    if (path === '/api/auth/sign-out') return json({ success: true })
+    if (path === '/v1/me') return json({ email, pending: false })
+    if (path === '/v1/devices') return json({ devices: [], pending: false })
+    if (path === '/v1/account') return new Response(null, { status: 204 })
+    if (path === '/v1/sync') {
+      return headers.get('if-none-match') === `"${tag()}"`
+        ? new Response(null, { status: 304 })
+        : json({ items, rev: server.rev, tag: tag() })
+    }
+    const name = path.replace('/v1/sync/', '')
+    if (method !== 'PUT' || !(name in syncedShapes)) return json({ error: 'unknown_item' }, 404)
+    return put(name as SyncedItemKey, body as SentValue)
+  }
+
+  /** As `SettingsStore.put` decides; integration/contract.test.ts holds the two against each other. */
+  const put = async (name: SyncedItemKey, { dryRun, edit, over, value }: SentValue) => {
+    const shape = syncedShapes[name]
+    if (itemBytes(name, value) > 8192) return json({ error: 'too_large' }, 413)
+    const checked = shape.check(value)
+    // A newer Layout is kept, unread, for the devices that know it.
+    const isNewer =
+      name === 'layout' &&
+      hasNewerVersion(value, shape.version) &&
+      v.safeParse(shape.schema, value).success
+    if (!checked.ok && !isNewer) return json({ error: 'invalid' }, 422)
+    const version = (value as { v?: number }).v ?? 1
+    const stored = items[name]
+    if (stored && (version < stored.v || stored.v > shape.version)) {
+      return json({ error: 'older_version', storedV: stored.v }, 409)
+    }
+    const said = content(value)
+    const current = stored && content(stored.value)
+    const { arrivals, contents, edits, replaced } = memoryOf(name)
+    const remember = () => {
+      if (!edit) return
+      for (const hash of edit.replaced ?? []) replaced.add(hash)
+      edits.add(edit.id)
+    }
+    if (said === current) {
+      remember()
+      return json({ changed: false, rev: server.rev })
+    }
+    if (!shape.merges) {
+      if (edit) {
+        const hasArrivedSince = edit.base !== undefined && (arrivals.get(said) ?? 0) > edit.base
+        if (edits.has(edit.id) || hasArrivedSince) return json({ error: 'already_taken' }, 409)
+      } else {
+        const isKnown = contents.has(said) || replaced.has(await contentHash(said))
+        const isLater = over !== undefined && current && over === (await contentHash(current))
+        if (isKnown && !isLater) return json({ error: 'held_before' }, 409)
+      }
+      if (dryRun) return json({ changed: true, rev: server.rev + 1 })
+      if (!edit) arrivals.set(said, server.rev + 1)
+      remember()
+    }
+    server.put(name, value)
+    return json({ changed: true, rev: server.rev })
+  }
+  return server
+}
+
+/** Rejects when the request is given up, as `fetch` does. */
+const aborted = (signal: AbortSignal) =>
+  new Promise<never>((_resolve, reject) => {
+    const give = () => reject(new DOMException('Aborted', 'AbortError'))
+    if (signal.aborted) give()
+    else signal.addEventListener('abort', give)
+  })

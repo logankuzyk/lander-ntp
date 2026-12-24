@@ -1,8 +1,6 @@
 import { browser } from 'wxt/browser'
 
-import { SYNC_LAYOUT } from '@/sync/shapes/fixtures'
-
-import { account } from './account'
+import { AccountClient } from './account'
 import config from './config'
 
 const response = (status: number, body?: unknown) =>
@@ -12,7 +10,11 @@ const response = (status: number, body?: unknown) =>
   })
 
 describe('account', () => {
+  let account: AccountClient
+
   beforeEach(async () => {
+    vi.spyOn(document, 'addEventListener')
+    account = new AccountClient()
     await browser.storage.local.clear()
     vi.stubEnv('BROWSER', 'firefox')
     vi.spyOn(browser.permissions, 'request').mockResolvedValue(true as never)
@@ -22,6 +24,10 @@ describe('account', () => {
   })
 
   afterEach(() => {
+    // Each test's client listens for as long as its page is open.
+    for (const [type, listener] of vi.mocked(document.addEventListener).mock.calls) {
+      document.removeEventListener(type, listener)
+    }
     vi.unstubAllGlobals()
     vi.unstubAllEnvs()
     vi.restoreAllMocks()
@@ -122,46 +128,6 @@ describe('account', () => {
       notice: 'none',
       status: 'signed-in',
     })
-  })
-
-  it.each([{ v: 1, widgets: [] }, SYNC_LAYOUT])(
-    'pushes Layout v$v to the account endpoint using the browser item key',
-    async (layout) => {
-      const fetcher = vi
-        .fn<typeof fetch>()
-        .mockResolvedValueOnce(
-          response(200, { token: 'token-a', user: { email: 'person@example.com' } }),
-        )
-        .mockResolvedValueOnce(response(200, { email: 'person@example.com', pending: false }))
-        .mockResolvedValueOnce(response(200, { changed: true, rev: 1 }))
-      vi.stubGlobal('fetch', fetcher)
-      await account.verify('person@example.com', '123456')
-
-      await expect(account.pushSyncItem('layout', layout)).resolves.toMatchObject({ ok: true })
-
-      expect(fetcher.mock.calls[2]?.[0]).toBe(`${config.serverUrl}/v1/sync/layout`)
-      expect(fetcher.mock.calls[2]?.[1]).toMatchObject({
-        body: JSON.stringify({ value: layout }),
-        method: 'PUT',
-      })
-    },
-  )
-
-  it('refuses an unreadable Layout before uploading it', async () => {
-    const fetcher = vi
-      .fn<typeof fetch>()
-      .mockResolvedValueOnce(
-        response(200, { token: 'token-a', user: { email: 'person@example.com' } }),
-      )
-      .mockResolvedValueOnce(response(200, { email: 'person@example.com', pending: false }))
-    vi.stubGlobal('fetch', fetcher)
-    await account.verify('person@example.com', '123456')
-
-    await expect(account.pushSyncItem('layout', { v: 1, widgets: 'not a list' })).resolves.toEqual({
-      error: 'invalid-response',
-      ok: false,
-    })
-    expect(fetcher).toHaveBeenCalledTimes(2)
   })
 
   it('reports a pending device and loads the device list after verification', async () => {
@@ -569,5 +535,214 @@ describe('account', () => {
         expect(JSON.stringify(value)).not.toContain('secret-token')
       }
     }
+  })
+
+  describe('sync state', () => {
+    const SYNCED = {
+      sync: {
+        checkedAt: 5,
+        email: 'person@example.com',
+        known: { layout: '{"v":2}' },
+        lastSyncedAt: 5,
+        refused: {},
+        seen: 3,
+        tag: 'one.3',
+        v: 1,
+      },
+      'sync-choice': { email: 'person@example.com', state: 'complete', v: 1 },
+      'sync-edit:layout': { content: '{}', email: 'person@example.com', id: 'one' },
+    }
+    const signInAs = async (email: string) => {
+      vi.stubGlobal(
+        'fetch',
+        vi
+          .fn<typeof fetch>()
+          .mockResolvedValueOnce(response(200, { token: 'token', user: { email } }))
+          .mockResolvedValueOnce(response(200, { email, pending: false }))
+          .mockImplementation(async () => response(204)),
+      )
+      await expect(account.verify(email, '123456')).resolves.toMatchObject({ ok: true })
+    }
+    const syncState = () => browser.storage.local.get(Object.keys(SYNCED))
+
+    beforeEach(() => browser.storage.local.set(SYNCED))
+
+    it('is cleared with the account when it is deleted', async () => {
+      await signInAs('person@example.com')
+      await expect(account.deleteAccount()).resolves.toMatchObject({ ok: true })
+      expect(await browser.storage.local.get(null)).toEqual({})
+    })
+
+    it('is cleared by a sign-in with another email', async () => {
+      await signInAs('other@example.com')
+      expect(await browser.storage.local.get(null)).toEqual({
+        account: { email: 'other@example.com', token: 'token' },
+      })
+    })
+
+    it('is cleared when only the answer to the question is left, from another email', async () => {
+      await browser.storage.local.remove('sync')
+      await signInAs('other@example.com')
+      expect(await syncState()).toEqual({})
+    })
+
+    it('is kept by a sign-in with the same email, which reads the account in full', async () => {
+      await signInAs('person@example.com')
+      const { email, known, lastSyncedAt, refused, v } = SYNCED.sync
+      expect(await syncState()).toEqual({
+        ...SYNCED,
+        sync: { email, hasReturned: true, known, lastSyncedAt, refused, v },
+      })
+    })
+
+    it('is kept at sign-out', async () => {
+      await browser.storage.local.set({ account: { email: 'person@example.com', token: 'token' } })
+      await account.signOut()
+      expect(await syncState()).toEqual(SYNCED)
+    })
+  })
+
+  describe('a token the server has not revoked', () => {
+    const stored = async () => (await browser.storage.local.get('account')).account
+    const answer = (reply: () => Promise<Response>) => {
+      const fetcher = vi.fn<typeof fetch>(reply)
+      vi.stubGlobal('fetch', fetcher)
+      return fetcher
+    }
+
+    beforeEach(() =>
+      browser.storage.local.set({ account: { email: 'person@example.com', token: 'old-token' } }),
+    )
+
+    it.each([
+      ['a 5xx', async () => response(503)],
+      ['a request the server does not take', async () => response(415)],
+      ['no connection', async () => Promise.reject(new TypeError('offline'))],
+    ])('is kept when sign-out meets %s, and revoked at the next chance', async (_name, reply) => {
+      answer(reply)
+      await expect(account.signOut()).resolves.toMatchObject({ ok: false })
+      expect(account.state).toEqual({ notice: 'none', status: 'signed-out' })
+      const kept = { email: 'person@example.com', staleToken: 'old-token' }
+      expect(await stored()).toEqual(kept)
+
+      await account.revokeStale()
+      expect(await stored()).toEqual(kept)
+
+      const fetcher = answer(async () => response(200, { success: true }))
+      await account.revokeStale()
+      expect(fetcher.mock.calls.map(([url]) => url)).toEqual([
+        `${config.serverUrl}/api/auth/sign-out`,
+      ])
+      const [, init] = fetcher.mock.calls[0]!
+      expect(new Headers(init?.headers).get('authorization')).toBe('Bearer old-token')
+      expect(await stored()).toBeUndefined()
+      await account.revokeStale()
+      expect(fetcher).toHaveBeenCalledOnce()
+    })
+
+    it.each(['signOut', 'revokeStale'] as const)(
+      'is revoked by %s with a JSON body, without which the server answers 415',
+      async (how) => {
+        if (how === 'revokeStale') {
+          await browser.storage.local.set({
+            account: { email: 'person@example.com', staleToken: 'old-token' },
+          })
+        }
+        const fetcher = answer(async () => response(200, { success: true }))
+        await account[how]()
+
+        expect(fetcher).toHaveBeenCalledOnce()
+        const [url, init] = fetcher.mock.calls[0]!
+        const request = new Request(url as string, init)
+        expect(request.url).toBe(`${config.serverUrl}/api/auth/sign-out`)
+        expect(request.method).toBe('POST')
+        expect(request.headers.get('content-type')).toBe('application/json')
+        expect(request.headers.get('authorization')).toBe('Bearer old-token')
+        expect(await request.text()).toBe('{}')
+      },
+    )
+
+    it('is dropped when the server no longer knows it, with no notice', async () => {
+      await browser.storage.local.set({
+        account: { email: 'person@example.com', staleToken: 'gone', token: 'token' },
+      })
+      answer(async () => response(401))
+      await account.revokeStale()
+      expect(await stored()).toEqual({ email: 'person@example.com', token: 'token' })
+      expect(account.state.notice).toBe('none')
+    })
+
+    it('waits for Firefox’s consent', async () => {
+      await browser.storage.local.set({
+        account: { email: 'person@example.com', staleToken: 'old-token' },
+      })
+      vi.spyOn(browser.permissions, 'contains').mockResolvedValue(false as never)
+      const fetcher = answer(async () => response(200))
+      await account.revokeStale()
+      expect(fetcher).not.toHaveBeenCalled()
+    })
+
+    it('is out of use before the server is asked, so nothing is sent as the signed-out account', async () => {
+      const during: unknown[] = []
+      answer(async () => {
+        during.push(await stored(), await account.session())
+        return response(204)
+      })
+      await account.signOut()
+      expect(during).toEqual([{ email: 'person@example.com', staleToken: 'old-token' }, null])
+      expect(await stored()).toBeUndefined()
+    })
+
+    it('does not take a new sign-in with it when the revoking ends late', async () => {
+      const signedIn = { email: 'person@example.com', staleToken: 'old-token', token: 'new-token' }
+      answer(async () => {
+        await browser.storage.local.set({ account: signedIn })
+        return response(204)
+      })
+      await account.signOut()
+      expect(await stored()).toEqual({ email: 'person@example.com', token: 'new-token' })
+    })
+
+    it('does not take a later one with it', async () => {
+      const later = { email: 'person@example.com', staleToken: 'later-token' }
+      answer(async () => {
+        await browser.storage.local.set({ account: later })
+        return response(204)
+      })
+      await account.signOut()
+      expect(await stored()).toEqual(later)
+    })
+  })
+
+  it('shows the stored account when the server cannot be reached to load it', async () => {
+    await browser.storage.local.set({ account: { email: 'person@example.com', token: 'token' } })
+    vi.stubGlobal('fetch', vi.fn().mockRejectedValue(new TypeError('offline')))
+    await account.initialize()
+    expect(account.state).toEqual({
+      email: 'person@example.com',
+      notice: 'none',
+      status: 'signed-in',
+    })
+  })
+
+  it('does not sign back in with an answer that comes after sign-out', async () => {
+    await browser.storage.local.set({ account: { email: 'person@example.com', token: 'token' } })
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async () => {
+        await browser.storage.local.remove('account')
+        return response(200, { email: 'person@example.com', pending: false })
+      }),
+    )
+    await account.initialize()
+    expect(account.state.status).toBe('signed-out')
+  })
+
+  it('still says it was signed out elsewhere when the Account section opens after', async () => {
+    await browser.storage.local.set({ account: { email: 'person@example.com', token: 'token' } })
+    vi.stubGlobal('fetch', vi.fn().mockResolvedValue(response(401)))
+    await account.send('token', '/v1/sync')
+    await account.initialize()
+    expect(account.state).toEqual({ notice: 'signed-out-elsewhere', status: 'signed-out' })
   })
 })

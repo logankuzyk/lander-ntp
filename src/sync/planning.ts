@@ -1,8 +1,8 @@
-import { DEFAULT_SETTINGS } from '@/settings/schema'
+import type { Edit } from './edits'
+import type { SyncedItem, SyncedItems, SyncValues } from './items'
+import { content } from './shapes'
 
 export type SyncAction = 'ask' | 'download' | 'nothing' | 'upload'
-
-type SyncItems = Record<string, unknown>
 
 const asRecord = (value: unknown): Record<string, unknown> =>
   value && typeof value === 'object' && !Array.isArray(value)
@@ -14,80 +14,96 @@ const itemVersion = (value: unknown): number => {
   return typeof version === 'number' && Number.isSafeInteger(version) ? version : 1
 }
 
-/** Stable JSON for comparing stored sync values, independent of object key insertion order. */
-export function canon(value: unknown): string {
-  if (Array.isArray(value)) return `[${value.map(canon).join(',')}]`
-  if (value && typeof value === 'object') {
-    const entries = Object.entries(value).sort(([left], [right]) => left.localeCompare(right))
-    return `{${entries.map(([key, item]) => `${JSON.stringify(key)}:${canon(item)}`).join(',')}}`
-  }
-  return JSON.stringify(value) ?? 'undefined'
-}
+export const contents = (values: SyncValues): Record<string, string> =>
+  Object.fromEntries(Object.entries(values).map(([name, value]) => [name, content(value)]))
 
-const withoutSettingsVersion = (value: unknown): unknown => {
-  return Object.fromEntries(Object.entries(asRecord(value)).filter(([key]) => key !== 'v'))
-}
-
-const arranged = (items: SyncItems): boolean =>
-  Object.hasOwn(items, 'layout') ||
-  (Object.hasOwn(items, 'settings') &&
-    canon(withoutSettingsVersion(items.settings)) !==
-      canon(withoutSettingsVersion(DEFAULT_SETTINGS)))
+/** Whether the account is known to hold a newer version of an item than this value. */
+export const isBehind = (value: unknown, known: string | undefined): boolean =>
+  known !== undefined && itemVersion(JSON.parse(known)) > itemVersion(value)
 
 /** Decide how to reconcile a browser and account on the first sign-in. */
-export function planFirstSignIn(local: SyncItems, remote: SyncItems): SyncAction {
+export function planFirstSignIn(
+  items: SyncedItems,
+  local: SyncValues,
+  remote: SyncValues,
+): SyncAction {
+  const arranged = (values: SyncValues) =>
+    Object.entries(values).some(([name, value]) => items.item(name)?.arranged?.(value))
   if (!arranged(local) && !arranged(remote)) return 'nothing'
   if (!arranged(local)) return 'download'
   if (!arranged(remote)) return 'upload'
 
-  const keys = new Set([...Object.keys(local), ...Object.keys(remote)])
-  for (const key of keys) {
-    if (key === 'onboarding') continue
-    const left = key === 'settings' ? withoutSettingsVersion(local[key]) : local[key]
-    const right = key === 'settings' ? withoutSettingsVersion(remote[key]) : remote[key]
-    if (canon(left) !== canon(right)) return 'ask'
-  }
-  return 'nothing'
+  return Object.keys({ ...local, ...remote }).some(
+    (name) =>
+      !items.item(name)?.merge && !isDrawnAlike(items.item(name), local[name], remote[name]),
+  )
+    ? 'ask'
+    : 'nothing'
 }
 
-/** Merge onboarding so every device keeps callouts already dismissed on any device. */
-export function mergeOnboarding(a: unknown, b: unknown): Record<string, unknown> {
-  const left = asRecord(a)
-  const right = asRecord(b)
-  const dismissed = new Set([
-    ...(Array.isArray(left.dismissed)
-      ? left.dismissed.filter((id): id is string => typeof id === 'string')
-      : []),
-    ...(Array.isArray(right.dismissed)
-      ? right.dismissed.filter((id): id is string => typeof id === 'string')
-      : []),
-  ])
-  return {
-    ...right,
-    ...left,
-    dismissed: [...dismissed].sort(),
-    welcomed: left.welcomed === true || right.welcomed === true,
-  }
-}
+/**
+ * Whether a value says anything to an account that is `known` to have, or not have, one: settings as
+ * they come do not, to one that has none, and they differ by the browser's language.
+ */
+export const isNews = (item: SyncedItem, value: unknown, known: string | undefined): boolean =>
+  known !== undefined || item.arranged?.(value) !== false
 
-/** Choose remote items changed since the previous server snapshot when local stayed unchanged. */
-export function planPull(local: SyncItems, remote: SyncItems, lastSynced: SyncItems): SyncItems {
-  const pulled: SyncItems = {}
-  for (const [key, value] of Object.entries(remote)) {
-    const localVersion = itemVersion(local[key])
+/** By what the page draws of it, so that two ways to store one page raise no question. */
+export const isDrawnAlike = (item: SyncedItem | undefined, one: unknown, other: unknown): boolean =>
+  (item?.draws?.(one) ?? content(one)) === (item?.draws?.(other) ?? content(other))
+
+/** Whether a value is an edit made here that the server may not have had, or a take-back of one. */
+export const isEdit = (value: unknown, known: string | undefined, edit: Edit | undefined) =>
+  edit !== undefined &&
+  edit.content === content(value) &&
+  (edit.content !== known || edit.replaced.length > 0)
+
+/**
+ * What to write here of the account's items. `known` is the content each had on the server when it
+ * was last seen there: an item that is still that has not changed there. One that differs from it
+ * here is a change the server may not have had, and stays until the server has been asked. A higher
+ * version always wins, and an item that merges takes what both sides have.
+ */
+export function planPull(
+  items: SyncedItems,
+  local: SyncValues,
+  remote: SyncValues,
+  known: Record<string, string>,
+  edits: Record<string, Edit> = {},
+): SyncValues {
+  const pulled: SyncValues = {}
+  for (const [name, value] of Object.entries(remote)) {
+    const item = items.item(name)
+    const mine = local[name]
     const remoteVersion = itemVersion(value)
+    const localVersion = mine === undefined ? remoteVersion : itemVersion(mine)
     if (remoteVersion < localVersion) continue
-    if (remoteVersion > localVersion) {
-      pulled[key] = value
+    const remoteChanged = content(value) !== known[name]
+    // What this version cannot read, it can never send: it is no change to keep the account's from.
+    const localChanged =
+      mine !== undefined &&
+      item?.sendable(mine) === true &&
+      (isEdit(mine, known[name], edits[name]) ||
+        (content(mine) !== known[name] && isNews(item, mine, known[name])))
+    if (item?.merge && mine !== undefined) {
+      const mineIsLater = localChanged && remoteVersion === localVersion
+      const merged = mineIsLater ? item.merge(mine, value) : item.merge(value, mine)
+      if (content(merged) !== content(mine)) pulled[name] = merged
       continue
     }
-    if (key === 'onboarding') {
-      pulled[key] = mergeOnboarding(local[key], value)
-      continue
-    }
-    const remoteChanged = canon(value) !== canon(lastSynced[key])
-    const localChanged = canon(local[key]) !== canon(lastSynced[key])
-    if (remoteChanged && !localChanged) pulled[key] = value
+    if (mine !== undefined && content(mine) === content(value)) continue
+    if (remoteVersion > localVersion || (remoteChanged && !localChanged)) pulled[name] = value
   }
   return pulled
+}
+
+/** Whether a stored value is a change the account has not had, and may be sent. */
+export function isUnsent(
+  item: SyncedItem,
+  value: unknown,
+  { edit, known, refused }: { edit?: Edit; known?: string; refused?: string },
+): boolean {
+  if (!item.sendable(value) || isBehind(value, known) || content(value) === refused) return false
+  if (isEdit(value, known, edit)) return true
+  return content(value) !== known && isNews(item, value, known)
 }

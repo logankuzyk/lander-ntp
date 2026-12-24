@@ -2621,9 +2621,11 @@ button.chip:hover {
   background: #fff;
 }
 
+/* Over the page's other things. While the settings are open it is part of them: see .callout--tour. */
 .callout--first-sign-in {
   top: 1rem;
-  right: 1.25rem;
+  left: 1.25rem;
+  z-index: 3;
 }
 
 .first-sign-in-choice__actions {
@@ -2773,9 +2775,18 @@ button.chip:hover {
   bottom: 0;
 }
 
-/* No room beside the panel: the stop goes inside it, above the header. */
+/* The question of a first sign-in, to the left of the panel too, level with its top. */
+.settings > .callout--first-sign-in {
+  position: absolute;
+  top: 0;
+  right: calc(100% + 0.75rem);
+  left: auto;
+}
+
+/* No room beside the panel: the stop, or the question, goes inside it, above the header. */
 @media (max-width: 60rem) {
-  .callout--tour {
+  .callout--tour,
+  .settings > .callout--first-sign-in {
     position: static;
     flex: none;
     width: auto;

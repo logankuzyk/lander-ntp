@@ -3,7 +3,6 @@ import { h } from 'preact'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { browser } from 'wxt/browser'
 import { fakeBrowser } from 'wxt/testing/fake-browser'
-import { storage } from 'wxt/utils/storage'
 
 import { account } from '@/account/account'
 import { DEFAULT_BACKGROUND } from '@/backdrop/storage'
@@ -37,10 +36,12 @@ import { DEFAULT_SETTINGS, type Settings } from '@/settings/schema'
 import { settingsItem } from '@/settings/storage'
 import { useStorageItem } from '@/settings/useStorageItem'
 import { createWriteQueue } from '@/storage/writeQueue'
-import { syncClient } from '@/sync/client'
-import { commitPulledItem } from '@/sync/commit'
+import { startSync, syncClient } from '@/sync/client'
+import { syncedItems } from '@/sync/items'
+import { contents } from '@/sync/planning'
 import { syncedShapes } from '@/sync/shapes'
 import { SYNC_LAYOUT } from '@/sync/shapes/fixtures'
+import { fakeAccountServer } from '@/test/accountServer'
 import { makeManifest, makePhoto } from '@/test/fixtures'
 import { weatherDefinition } from '@/widgets/Weather/definition'
 import type { DefinitionOf } from '@/widgetSystem/definition'
@@ -49,9 +50,11 @@ import { writeOptions } from '@/widgetSystem/options'
 import { asV023, saveLikeV023 } from './compat'
 import {
   readFrozenAccount,
+  readFrozenEdit,
   readFrozenLayout,
   readFrozenOnboarding,
   readFrozenSettings,
+  readFrozenSync,
   readFrozenSyncChoice,
 } from './frozenReaders'
 import { read030, saveFont030 } from './v0.3.0'
@@ -69,7 +72,38 @@ const json = (value: unknown) =>
 
 const login = () => json({ token: 'account-token', user: { email: 'person@example.com' } })
 const signedIn = () => json({ email: 'person@example.com', pending: false })
-const syncChoice = storage.defineItem<unknown>('local:sync-choice', { fallback: null })
+const EMAIL = 'person@example.com'
+
+/** Runs the page's own sync against an account that holds `items`, until it has agreed with it. */
+const syncWith = async (items: Record<string, unknown>, answer?: () => Promise<void>) => {
+  const server = fakeAccountServer({ email: EMAIL })
+  for (const [name, value] of Object.entries(items)) server.put(name, value)
+  vi.stubGlobal('fetch', server.fetch)
+  await browser.storage.local.set({ account: { email: EMAIL, token: 'token' } })
+  const stop = startSync()
+  try {
+    await answer?.()
+    await vi.waitFor(() => expect(syncClient.status.lastSyncedAt).not.toBeNull())
+  } finally {
+    stop()
+    vi.unstubAllGlobals()
+  }
+  return server
+}
+
+const choosing = (choice: 'account' | 'browser') => async () => {
+  await vi.waitFor(() => expect(syncClient.status.needsChoice).toBe(true))
+  await syncClient.choose(choice)
+}
+
+/** Pulls into a browser whose first sign-in is behind it, and which last agreed with the account. */
+const pullFromAccount = async (items: Record<string, unknown>) => {
+  await browser.storage.local.set({
+    sync: { email: EMAIL, known: contents(await syncedItems.read()), refused: {}, v: 1 },
+    'sync-choice': { email: EMAIL, state: 'complete', v: 1 },
+  })
+  await syncWith({ ...(await syncedItems.read()), ...items })
+}
 
 const syncWrites: { assert: () => Promise<void>; commit: () => Promise<void>; name: string }[] = [
   {
@@ -81,38 +115,30 @@ const syncWrites: { assert: () => Promise<void>; commit: () => Promise<void>; na
         ok: true,
         v: 1,
       })
-      expect(await readFrozenOnboarding()).toMatchObject({
-        dismissed: ['account-callout', 'browser-callout'],
+      expect(await readFrozenOnboarding()).toEqual({
+        dismissed: ['browser-callout', 'account-callout'],
         futureAccount: { kept: true },
         futureBrowser: { kept: true },
         welcomed: true,
       })
-      expect(await readFrozenSyncChoice()).toEqual({
-        email: 'person@example.com',
-        state: 'complete',
+      expect(await readFrozenSyncChoice()).toEqual({ email: EMAIL, state: 'complete' })
+      expect(await readFrozenSync()).toMatchObject({
+        email: EMAIL,
+        known: contents(await syncedItems.read()),
       })
     },
     commit: async () => {
-      const local = { ...DEFAULT_SETTINGS, dim: false, v: 1 }
-      const remote = { ...DEFAULT_SETTINGS, font: 'geist', v: 1 }
-      const localLayout = exampleLayout()
       await browser.storage.sync.set({
-        layout: localLayout,
-        onboarding: { dismissed: ['browser-callout'], v: 1, welcomed: false },
-      })
-      await browser.storage.local.set({ account: { email: 'person@example.com', token: 'token' } })
-      await syncChoice.setValue({
-        email: 'person@example.com',
-        local: {
-          layout: localLayout,
-          onboarding: {
-            dismissed: ['browser-callout'],
-            futureBrowser: { kept: true },
-            welcomed: false,
-          },
-          settings: local,
+        layout: exampleLayout(),
+        onboarding: {
+          dismissed: ['browser-callout'],
+          futureBrowser: { kept: true },
+          welcomed: false,
         },
-        remote: {
+        settings: { ...DEFAULT_SETTINGS, dim: false },
+      })
+      await syncWith(
+        {
           layout: { v: 2, widgets: [] },
           onboarding: {
             dismissed: ['account-callout'],
@@ -120,103 +146,145 @@ const syncWrites: { assert: () => Promise<void>; commit: () => Promise<void>; na
             v: 1,
             welcomed: true,
           },
-          settings: remote,
+          settings: { ...DEFAULT_SETTINGS, font: 'geist' },
         },
-        rev: 1,
-        state: 'needs-choice',
-        v: 1,
-      })
-      vi.stubGlobal(
-        'fetch',
-        vi.fn<typeof fetch>().mockResolvedValue(json({ changed: true, rev: 2 })),
+        choosing('browser'),
       )
-      await syncClient.choose('browser')
     },
-    name: 'sync:layout, sync:settings, sync:onboarding and local:sync-choice from a browser choice',
+    name: 'sync:onboarding, local:sync and local:sync-choice from a browser choice',
   },
   {
     assert: async () => {
-      expect(await readFrozenSyncChoice()).toMatchObject({
-        email: 'person@example.com',
-        local: { layout: { widgets: [{ type: 'clock' }] }, settings: { dim: false } },
-        remote: { settings: { font: 'geist' } },
-        rev: 1,
-      })
+      expect(await readFrozenSyncChoice()).toEqual({ email: EMAIL, state: 'needs-choice' })
+      expect(await readFrozenSync()).toMatchObject({ email: EMAIL, known: {} })
+      expect(await readFrozenLayout()).toEqual(exampleLayout())
+      expect(await readFrozenSettings()).toMatchObject({ dim: false })
     },
     commit: async () => {
-      const local = { ...DEFAULT_SETTINGS, dim: false }
-      await browser.storage.sync.set({
-        layout: { ...exampleLayout(), widgets: exampleLayout().widgets.slice(0, 1) },
-      })
-      await settingsItem.setValue(local)
-      await browser.storage.local.set({ account: { email: 'person@example.com', token: 'token' } })
-      vi.stubGlobal(
-        'fetch',
-        vi.fn<typeof fetch>().mockResolvedValue(
+      await browser.storage.sync.set({ layout: exampleLayout() })
+      await settingsItem.setValue({ ...DEFAULT_SETTINGS, dim: false })
+      vi.stubGlobal('fetch', () =>
+        Promise.resolve(
           json({
-            items: {
-              settings: { v: 1, value: { ...DEFAULT_SETTINGS, font: 'geist', v: 1 } },
-            },
+            items: { settings: { v: 1, value: { ...DEFAULT_SETTINGS, font: 'geist' } } },
             rev: 1,
           }),
         ),
       )
-      await syncClient.initialize()
+      await browser.storage.local.set({ account: { email: EMAIL, token: 'token' } })
+      const stop = startSync()
+      await vi.waitFor(() => expect(syncClient.status.needsChoice).toBe(true))
+      stop()
     },
-    name: 'local:sync-choice from a first-sign-in pause',
+    name: 'local:sync and local:sync-choice from a first-sign-in pause',
   },
   {
     assert: async () => {
       expect(await readFrozenLayout()).toEqual({ v: 2, widgets: [] })
-      expect(await readFrozenSyncChoice()).toEqual({
-        email: 'person@example.com',
-        state: 'complete',
-      })
+      expect(await readFrozenSettings()).toMatchObject({ font: 'geist', v: 1 })
+      expect(await readFrozenSyncChoice()).toEqual({ email: EMAIL, state: 'complete' })
     },
     commit: async () => {
-      const remoteLayout = { v: 2, widgets: [] }
       await browser.storage.sync.set({
-        layout: { ...exampleLayout(), widgets: exampleLayout().widgets.slice(0, 1) },
+        layout: exampleLayout(),
+        settings: { ...DEFAULT_SETTINGS, dim: false },
       })
-      await browser.storage.local.set({ account: { email: 'person@example.com', token: 'token' } })
-      await syncChoice.setValue({
-        email: 'person@example.com',
-        local: { settings: { ...DEFAULT_SETTINGS, dim: false } },
-        remote: {
-          layout: remoteLayout,
+      await syncWith(
+        {
+          layout: { v: 2, widgets: [] },
           settings: { ...DEFAULT_SETTINGS, font: 'geist' },
         },
-        rev: 1,
-        state: 'needs-choice',
-        v: 1,
-      })
-      vi.stubGlobal(
-        'fetch',
-        vi.fn<typeof fetch>().mockResolvedValue(json({ changed: true, rev: 2 })),
+        choosing('account'),
       )
-      await syncClient.choose('account')
     },
-    name: 'sync:layout and local:sync-choice from an account choice',
+    name: 'sync:layout, sync:settings and local:sync-choice from an account choice',
+  },
+  {
+    assert: async () => {
+      expect(await readFrozenLayout()).toEqual(exampleLayout())
+      expect(await readFrozenSettings()).toEqual(DEFAULT_SETTINGS)
+    },
+    commit: async () => {
+      await browser.storage.sync.set({
+        layout: exampleLayout(),
+        settings: { ...DEFAULT_SETTINGS, dim: false },
+      })
+      // An account with no Layout, and then one with no settings.
+      await syncWith({ settings: { ...DEFAULT_SETTINGS, font: 'geist' } }, choosing('account'))
+      expect(await readFrozenLayout()).toBeNull()
+      await browser.storage.local.clear()
+      await syncWith({ layout: exampleLayout() }, choosing('account'))
+    },
+    name: 'sync:layout taken away and sync:settings back to the defaults from an account choice',
   },
   {
     assert: async () => {
       expect(await readFrozenLayout()).toEqual({ v: 2, widgets: [] })
+      expect(await readFrozenSettings()).toEqual(DEFAULT_SETTINGS)
     },
     commit: async () => {
       await settingsItem.setValue(DEFAULT_SETTINGS)
-      await browser.storage.local.set({ account: { email: 'person@example.com', token: 'token' } })
-      vi.stubGlobal(
-        'fetch',
-        vi.fn<typeof fetch>().mockResolvedValue(
-          json({
-            items: { layout: { v: 2, value: { v: 2, widgets: [] } } },
-            rev: 1,
-          }),
-        ),
-      )
-      await syncClient.initialize()
+      await syncWith({ layout: { v: 2, widgets: [] } })
     },
     name: 'sync:layout download on an unarranged first sign-in',
+  },
+  {
+    assert: async () => {
+      expect(await readFrozenLayout()).toEqual(exampleLayout())
+      expect(await readFrozenSync()).toMatchObject({
+        known: contents({ layout: exampleLayout() }),
+        lastSyncedAt: expect.any(Number),
+      })
+    },
+    commit: async () => {
+      await pullFromAccount({})
+      await browser.storage.sync.set({ layout: exampleLayout() })
+      const server = await syncWith({})
+      expect(server.items.layout?.value).toEqual(exampleLayout())
+    },
+    name: 'local:sync from sending a change',
+  },
+  {
+    assert: async () => {
+      expect(await readFrozenLayout()).toEqual(exampleLayout())
+      expect(await readFrozenSync()).toMatchObject({
+        refused: contents({ layout: exampleLayout() }),
+      })
+    },
+    commit: async () => {
+      await pullFromAccount({})
+      await browser.storage.sync.set({ layout: exampleLayout() })
+      const server = fakeAccountServer({ email: EMAIL })
+      server.answer = ({ method }) =>
+        method === 'PUT' ? new Response(null, { status: 422 }) : undefined
+      vi.stubGlobal('fetch', server.fetch)
+      const stop = startSync()
+      await vi.waitFor(async () =>
+        expect((await readFrozenSync())?.refused).toHaveProperty('layout'),
+      )
+      stop()
+    },
+    name: 'local:sync from an item the server refuses',
+  },
+  {
+    assert: async () => {
+      expect(await readFrozenSettings()).toMatchObject({ font: 'geist', v: 1 })
+      expect(await readFrozenEdit('settings')).toMatchObject({
+        content: contents(await syncedItems.read()).settings,
+        email: EMAIL,
+        id: expect.any(String),
+        replaced: [expect.stringMatching(/^[0-9a-f]{64}$/)],
+      })
+    },
+    commit: async () => {
+      await pullFromAccount({ settings: DEFAULT_SETTINGS })
+      vi.stubGlobal('fetch', () => Promise.reject(new TypeError('Failed to fetch')))
+      const stop = startSync()
+      await settingsItem.setValue({ ...DEFAULT_SETTINGS, dim: false })
+      await settingsItem.setValue({ ...DEFAULT_SETTINGS, font: 'geist' })
+      stop()
+    },
+    name: 'local:sync-edit from saves of the page that were not sent yet',
   },
 ]
 
@@ -387,7 +455,16 @@ describe('stored account compatibility', () => {
     await assert()
     const raw = await fakeBrowser.storage.sync.get(null)
     if (raw.onboarding !== undefined) expect(raw.onboarding).not.toHaveProperty('v')
-    asV030(await fakeBrowser.storage.sync.get(null))
+    asV030(raw)
+    const { fellBack, onboarding, settings } = await asV023(raw)
+    expect(fellBack).toBe(false)
+    if (raw.settings !== undefined) expect(settings).toEqual(raw.settings)
+    if (raw.onboarding !== undefined) {
+      expect(onboarding).toMatchObject({
+        dismissed: (raw.onboarding as Onboarding).dismissed,
+        welcomed: (raw.onboarding as Onboarding).welcomed,
+      })
+    }
   })
 })
 
@@ -957,29 +1034,28 @@ const PHASE_2_WRITES: PhaseTwoWrite[] = [
     changes: { font: 'instrument-serif' },
     name: 'pull settings from the account through the guarded settings write queue',
     write: async () => {
-      expect(await commitPulledItem('settings', { ...SEED, font: 'instrument-serif' })).toBe(
-        'saved',
-      )
+      await pullFromAccount({ settings: { ...SEED, font: 'instrument-serif' } })
     },
   },
   {
     name: 'pull onboarding from the account through its guarded write queue',
     write: async () => {
-      expect(
-        await commitPulledItem('onboarding', {
+      await pullFromAccount({
+        onboarding: {
           ...SEED_ONBOARDING,
           dismissed: [...SEED_ONBOARDING.dismissed, 'account-callout'],
-        }),
-      ).toBe('saved')
+          v: 1,
+        },
+      })
+      expect((await onboardingItem.getValue())?.dismissed).toContain('account-callout')
     },
   },
   {
     layoutOnly: true,
     name: 'pull a Layout from the account through the guarded Layout write queue',
     write: async () => {
-      const pulled = SYNC_LAYOUT
-      const result = await commitPulledItem('layout', pulled)
-      if (result !== 'saved') throw new Error(`the Layout pull was ${result}`)
+      await pullFromAccount({ layout: SYNC_LAYOUT })
+      expect((await fakeBrowser.storage.sync.get('layout')).layout).toEqual(SYNC_LAYOUT)
     },
   },
   {
@@ -1652,11 +1728,11 @@ describe('background and favourites, which v0.2.3 never reads', () => {
 describe('a v0.3.0 device after an account pull', () => {
   it('keeps the pulled Layout and unknown settings when General saves its Font', async () => {
     const settings = { ...DEFAULT_SETTINGS, futureSetting: { kept: true } }
-    expect(await commitPulledItem('settings', settings)).toBe('saved')
-    expect(await commitPulledItem('layout', SYNC_LAYOUT)).toBe('saved')
-    expect(await commitPulledItem('onboarding', { dismissed: ['layout'], welcomed: true })).toBe(
-      'saved',
-    )
+    await pullFromAccount({
+      layout: SYNC_LAYOUT,
+      onboarding: { dismissed: ['layout'], welcomed: true },
+      settings,
+    })
     await saveFont030('geist')
     const raw = await fakeBrowser.storage.sync.get(null)
     expect(raw.settings).toEqual({ ...settings, font: 'geist' })

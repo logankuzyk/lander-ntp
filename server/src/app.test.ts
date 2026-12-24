@@ -821,20 +821,39 @@ describe('createApp', () => {
 
     const firstSnapshot = await request(firstToken, '/v1/sync')
     expect(firstSnapshot.status).toBe(200)
+    const snapshot = (await firstSnapshot.json()) as { tag: string }
+    const { tag } = snapshot
     expect(firstSnapshot.headers.get('cache-control')).toBe('no-store')
-    expect(firstSnapshot.headers.get('etag')).toBe('"1"')
-    expect(await firstSnapshot.json()).toMatchObject({
-      items: { layout: { v: 2, value: SYNC_LAYOUT } },
-      rev: 1,
-    })
+    expect(firstSnapshot.headers.get('etag')).toBe(`"${tag}"`)
+    expect(snapshot).toMatchObject({ items: { layout: { v: 2, value: SYNC_LAYOUT } }, rev: 1 })
+    expect(Date.parse(firstSnapshot.headers.get('date') ?? '')).not.toBeNaN()
     const notModified = await request(firstToken, '/v1/sync', {
-      headers: { 'if-none-match': '"1"' },
+      headers: { 'if-none-match': `"${tag}"` },
     })
     expect(notModified.status).toBe(304)
     expect(notModified.headers.get('cache-control')).toBe('no-store')
 
+    const put = async (value: unknown, mark: object = {}) => {
+      const response = await request(firstToken, '/v1/sync/layout', {
+        body: JSON.stringify({ value, ...mark }),
+        headers: { 'content-type': 'application/json' },
+        method: 'PUT',
+      })
+      return [response.status, await response.json()]
+    }
+    const later = { v: 2, widgets: [] }
+    expect(await put(later, { edit: { id: 'one' } })).toEqual([200, { changed: true, rev: 2 }])
+    expect(await put(SYNC_LAYOUT, { dryRun: true })).toEqual([409, { error: 'held_before' }])
+    expect(await put(SYNC_LAYOUT)).toEqual([409, { error: 'held_before' }])
+    expect(await put(SYNC_LAYOUT, { edit: { id: 'two' } })).toEqual([
+      200,
+      { changed: true, rev: 3 },
+    ])
+    expect(await put(later, { edit: { id: 'one' } })).toEqual([409, { error: 'already_taken' }])
+    expect(await put(later, { edit: {} })).toEqual([422, { error: 'invalid' }])
+
     const otherSnapshot = await request(secondToken, '/v1/sync')
-    expect(await otherSnapshot.json()).toEqual({ items: {}, rev: 0 })
+    expect(await otherSnapshot.json()).toMatchObject({ items: {}, rev: 0 })
     const unknown = await request(firstToken, '/v1/sync/made-up', {
       body: JSON.stringify({ value: {} }),
       headers: { 'content-type': 'application/json' },
@@ -1045,6 +1064,7 @@ describe('createApp', () => {
       expect(preflight.headers.get('access-control-max-age')).toBe('600')
       expect(preflight.headers.get('access-control-expose-headers')).toContain('set-auth-token')
       expect(preflight.headers.get('access-control-expose-headers')).toContain('etag')
+      expect(preflight.headers.get('access-control-expose-headers')).toContain('date')
 
       const response = await app.request('/v1/sync', { method })
       expect(response.headers.get('access-control-allow-origin')).toBe('*')

@@ -1,7 +1,8 @@
 import { useEffect, useState } from 'preact/hooks'
 import { storage } from 'wxt/utils/storage'
 
-import { type SyncedItemKey, syncedShapes } from '@/sync/shapes'
+import type { ItemStorage } from '@/storage/guard'
+import { createSyncState } from '@/sync/state'
 
 import config from './config'
 import { requestSignInConsent, signInConsented } from './consent'
@@ -38,24 +39,51 @@ type RequestResult =
 
 type StoredAccount = { email: string; staleToken?: string; token?: string }
 
-const accountItem = storage.defineItem<StoredAccount | null>('local:account', { fallback: null })
+/** Who this browser is signed in as, for the requests made as them. */
+export type Session = { email: string; token: string }
+
 const signedOut = (): AccountState => ({ notice: 'none', status: 'signed-out' })
+const signedOutElsewhere = (): AccountState => ({
+  notice: 'signed-out-elsewhere',
+  status: 'signed-out',
+})
 const json = (value: unknown): string => JSON.stringify(value)
 
-class AccountClient {
+type AccountClientOptions = {
+  fetch?: typeof globalThis.fetch
+  storage?: ItemStorage
+}
+
+export class AccountClient {
   get state(): AccountState {
     return this.#state
   }
+  #fetch: typeof globalThis.fetch
   #initialized = false
+  #item
   #listeners = new Set<(state: AccountState) => void>()
+  /** The token of a device that must wait for a place, which may not sync. */
+  #pendingToken: string | null = null
   #state = signedOut()
+  #syncState
+
+  constructor({
+    fetch = (...args) => globalThis.fetch(...args),
+    storage: store = storage,
+  }: AccountClientOptions = {}) {
+    this.#fetch = fetch
+    this.#item = store.defineItem<StoredAccount | null>('local:account', { fallback: null })
+    this.#syncState = createSyncState(store)
+  }
 
   async deleteAccount(): Promise<AccountResult> {
     const guard = await this.#consentGuard()
     if (!guard.ok) return guard
     const result = await this.#authorized('/v1/account', { method: 'DELETE' })
     if (result.ok) {
-      await accountItem.setValue(null)
+      // The account first: with no one signed in, a sync still running writes no more of its state.
+      await this.#item.setValue(null)
+      await this.#syncState.clear()
       this.#setState(signedOut())
     }
     return result.ok ? { ok: true, value: undefined } : result
@@ -81,18 +109,31 @@ class AccountClient {
       this.#initialized = true
       document.addEventListener('visibilitychange', this.#visibilityHandler)
     }
-    await this.#refresh()
+    await this.refresh()
   }
 
-  async pushSyncItem(key: SyncedItemKey, value: unknown): Promise<AccountResult> {
-    const consent = await this.#consentGuard()
-    if (!consent.ok) return consent
-    if (!syncedShapes[key].check(value).ok) return { error: 'invalid-response', ok: false }
-    const result = await this.#authorized(`/v1/sync/${syncedShapes[key].key}`, {
-      body: json({ value }),
-      method: 'PUT',
-    })
-    return result.ok ? { ok: true, value: undefined } : result
+  /**
+   * Loads the stored account from the server, which says whether this device is pending. A caller
+   * that gives up with `signal` changes nothing.
+   */
+  async refresh(signal?: AbortSignal): Promise<void> {
+    const stored = await this.#item.getValue()
+    if (stored && !(await signInConsented())) {
+      if (stored.token) {
+        await this.#item.setValue({ email: stored.email, staleToken: stored.token })
+      }
+      this.#setState({ notice: 'paused-no-consent', status: 'signed-out' })
+      return
+    }
+    if (!stored?.token) {
+      // The sync client may have met the 401, before anyone looked at the Account section.
+      if (this.#state.notice !== 'signed-out-elsewhere') this.#setState(signedOut())
+      return
+    }
+    const state = await this.#load(stored.token, stored.email, signal)
+    if (signal?.aborted) return
+    // Signed out while it loaded: that answer is about nobody.
+    if (state && (await this.#item.getValue())?.token === stored.token) this.#setState(state)
   }
 
   async removeDevice(id: string): Promise<AccountResult> {
@@ -102,13 +143,13 @@ class AccountClient {
       method: 'DELETE',
     })
     if (result.ok && this.#state.status === 'pending-device') {
-      await this.#refresh()
+      await this.refresh()
     } else if (
       result.ok &&
       this.#state.status === 'signed-in' &&
       this.#state.devices?.some((device) => device.id === id && device.current)
     ) {
-      await accountItem.setValue(null)
+      await this.#item.setValue(null)
       this.#setState(signedOut())
     } else if (result.ok && this.#state.status === 'signed-in' && this.#state.devices) {
       this.#setState({
@@ -117,6 +158,36 @@ class AccountClient {
       })
     }
     return result.ok ? { ok: true, value: undefined } : result
+  }
+
+  /** Revokes a token kept from a sign-out the server did not hear of, if there is one. */
+  async revokeStale(): Promise<void> {
+    const staleToken = (await this.#item.getValue())?.staleToken
+    if (staleToken && (await signInConsented())) await this.#revoke(staleToken)
+  }
+
+  /**
+   * One request with a token, answered as `fetch` answers it: it throws when the server cannot be
+   * reached. A 401 signs this browser out, if the token is still the one it is signed in with.
+   */
+  async send(token: string | undefined, path: string, init: RequestInit = {}): Promise<Response> {
+    const headers = new Headers(init.headers)
+    if (init.body) headers.set('content-type', 'application/json')
+    if (token) headers.set('authorization', `Bearer ${token}`)
+    const response = await this.#fetch(`${config.serverUrl}${path}`, {
+      ...init,
+      credentials: 'omit',
+      headers,
+    })
+    if (response.status === 401 && token) {
+      const stored = await this.#item.getValue()
+      if (stored?.token === token) {
+        const { email, staleToken } = stored
+        await this.#item.setValue(staleToken ? { email, staleToken } : null)
+        this.#setState(signedOutElsewhere())
+      }
+    }
+    return response
   }
 
   async sendCode(email: string): Promise<AccountResult> {
@@ -141,37 +212,27 @@ class AccountClient {
     return { ok: true, value: undefined }
   }
 
+  /** Who may sync from this browser: nobody without consent, nor while the device is pending. */
+  async session(): Promise<Session | null> {
+    const stored = await this.#item.getValue()
+    if (!stored?.token || stored.token === this.#pendingToken) return null
+    return (await signInConsented()) ? { email: stored.email, token: stored.token } : null
+  }
+
   async signOut(): Promise<AccountResult> {
-    const stored = await accountItem.getValue()
-    if (!stored) {
-      this.#setState(signedOut())
-      return { ok: true, value: undefined }
-    }
-    if (!stored.token) {
+    const stored = await this.#item.getValue()
+    if (!stored?.token) {
       this.#setState(signedOut())
       return { ok: true, value: undefined }
     }
     const guard = await this.#consentGuard()
     if (!guard.ok) return guard
-    const result = await this.#request('/api/auth/sign-out', {
-      method: 'POST',
-      token: stored.token,
-    })
-    if (result.ok) {
-      await accountItem.setValue(
-        stored.staleToken ? { email: stored.email, staleToken: stored.staleToken } : null,
-      )
-      this.#setState(signedOut())
-      return { ok: true, value: undefined }
-    }
-    if (result.error === 'network-error') {
-      await accountItem.setValue({ email: stored.email, staleToken: stored.token })
-      this.#setState(signedOut())
-      return result
-    }
-    await accountItem.setValue(null)
-    this.#setState({ notice: 'signed-out-elsewhere', status: 'signed-out' })
-    return result
+    // Out of use before the server is asked, so every tab stops syncing at once.
+    await this.#item.setValue({ email: stored.email, staleToken: stored.token })
+    this.#setState(signedOut())
+    const result = await this.#revoke(stored.token, stored.staleToken)
+    if (!result.ok && result.error === 'signed-out') this.#setState(signedOutElsewhere())
+    return result.ok ? { ok: true, value: undefined } : result
   }
 
   subscribe(listener: (state: AccountState) => void): () => void {
@@ -196,122 +257,124 @@ class AccountClient {
     const signedInEmail = typeof data.user?.email === 'string' ? data.user.email : email
     if (!token) return { error: 'invalid-response', ok: false }
 
-    const old = await accountItem.getValue()
-    let staleToken = old?.staleToken
-    if (staleToken && staleToken !== token) {
-      const revoked = await this.#request('/api/auth/sign-out', {
-        method: 'POST',
-        token: staleToken,
-      })
-      if (revoked.ok || revoked.error === 'signed-out') staleToken = undefined
+    await this.revokeStale()
+    // Before it is stored, as it says whether the device is pending, which must not sync.
+    const state = await this.#load(token, signedInEmail)
+    if (!state) {
+      this.#setState(signedOutElsewhere())
+      return { error: 'signed-out', ok: false }
     }
-    await accountItem.setValue({ email: signedInEmail, staleToken, token })
-    return this.#loadAccount(token, signedInEmail)
+    await this.#syncState.startFor(signedInEmail)
+    const staleToken = (await this.#item.getValue())?.staleToken
+    await this.#item.setValue({
+      email: signedInEmail,
+      token,
+      ...(staleToken && staleToken !== token && { staleToken }),
+    })
+    this.#setState(state)
+    return { ok: true, value: undefined }
+  }
+
+  /** Calls back whenever `session()` may have changed, in this tab or another. */
+  watchSession(callback: () => void): () => void {
+    const unwatch = this.#item.watch(callback)
+    const unsubscribe = this.subscribe(callback)
+    return () => {
+      unwatch()
+      unsubscribe()
+    }
   }
 
   async #authorized(path: string, init: RequestInit = {}): Promise<AccountResult<unknown>> {
-    const stored = await accountItem.getValue()
+    const stored = await this.#item.getValue()
     if (!stored?.token) return { error: 'signed-out', ok: false }
     return this.#request(path, { ...init, token: stored.token })
   }
 
   async #consentGuard(): Promise<AccountResult> {
     if (await signInConsented()) return { ok: true, value: undefined }
-    const stored = await accountItem.getValue()
-    if (stored?.token) await accountItem.setValue({ email: stored.email, staleToken: stored.token })
+    const stored = await this.#item.getValue()
+    if (stored?.token) {
+      await this.#item.setValue({ email: stored.email, staleToken: stored.token })
+    }
     this.#setState({ notice: 'paused-no-consent', status: 'signed-out' })
     return { error: 'consent-refused', ok: false }
   }
 
-  async #loadAccount(token: string, email: string): Promise<AccountResult> {
-    const result = await this.#request('/v1/me', { token })
-    if (!result.ok) return result
-    if (typeof result.value !== 'object' || result.value === null) {
-      return { error: 'invalid-response', ok: false }
+  /**
+   * The state of a token's account, or null when the server no longer takes the token. When the
+   * server cannot say, it stays as it was, or is signed in as `email`: only a 401 signs out.
+   */
+  async #load(token: string, email: string, signal?: AbortSignal): Promise<AccountState | null> {
+    const result = await this.#request('/v1/me', { signal, token })
+    if (!result.ok && result.error === 'signed-out') return null
+    const me = (result.ok && result.value ? result.value : {}) as {
+      email?: unknown
+      pending?: unknown
     }
-    const me = result.value as { email?: unknown; pending?: unknown }
-    if (typeof me.pending !== 'boolean') return { error: 'invalid-response', ok: false }
+    if (typeof me.pending !== 'boolean') {
+      return this.#state.status !== 'signed-out' && this.#state.email === email
+        ? this.#state
+        : { email, notice: 'none', status: 'signed-in' }
+    }
     const actualEmail = typeof me.email === 'string' ? me.email : email
-    if (me.pending) {
-      const listed = await this.#request('/v1/devices', { token })
-      if (!listed.ok) return listed
-      if (typeof listed.value !== 'object' || listed.value === null) {
-        return { error: 'invalid-response', ok: false }
-      }
-      const devices = (listed.value as { devices?: unknown }).devices
-      if (!Array.isArray(devices)) return { error: 'invalid-response', ok: false }
-      this.#setState({
-        devices: devices as Device[],
-        email: actualEmail,
-        notice: 'none',
-        status: 'pending-device',
-      })
-    } else {
-      this.#setState({ email: actualEmail, notice: 'none', status: 'signed-in' })
+    this.#pendingToken = me.pending ? token : null
+    if (!me.pending) return { email: actualEmail, notice: 'none', status: 'signed-in' }
+    const listed = await this.#request('/v1/devices', { signal, token })
+    const { devices } = (listed.ok && listed.value ? listed.value : {}) as { devices?: unknown }
+    return {
+      devices: Array.isArray(devices) ? (devices as Device[]) : [],
+      email: actualEmail,
+      notice: 'none',
+      status: 'pending-device',
     }
-    return { ok: true, value: undefined }
-  }
-
-  async #refresh(): Promise<void> {
-    const stored = await accountItem.getValue()
-    if (!stored) {
-      this.#setState(signedOut())
-      return
-    }
-    if (!(await signInConsented())) {
-      if (stored.token) {
-        await accountItem.setValue({ email: stored.email, staleToken: stored.token })
-      }
-      this.#setState({ notice: 'paused-no-consent', status: 'signed-out' })
-      return
-    }
-    if (!stored.token) {
-      this.#setState(signedOut())
-      return
-    }
-    await this.#loadAccount(stored.token, stored.email)
   }
 
   async #request(
     path: string,
-    options: RequestInit & { token?: string } = {},
+    { token, ...init }: RequestInit & { token?: string } = {},
   ): Promise<RequestResult> {
-    const { token, ...init } = options
-    const headers = new Headers(init.headers)
-    if (init.body) headers.set('content-type', 'application/json')
-    if (token) headers.set('authorization', `Bearer ${token}`)
+    let response: Response
     try {
-      const response = await fetch(`${config.serverUrl}${path}`, {
-        ...init,
-        credentials: 'omit',
-        headers,
-      })
-      if (response.status === 401) {
-        await accountItem.setValue(null)
-        this.#setState({ notice: 'signed-out-elsewhere', status: 'signed-out' })
-        return { error: 'signed-out', ok: false }
-      }
-      if (response.status === 429) return { error: 'too-many-tries', ok: false }
-      if (!response.ok && response.status !== 204) {
-        return {
-          error:
-            response.status === 400 && path === '/api/auth/sign-in/email-otp'
-              ? 'wrong-code'
-              : 'http-error',
-          ok: false,
-        }
-      }
-      if (response.status === 204) return { ok: true, response, value: undefined }
-      let value: unknown
-      try {
-        value = await response.json()
-      } catch {
-        value = undefined
-      }
-      return { ok: true, response, value }
+      response = await this.send(token, path, init)
     } catch {
       return { error: 'network-error', ok: false }
     }
+    if (response.status === 401) return { error: 'signed-out', ok: false }
+    if (response.status === 429) return { error: 'too-many-tries', ok: false }
+    if (!response.ok) {
+      return {
+        error:
+          response.status === 400 && path === '/api/auth/sign-in/email-otp'
+            ? 'wrong-code'
+            : 'http-error',
+        ok: false,
+      }
+    }
+    if (response.status === 204) return { ok: true, response, value: undefined }
+    let value: unknown
+    try {
+      value = await response.json()
+    } catch {
+      value = undefined
+    }
+    return { ok: true, response, value }
+  }
+
+  /** Revokes a token and forgets it, or keeps it for the next chance when the server cannot. */
+  async #revoke(token: string, olderToken?: string): Promise<RequestResult> {
+    // An empty body, for the content type that comes with it: without one the server answers 415.
+    const result = await this.#request('/api/auth/sign-out', {
+      body: json({}),
+      method: 'POST',
+      token,
+    })
+    const stored = await this.#item.getValue()
+    if ((result.ok || result.error === 'signed-out') && stored?.staleToken === token) {
+      const kept = { ...stored, staleToken: olderToken }
+      await this.#item.setValue(kept.token || kept.staleToken ? kept : null)
+    }
+    return result
   }
 
   #setState(state: AccountState): void {
@@ -320,7 +383,7 @@ class AccountClient {
   }
 
   #visibilityHandler = () => {
-    if (document.visibilityState === 'visible') void this.#refresh()
+    if (document.visibilityState === 'visible') void this.refresh()
   }
 }
 

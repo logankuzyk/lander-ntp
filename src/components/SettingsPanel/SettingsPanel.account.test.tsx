@@ -3,12 +3,8 @@ import { afterEach, describe, expect, it, vi } from 'vitest'
 import { browser } from 'wxt/browser'
 
 import { account } from '@/account/account'
-import { exampleLayout } from '@/layout/fixtures'
-import type { StoredLayout } from '@/layout/slots'
 import type { Photo } from '@/photos/schema'
 import { DEFAULT_SETTINGS, type Settings } from '@/settings/schema'
-import { settingsItem } from '@/settings/storage'
-import { syncClient } from '@/sync/client'
 import { makePhoto } from '@/test/fixtures'
 
 import { SettingsPanel } from './SettingsPanel'
@@ -59,7 +55,6 @@ const jsonResponse = (value: unknown, status = 200) =>
 
 describe('SettingsPanel accounts', () => {
   beforeEach(async () => {
-    syncClient.reset()
     // fakeBrowser.reset() clears storage but the account client keeps its in-memory state.
     // Refresh it before rendering so a prior sign-in cannot mask the email/code form.
     await browser.storage.local.clear()
@@ -79,54 +74,6 @@ describe('SettingsPanel accounts', () => {
       openSection('Account')
       return panel
     }
-    const signInWithSnapshot = async (
-      localSettings: Settings,
-      remoteSettings: Settings,
-      remoteLayout?: StoredLayout,
-    ) => {
-      await settingsItem.setValue(localSettings)
-      const fetch = vi.fn<typeof globalThis.fetch>(async (input) => {
-        const path = new URL(String(input)).pathname
-        if (path.endsWith('/email-otp/send-verification-otp')) {
-          return jsonResponse({ success: true })
-        }
-        if (path.endsWith('/sign-in/email-otp')) {
-          return jsonResponse({ token: 'token', user: { email: 'person@example.com' } })
-        }
-        if (path === '/v1/me') {
-          return jsonResponse({ email: 'person@example.com', pending: false })
-        }
-        if (path === '/v1/devices') {
-          return jsonResponse({ devices: [], limit: 3, pending: false })
-        }
-        if (path === '/v1/sync') {
-          const items: Record<string, unknown> = {
-            settings: { v: 1, value: { ...remoteSettings, v: 1 } },
-          }
-          if (remoteLayout !== undefined) items.layout = { v: 2, value: remoteLayout }
-          return jsonResponse({
-            items,
-            rev: 1,
-          })
-        }
-        return jsonResponse({ changed: true, rev: 2 })
-      })
-      vi.stubGlobal('fetch', fetch)
-      const panel = openAccount()
-      fireEvent.input(screen.getByLabelText('Email'), {
-        target: { value: 'person@example.com' },
-      })
-      fireEvent.submit(
-        screen.getByRole('button', { name: 'Send code' }).closest('form') as HTMLFormElement,
-      )
-      const code = await screen.findByLabelText('Code')
-      fireEvent.input(code, { target: { value: '123456' } })
-      fireEvent.submit(
-        screen.getByRole('button', { name: 'Sign in' }).closest('form') as HTMLFormElement,
-      )
-      return { fetch, panel }
-    }
-
     it('shows the disclosure and policy before sending a code, then asks for the six-digit code', async () => {
       const fetch = vi
         .fn<typeof globalThis.fetch>()
@@ -303,7 +250,6 @@ describe('SettingsPanel accounts', () => {
         if (path === '/v1/devices') {
           return jsonResponse({ devices: [], limit: 3, pending: false })
         }
-        if (path === '/v1/sync') return jsonResponse({ items: {}, rev: 0 })
         if (path === '/api/auth/sign-out') return new Response(null, { status: 204 })
         return jsonResponse({ changed: true, rev: 1 })
       })
@@ -312,90 +258,13 @@ describe('SettingsPanel accounts', () => {
       openAccount()
 
       expect(await screen.findByText('person@example.com')).toBeTruthy()
-      await screen.findByText('Synced')
+      await screen.findByText('Not synced yet')
       fireEvent.click(screen.getByRole('button', { name: 'Sign out' }))
       await waitFor(() => expect(screen.queryByText('person@example.com')).toBeNull())
-      expect(fetch).toHaveBeenCalledTimes(8)
-    })
-
-    it('shows the first-sign-in choice without writing either side until picked', async () => {
-      const localSettings = { ...settings, dim: false, v: 1 } as Settings
-      const { fetch, panel } = await signInWithSnapshot(localSettings, {
-        ...settings,
-        font: 'geist',
-      })
-
-      expect(await screen.findByRole('region', { name: 'Choose which page to keep' })).toBeTruthy()
-      expect(await settingsItem.getValue()).toEqual(localSettings)
-      expect(screen.getByText('Sync is paused until you choose a page.')).toBeTruthy()
-      expect(fetch.mock.calls.some(([, init]) => init?.method === 'PUT')).toBe(false)
-      fireEvent.click(screen.getByRole('button', { name: 'Close settings' }))
-      expect(panel.onClose).toHaveBeenCalledOnce()
-      expect(await settingsItem.getValue()).toEqual(localSettings)
-      expect(fetch.mock.calls.some(([, init]) => init?.method === 'PUT')).toBe(false)
-      panel.unmount()
-      syncClient.reset()
-      openAccount()
-      expect(await screen.findByRole('region', { name: 'Choose which page to keep' })).toBeTruthy()
-      expect(fetch.mock.calls.filter(([url]) => String(url).endsWith('/v1/sync'))).toHaveLength(1)
-    })
-
-    it('asks nothing when first sign-in finds identical Settings', async () => {
-      const sameSettings = { ...settings, dim: false, v: 1 } as Settings
-      const { fetch } = await signInWithSnapshot(sameSettings, sameSettings)
-
-      await waitFor(() => expect(screen.getByText('Synced')).toBeTruthy())
-      expect(screen.queryByRole('region', { name: 'Choose which page to keep' })).toBeNull()
-      expect(fetch.mock.calls.filter(([url]) => String(url).endsWith('/v1/sync'))).toHaveLength(1)
-      expect(await settingsItem.getValue()).toEqual(sameSettings)
-    })
-
-    it('applies the selected copy only after the user chooses it', async () => {
-      const localSettings = { ...settings, dim: false, v: 1 } as Settings
-      const remoteSettings: Settings = { ...settings, font: 'geist' }
-      const { fetch } = await signInWithSnapshot(localSettings, remoteSettings)
-      await screen.findByRole('region', { name: 'Choose which page to keep' })
-
-      fireEvent.click(screen.getByRole('button', { name: "Use your account's page" }))
-
-      await screen.findByText('Synced')
-      expect(await settingsItem.getValue()).toEqual({ ...remoteSettings, v: 1 })
-      expect(
-        fetch.mock.calls.some(
-          ([url, init]) => String(url).endsWith('/v1/sync/settings') && init?.method === 'PUT',
-        ),
-      ).toBe(false)
-    })
-
-    it('uploads this browser’s Settings only after that choice is picked', async () => {
-      const localSettings = { ...settings, dim: false, v: 1 } as Settings
-      const { fetch } = await signInWithSnapshot(localSettings, { ...settings, font: 'geist' })
-      await screen.findByRole('region', { name: 'Choose which page to keep' })
-
-      fireEvent.click(screen.getByRole('button', { name: "Keep this browser's" }))
-
-      await screen.findByText('Synced')
-      expect(
-        fetch.mock.calls.some(
-          ([url, init]) => String(url).endsWith('/v1/sync/settings') && init?.method === 'PUT',
-        ),
-      ).toBe(true)
-      expect(await settingsItem.getValue()).toEqual(localSettings)
-    })
-
-    it('keeps both Layouts untouched until the first-sign-in choice is picked', async () => {
-      const localLayout = exampleLayout()
-      const accountLayout: StoredLayout = { v: 2, widgets: [] }
-      await browser.storage.sync.set({ layout: localLayout })
-      await signInWithSnapshot(settings, settings, accountLayout)
-
-      await screen.findByRole('region', { name: 'Choose which page to keep' })
-      expect((await browser.storage.sync.get('layout')).layout).toEqual(localLayout)
-
-      fireEvent.click(screen.getByRole('button', { name: "Use your account's page" }))
-
-      await screen.findByText('Synced')
-      expect((await browser.storage.sync.get('layout')).layout).toEqual(accountLayout)
+      const paths = fetch.mock.calls.map(([url]) => new URL(String(url)).pathname)
+      expect(paths.filter((path) => path === '/api/auth/sign-out')).toHaveLength(1)
+      // Syncing is the page's: see App.account.test.tsx.
+      expect(paths.filter((path) => path.startsWith('/v1/sync'))).toEqual([])
     })
   })
 })
