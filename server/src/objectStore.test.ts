@@ -78,6 +78,33 @@ describe('R2 object store', () => {
     expect(requestSignal.value?.aborted).toBe(true)
   })
 
+  it.each(['get', 'list'] as const)(
+    'gives up on a body that stalls, at a %s',
+    async (method) => {
+      vi.stubGlobal('fetch', async ({ signal }: Request) => {
+        // As fetch does: the answer is there, and its body ends with the signal.
+        const body = new ReadableStream({
+          start: (controller) => {
+            controller.enqueue(new Uint8Array([1]))
+            signal.addEventListener('abort', () => controller.error(signal.reason))
+          },
+        })
+        return new Response(body)
+      })
+      const store = createR2ObjectStore(
+        {
+          accessKeyId: 'fake-access-key',
+          accountId: 'fake-account',
+          bucket: 'fake-bucket',
+          secretAccessKey: 'fake-secret-key',
+        },
+        10,
+      )
+      await expect(store[method]('own-1.webp')).rejects.toThrow('timed out')
+    },
+    1000,
+  )
+
   it('sends the content type of an object that has one', async () => {
     const sent: Request[] = []
     vi.stubGlobal('fetch', async (input: Request) => {

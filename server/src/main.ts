@@ -12,10 +12,10 @@ import { loadConfig, type ServerConfig } from './config.js'
 import { openDatabase } from './database.js'
 import { errorKind } from './errors.js'
 import { pingHeartbeat } from './heartbeat.js'
+import { createProcessProcessor } from './imageProcess.js'
 import { oneAtATime } from './images.js'
 import { createDirectoryObjectStore, createR2ObjectStore, type ObjectStore } from './objectStore.js'
 import { createPhotoStore } from './photos.js'
-import { createSharpProcessor } from './sharpImages.js'
 import { createStripeGateway } from './stripeGateway.js'
 import { Sweeps } from './sweeps.js'
 
@@ -101,6 +101,7 @@ export async function startServer(options: StartServerOptions = {}) {
   if (!photoStore && config.nodeEnv === 'production') {
     console.warn('Own photos are off, as PHOTOS_R2_BUCKET is not set')
   }
+  const converting = new AbortController()
   const app = await createApp({
     clock,
     config,
@@ -109,7 +110,12 @@ export async function startServer(options: StartServerOptions = {}) {
     mailer: createServerMailer(config),
     objectStore,
     ...(photoStore
-      ? { photos: { images: oneAtATime(await createSharpProcessor()), store: photoStore } }
+      ? {
+          photos: {
+            images: oneAtATime(createProcessProcessor({ signal: converting.signal })),
+            store: photoStore,
+          },
+        }
       : {}),
     stripe: createStripeGateway(config.billing),
     sweeps,
@@ -126,6 +132,7 @@ export async function startServer(options: StartServerOptions = {}) {
   const shutdown = () => {
     if (shuttingDown) return
     shuttingDown = true
+    converting.abort()
 
     let isServerClosed = false
     let haveSweepsEnded = false

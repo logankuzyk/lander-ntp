@@ -1,6 +1,6 @@
 /** Why a picture was not taken. */
 export type ImageRefusal =
-  'broken' | 'busy' | 'heic' | 'too_large' | 'too_many_pixels' | 'unsupported_format'
+  'broken' | 'busy' | 'heic' | 'too_heavy' | 'too_large' | 'too_many_pixels' | 'unsupported_format'
 
 /** Both files are WebP. The width and height are the photo's. */
 export type ConvertedPhoto = {
@@ -17,6 +17,7 @@ export type ImageProcessor = {
 
 type PictureFormat = 'avif' | 'heic' | 'jpeg' | 'png' | 'webp'
 
+const maximumBytes = 25 * 1024 * 1024
 const heicBrands = ['heic', 'heim', 'heis', 'heix', 'hevc', 'hevm', 'hevs', 'hevx']
 const avifBrands = ['avif', 'avis']
 /** Each picture that waits is in memory, at up to 25 MB. */
@@ -37,6 +38,14 @@ export function pictureFormat(picture: Uint8Array): PictureFormat | undefined {
   const brand = brands.find((name) => avifBrands.includes(name) || heicBrands.includes(name))
   if (!brand) return undefined
   return avifBrands.includes(brand) ? 'avif' : 'heic'
+}
+
+/** What needs no decoder to refuse. */
+export function refusalByBytes(picture: Uint8Array): ImageRefusal | undefined {
+  if (picture.length > maximumBytes) return 'too_large'
+  const format = pictureFormat(picture)
+  if (!format) return 'unsupported_format'
+  return format === 'heic' ? 'heic' : undefined
 }
 
 /** One conversion at a time, as each may take most of the memory there is, and few that wait. */

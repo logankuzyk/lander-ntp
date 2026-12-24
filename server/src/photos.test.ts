@@ -150,6 +150,7 @@ describe('adding a photo', () => {
     'broken',
     'busy',
     'heic',
+    'too_heavy',
     'too_large',
     'too_many_pixels',
     'unsupported_format',

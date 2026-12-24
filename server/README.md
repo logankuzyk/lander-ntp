@@ -373,7 +373,9 @@ An own photo is one that a person uploaded, shown only to them (see [CONTEXT.md]
 | `PHOTOS_DIR`                                             | In development only, the directory that takes the bucket's place: `data/photos` by default                                                                                            |
 
 An account may have 100. Only one with Lander Plus adds any; after a Lapse it can still see, move and
-delete those it has. A picture may be a JPEG, PNG, WebP or AVIF of 25 MB and 60 megapixels at most.
+delete those it has. A picture may be a JPEG, PNG, WebP or AVIF of 25 MB at most, and of as many
+megapixels as `megapixelLimits` in [src/sharpImages.ts](src/sharpImages.ts) has for its format: 60 for
+each now, with one of its own for a progressive JPEG.
 What it is goes by its bytes, never by its name, and no other format reaches a decoder. HEIC is
 refused with a reason of its own. A moving picture becomes its first frame. Nobody looks at the
 pictures, and nothing scans them.
@@ -395,11 +397,20 @@ way round. A sweep each night deletes those that are due; an upload's are due af
 **There is no second backup of the photos.** The dumps have only the rows. A file that is deleted from
 the bucket is gone for good.
 
-#### The memory a conversion takes
+#### The process of a conversion
 
-One picture is converted at a time, two more may wait, and the next is refused as `busy`. libvips has
-one thread and no cache. This is the most memory a process that converted one picture and did nothing
-else had, on an Apple silicon Mac, in MB. About 45 of it is Node's own.
+Each picture is converted in a process of its own, which `createProcessProcessor` in
+[src/imageProcess.ts](src/imageProcess.ts) starts and which ends with it. It gets the picture through a
+pipe, and nothing of the server's environment. One runs at a time, two more pictures may wait, and the
+next is refused as `busy`. libvips has one thread and no cache.
+
+The process tells the kernel to end it first when the container's memory is full. When it is killed,
+crashes, takes over 60 seconds or gives no sensible answer, the picture is refused as `too_heavy` and
+the server goes on. The log then says `A conversion process gave no answer`, and in `ended` how it
+ended: `SIGKILL` is most often the memory. At a shutdown it is killed at once and the picture is
+refused as `busy`, and it also ends when the server is gone in any other way.
+
+This is the most memory it takes, on an Apple silicon Mac, in MB. About 45 of it is Node's own.
 
 | Picture                                       | 60 megapixels | 24 megapixels |
 | --------------------------------------------- | ------------- | ------------- |
@@ -417,10 +428,9 @@ else had, on an Apple silicon Mac, in MB. About 45 of it is Node's own.
 | AVIF, 12-bit 4:4:4 with alpha, turned         | 2,233         | 961           |
 
 **The worst of them do not fit in the container's 512 MB**, of which the server itself takes about 130
-and pictures that wait up to 50. A picture that does not fit would have the whole server stopped, and
-started again. Before own photos are turned on, either give the container 3 GB, or take fewer
-megapixels. What fits in 512 MB is about 330 in the table: 60 megapixels for a JPEG that is not
-progressive, 24 for one that is, and 8 for an 8-bit AVIF. A 12-bit AVIF took 471 at 8 megapixels.
+and pictures that wait up to 50, so they are refused as `too_heavy`. What fits is about 330 in the
+table: 60 megapixels for a JPEG that is not progressive, 24 for one that is, and 8 for an 8-bit AVIF. A
+12-bit AVIF took 471 at 8 megapixels. For all of them to fit, the container needs 3 GB.
 
 To see what one picture takes, and that sharp works in the container:
 

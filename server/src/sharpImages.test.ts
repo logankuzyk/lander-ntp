@@ -3,7 +3,7 @@ import sharp, { type Sharp } from 'sharp'
 import { beforeAll, describe, expect, it } from 'vitest'
 
 import type { ConvertedPhoto, ImageProcessor } from './images.js'
-import { createSharpProcessor } from './sharpImages.js'
+import { createSharpProcessor, megapixelLimits } from './sharpImages.js'
 
 const red = { b: 0, g: 0, r: 255 }
 const secrets = ['Exif', 'GPS', 'SecretCam', 'secret-xmp', 'ICCP', 'XMP ', 'EXIF']
@@ -154,6 +154,26 @@ describe('the size', () => {
       'too_many_pixels',
     )
   }, 30_000)
+
+  it('has a limit of its own for each format, and for a progressive JPEG', async () => {
+    const picture = plain(1000, 1000)
+    const kinds = {
+      avif: picture.clone().avif({ effort: 0 }),
+      jpeg: picture.clone().jpeg(),
+      png: picture.clone().png(),
+      progressiveJpeg: picture.clone().jpeg({ progressive: true }),
+      webp: picture.clone().webp(),
+    }
+    expect(Object.keys(kinds)).toEqual(Object.keys(megapixelLimits))
+    for (const kind of Object.keys(kinds)) {
+      const strict = await createSharpProcessor({ ...megapixelLimits, [kind]: 0.99 })
+      for (const [other, its] of Object.entries(kinds)) {
+        const result = await strict.convert(await its.toBuffer())
+        if (other === kind) expect(result).toBe('too_many_pixels')
+        else expect(result).toMatchObject({ width: 1000 })
+      }
+    }
+  })
 
   it('is refused by the header alone, whatever is behind it', async () => {
     const png = await plain(100, 100).png().toBuffer()

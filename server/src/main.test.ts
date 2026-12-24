@@ -9,8 +9,11 @@ import { describe, expect, it, vi } from 'vitest'
 
 import { createApp } from './app.js'
 import { fakePrices, type ServerConfig } from './config.js'
+import { createProcessProcessor } from './imageProcess.js'
 import { startServer } from './main.js'
 import { Sweeps } from './sweeps.js'
+
+vi.mock('./imageProcess.js', { spy: true })
 
 describe('startServer shutdown', () => {
   it.each(['SIGTERM', 'SIGINT'] as const)(
@@ -223,8 +226,12 @@ describe('startServer', () => {
         sweeps,
       })
       await once(server, 'listening')
+      const converting = vi.mocked(createProcessProcessor).mock.lastCall?.[0]?.signal
+      expect(converting?.aborted).toBe(totalBytes ? false : undefined)
       const closed = once(server, 'close')
       process.emit('SIGTERM')
+      // At once, and not when the last request has ended.
+      expect(converting?.aborted).toBe(totalBytes ? true : undefined)
       await closed
       expect(warn.mock.calls.some(([line]) => String(line).includes('Own photos are off'))).toBe(
         isSaid,
@@ -233,6 +240,7 @@ describe('startServer', () => {
     } finally {
       warn.mockRestore()
       info.mockRestore()
+      vi.mocked(createProcessProcessor).mockClear()
       rmSync(directory, { force: true, recursive: true })
     }
   })
