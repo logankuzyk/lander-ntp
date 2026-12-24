@@ -165,7 +165,8 @@ export function createR2ObjectStore(
       await request(
         objectUrl(key),
         {
-          body: value.slice().buffer as ArrayBuffer,
+          // A copy, as `value` may be a part of a larger buffer. `slice` of a Buffer makes none.
+          body: new Uint8Array(value).buffer,
           ...(contentType ? { headers: { 'content-type': contentType } } : {}),
           method: 'PUT',
           signal,

@@ -126,4 +126,22 @@ describe('R2 object store', () => {
       ['/fake-bucket/deleted-ids.json', null],
     ])
   })
+
+  it('sends only its own part of a larger buffer', async () => {
+    const sent: Uint8Array[] = []
+    vi.stubGlobal('fetch', async (input: Request) => {
+      sent.push(new Uint8Array(await input.arrayBuffer()))
+      return new Response(null)
+    })
+    const store = createR2ObjectStore({
+      accessKeyId: 'fake-access-key',
+      accountId: 'fake-account',
+      bucket: 'fake-bucket',
+      secretAccessKey: 'fake-secret-key',
+    })
+    const both = Buffer.from([1, 2, 3, 4, 5])
+    await store.put('one.webp', both.subarray(0, 2))
+    await store.put('two.webp', both.subarray(2))
+    expect(sent).toEqual([new Uint8Array([1, 2]), new Uint8Array([3, 4, 5])])
+  })
 })
