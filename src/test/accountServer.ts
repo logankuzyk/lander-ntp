@@ -99,13 +99,18 @@ export function fakeAccountServer({ email = 'person@example.com' } = {}) {
   const server = {
     /** Connects a Google account, as its person does at Google. */
     addConnection: (address: string): ListedConnection => {
+      // Never the same moment twice, as with a clock that stands still in a test.
+      const connected = new Date(server.now() + (tokens += 1)).toISOString()
       const existing = connections.find(({ account }) => account === address)
       if (existing) {
+        existing.connected = connected
         existing.needsReconnect = false
         return existing
       }
       const connection = {
         account: address,
+        calendarKey: `key of ${address}`,
+        connected,
         created: new Date(server.now()).toISOString(),
         id: `google-${(tokens += 1)}`,
         needsReconnect: false,

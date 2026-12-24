@@ -206,6 +206,7 @@ describe('connecting a Google account', () => {
       {
         account: 'calendar@example.com',
         calendarKey: expect.stringMatching(/^[\w-]{43}$/),
+        connected: '2027-01-01T00:00:00.000Z',
         created: '2027-01-01T00:00:00.000Z',
         id: expect.any(String),
         needsReconnect: false,
@@ -312,15 +313,16 @@ describe('connecting a Google account', () => {
   })
 
   it('takes the same Google account again as the same connection', async () => {
-    const { google, signIn } = await makeServer()
+    const { google, pass, signIn } = await makeServer()
     const { askToken, connect, list } = await signIn()
     await connect()
     const [before] = await list()
     google.grants.clear()
     expect(await askToken(before!)).toEqual([409, { error: 'needs_reconnect' }])
     expect(await list()).toEqual([{ ...before, needsReconnect: true }])
+    pass(MINUTE)
     await connect('CALENDAR@example.com')
-    expect(await list()).toEqual([before])
+    expect(await list()).toEqual([{ ...before, connected: '2027-01-01T00:01:00.000Z' }])
     expect((await askToken(before!))[0]).toBe(200)
     // Revoking the old token would have ended the new one.
     expect(google.revoked).toEqual([])
@@ -567,7 +569,9 @@ describe('what is stored', () => {
     await connect()
     const exported = exportAccount(db, 'person@example.com')
     const [connection] = await list()
-    expect(exported?.googleConnections).toEqual([{ ...connection, calendarKey: undefined }])
+    expect(exported?.googleConnections).toEqual([
+      { ...connection, calendarKey: undefined, connected: undefined },
+    ])
     expect(JSON.stringify(exported)).not.toMatch(/token|calendarKey/)
   })
 })

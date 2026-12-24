@@ -324,10 +324,17 @@ describe('signing out', () => {
 
   it('drops events that were on their way, and asks for no more of them', async () => {
     const waiting: ((response: Response) => void)[] = []
-    answerGoogle = () => new Promise((resolve) => waiting.push(resolve))
-    asked.length = 0
+    const ids = Array.from({ length: 12 }, (_, at) => `c${at}@example.com`)
+    answerGoogle = (what) =>
+      what === 'list'
+        ? Response.json(makeCalendarsPage(ids.map((id) => ({ id, summary: id }))))
+        : new Promise((resolve) => waiting.push(resolve))
     const { id } = google.state.connections![0]!
-    const many = Array.from({ length: 12 }, (_, at) => ({ calendar: `c${at}`, connection: id }))
+    const many = (await google.listCalendars(id)).calendars.map((one) => ({
+      calendar: one.id,
+      connection: id,
+    }))
+    asked.length = 0
     const reading = load(many)
     await flush()
     expect(asked).toHaveLength(4)
@@ -454,6 +461,78 @@ describe('events', () => {
   const titles = (reading: Awaited<ReturnType<typeof load>>) =>
     reading?.events.map(({ title }) => title).sort()
 
+  describe('of a colleague’s calendar, whose id is their address', () => {
+    const colleague = 'colleague@example.com'
+    let ticked: ChosenCalendar[]
+    beforeEach(async () => {
+      answerGoogle = (what) =>
+        Response.json(
+          what === 'list'
+            ? makeCalendarsPage([
+                { id: EMAIL, primary: true, summary: 'Mine' },
+                { id: colleague, summary: 'Theirs' },
+              ])
+            : makeEventsPage([
+                makeGoogleEvent({ iCalUID: `of ${what.length}`, id: what, summary: 'Lunch' }),
+              ]),
+        )
+      const { calendars } = await google.listCalendars(home)
+      ticked = calendars.map(({ id }) => ({ calendar: id, connection: home }))
+      asked.length = 0
+    })
+
+    it('are read by its id, which nothing that is stored has', async () => {
+      expect(ticked[0]).toEqual({ calendar: 'primary', connection: home })
+      expect(ticked[1]!.calendar).toMatch(/^[\w-]{22}$/)
+      const reading = await load(ticked)
+      expect(asked.map(({ what }) => what).sort()).toEqual([colleague, 'primary'])
+      expect(new Set(reading?.events.map(({ calendarId }) => calendarId))).toEqual(
+        new Set(ticked.map(({ calendar }) => calendar)),
+      )
+      // The event's own id is the fake's: Google's is no address.
+      const stored = JSON.stringify([key(ticked), ticked, await store.get(null)])
+      expect(stored.replaceAll(`"id":"${colleague}"`, '')).not.toContain(colleague)
+    })
+
+    it('are asked for by a new tab with one look at the list', async () => {
+      const tab = openTabWith()
+      await flush()
+      expect((await tab.readEvents(key(ticked, tab)))?.events).toHaveLength(2)
+      expect(asked.filter(({ what }) => what === 'list')).toHaveLength(1)
+      await tab.readEvents(key(ticked, tab))
+      expect(asked.filter(({ what }) => what === 'list')).toHaveLength(1)
+    })
+
+    it('are left out once it is gone from the list, and the others stay', async () => {
+      const old = [ticked[0]!, { calendar: 'x'.repeat(22), connection: home }]
+      expect((await load(old))?.events).toHaveLength(1)
+      // Nothing of it was asked of Google.
+      expect(asked.map(({ what }) => what).sort()).toEqual(['list', 'primary'])
+      expect((await load([old[1]!]))?.events).toEqual([])
+    })
+
+    it('stay as they were when the list cannot be had', async () => {
+      await load(ticked)
+      const tab = openTabWith()
+      await flush()
+      const before = answerGoogle
+      answerGoogle = (what, token) =>
+        what === 'list' ? new Response('', { status: 500 }) : before(what, token)
+      const reading = await tab.readEvents(key(ticked, tab))
+      expect(reading?.events).toHaveLength(2)
+      expect(Object.keys(reading!.behind)).toEqual([home])
+    })
+
+    it('cannot be read when the server has lost the secret, and no address is let through', async () => {
+      server.connections.find(({ id }) => id === home)!.calendarKey = null
+      await google.refresh()
+      expect(await google.listCalendars(home)).toEqual({ calendars: [], failure: 'failed' })
+      const tab = openTabWith()
+      await flush()
+      expect(await tab.readEvents(key([ticked[1]!], tab))).toBeNull()
+    })
+  })
+
   it('keeps them for every tab, with whose they are', async () => {
     const heard = vi.fn()
     const tab = openTabWith()
@@ -464,6 +543,27 @@ describe('events', () => {
     expect(await kept('calendarEvents')).toMatchObject({ email: EMAIL })
     await flush()
     expect(heard).toHaveBeenCalledTimes(1)
+  })
+
+  it('has an invitation once that a calendar which fails had under another id', async () => {
+    const both = main(home, work)
+    const isHome = (token: string) => token.includes(`-${home}-`)
+    const invitation = (id: string, accepted: boolean) =>
+      makeGoogleEvent({
+        attendees: [{ responseStatus: accepted ? 'accepted' : 'needsAction', self: true }],
+        iCalUID: 'the-same',
+        id,
+        summary: 'Lunch',
+      })
+    answerGoogle = (_what, token) =>
+      Response.json(
+        makeEventsPage([isHome(token) ? invitation('mine', true) : invitation('theirs', false)]),
+      )
+    expect((await load(both))?.events.map(({ id }) => id)).toEqual(['mine'])
+    const before = answerGoogle
+    answerGoogle = (what, token) =>
+      isHome(token) ? new Response('', { status: 500 }) : before(what, token)
+    expect((await load(both))?.events).toHaveLength(1)
   })
 
   it('writes over what is left of another account, and keeps none of it', async () => {
@@ -651,6 +751,25 @@ describe('connecting', () => {
     expect(key()).not.toBe(before)
     expect(await google.takeConnected()).toBeNull()
   })
+})
+
+it('believes nothing of a Google account while another one is connected', async () => {
+  const { id } = server.addConnection('home@example.com')
+  google.watch()
+  await flush()
+  answerGoogle = () => Response.json(makeGoogleError(401, 'authError'), { status: 401 })
+  await load()
+  await google.connect('w')
+  const before = key()
+  server.addConnection('work@example.com')
+  await look()
+  expect(google.state.connections).toMatchObject([{ id, needsReconnect: true }, {}])
+  expect(google.state.connections?.map(({ needsReconnect }) => needsReconnect)).toEqual([
+    true,
+    false,
+  ])
+  // Nothing was read anew for the one that was refused.
+  expect(key([{ calendar: 'primary', connection: id }])).toBe(before)
 })
 
 describe('disconnecting', () => {

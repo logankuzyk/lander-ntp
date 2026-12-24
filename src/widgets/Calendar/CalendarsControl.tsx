@@ -1,7 +1,7 @@
 import { useEffect, useId, useRef, useState } from 'preact/hooks'
 
 import { useGoogle } from '@/google'
-import { type ChosenCalendar, chosenCalendars, MAIN } from '@/google/chosen'
+import { type ChosenCalendar, chosenCalendars } from '@/google/chosen'
 import type { Connection, Google, GoogleResult } from '@/google/client'
 import { googleWords as w } from '@/google/copy'
 import type { CalendarsControlProps } from '@/widgetSystem/definition'
@@ -129,10 +129,7 @@ function Account({
     void google.listCalendars(id).then(({ calendars, failure }) => {
       if (!active) return
       setListed({
-        calendars: calendars.map(({ id: own, name, primary }) => ({
-          id: primary ? MAIN : own,
-          name,
-        })),
+        calendars,
         failure,
       })
     })
