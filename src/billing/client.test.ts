@@ -72,9 +72,12 @@ it.each(
 })
 
 it('says unknown until a readable entitlement, and keeps the last good answer', async () => {
+  await offer(true)
   await signIn()
   await flush()
   expect(billing.state.capabilities).toBeNull()
+  // Whoever pays may be on a device that does not know it yet.
+  expect(billing.state.offer.upgrade).toBe(false)
   server.answer = () => Response.json({ entitlement: PAID, preview: true })
   await billing.refresh()
   expect(billing.state.capabilities?.paid).toBe(true)
@@ -381,6 +384,7 @@ it('refreshes after the portal but never polls it', async () => {
       ? Response.json({ url: 'https://billing.stripe.com/session' })
       : Response.json({ entitlement: PAID })
   await billing.openPortal()
+  expect(billing.state.checkout.waiting).toBe(false)
   const end = billing.watchCheckout()
   await vi.advanceTimersByTimeAsync(60_000)
   expect(me()).toBe(0)

@@ -2833,3 +2833,78 @@ button.chip:hover {
     transition: none;
   }
 }
+
+/* A page-level modal, also usable above Settings in a short or narrow window. */
+.upgrade {
+  --popover-line: 1.25rem;
+  --popover-control: 1.75rem;
+  --popover-gap: 0.5rem;
+  --popover-block: 1rem;
+  width: min(34rem, calc(100% - 2rem));
+  max-height: calc(100dvh - 2rem);
+  overflow-y: auto;
+  padding: 1.5rem;
+  color: var(--page-fg);
+  text-align: left;
+  overflow-wrap: anywhere;
+}
+
+.app[data-ink='dark'] .upgrade,
+:root[data-ink='dark'] .upgrade {
+  background: rgb(255 255 255 / 90%);
+}
+
+.upgrade h1 {
+  font-size: 1.5rem;
+}
+
+.upgrade p {
+  margin: 1rem 0;
+}
+
+.upgrade ul {
+  padding-inline-start: 1.25rem;
+}
+
+.upgrade li + li {
+  margin-top: 0.5rem;
+}
+
+.upgrade fieldset {
+  display: grid;
+  gap: 0.75rem;
+  min-width: 0;
+  margin: 1rem 0;
+  padding: 1rem;
+  border: 1px solid currentColor;
+  border-radius: 0.5rem;
+}
+
+.upgrade label {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+}
+
+.upgrade a {
+  color: inherit;
+}
+
+.upgrade button {
+  max-width: 100%;
+  margin: 0.25rem 0.5rem 0.25rem 0;
+}
+
+.upgrade .settings__row span {
+  flex: none;
+}
+
+.upgrade .settings__row input {
+  flex: 1;
+  min-width: 0;
+}
+
+/* It has the focus only when none of its controls does. */
+.upgrade:focus {
+  outline: none;
+}

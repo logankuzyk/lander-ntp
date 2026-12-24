@@ -1,6 +1,8 @@
 import { fireEvent, render, screen, waitFor, within } from '@testing-library/preact'
 import { vi } from 'vitest'
 
+import { renderWithBilling } from '@/test/renderWithBilling'
+
 import { account } from './account'
 import type { AccountState, Device } from './account'
 import { AccountSection } from './AccountSection'
@@ -191,3 +193,24 @@ describe('AccountSection', () => {
     expect(screen.getByText('Firefox on Windows, 6 days ago')).toBeTruthy()
   })
 })
+
+it.each(['signed-out', 'signed-in', 'pending-device'] as const)(
+  'keeps the existing %s markup with the Offer closed',
+  (status) => {
+    const state: AccountState =
+      status === 'signed-out' ? { notice: 'none', status } : { ...signedIn, devices, status }
+    const view = renderWithBilling(<AccountSection stateOverride={state} />)
+    expect(view.container.innerHTML).toMatchSnapshot()
+  },
+)
+it.each(['signed-out', 'signed-in'] as const)(
+  'offers Upgrade to %s only while the Offer is open',
+  (status) => {
+    const state: AccountState = status === 'signed-out' ? { notice: 'none', status } : signedIn
+    renderWithBilling(<AccountSection stateOverride={state} />, {
+      offer: true,
+      signedIn: status === 'signed-in',
+    })
+    expect(screen.getByRole('button', { name: 'Upgrade' })).toBeTruthy()
+  },
+)

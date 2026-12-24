@@ -1,4 +1,5 @@
-import { useEffect, useState } from 'preact/hooks'
+import { createContext } from 'preact'
+import { useContext, useEffect, useState } from 'preact/hooks'
 import { storage } from 'wxt/utils/storage'
 
 import { createBillingStorage } from '@/billing/storage'
@@ -406,12 +407,17 @@ export class AccountClient {
 
 export const account = new AccountClient()
 
+/** Fixtures provide account state without storage or requests. */
+export const AccountContext = createContext<AccountState | null>(null)
+
 /** Subscribe a Preact component to the current account state. */
 export function useAccount(): AccountState {
+  const fixture = useContext(AccountContext)
   const [state, setState] = useState(account.state)
   useEffect(() => {
+    if (fixture) return
     void account.initialize()
     return account.subscribe(setState)
-  }, [])
-  return state
+  }, [fixture])
+  return fixture ?? state
 }

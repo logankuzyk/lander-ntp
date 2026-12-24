@@ -2,6 +2,7 @@ import { once } from 'node:events'
 import type { Server as HttpServer } from 'node:http'
 import { createRequire } from 'node:module'
 import type { AddressInfo } from 'node:net'
+import { join } from 'node:path'
 import { DatabaseSync } from 'node:sqlite'
 import { afterEach, beforeEach, expect, vi } from 'vitest'
 
@@ -41,7 +42,7 @@ let addresses = 0
 export type Request = { method: string; path: string }
 
 // The server's own dependency, which this folder has none of.
-const { serve } = createRequire(new URL('../server/package.json', import.meta.url))(
+const { serve } = createRequire(join(import.meta.dirname, '../server/package.json'))(
   '@hono/node-server',
 ) as {
   serve: (options: { fetch: unknown; hostname: string; port: number }) => HttpServer
