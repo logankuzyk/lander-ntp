@@ -7,7 +7,8 @@ import { join } from 'node:path'
 import { DatabaseSync } from 'node:sqlite'
 import { describe, expect, it, vi } from 'vitest'
 
-import { fakePrices } from './config.js'
+import { createApp } from './app.js'
+import { fakePrices, type ServerConfig } from './config.js'
 import { startServer } from './main.js'
 import { Sweeps } from './sweeps.js'
 
@@ -238,6 +239,61 @@ describe('startServer', () => {
       process.emit('SIGTERM')
       server.closeAllConnections()
       await closed
+    }
+  })
+
+  it('spares both reviewers when it deletes unused accounts', async () => {
+    const db = new DatabaseSync(':memory:')
+    const config: ServerConfig = {
+      authSecret: 'a'.repeat(32),
+      databasePath: ':memory:',
+      nodeEnv: 'development',
+      port: 0,
+      reviewerCode: '123456',
+      reviewerEmail: 'reviewer@example.com',
+      reviewerPaidEmail: 'reviewer-paid@example.com',
+      serverUrl: 'http://localhost:3000',
+      trustAnyExtensionOrigin: false,
+      trustedExtensionIds: [],
+    }
+    const dumps: string[] = []
+    const objectStore = {
+      delete: async () => undefined,
+      get: async () => undefined,
+      list: async () => [],
+      put: async (key: string) => {
+        dumps.push(key)
+      },
+    }
+    // Makes the tables.
+    await createApp({
+      clock: { now: () => new Date() },
+      config,
+      db,
+      getClientAddress: () => undefined,
+      mailer: { send: async () => undefined },
+      objectStore,
+    })
+    for (const id of ['person', 'reviewer', 'reviewer-paid']) {
+      db.prepare(
+        `INSERT INTO user (id, name, email, emailVerified, createdAt, updatedAt)
+         VALUES (?, '', ?, 1, '2020-01-01', '2020-01-01')`,
+      ).run(id, `${id}@example.com`)
+    }
+    const info = vi.spyOn(console, 'info').mockImplementation(() => undefined)
+    const server = await startServer({ config, db, objectStore })
+    try {
+      await vi.waitFor(() => expect(dumps.at(-1)).toMatch(/^dumps\//))
+      expect(db.prepare('SELECT id FROM user ORDER BY id').all()).toEqual([
+        { id: 'reviewer' },
+        { id: 'reviewer-paid' },
+      ])
+    } finally {
+      const closed = once(server, 'close')
+      process.emit('SIGTERM')
+      server.closeAllConnections()
+      await closed
+      info.mockRestore()
     }
   })
 })

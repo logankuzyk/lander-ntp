@@ -5,6 +5,7 @@ import type { DatabaseSync } from 'node:sqlite'
 import type { ServerConfig } from './config.js'
 import { errorKind, StatusError } from './errors.js'
 import type { MailLimits } from './mailLimits.js'
+import { isReviewer } from './reviewers.js'
 
 export type MailMessage = { html: string; subject: string; text: string; to: string }
 
@@ -118,11 +119,10 @@ export async function createAuth(
       emailOTP({
         allowedAttempts: 3,
         expiresIn: 5 * 60,
-        generateOTP: ({ email }) =>
-          email.toLowerCase() === config.reviewerEmail ? config.reviewerCode : undefined,
+        generateOTP: ({ email }) => (isReviewer(config, email) ? config.reviewerCode : undefined),
         otpLength: 6,
         sendVerificationOTP: async ({ email, otp }) => {
-          if (email.toLowerCase() === config.reviewerEmail && config.reviewerCode) return
+          if (isReviewer(config, email)) return
           await mailLimits.send(email, () => sendSignInEmail(mailer, email, otp))
         },
         storeOTP: 'hashed',

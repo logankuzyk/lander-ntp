@@ -43,6 +43,7 @@ const environmentSchema = v.object({
     v.pipe(v.string(), v.regex(/^\d{6}$/, 'REVIEWER_CODE must be six digits')),
   ),
   REVIEWER_EMAIL: v.optional(v.pipe(v.string(), v.trim(), v.email())),
+  REVIEWER_PAID_EMAIL: v.optional(v.pipe(v.string(), v.trim(), v.email())),
   SELLING_ENABLED: choice(['false', 'true']),
   SERVER_URL: v.optional(v.pipe(v.string(), v.trim())),
   STRIPE_MODE: choice(['live', 'test']),
@@ -126,6 +127,8 @@ export type ServerConfig = {
   resendApiKey?: string
   reviewerCode?: string
   reviewerEmail?: string
+  /** The reviewer who has Lander Plus. The same code is for both. */
+  reviewerPaidEmail?: string
   serverUrl: string
   trustAnyExtensionOrigin: boolean
   trustedExtensionIds: string[]
@@ -282,6 +285,14 @@ export function loadConfig(
   if (Boolean(values.REVIEWER_EMAIL) !== Boolean(values.REVIEWER_CODE)) {
     throw new Error('REVIEWER_EMAIL and REVIEWER_CODE must be configured together')
   }
+  if (values.REVIEWER_PAID_EMAIL) {
+    if (!values.REVIEWER_EMAIL) {
+      throw new Error('REVIEWER_PAID_EMAIL needs REVIEWER_EMAIL and REVIEWER_CODE')
+    }
+    if (values.REVIEWER_PAID_EMAIL.toLowerCase() === values.REVIEWER_EMAIL.toLowerCase()) {
+      throw new Error('REVIEWER_PAID_EMAIL must be another address than REVIEWER_EMAIL')
+    }
+  }
   if (
     values.NODE_ENV === 'production' &&
     (!values.RESEND_API_KEY || !values.MAIL_FROM || !values.MAIL_REPLY_TO)
@@ -314,6 +325,7 @@ export function loadConfig(
     resendApiKey: values.RESEND_API_KEY,
     reviewerCode: values.REVIEWER_CODE,
     reviewerEmail: values.REVIEWER_EMAIL?.toLowerCase(),
+    reviewerPaidEmail: values.REVIEWER_PAID_EMAIL?.toLowerCase(),
     ...(values.R2_ACCOUNT_ID &&
     values.R2_BUCKET &&
     values.R2_ACCESS_KEY_ID &&

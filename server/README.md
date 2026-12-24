@@ -27,7 +27,8 @@ development values, so do not copy it as it is.
 - Required before launch, though the server starts without them: `R2_ACCOUNT_ID`, `R2_BUCKET`,
   `R2_ACCESS_KEY_ID` and `R2_SECRET_ACCESS_KEY`, all four together. Without them the dumps are only
   on the same volume as the database, and the VPS itself is backed up for one day.
-- Optional: `HEARTBEAT_URL`, `TRUSTED_EXTENSION_IDS`, and `REVIEWER_EMAIL` with `REVIEWER_CODE`.
+- Optional: `HEARTBEAT_URL`, `TRUSTED_EXTENSION_IDS`, and [the reviewers'](#the-reviewers-accounts)
+  `REVIEWER_EMAIL` with `REVIEWER_CODE`, and `REVIEWER_PAID_EMAIL`.
 - To sell Lander Plus: the names under [Selling](#selling).
 - Right by default in production: `SERVER_URL` (the server's own address,
   `https://lander.logankuzyk.com`) and `TRUST_PROXY_HEADER` (the header that holds the client
@@ -165,6 +166,27 @@ a subscription comes before a complimentary plan, then the later period end; of 
 end. A subscription that is not paid yet counts for nothing, and a refunded one stays ended. The
 entitlement goes by the rows and never by the time: a date that passes changes nothing until a write
 says so.
+
+### The reviewers' accounts
+
+The stores' reviewers cannot read our mail, so two addresses sign in with one fixed code,
+`REVIEWER_CODE`, and are sent no email. `REVIEWER_EMAIL` is a free account and `REVIEWER_PAID_EMAIL`
+one with Lander Plus. The second needs the other two names, and must be another address. With none set
+there are no such accounts.
+
+- Signing in marks the account as a preview account, and gives the paid one a complimentary plan, with
+  a note. Only what is missing is given, so signing in again changes nothing.
+- They never have to choose a device: when the account is full, its oldest device is signed out.
+- They are never deleted for being unused.
+
+When the server starts, it takes back the mark and the plan from accounts that the settings no longer
+name. A plan taken back is a Lapse. `by_setting` in `entitlement_grant` and `account_flag` says which
+ones the settings gave. What you [give by hand](#account-requests) stays, also at one of these
+addresses: it takes the place of what the settings gave. What you take away by hand from an address
+that is still named comes back when it next signs in.
+
+`reviewerKind` in [src/reviewers.ts](src/reviewers.ts) is the one place that says whether an address
+is a reviewer's.
 
 ### Selling
 
@@ -387,7 +409,7 @@ go on. One that a restart interrupts is done the next night. A new one is regist
 
 ### Accounts that are no longer used
 
-An account that no device has used for 12 months is deleted before the dump, and the reviewer's never.
+An account that no device has used for 12 months is deleted before the dump, and [a reviewer's](#the-reviewers-accounts) never.
 One that is paid for, by a complimentary plan too, or that has a subscription still open at Stripe is
 left alone. This job never asks Stripe, so it does the same without it. Once the reconcile
 has recorded that the subscription is closed, the account goes on a later night.

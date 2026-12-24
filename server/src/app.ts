@@ -15,6 +15,7 @@ import { MailLimits } from './mailLimits.js'
 import type { ObjectStore } from './objectStore.js'
 import { servePages } from './pages/pages.js'
 import { Portal } from './portal.js'
+import { giveToReviewer, isReviewer, reviewerKind, takeBackFromReviewers } from './reviewers.js'
 import { readMark, SettingsStore } from './settingsStore.js'
 import { StripeEvents } from './stripeEvents.js'
 import type { StripeGateway } from './stripeGateway.js'
@@ -49,21 +50,24 @@ export async function createApp(dependencies: AppDependencies) {
     deleted_at TEXT NOT NULL
   )`)
   const devicesRef: { value?: Devices } = {}
+  const entitlementsRef: { value?: Entitlements } = {}
   const mailLimits = new MailLimits(dependencies.clock)
   const auth = await createAuth({ ...dependencies, mailLimits }, async (session) => {
-    if (!devicesRef.value) throw new Error('Devices are not initialized')
+    if (!devicesRef.value || !entitlementsRef.value) {
+      throw new Error('Devices are not initialized')
+    }
     const user = db.prepare('SELECT email FROM user WHERE id = ?').get(session.userId) as
       { email: string } | undefined
-    devicesRef.value.admit(
-      session.userId,
-      session.id,
-      Boolean(
-        dependencies.config.reviewerCode &&
-        user?.email.toLowerCase() === dependencies.config.reviewerEmail,
-      ),
-    )
+    const reviewer = user && reviewerKind(dependencies.config, user.email)
+    // First, as the plan says how many devices there may be.
+    const isPlanGiven =
+      reviewer !== undefined && giveToReviewer(entitlementsRef.value, session.userId, reviewer)
+    devicesRef.value.admit(session.userId, session.id, reviewer !== undefined)
+    if (isPlanGiven) devicesRef.value.reconcile(session.userId)
   })
   const entitlements = new Entitlements(db, dependencies.clock)
+  entitlementsRef.value = entitlements
+  takeBackFromReviewers(entitlements, dependencies.config)
   const deviceLimit = (userId: string) => entitlements.capabilities(userId).devices
   const devices = new Devices(db, deviceLimit, dependencies.clock)
   devicesRef.value = devices
@@ -215,9 +219,7 @@ export async function createApp(dependencies: AppDependencies) {
       return context.json({ error: 'invalid' }, 422)
     }
 
-    const isReviewer =
-      email === dependencies.config.reviewerEmail && dependencies.config.reviewerCode
-    if (isReviewer) {
+    if (isReviewer(dependencies.config, email)) {
       await next()
       return
     }
