@@ -1,12 +1,15 @@
 import { pathToFileURL } from 'node:url'
 
-import { deleteAccount, exportAccount } from './accounts.js'
+import { endAccount } from './accountDeletion.js'
+import { exportAccount } from './accounts.js'
 import { publishDeletedIds } from './backups.js'
 import { loadConfig } from './config.js'
 import { openDatabase } from './database.js'
 import { Devices } from './devices.js'
 import { Entitlements } from './entitlements.js'
 import { createDirectoryObjectStore, createR2ObjectStore } from './objectStore.js'
+import { createStripeGateway, type StripeGateway } from './stripeGateway.js'
+import { Subscriptions } from './subscriptions.js'
 
 const commands = [
   'delete-account',
@@ -18,7 +21,7 @@ const commands = [
   'unmark-preview',
 ] as const
 
-export async function runAccountCommand(args: string[]): Promise<void> {
+export async function runAccountCommand(args: string[], gateway?: StripeGateway): Promise<void> {
   const [name, email, ...noteWords] = args
   const command = commands.find((candidate) => candidate === name)
   if (!command || !email) {
@@ -33,12 +36,26 @@ export async function runAccountCommand(args: string[]): Promise<void> {
       .get(email.toLowerCase()) as { id: string } | undefined
     if (!user) throw new Error('Account not found')
     const entitlements = new Entitlements(db)
+    const devices = new Devices(db, (id) => entitlements.capabilities(id).devices)
     switch (command) {
       case 'delete-account': {
         const objectStore = config.r2
           ? createR2ObjectStore(config.r2)
           : createDirectoryObjectStore(config.objectStoreDirectory ?? 'data/objects')
-        deleteAccount(db, user.id, new Date())
+        const clock = { now: () => new Date() }
+        const prices = config.billing?.prices
+        const stripe = gateway ?? createStripeGateway(config.billing)
+        const subscriptions =
+          prices && stripe
+            ? new Subscriptions({ clock, db, devices, entitlements, prices, stripe })
+            : undefined
+        const result = await endAccount({ clock, db, entitlements, subscriptions }, user.id)
+        if (result === 'billing_unavailable') {
+          throw new Error(
+            'Nothing was deleted: the account has a subscription that is not cancelled at Stripe. ' +
+              'The line above says why. Put that right, then run this again',
+          )
+        }
         await publishDeletedIds(db, objectStore, new Date())
         console.info('Account deleted')
         break
@@ -49,7 +66,7 @@ export async function runAccountCommand(args: string[]): Promise<void> {
       case 'grant-complimentary': {
         const isGiven = entitlements.grantComplimentary(user.id, noteWords.join(' ') || undefined)
         if (isGiven) {
-          new Devices(db, (id) => entitlements.capabilities(id).devices).reconcile(user.id)
+          devices.reconcile(user.id)
         }
         console.info(
           isGiven
@@ -89,5 +106,10 @@ export async function runAccountCommand(args: string[]): Promise<void> {
 }
 
 if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
-  await runAccountCommand(process.argv.slice(2))
+  try {
+    await runAccountCommand(process.argv.slice(2))
+  } catch (error) {
+    console.error(error instanceof Error ? error.message : 'Unknown error')
+    process.exitCode = 1
+  }
 }
