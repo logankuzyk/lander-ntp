@@ -7,7 +7,8 @@ import { DEFAULT_SETTINGS } from '@/settings/schema'
 import { mergeOnboarding, syncedItems } from './items'
 import { SYNC_LAYOUT } from './shapes/fixtures'
 
-const commitPulledItem = (name: string, value: unknown) => syncedItems.item(name)!.write(value)
+const commitPulledItem = async (name: string, value: unknown) =>
+  syncedItems.item(name)!.write(value, (await syncedItems.read())[name])
 
 describe('committing an item pulled from the account', () => {
   beforeEach(async () => {

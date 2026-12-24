@@ -546,9 +546,11 @@ describe('account', () => {
         lastSyncedAt: 5,
         refused: {},
         rev: 3,
+        seen: 3,
         v: 1,
       },
       'sync-choice': { email: 'person@example.com', state: 'complete', v: 1 },
+      'sync-edit:layout': { content: '{}', email: 'person@example.com', id: 'one' },
     }
     const signInAs = async (email: string) => {
       vi.stubGlobal(
@@ -561,7 +563,7 @@ describe('account', () => {
       )
       await expect(account.verify(email, '123456')).resolves.toMatchObject({ ok: true })
     }
-    const syncState = () => browser.storage.local.get(['sync', 'sync-choice'])
+    const syncState = () => browser.storage.local.get(Object.keys(SYNCED))
 
     beforeEach(() => browser.storage.local.set(SYNCED))
 

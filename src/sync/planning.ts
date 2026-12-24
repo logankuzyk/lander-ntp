@@ -1,4 +1,6 @@
+import type { Edit } from './edits'
 import type { SyncedItem, SyncedItems, SyncValues } from './items'
+import { content } from './shapes'
 
 export type SyncAction = 'ask' | 'download' | 'nothing' | 'upload'
 
@@ -10,22 +12,6 @@ const asRecord = (value: unknown): Record<string, unknown> =>
 const itemVersion = (value: unknown): number => {
   const version = asRecord(value).v
   return typeof version === 'number' && Number.isSafeInteger(version) ? version : 1
-}
-
-/** Stable JSON for comparing stored sync values, independent of object key insertion order. */
-export function canon(value: unknown): string {
-  if (Array.isArray(value)) return `[${value.map(canon).join(',')}]`
-  if (value && typeof value === 'object') {
-    const entries = Object.entries(value).sort(([left], [right]) => (left < right ? -1 : 1))
-    return `{${entries.map(([key, item]) => `${JSON.stringify(key)}:${canon(item)}`).join(',')}}`
-  }
-  return JSON.stringify(value) ?? 'undefined'
-}
-
-/** What a stored value says, to compare by: a missing `v` is version 1, so a `v` of 1 is left out. */
-export function content(value: unknown): string {
-  const { v, ...rest } = asRecord(value)
-  return canon(v === 1 ? rest : value)
 }
 
 export const contents = (values: SyncValues): Record<string, string> =>
@@ -41,6 +27,9 @@ export function planFirstSignIn(
   local: SyncValues,
   remote: SyncValues,
 ): SyncAction {
+  // By what the page draws of it, so that two ways to store one page raise no question.
+  const drawn = (values: SyncValues, name: string) =>
+    items.item(name)?.draws?.(values[name]) ?? content(values[name])
   const arranged = (values: SyncValues) =>
     Object.entries(values).some(([name, value]) => items.item(name)?.arranged?.(value))
   if (!arranged(local) && !arranged(remote)) return 'nothing'
@@ -48,39 +37,51 @@ export function planFirstSignIn(
   if (!arranged(remote)) return 'upload'
 
   return Object.keys({ ...local, ...remote }).some(
-    (name) => !items.item(name)?.merge && content(local[name]) !== content(remote[name]),
+    (name) => !items.item(name)?.merge && drawn(local, name) !== drawn(remote, name),
   )
     ? 'ask'
     : 'nothing'
 }
 
+/** Whether a value is an edit made here that the server may not have had, or a take-back of one. */
+export const isEdit = (value: unknown, known: string | undefined, edit: Edit | undefined) =>
+  edit !== undefined &&
+  edit.content === content(value) &&
+  (edit.content !== known || edit.replaced.length > 0)
+
 /**
  * What to write here of the account's items. `known` is the content each had on the server when it
- * was last seen there: an item that is still that has not changed there, and one that differs from
- * it here has an unsent change, which is the later save and stays. A higher version always wins, and
- * an item that merges takes what both sides have.
+ * was last seen there: an item that is still that has not changed there. One that differs from it
+ * here is a change the server may not have had, and stays until the server has been asked. A higher
+ * version always wins, and an item that merges takes what both sides have.
  */
 export function planPull(
   items: SyncedItems,
   local: SyncValues,
   remote: SyncValues,
   known: Record<string, string>,
+  edits: Record<string, Edit> = {},
 ): SyncValues {
   const pulled: SyncValues = {}
   for (const [name, value] of Object.entries(remote)) {
+    const item = items.item(name)
     const mine = local[name]
     const remoteVersion = itemVersion(value)
     const localVersion = mine === undefined ? remoteVersion : itemVersion(mine)
     if (remoteVersion < localVersion) continue
     const remoteChanged = content(value) !== known[name]
-    const localChanged = mine !== undefined && content(mine) !== known[name]
-    const merge = items.item(name)?.merge
-    if (merge && mine !== undefined) {
+    // What this version cannot read, it can never send: it is no change to keep the account's from.
+    const localChanged =
+      mine !== undefined &&
+      item?.sendable(mine) === true &&
+      (content(mine) !== known[name] || isEdit(mine, known[name], edits[name]))
+    if (item?.merge && mine !== undefined) {
       const mineIsLater = localChanged && remoteVersion === localVersion
-      const merged = mineIsLater ? merge(mine, value) : merge(value, mine)
+      const merged = mineIsLater ? item.merge(mine, value) : item.merge(value, mine)
       if (content(merged) !== content(mine)) pulled[name] = merged
       continue
     }
+    if (mine !== undefined && content(mine) === content(value)) continue
     if (remoteVersion > localVersion || (remoteChanged && !localChanged)) pulled[name] = value
   }
   return pulled
@@ -90,13 +91,11 @@ export function planPull(
 export function isUnsent(
   item: SyncedItem,
   value: unknown,
-  known: string | undefined,
-  refused: string | undefined,
+  { edit, known, refused }: { edit?: Edit; known?: string; refused?: string },
 ): boolean {
-  const mine = content(value)
-  if (!item.sendable(value) || mine === known || mine === refused || isBehind(value, known)) {
-    return false
-  }
+  if (!item.sendable(value) || isBehind(value, known) || content(value) === refused) return false
+  if (isEdit(value, known, edit)) return true
+  if (content(value) === known) return false
   // Settings as they come are no news to an account that has none, and differ by the browser's language.
   return known !== undefined || item.arranged?.(value) !== false
 }

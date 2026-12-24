@@ -115,6 +115,9 @@ export function App() {
   // Which page to keep is asked before anything else is: the welcome, the tour and the news wait.
   const { needsChoice } = useSyncStatus()
   useEffect(startSync, [])
+  const question = needsChoice && (
+    <FirstSignInChoice choose={(choice) => void syncClient.choose(choice)} />
+  )
   // Wait for the stored settings: the fallback is every-visit, which would move the photo on
   // in every new tab regardless of the setting.
   const photoBackground = background.loaded && displayKind(background.value) === 'photo'
@@ -244,8 +247,8 @@ export function App() {
               photo={photo}
             />
           )}
-          {/* In the news' place in the document. The settings can be open beside it. */}
-          {needsChoice && <FirstSignInChoice choose={(choice) => void syncClient.choose(choice)} />}
+          {/* In the news' place in the document, or in the settings while they are open. */}
+          {popover !== 'settings' && question}
           {/*
           News is before the Widgets and the Bottom bar in the document, so a keyboard comes to it
           first; it takes no focus when it appears. One about the settings sits at a fixed spot
@@ -358,6 +361,7 @@ export function App() {
               onPreviewColour={setPreviewColour}
               onSelectPhoto={selectPhoto}
               photos={availablePhotos}
+              question={question}
               readOnly={settingsReadOnly}
               saveOutcome={saveOutcome}
               settings={settings}

@@ -1,13 +1,25 @@
 import { useEffect, useState } from 'preact/hooks'
 
 import { account, type AccountClient, type Session } from '@/account/account'
-import type { ItemStorage } from '@/storage/guard'
+import { exclusively, type ItemStorage } from '@/storage/guard'
 
+import { contentHash, type Edit } from './edits'
 import { createSyncedItems, type SyncedItems, type SyncValues } from './items'
-import { content, contents, isBehind, isUnsent, planFirstSignIn, planPull } from './planning'
+import { contents, isBehind, isEdit, isUnsent, planFirstSignIn, planPull } from './planning'
+import { content } from './shapes'
 import { createSyncState, type SyncRecord } from './state'
 
 const READ_EVERY_MS = 30_000
+/** Changes are sent once there has been none for this long, so that typing is one send. */
+const SEND_AFTER_MS = 1000
+/**
+ * How long what this browser wrote has to stay in place before browser sync is taken to have it.
+ * Until then an older value from there can still replace it: Chrome lets the value it downloads win
+ * over a write it has not uploaded.
+ */
+const COMMITTED_AFTER_MS = 10 * 60_000
+/** How long after a first sign-in this browser's own page may still arrive by browser sync. */
+const LATE_ARRIVALS_MS = 60 * 60_000
 /** After a failure, while the tab stays open; the last one repeats. */
 const RETRY_MINUTES = [1, 2, 4, 8, 10]
 /** A request that hangs would keep the lock from every other tab. */
@@ -26,24 +38,43 @@ export type SyncStatus = {
 
 type SyncClientOptions = {
   account: AccountClient
+  items?: SyncedItems
   /** Runs one at a time across every tab of the browser. */
   lock?: <T>(run: () => Promise<T>) => Promise<T>
   now?: () => number
+  /**
+   * Calls `back` when the page is looked at again, or is back online, and `leave` when it is left.
+   * Returns what stops it.
+   */
+  page?: (on: { back: () => void; leave: () => void }) => () => void
+  sendAfterMs?: number
   storage?: ItemStorage
-  /** Calls back when the page is looked at again, or back online. Returns what stops it. */
-  wake?: (callback: () => void) => () => void
 }
 
 /** One run of the sync, as one account. */
 type Pass = {
   record: SyncRecord
-  /** Set when the browser would not store something, to be tried again. */
-  rejected: boolean
+  /** The items the browser would not store, to be tried again. None of them is sent meanwhile. */
+  rejected: Set<string>
   session: Session
   /** Whether the first sign-in to this account is behind us. */
   settled: boolean
   signal: AbortSignal
 }
+
+/** What is said of a value that is sent. Without any of it, it came by browser sync. */
+type Mark = {
+  dryRun?: boolean
+  edit?: Partial<Pick<Edit, 'base' | 'replaced'>> & Pick<Edit, 'id'>
+  /** The hash of the content it came over. */
+  over?: string
+}
+
+/**
+ * What became of a value: `old` when the account had it before and has gone on, `newer` when the
+ * account's is a newer version's, and `refused` when the server will not have it.
+ */
+type Sent = 'newer' | 'old' | 'refused' | 'sent'
 
 /** The account is signed out, or may not sync: the pass is over, and there is nothing to retry. */
 class Stopped extends Error {}
@@ -57,15 +88,15 @@ const webLock = <T>(run: () => Promise<T>): Promise<T> =>
   // Every browser Lander runs in has them; the test DOM has not.
   navigator.locks ? (navigator.locks.request('lander-sync', run) as Promise<T>) : run()
 
-const whenBack = (callback: () => void) => {
-  const onVisible = () => {
-    if (document.visibilityState === 'visible') callback()
-  }
-  document.addEventListener('visibilitychange', onVisible)
-  window.addEventListener('online', callback)
+const thisPage: NonNullable<SyncClientOptions['page']> = ({ back, leave }) => {
+  const onVisibility = () => (document.visibilityState === 'visible' ? back() : leave())
+  document.addEventListener('visibilitychange', onVisibility)
+  window.addEventListener('online', back)
+  window.addEventListener('pagehide', leave)
   return () => {
-    document.removeEventListener('visibilitychange', onVisible)
-    window.removeEventListener('online', callback)
+    document.removeEventListener('visibilitychange', onVisibility)
+    window.removeEventListener('online', back)
+    window.removeEventListener('pagehide', leave)
   }
 }
 
@@ -75,6 +106,11 @@ const whenBack = (callback: () => void) => {
  * across tabs too. A pass reads what changed on the server, if it is time to, writes that through
  * the items' guarded setters, and then sends what the server is not known to have. It compares
  * content, so nothing pulled is sent back, and a change nobody sent is found by the next pass.
+ *
+ * Browser sync carries the same items, late and in its own order, so a change here is one of two
+ * things. A person's edit was saved by the page, which `Edit` records, and is always sent. Any other
+ * is an arrival, and may be old: the server refuses it when the account has held it before, and then
+ * the account's own is taken here.
  */
 export class SyncClient {
   get status(): SyncStatus {
@@ -87,32 +123,38 @@ export class SyncClient {
   #listeners = new Set<(status: SyncStatus) => void>()
   #lock
   #now
+  #page
   /** Whether another pass is wanted, and whether it may read. */
   #queued = false
   #reads = false
   #retries = 0
   #retryTimer: ReturnType<typeof setTimeout> | undefined
   #running: Promise<void> | null = null
+  #sendAfterMs
+  #sendTimer: ReturnType<typeof setTimeout> | undefined
   #session: Session | null = null
+  #started = false
   #state
   #status = idle
   /** Counts the looks at the session and at the status: only the latest one's answer counts. */
   #turns = { session: 0, status: 0 }
-  #wake
 
   constructor({
     account: client,
+    storage,
+    items = createSyncedItems(storage),
     lock = webLock,
     now = () => Date.now(),
-    storage,
-    wake = whenBack,
+    page = thisPage,
+    sendAfterMs = SEND_AFTER_MS,
   }: SyncClientOptions) {
     this.#account = client
-    this.#items = createSyncedItems(storage)
+    this.#items = items
     this.#lock = lock
     this.#now = now
+    this.#page = page
+    this.#sendAfterMs = sendAfterMs
     this.#state = createSyncState(storage)
-    this.#wake = wake
   }
 
   /** Answers the question of the first sign-in, for every item at once. */
@@ -123,19 +165,31 @@ export class SyncClient {
 
   /** Follows whoever signs in on this page or in another tab. Returns what stops it. */
   start(): () => void {
+    this.#started = true
     const stops = [
       this.#account.watchSession(() => void this.#followSession()),
-      this.#items.watch(() => void this.#run()),
+      this.#items.onSave((name, saved, before) => this.#recordEdit(name, saved, before)),
+      this.#items.watch(() => this.#sendSoon()),
       this.#state.watch(() => void this.#showStatus()),
-      this.#wake(() => {
-        void this.#account.revokeStale()
-        void this.#run({ read: true })
+      this.#page({
+        back: () => {
+          void this.#account.revokeStale()
+          void this.#run({ read: true })
+        },
+        // The page may go before the answer comes. The next tab then finds what was not taken.
+        leave: () => {
+          if (this.#sendTimer !== undefined) void this.#run()
+        },
       }),
     ]
     void this.#account.revokeStale()
     void this.#followSession()
     return () => {
       for (const stop of stops) stop()
+      this.#started = false
+      this.#queued = false
+      this.#reads = false
+      this.#choice = undefined
       this.#turns.session += 1
       this.#turns.status += 1
       this.#changeSession(null)
@@ -154,6 +208,7 @@ export class SyncClient {
     this.#controller.abort()
     this.#controller = new AbortController()
     this.#clearRetry()
+    this.#clearSend()
   }
 
   /** Asked before every request and every write, as someone may have signed out since the last. */
@@ -168,6 +223,11 @@ export class SyncClient {
     this.#retries = 0
   }
 
+  #clearSend(): void {
+    clearTimeout(this.#sendTimer)
+    this.#sendTimer = undefined
+  }
+
   async #followSession(): Promise<void> {
     const turn = ++this.#turns.session
     const session = await this.#account.session()
@@ -177,13 +237,49 @@ export class SyncClient {
     if (session) void this.#run({ read: true })
   }
 
-  #isUnsent({ record }: Pass, name: string, value: unknown): boolean {
+  /** Whether both sides hold the same, apart from what the account is not to have. */
+  async #hasAgreed({ record }: Pass): Promise<boolean> {
+    return Object.entries(await this.#items.read()).every(([name, value]) => {
+      const item = this.#items.item(name)
+      const known = record.known[name]
+      return (
+        content(value) === known ||
+        !item?.sendable(value) ||
+        record.notKept?.includes(name) ||
+        (known === undefined && item.arranged?.(value) === false)
+      )
+    })
+  }
+
+  #isUnsent({ record }: Pass, name: string, value: unknown, edit?: Edit): boolean {
     const item = this.#items.item(name)
     return (
       item !== undefined &&
       value !== undefined &&
-      isUnsent(item, value, record.known[name], record.refused[name])
+      isUnsent(item, value, { edit, known: record.known[name], refused: record.refused[name] })
     )
+  }
+
+  /** An item as it is stored, with the edit recorded for it: read together, as a save writes them. */
+  #look(name: string, email: string) {
+    return exclusively(`sync:${name}`, async () => ({
+      edit: await this.#state.edits.get(name, email),
+      value: (await this.#items.read())[name],
+    }))
+  }
+
+  /** Notes what this browser wrote so long ago, and still has, that browser sync has it by now. */
+  async #noteCommitted(pass: Pass): Promise<void> {
+    const local = await this.#items.read()
+    const { known, uncommitted = {} } = pass.record
+    const now = this.#now()
+    const committed = Object.entries(uncommitted).filter(
+      ([name, at]) =>
+        at !== undefined && now - at >= COMMITTED_AFTER_MS && content(local[name]) === known[name],
+    )
+    if (committed.length === 0) return
+    const gone = Object.fromEntries(committed.map(([name]) => [name, undefined]))
+    await this.#save(pass, { uncommitted: { ...uncommitted, ...gone } })
   }
 
   async #pass(read: boolean, choice: FirstSignInChoiceValue | undefined): Promise<void> {
@@ -202,73 +298,145 @@ export class SyncClient {
     const { known, rev } = pass.record
     // An older value has come back over a newer one, which an unchanged answer would leave.
     const stale = Object.entries(local).some(([name, value]) => isBehind(value, known[name]))
-    await this.#save(pass, { checkedAt: this.#now() })
+    // A first sign-in is settled by both sides as they are.
+    const isFull = rev === undefined || stale || !pass.settled
+    await this.#save(pass, { checkedAt: this.#now(), hasAnswered: false })
     const response = await this.#request(
       pass,
       '/v1/sync',
-      rev === undefined || stale ? {} : { headers: { 'if-none-match': `"${rev}"` } },
+      isFull ? {} : { headers: { 'if-none-match': `"${rev}"` } },
     )
-    if (response.status === 304) return
+    if (response.status === 304) return this.#save(pass, { hasAnswered: true, seen: rev })
     const snapshot: unknown = response.ok ? await response.json() : null
     if (!isRecord(snapshot) || !isRecord(snapshot.items) || typeof snapshot.rev !== 'number') {
       throw new Error('The account could not be read')
     }
+    await this.#save(pass, { hasAnswered: true, seen: snapshot.rev })
     const remote: SyncValues = {}
     for (const [name, item] of Object.entries(snapshot.items)) {
       if (this.#items.item(name) && isRecord(item)) remote[name] = item.value
     }
     if (!pass.settled && !(await this.#settle(pass, remote, choice))) return
 
-    for (const [name, value] of Object.entries(remote)) {
-      // Planned one at a time, against what is stored as it is written.
-      const plan = planPull(
-        this.#items,
-        await this.#items.read(),
-        { [name]: value },
-        pass.record.known,
-      )
-      if (name in plan) {
-        const result = await this.#write(pass, name, plan[name])
-        if (result === 'rejected') pass.rejected = true
-        // What is here is still the older one, and must not look like a change to send.
-        if (result !== 'saved') continue
-      }
-      await this.#save(pass, { known: { ...pass.record.known, [name]: content(value) } })
-    }
+    for (const [name, value] of Object.entries(remote)) await this.#pullItem(pass, name, value)
     await this.#save(pass, {
       known: Object.fromEntries(
         Object.entries(pass.record.known).filter(([name]) => name in remote),
       ),
       // Read again in full when something is still to be stored.
-      rev: pass.rejected ? undefined : snapshot.rev,
+      rev: pass.rejected.size > 0 ? undefined : snapshot.rev,
     })
+  }
+
+  async #pullItem(pass: Pass, name: string, value: unknown): Promise<void> {
+    const { email } = pass.session
+    const { known, refused, uncommitted } = pass.record
+    // Planned from what is stored now, and planned again when that is no longer what is replaced.
+    for (;;) {
+      const { edit, value: mine } = await this.#look(name, email)
+      const local = mine === undefined ? {} : { [name]: mine }
+      const edits = edit ? { [name]: edit } : {}
+      const plan = planPull(this.#items, local, { [name]: value }, known, edits)
+      if (!(name in plan)) {
+        if (content(value) === known[name]) return
+        // The same is here already and this browser did not write it: it came by browser sync.
+        const hasArrived = content(mine) === content(value) && !edit
+        return this.#save(pass, {
+          known: { ...known, [name]: content(value) },
+          uncommitted: { ...uncommitted, [name]: hasArrived ? undefined : this.#now() },
+        })
+      }
+      const result = await this.#write(pass, name, plan[name], mine)
+      if (result === 'changed') continue
+      // What is here is still the older one, and must not look like a change to send.
+      if (result === 'rejected') pass.rejected.add(name)
+      if (result !== 'saved') return
+      if (edit) await this.#state.edits.drop(name, edit)
+      return this.#save(pass, {
+        known: { ...known, [name]: content(value) },
+        refused: { ...refused, [name]: undefined },
+        uncommitted: { ...uncommitted, [name]: this.#now() },
+      })
+    }
   }
 
   /**
    * Sends what the account has not had. An item that merges goes only on top of what was just read,
-   * so nothing the account gained is lost. Says whether it has something newer, to be read.
+   * so nothing the account gained is lost. Says whether the account's own is to be taken for one,
+   * and whether anything was sent.
    */
-  async #push(pass: Pass, hasRead: boolean): Promise<{ newer: boolean; sent: boolean }> {
-    const outcome = { newer: false, sent: false }
+  async #push(pass: Pass, hasRead: boolean): Promise<{ pulls: boolean; sent: boolean }> {
+    const outcome = { pulls: false, sent: false }
+    const { email } = pass.session
     for (const name of Object.keys(await this.#items.read())) {
-      const value = (await this.#items.read())[name]
-      if (!this.#isUnsent(pass, name, value)) continue
-      if (!hasRead && this.#items.item(name)?.merge) continue
-      const result = await this.#send(pass, name, value)
-      if (result === 'newer') outcome.newer = true
+      const { edit: recorded, value } = await this.#look(name, email)
+      const item = this.#items.item(name)
+      const known = pass.record.known[name]
+      const edit = isEdit(value, known, recorded) ? recorded : undefined
+      if (!this.#isUnsent(pass, name, value, edit)) {
+        if (recorded && content(value) === known) await this.#state.edits.drop(name, recorded)
+        continue
+      }
+      if (pass.rejected.has(name) || (item?.merge && !hasRead)) continue
+
+      const { tookAt } = pass.record
+      const isEarly = tookAt !== undefined && this.#now() - tookAt < LATE_ARRIVALS_MS
+      let result: Sent
+      if (edit) {
+        const { base, id, replaced } = edit
+        result = await this.#send(pass, name, value, { edit: { base, id, replaced } })
+        if (result === 'sent' || result === 'old') await this.#state.edits.drop(name, edit)
+      } else if (item?.merge) {
+        result = await this.#send(pass, name, value)
+      } else if (isEarly) {
+        // This may be the page this browser had, come after the account's was taken in its place.
+        result = item?.arranged?.(value)
+          ? await this.#send(pass, name, value, { dryRun: true })
+          : 'old'
+        if (result === 'sent') {
+          await this.#check(pass)
+          await this.#state.saveChoice(email, 'needs-choice')
+          pass.settled = false
+          return outcome
+        }
+      } else {
+        // It came over the very content the account holds, and so after it.
+        const isLater = known !== undefined && pass.record.uncommitted?.[name] === undefined
+        const over = isLater ? await contentHash(known) : undefined
+        result = await this.#send(pass, name, value, { over })
+      }
+      if (result === 'old') {
+        // As if this were what both sides had last: the account's is then the change to take.
+        await this.#save(pass, {
+          known: { ...pass.record.known, [name]: content(value) },
+          rev: undefined,
+        })
+      }
       if (result === 'sent') outcome.sent = true
+      else if (result !== 'refused') outcome.pulls = true
     }
     return outcome
   }
 
+  /** Records a save of the page's own as an edit, while someone is signed in. */
+  async #recordEdit(name: string, saved: unknown, before: unknown): Promise<void> {
+    const session = await this.#account.session()
+    if (!session) return
+    const { email } = session
+    const { known, seen } = (await this.#state.read(email)).record
+    const now = this.#now()
+    await this.#state.edits.record(name, { before, email, known: known[name], now, saved, seen })
+  }
+
   async #request(pass: Pass, path: string, init: RequestInit = {}): Promise<Response> {
     await this.#check(pass)
+    const bounded = () => AbortSignal.any([pass.signal, AbortSignal.timeout(REQUEST_TIMEOUT_MS)])
     const response = await this.#account.send(pass.session.token, path, {
       ...init,
-      signal: AbortSignal.any([pass.signal, AbortSignal.timeout(REQUEST_TIMEOUT_MS)]),
+      signal: bounded(),
     })
     // The device is pending, or no longer: the account client finds out which.
-    if (response.status === 403) await this.#account.refresh()
+    if (response.status === 403) await this.#account.refresh(bounded())
     if (response.status === 401 || response.status === 403) throw new Stopped()
     if (response.status >= 500 || response.status === 408 || response.status === 429) {
       throw new Error(`The server answered ${response.status}`)
@@ -289,6 +457,8 @@ export class SyncClient {
 
   /** Runs a pass. While one is running, what asks for more is answered by one pass after it. */
   #run({ read = false } = {}): Promise<void> {
+    if (!this.#started) return Promise.resolve()
+    this.#clearSend()
     this.#queued = true
     this.#reads ||= read
     this.#running ??= this.#runQueued()
@@ -312,22 +482,41 @@ export class SyncClient {
     await this.#state.saveRecord(pass.record)
   }
 
-  async #send(pass: Pass, name: string, value: unknown): Promise<'newer' | 'refused' | 'sent'> {
+  async #send(pass: Pass, name: string, value: unknown, mark: Mark = {}): Promise<Sent> {
     const response = await this.#request(pass, `/v1/sync/${name}`, {
-      body: JSON.stringify({ value }),
+      body: JSON.stringify({ value, ...mark }),
       method: 'PUT',
     })
-    const sent = content(value)
+    const { known, notKept = [], refused, uncommitted } = pass.record
+    const answer: unknown = await response.json().catch(() => null)
+    const { error, rev } = isRecord(answer) ? answer : {}
     if (response.ok) {
-      await this.#save(pass, {
-        known: { ...pass.record.known, [name]: sent },
-        refused: { ...pass.record.refused, [name]: undefined },
-      })
+      if (!mark.dryRun) {
+        await this.#save(pass, {
+          known: { ...known, [name]: content(value) },
+          notKept: notKept.filter((other) => other !== name),
+          refused: { ...refused, [name]: undefined },
+          ...(typeof rev === 'number' && { seen: rev }),
+          // What came by browser sync is there already.
+          uncommitted: { ...uncommitted, [name]: mark.edit && this.#now() },
+        })
+      }
       return 'sent'
     }
+    if (error === 'already_taken' || error === 'held_before') return 'old'
     // Too large, not valid, or older than the account's: the same again would be refused again.
-    await this.#save(pass, { refused: { ...pass.record.refused, [name]: sent } })
+    await this.#save(pass, {
+      notKept: response.status === 404 ? [...notKept, name] : notKept,
+      refused: { ...refused, [name]: content(value) },
+    })
     return response.status === 409 ? 'newer' : 'refused'
+  }
+
+  /** Sends once the changes have stopped for a moment. */
+  #sendSoon(): void {
+    if (!this.#session) return
+    this.#clearSend()
+    this.#sendTimer = setTimeout(() => void this.#run(), this.#sendAfterMs)
   }
 
   #setStatus(change: Partial<SyncStatus>): void {
@@ -359,19 +548,42 @@ export class SyncClient {
       action = choice === 'account' ? 'download' : 'upload'
     }
     const [kept, other] = action === 'download' ? [remote, local] : [local, remote]
+    const givesWay = { ...other }
     // What only the other side has goes too: what the kept page draws without it takes its place.
     for (const [name, value] of Object.entries(other)) {
       const item = this.#items.item(name)
       if (kept[name] !== undefined || !item?.arranged?.(value)) continue
       if (action === 'download') {
-        const result = await this.#write(pass, name, null)
-        if (result === 'rejected') throw new Error(`The browser would not store ${name}`)
+        const result = await this.#write(pass, name, null, value)
+        if (result === 'changed' || result === 'rejected') {
+          throw new Error(`The browser did not store ${name}`)
+        }
       } else {
         const drawn = await item.drawn?.()
-        if ((await this.#send(pass, name, drawn)) === 'sent') remote[name] = drawn
+        const edit = { base: pass.record.seen, id: crypto.randomUUID() }
+        if ((await this.#send(pass, name, drawn, { edit })) === 'sent')
+          remote[name] = givesWay[name] = drawn
+        // Nothing here can replace a newer version's, so that is taken after all.
+        else delete givesWay[name]
       }
     }
-    await this.#save(pass, { known: contents(other) })
+    // The page that was kept by a choice is a person's; the page that gave way is nobody's any more.
+    const { edits } = this.#state
+    const now = this.#now()
+    for (const [name, saved] of Object.entries(local)) {
+      if (this.#items.item(name)?.merge) continue
+      const edit = await edits.get(name, email)
+      if (action === 'download' && edit) await edits.drop(name, edit)
+      if (action === 'upload' && choice) {
+        await edits.keep(name, { email, now, saved, seen: pass.record.seen })
+      }
+    }
+    const { tookAt } = pass.record
+    await this.#save(pass, {
+      known: contents(givesWay),
+      tookAt: choice === 'browser' ? undefined : action === 'download' && !choice ? now : tookAt,
+      uncommitted: Object.fromEntries(Object.keys(other).map((name) => [name, now])),
+    })
     await this.#state.saveChoice(email, 'complete')
     pass.settled = true
     return true
@@ -399,12 +611,12 @@ export class SyncClient {
     const stored = await this.#state.read(session.email)
     const pass: Pass = {
       record: stored.record,
-      rejected: false,
+      rejected: new Set(),
       session,
       settled: stored.choice === 'complete',
       signal,
     }
-    const { checkedAt = 0, lastSyncedAt = 0 } = pass.record
+    const { checkedAt = 0, hasAnswered = true } = pass.record
     const elapsed = this.#now() - checkedAt
     // Below 0 when the clock was moved back.
     const isDue = elapsed < 0 || elapsed >= READ_EVERY_MS
@@ -414,7 +626,7 @@ export class SyncClient {
       ([name, value]) => this.#items.item(name)?.merge && this.#isUnsent(pass, name, value),
     )
     const pulls = pass.settled
-      ? (read && isDue) || (merges && lastSyncedAt >= checkedAt)
+      ? (read && isDue) || (merges && hasAnswered)
       : choice !== undefined || (read && isDue)
     if (!pass.settled && !pulls) return
 
@@ -422,19 +634,23 @@ export class SyncClient {
       if (!pass.settled) this.#setStatus({ syncing: true })
       if (pulls) await this.#pull(pass, choice)
       if (!pass.settled) return
-      const { newer, sent } = await this.#push(pass, pulls)
-      if (newer) await this.#pull(pass)
-      if (pass.rejected) return this.#retryLater()
-      if (pulls || newer) this.#clearRetry()
-      if (pulls || newer || sent) await this.#save(pass, { lastSyncedAt: this.#now() })
+      await this.#noteCommitted(pass)
+      const pushed = await this.#push(pass, pulls)
+      if (!pass.settled) return
+      if (pushed.pulls) await this.#pull(pass)
+      if (pass.rejected.size > 0) return this.#retryLater()
+      if (pulls || pushed.pulls) this.#clearRetry()
+      if ((pulls || pushed.pulls || pushed.sent) && (await this.#hasAgreed(pass))) {
+        await this.#save(pass, { lastSyncedAt: this.#now() })
+      }
     } finally {
       this.#setStatus({ syncing: false })
     }
   }
 
-  async #write(pass: Pass, name: string, value: unknown) {
+  async #write(pass: Pass, name: string, value: unknown, from: unknown) {
     await this.#check(pass)
-    return this.#items.item(name)!.write(value)
+    return this.#items.item(name)!.write(value, from)
   }
 }
 

@@ -11,7 +11,7 @@ import { Devices } from './devices.js'
 import { errorKind } from './errors.js'
 import { MailLimits } from './mailLimits.js'
 import type { ObjectStore } from './objectStore.js'
-import { SettingsStore } from './settingsStore.js'
+import { readMark, SettingsStore } from './settingsStore.js'
 import { pruneExpiredSyncWrites } from './syncWriteLimit.js'
 
 const maximumBodyBytes = 16 * 1024
@@ -272,7 +272,9 @@ export async function createApp(dependencies: AppDependencies) {
     if (typeof body !== 'object' || body === null || !('value' in body)) {
       return context.json({ error: 'invalid' }, 422)
     }
-    const result = settings.put(context.get('userId'), context.req.param('item'), body.value)
+    const mark = readMark(body)
+    if (!mark) return context.json({ error: 'invalid' }, 422)
+    const result = settings.put(context.get('userId'), context.req.param('item'), body.value, mark)
     if (result === 'unknown_item') return context.json({ error: result }, 404)
     if (result === 'too_large') return context.json({ error: result }, 413)
     if (result === 'invalid') return context.json({ error: result }, 422)
@@ -281,6 +283,9 @@ export async function createApp(dependencies: AppDependencies) {
         context.req.param('item') as 'layout' | 'onboarding' | 'settings'
       ]?.v
       return context.json({ error: result, storedV }, 409)
+    }
+    if (result === 'already_taken' || result === 'held_before') {
+      return context.json({ error: result }, 409)
     }
     return context.json({ changed: result.changed, rev: result.rev })
   })

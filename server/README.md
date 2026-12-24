@@ -54,6 +54,41 @@ Of Better Auth's routes only the three the extension calls are served: asking fo
 signing in with it, and signing out. The limits of five emails an hour to one address and ninety a
 day in all are applied where mail is sent, so they hold for any route added later.
 
+### The sync contract
+
+Browser sync carries the same items as the account, late and in its own order, so a device can send
+a value that is old. The server is what can tell, as every device sends to it.
+
+`GET /v1/sync` answers `{rev, items: {<item>: {v, value}}}`, or 304 when `If-None-Match` holds the
+current `rev`. `PUT /v1/sync/:item` takes `{value}` and one of these beside it:
+
+- `edit: {id, base?, replaced?}`: a person made this change on that device. `id` is the same however
+  often it is sent. `base` is the last `rev` the device had heard of when it was made. `replaced`
+  has the hashes, 50 at most, of contents that were on the device for a moment and never sent.
+- Nothing: the value is an arrival, which came to the device by browser sync. `over` is the hash of
+  the content it came over, when that had long been in place there.
+- `dryRun: true`: answer as if, and change nothing.
+
+A hash is the SHA-256, in hex, of `content(value)` in `src/sync/shapes/content.ts`.
+
+| Answer                               | When                                                                                                                        |
+| ------------------------------------ | --------------------------------------------------------------------------------------------------------------------------- |
+| 200 `{changed, rev}`                 | Taken, or (`changed: false`) the account holds the same already                                                             |
+| 409 `{error: 'held_before'}`         | An arrival the account has held before, or that an edit replaced. It is taken all the same when `over` is what it holds now |
+| 409 `{error: 'already_taken'}`       | An edit whose `id` was taken, or whose content came as another device's arrival after `base`, and the account has moved on  |
+| 409 `{error: 'older_version'}`       | The account's is of a higher `v`; `storedV` says which                                                                      |
+| 404, 413, 422 with an `error`        | An item this server does not keep, one over 8,192 bytes, and a value or a mark it cannot read                               |
+| 401 `signed_out`, 403 `device_limit` | No session, and a device that waits for a place                                                                             |
+
+After `held_before` and `already_taken` the device takes the account's value. An edit is taken even
+if its content was held before, as a person may go back to an old page. Onboarding merges on the
+device, so it is always taken.
+
+For each account and item the server keeps the hashes of the last 50 contents it held and of 50 more
+that edits replaced, and the last 500 edit ids: never a content. They go with the account, and the
+export leaves them out. The two tables are added at start to a database that has none, and an older
+server works on beside them.
+
 ### Deploy
 
 [ops/stand-up.sh](ops/stand-up.sh) guides the owner through all of the first deploy, from DNS to

@@ -47,7 +47,7 @@ export function createOnboardingItem(store: ItemStorage = storage) {
     getValue: async (): Promise<Onboarding | null> =>
       (await stored.read()).value ?? current(await pending.getValue()),
     /** Account pulls use the guard directly so a refusal is reported to the sync client. */
-    setRemoteValue: (value: unknown): Promise<void> => stored.writeRaw(value),
+    setRemoteValue: stored.writeRaw,
     setValue: async (value: Onboarding | null): Promise<void> => {
       try {
         await stored.write(value)

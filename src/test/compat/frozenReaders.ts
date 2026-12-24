@@ -53,6 +53,27 @@ export async function readFrozenSync(): Promise<Record<string, unknown> | null> 
   return value as Record<string, unknown>
 }
 
+/** Read the record of an edit that was not sent yet using the frozen record shape. */
+export async function readFrozenEdit(name: string): Promise<Record<string, unknown> | null> {
+  const key = `sync-edit:${name}`
+  const value: unknown = (await browser.storage.local.get(key))[key]
+  if (
+    typeof value !== 'object' ||
+    value === null ||
+    !('content' in value) ||
+    typeof value.content !== 'string' ||
+    !('email' in value) ||
+    typeof value.email !== 'string' ||
+    !('id' in value) ||
+    typeof value.id !== 'string' ||
+    !('replaced' in value) ||
+    !Array.isArray(value.replaced)
+  ) {
+    return null
+  }
+  return value as Record<string, unknown>
+}
+
 /** Read Settings with the frozen synced shape. */
 export async function readFrozenSettings(): Promise<Record<string, unknown> | null> {
   const value: unknown = (await browser.storage.sync.get('settings')).settings

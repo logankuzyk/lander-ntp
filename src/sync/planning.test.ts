@@ -2,8 +2,13 @@ import { describe, expect, it } from 'vitest'
 
 import { DEFAULT_SETTINGS } from '@/settings/schema'
 
+import type { Edit } from './edits'
 import { syncedItems } from './items'
-import { canon, content, contents, isUnsent, planFirstSignIn, planPull } from './planning'
+import { contents, isUnsent, planFirstSignIn, planPull } from './planning'
+import { canon, content } from './shapes'
+
+const DIM_OFF = { ...DEFAULT_SETTINGS, dim: false }
+const font = (name: string) => ({ ...DEFAULT_SETTINGS, font: name })
 
 const firstSignIn = (local: Record<string, unknown>, remote: Record<string, unknown>) =>
   planFirstSignIn(syncedItems, local, remote)
@@ -27,7 +32,7 @@ describe('canon and content', () => {
 
 describe('planFirstSignIn', () => {
   it('takes this browser’s settings when the account has no copy', () => {
-    expect(firstSignIn({ settings: { clock: { enabled: true }, v: 1 } }, {})).toBe('upload')
+    expect(firstSignIn({ settings: DIM_OFF }, {})).toBe('upload')
   })
 
   it('recognizes a stored Layout as arranged', () => {
@@ -35,7 +40,7 @@ describe('planFirstSignIn', () => {
   })
 
   it('downloads an arranged account copy when this browser has nothing arranged', () => {
-    expect(firstSignIn({}, { settings: { dim: false } })).toBe('download')
+    expect(firstSignIn({}, { settings: DIM_OFF })).toBe('download')
   })
 
   it('treats v0.2.3 default settings as unarranged when their version is absent', () => {
@@ -51,17 +56,17 @@ describe('planFirstSignIn', () => {
 
   it('never counts onboarding as arranged, and never asks about it', () => {
     const onboarding = { dismissed: ['weather'], welcomed: true }
-    expect(firstSignIn({ onboarding }, { settings: { dim: false } })).toBe('download')
+    expect(firstSignIn({ onboarding }, { settings: DIM_OFF })).toBe('download')
     expect(
       firstSignIn(
-        { onboarding, settings: { dim: false } },
-        { onboarding: { dismissed: [], welcomed: false }, settings: { dim: false } },
+        { onboarding, settings: DIM_OFF },
+        { onboarding: { dismissed: [], welcomed: false }, settings: DIM_OFF },
       ),
     ).toBe('nothing')
   })
 
   it('asks when both sides are arranged and differ in any item', () => {
-    expect(firstSignIn({ settings: { dim: false } }, { layout: { v: 2, widgets: [] } })).toBe('ask')
+    expect(firstSignIn({ settings: DIM_OFF }, { layout: { v: 2, widgets: [] } })).toBe('ask')
   })
 })
 
@@ -78,7 +83,7 @@ describe('planPull', () => {
 
   it('leaves out a remote change to an item that changed here too', () => {
     expect(
-      pull({ settings: { font: 'mine' } }, { settings: { font: 'theirs' } }, { settings: {} }),
+      pull({ settings: font('mine') }, { settings: font('theirs') }, { settings: font('old') }),
     ).toEqual({})
   })
 
@@ -171,13 +176,77 @@ describe('planPull', () => {
     (v) => {
       expect(
         pull(
-          { settings: { value: 'local edit' } },
-          { settings: { v, value: 'server' } },
-          { settings: { value: 'last synced' } },
+          { settings: font('local edit') },
+          { settings: { ...font('server'), v } },
+          { settings: font('last synced') },
         ),
       ).toEqual({})
     },
   )
+})
+
+describe('what cannot be read, and what is drawn the same', () => {
+  /** As 0.1.1 stored them, which this version draws as the defaults. */
+  const flat = { favouriteSites: [], frequency: 'daily' }
+  const withoutWeather = Object.fromEntries(
+    Object.entries(DEFAULT_SETTINGS).filter(([key]) => key !== 'weather'),
+  )
+
+  it.each([
+    ['settings of 0.1.1', flat],
+    ['settings with no weather', withoutWeather],
+  ])('raises no question for %s, which are drawn as the defaults', (_name, settings) => {
+    const layout = { v: 2, widgets: [] }
+    expect(firstSignIn({ settings }, {})).toBe('nothing')
+    expect(firstSignIn({ settings }, { layout, settings: DIM_OFF })).toBe('download')
+    expect(firstSignIn({ layout, settings }, { layout, settings: DEFAULT_SETTINGS })).toBe(
+      'nothing',
+    )
+    expect(firstSignIn({ layout, settings }, { layout })).toBe('nothing')
+    expect(firstSignIn({ layout, settings }, { layout, settings: DIM_OFF })).toBe('ask')
+  })
+
+  it('takes the account’s in place of settings that can never be sent', () => {
+    expect(pull({ settings: flat }, { settings: DIM_OFF }, {})).toEqual({ settings: DIM_OFF })
+    expect(pull({ settings: flat }, { settings: DIM_OFF }, { settings: DEFAULT_SETTINGS })).toEqual(
+      { settings: DIM_OFF },
+    )
+  })
+})
+
+describe('an edit', () => {
+  const settings = syncedItems.item('settings')!
+  const edit = (value: unknown, replaced: string[] = []): Edit => ({
+    at: 0,
+    content: content(value),
+    email: 'person@example.com',
+    id: 'edit',
+    replaced,
+    v: 1,
+  })
+
+  it('stays when it goes back to what was last known, if something was saved in between', () => {
+    const local = { settings: DEFAULT_SETTINGS }
+    const remote = { settings: DIM_OFF }
+    const plan = (replaced: string[]) =>
+      planPull(syncedItems, local, remote, contents(local), {
+        settings: edit(DEFAULT_SETTINGS, replaced),
+      })
+    expect(plan(['hash'])).toEqual({})
+    expect(plan([])).toEqual(remote)
+  })
+
+  it('is sent for the same reason, and says nothing of another value', () => {
+    const known = content(DEFAULT_SETTINGS)
+    const back = edit(DEFAULT_SETTINGS, ['hash'])
+    expect(isUnsent(settings, DEFAULT_SETTINGS, { edit: back, known })).toBe(true)
+    expect(isUnsent(settings, DEFAULT_SETTINGS, { edit: edit(DEFAULT_SETTINGS), known })).toBe(
+      false,
+    )
+    expect(isUnsent(settings, DEFAULT_SETTINGS, { edit: edit(DIM_OFF, ['hash']), known })).toBe(
+      false,
+    )
+  })
 })
 
 describe('isUnsent', () => {
@@ -185,22 +254,32 @@ describe('isUnsent', () => {
   const changed = { ...DEFAULT_SETTINGS, dim: false }
 
   it('is true for content the account is not known to hold', () => {
-    expect(isUnsent(settings, changed, content(DEFAULT_SETTINGS), undefined)).toBe(true)
-    expect(isUnsent(settings, changed, undefined, undefined)).toBe(true)
+    expect(
+      isUnsent(settings, changed, { known: content(DEFAULT_SETTINGS), refused: undefined }),
+    ).toBe(true)
+    expect(isUnsent(settings, changed, { known: undefined, refused: undefined })).toBe(true)
   })
 
   it('is false for what the account holds, or refused', () => {
-    expect(isUnsent(settings, changed, content(changed), undefined)).toBe(false)
-    expect(isUnsent(settings, changed, undefined, content(changed))).toBe(false)
+    expect(isUnsent(settings, changed, { known: content(changed), refused: undefined })).toBe(false)
+    expect(isUnsent(settings, changed, { known: undefined, refused: content(changed) })).toBe(false)
   })
 
   it('is false for the defaults when the account has no settings, and true to go back to them', () => {
-    expect(isUnsent(settings, DEFAULT_SETTINGS, undefined, undefined)).toBe(false)
-    expect(isUnsent(settings, DEFAULT_SETTINGS, content(changed), undefined)).toBe(true)
+    expect(isUnsent(settings, DEFAULT_SETTINGS, { known: undefined, refused: undefined })).toBe(
+      false,
+    )
+    expect(
+      isUnsent(settings, DEFAULT_SETTINGS, { known: content(changed), refused: undefined }),
+    ).toBe(true)
   })
 
   it('is false for a newer version than is known here, and for one older than the account’s', () => {
-    expect(isUnsent(settings, { ...changed, v: 2 }, undefined, undefined)).toBe(false)
-    expect(isUnsent(settings, changed, content({ ...changed, v: 2 }), undefined)).toBe(false)
+    expect(isUnsent(settings, { ...changed, v: 2 }, { known: undefined, refused: undefined })).toBe(
+      false,
+    )
+    expect(
+      isUnsent(settings, changed, { known: content({ ...changed, v: 2 }), refused: undefined }),
+    ).toBe(false)
   })
 })

@@ -134,6 +134,8 @@ describe('the question of a first sign-in', () => {
 
     expect(await screen.findByText('Sync is paused until you choose a page.')).toBeTruthy()
     expect(screen.getAllByRole('region', { name: 'Choose which page to keep' })).toHaveLength(1)
+    // The panel places it, as there may be no room beside it.
+    expect(question()?.parentElement).toBe(screen.getByRole('dialog', { name: 'Settings' }))
     // A press on it is not a press outside the panel.
     fireEvent.pointerDown(screen.getByText('This choice covers every setting and the Layout.'))
     expect(screen.getByRole('dialog', { name: 'Settings' })).toBeTruthy()

@@ -31,12 +31,13 @@ export function createLayoutItem(store?: ItemStorage) {
     fallback: null as Layout | null,
     getValue: async (): Promise<Layout | null> => (await guarded.read()).value,
     key: guarded.key,
+    onSave: guarded.onSave,
     /** The Layout, and whether a newer version wrote it, which makes it read-only. */
     read: guarded.read,
     /** Remove an account Layout only while the stored item is readable by this version. */
     removeValue: guarded.remove,
     /** Store a Layout pulled from an account without restamping its version or dropping unknown data. */
-    setRemoteValue: (value: unknown): Promise<void> => guarded.writeRaw(value),
+    setRemoteValue: guarded.writeRaw,
     /**
      * Throws a `NewerVersionError`, writing nothing, when the stored Layout is newer or cannot be
      * read.

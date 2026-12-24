@@ -50,6 +50,7 @@ import { writeOptions } from '@/widgetSystem/options'
 import { asV023, saveLikeV023 } from './compat'
 import {
   readFrozenAccount,
+  readFrozenEdit,
   readFrozenLayout,
   readFrozenOnboarding,
   readFrozenSettings,
@@ -264,6 +265,26 @@ const syncWrites: { assert: () => Promise<void>; commit: () => Promise<void>; na
       stop()
     },
     name: 'local:sync from an item the server refuses',
+  },
+  {
+    assert: async () => {
+      expect(await readFrozenSettings()).toMatchObject({ font: 'geist', v: 1 })
+      expect(await readFrozenEdit('settings')).toMatchObject({
+        content: contents(await syncedItems.read()).settings,
+        email: EMAIL,
+        id: expect.any(String),
+        replaced: [expect.stringMatching(/^[0-9a-f]{64}$/)],
+      })
+    },
+    commit: async () => {
+      await pullFromAccount({ settings: DEFAULT_SETTINGS })
+      vi.stubGlobal('fetch', () => Promise.reject(new TypeError('Failed to fetch')))
+      const stop = startSync()
+      await settingsItem.setValue({ ...DEFAULT_SETTINGS, dim: false })
+      await settingsItem.setValue({ ...DEFAULT_SETTINGS, font: 'geist' })
+      stop()
+    },
+    name: 'local:sync-edit from saves of the page that were not sent yet',
   },
 ]
 

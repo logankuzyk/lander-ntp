@@ -3,6 +3,8 @@ import * as v from 'valibot'
 import { FREQUENCIES } from '../../photos/rotation'
 import { WEATHER_FIELDS } from '../../settings/weatherFields'
 
+export { canon, content } from './content'
+
 const SettingsSchema = v.looseObject({
   clock: v.object({
     enabled: v.boolean(),
@@ -84,18 +86,22 @@ export const syncedShapes = {
   layout: {
     check: (value: unknown): ShapeCheck => check(LayoutSchema, value, ITEM_VERSIONS.layout),
     key: 'layout',
+    merges: false,
     schema: LayoutSchema,
     version: ITEM_VERSIONS.layout,
   },
   onboarding: {
     check: (value: unknown): ShapeCheck => check(OnboardingSchema, value, ITEM_VERSIONS.onboarding),
     key: 'onboarding',
+    // It only gains, from every device, so there is no old copy of it to turn away.
+    merges: true,
     schema: OnboardingSchema,
     version: ITEM_VERSIONS.onboarding,
   },
   settings: {
     check: (value: unknown): ShapeCheck => check(SettingsSchema, value, ITEM_VERSIONS.settings),
     key: 'settings',
+    merges: false,
     schema: SettingsSchema,
     version: ITEM_VERSIONS.settings,
   },

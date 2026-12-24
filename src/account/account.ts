@@ -112,8 +112,11 @@ export class AccountClient {
     await this.refresh()
   }
 
-  /** Loads the stored account from the server, which says whether this device is pending. */
-  async refresh(): Promise<void> {
+  /**
+   * Loads the stored account from the server, which says whether this device is pending. A caller
+   * that gives up with `signal` changes nothing.
+   */
+  async refresh(signal?: AbortSignal): Promise<void> {
     const stored = await this.#item.getValue()
     if (stored && !(await signInConsented())) {
       if (stored.token) {
@@ -127,7 +130,8 @@ export class AccountClient {
       if (this.#state.notice !== 'signed-out-elsewhere') this.#setState(signedOut())
       return
     }
-    const state = await this.#load(stored.token, stored.email)
+    const state = await this.#load(stored.token, stored.email, signal)
+    if (signal?.aborted) return
     // Signed out while it loaded: that answer is about nobody.
     if (state && (await this.#item.getValue())?.token === stored.token) this.#setState(state)
   }
@@ -301,8 +305,8 @@ export class AccountClient {
    * The state of a token's account, or null when the server no longer takes the token. When the
    * server cannot say, it stays as it was, or is signed in as `email`: only a 401 signs out.
    */
-  async #load(token: string, email: string): Promise<AccountState | null> {
-    const result = await this.#request('/v1/me', { token })
+  async #load(token: string, email: string, signal?: AbortSignal): Promise<AccountState | null> {
+    const result = await this.#request('/v1/me', { signal, token })
     if (!result.ok && result.error === 'signed-out') return null
     const me = (result.ok && result.value ? result.value : {}) as {
       email?: unknown
@@ -316,7 +320,7 @@ export class AccountClient {
     const actualEmail = typeof me.email === 'string' ? me.email : email
     this.#pendingToken = me.pending ? token : null
     if (!me.pending) return { email: actualEmail, notice: 'none', status: 'signed-in' }
-    const listed = await this.#request('/v1/devices', { token })
+    const listed = await this.#request('/v1/devices', { signal, token })
     const { devices } = (listed.ok && listed.value ? listed.value : {}) as { devices?: unknown }
     return {
       devices: Array.isArray(devices) ? (devices as Device[]) : [],

@@ -1,3 +1,4 @@
+import { createHash } from 'node:crypto'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { browser } from 'wxt/browser'
 import { fakeBrowser } from 'wxt/testing/fake-browser'
@@ -10,7 +11,12 @@ import { settingsItem } from '@/settings/storage'
 import { fakeAccountServer } from '@/test/accountServer'
 
 import { SyncClient } from './client'
+import { contentHash, type Edit } from './edits'
+import { syncedItems } from './items'
+import { contents } from './planning'
+import { content } from './shapes'
 import { SYNC_LAYOUT } from './shapes/fixtures'
+import type { SyncRecord } from './state'
 
 const EMAIL = 'person@example.com'
 const SECOND = 1000
@@ -33,31 +39,38 @@ const lock = <T>(run: () => Promise<T>): Promise<T> => {
 }
 
 /** Lets every request and write that needs no waiting for finish. */
-const settle = () => vi.advanceTimersByTimeAsync(1)
+const flush = () => vi.advanceTimersByTimeAsync(1)
+/** Waits until a change has been left alone for long enough to be sent, and is. */
+const settle = () => vi.advanceTimersByTimeAsync(1001)
 
 /** Opens a new tab of this browser: its own account and sync clients over the browser's storage. */
-async function openTab() {
-  let wake = () => {}
+async function openTab(options: Partial<ConstructorParameters<typeof SyncClient>[0]> = {}) {
+  let page = { back: () => {}, leave: () => {} }
   const account = new AccountClient({ fetch: (...args) => server.fetch(...args) })
   const sync = new SyncClient({
+    ...options,
     account,
     lock,
-    wake: (callback) => {
-      wake = callback
+    page: (on) => {
+      page = on
       return () => {
-        wake = () => {}
+        page = { back: () => {}, leave: () => {} }
       }
     },
   })
   const stop = sync.start()
   tabs.push({ stop })
-  await settle()
+  await flush()
   return {
     account,
     /** Comes back into view. */
     comeBack: async () => {
-      wake()
-      await settle()
+      page.back()
+      await flush()
+    },
+    leave: async () => {
+      page.leave()
+      await flush()
     },
     stop,
     sync,
@@ -96,6 +109,15 @@ const up = () => {
 
 beforeEach(() => {
   vi.useFakeTimers()
+  // The browser's works on another thread, which the fake timers do not wait for.
+  vi.spyOn(crypto.subtle, 'digest').mockImplementation(
+    async (_name, data) =>
+      Uint8Array.from(
+        createHash('sha256')
+          .update(data as Uint8Array)
+          .digest(),
+      ).buffer,
+  )
   vi.setSystemTime(new Date('2026-12-23T12:00:00Z'))
   server = fakeAccountServer()
   tabs = []
@@ -581,13 +603,442 @@ describe('changes made while apart', () => {
     expect(server.items.onboarding?.value).toEqual(ends.onboarding)
   })
 
-  it('sends the page again to an account that lost it', async () => {
+  it('sends the page again to an account that was made again', async () => {
     const { comeBack } = await syncedTab()
-    const lost: string = 'layout'
-    delete server.items[lost]
-    server.rev += 1
+    server = fakeAccountServer()
     await comeBack()
     expect(server.items.layout?.value).toEqual(SYNC_LAYOUT)
+  })
+})
+
+describe('edits and arrivals', () => {
+  /** The latest body sent for an item, with what it says of the value. */
+  const lastPut = (name = 'settings') => puts(name).at(-1)?.body as Record<string, unknown>
+  const edits = async (name = 'settings') =>
+    (await fakeBrowser.storage.local.get(`sync-edit:${name}`))[`sync-edit:${name}`] as
+      Edit | undefined
+  const font = (name: string) => ({ ...DEFAULT_SETTINGS, font: name }) as typeof DEFAULT_SETTINGS
+  /** What a person does on the page. */
+  const edit = (name: string) => settingsItem.setValue(font(name))
+  /** What browser sync brings. */
+  const arrive = (name: string) => save({ settings: font(name) })
+  const stored = async () => ((await synced()).settings as { font: string }).font
+  const held = () => (server.items.settings?.value as { font: string }).font
+  const settled = (name = 'first') => syncedTab({ settings: font(name) })
+  const elsewhere = (name: string) => server.put('settings', font(name))
+
+  it('sends a save of the page as an edit, with an id that goes once it is taken', async () => {
+    await settled()
+    await edit('mine')
+    const { base, content: said, id } = (await edits())!
+    expect(said).toBe(content(font('mine')))
+    await settle()
+    expect(lastPut()).toEqual({ edit: { base, id, replaced: [] }, value: font('mine') })
+    expect(base).toBe(1)
+    expect(await edits()).toBeUndefined()
+  })
+
+  it('sends what came by browser sync as an arrival, and records nothing of a pull', async () => {
+    const { comeBack } = await settled()
+    await arrive('sibling')
+    await settle()
+    expect(lastPut()).not.toHaveProperty('edit')
+    expect(held()).toBe('sibling')
+
+    elsewhere('apart')
+    await vi.advanceTimersByTimeAsync(MINUTE)
+    await comeBack()
+    expect(await stored()).toBe('apart')
+    expect(await edits()).toBeUndefined()
+  })
+
+  it('keeps one id through a failure, a retry, a closed tab and another tab', async () => {
+    const { stop } = await settled()
+    server.answer = ({ method }) =>
+      method === 'PUT' ? new Response(null, { status: 503 }) : undefined
+    await edit('mine')
+    await settle()
+    await vi.advanceTimersByTimeAsync(MINUTE)
+    stop()
+    await openTab()
+    const ids = puts('settings').map(({ body }) => (body as { edit: Edit }).edit.id)
+    expect(ids.length).toBeGreaterThanOrEqual(3)
+    expect(new Set(ids)).toEqual(new Set([(await edits())!.id]))
+  })
+
+  it('takes the account’s when an edit it already sent was taken and gone past', async () => {
+    const { stop } = await settled()
+    server.answer = (request) => {
+      if (request.method !== 'PUT') return undefined
+      // Taken, but the answer is lost.
+      up()
+      return server
+        .fetch('https://server.test/v1/sync/settings', {
+          body: JSON.stringify(request.body),
+          method: 'PUT',
+        })
+        .then(() => Promise.reject(new TypeError('Failed to fetch')))
+    }
+    await edit('mine')
+    await settle()
+    expect(held()).toBe('mine')
+    stop()
+    elsewhere('later')
+
+    await openTab()
+    expect(held()).toBe('later')
+    expect(await stored()).toBe('later')
+    expect(await edits()).toBeUndefined()
+  })
+
+  it('takes the account’s in place of an arrival the account has held before', async () => {
+    const { stop } = await settled()
+    stop()
+    elsewhere('second')
+    elsewhere('third')
+    await arrive('second')
+    await openTab()
+    expect(held()).toBe('third')
+    expect(await stored()).toBe('third')
+  })
+
+  it('sends an edit back to a page the account has held before', async () => {
+    await settled()
+    await edit('second')
+    await settle()
+    await edit('first')
+    await settle()
+    expect(held()).toBe('first')
+  })
+
+  it('names what an edit replaced before it was sent, going back to the start included', async () => {
+    await settled()
+    await edit('m')
+    await edit('mi')
+    await edit('first')
+    await settle()
+    const hashes = await Promise.all(['m', 'mi'].map((name) => contentHash(content(font(name)))))
+    expect(puts('settings')).toHaveLength(1)
+    expect((lastPut().edit as Edit).replaced).toEqual(hashes)
+
+    // As another browser would send it, had browser sync taken it there.
+    await arrive('mi')
+    await settle()
+    expect(held()).toBe('first')
+    expect(await stored()).toBe('first')
+  })
+
+  it('refuses what comes over a value just pulled, as browser sync may not have that yet', async () => {
+    const { comeBack } = await settled()
+    elsewhere('second')
+    await comeBack()
+    expect(await stored()).toBe('second')
+    await arrive('first')
+    await settle()
+    expect(held()).toBe('second')
+    expect(await stored()).toBe('second')
+  })
+
+  it('takes a sibling’s return to an old page, once the last one has long been in place', async () => {
+    const { comeBack } = await settled()
+    await edit('second')
+    await settle()
+    await vi.advanceTimersByTimeAsync(11 * MINUTE)
+    await comeBack()
+    await arrive('first')
+    await settle()
+    expect(held()).toBe('first')
+    expect(await stored()).toBe('first')
+  })
+
+  it('takes a sibling’s quick there and back, which both came by browser sync', async () => {
+    await settled()
+    await arrive('second')
+    await settle()
+    await arrive('first')
+    await settle()
+    expect(held()).toBe('first')
+  })
+
+  it('does not take a return to an old page over a change made apart', async () => {
+    const { comeBack } = await settled()
+    await edit('second')
+    await settle()
+    await vi.advanceTimersByTimeAsync(11 * MINUTE)
+    await comeBack()
+    elsewhere('apart')
+    await arrive('first')
+    await settle()
+    expect(held()).toBe('apart')
+    expect(await stored()).toBe('apart')
+  })
+
+  it('does not count a pulled value as in place when it was gone before anyone looked', async () => {
+    const { comeBack, stop } = await settled()
+    elsewhere('second')
+    await comeBack()
+    stop()
+    await arrive('first')
+    await vi.advanceTimersByTimeAsync(20 * MINUTE)
+    await openTab()
+    expect(held()).toBe('second')
+    expect(await stored()).toBe('second')
+  })
+
+  it('waits for a save to be recorded before it looks at the item', async () => {
+    const { comeBack } = await settled()
+    elsewhere('second')
+    await comeBack()
+    await vi.advanceTimersByTimeAsync(MINUTE)
+    let record = () => {}
+    vi.mocked(crypto.subtle.digest).mockImplementationOnce(
+      () =>
+        new Promise((resolve) => {
+          record = () => resolve(new ArrayBuffer(32))
+        }),
+    )
+    const saved = edit('first')
+    await flush()
+    await comeBack()
+    record()
+    await saved
+    await settle()
+    expect(held()).toBe('first')
+    expect(await stored()).toBe('first')
+  })
+
+  it('keeps this browser’s page by choice even if the account has held it before', async () => {
+    elsewhere('mine')
+    elsewhere('theirs')
+    await arrive('mine')
+    await signIn()
+    const { sync } = await openTab()
+    await sync.choose('browser')
+    await flush()
+    expect(held()).toBe('mine')
+  })
+
+  it('gives up its edits when the account’s page is chosen', async () => {
+    elsewhere('theirs')
+    await arrive('mine')
+    await signIn()
+    const { sync } = await openTab()
+    await edit('m')
+    await edit('my')
+    await sync.choose('account')
+    await flush()
+    expect(await stored()).toBe('theirs')
+    expect(held()).toBe('theirs')
+    expect(await edits()).toBeUndefined()
+  })
+
+  it('does not bring back at a first sign-in what the account was changed from', async () => {
+    server.put('settings', DIM_OFF)
+    server.put('settings', DEFAULT_SETTINGS)
+    await save({ settings: DIM_OFF })
+    await signIn()
+    await openTab()
+    expect(server.items.settings?.value).toEqual(DEFAULT_SETTINGS)
+    expect((await synced()).settings).toEqual(DEFAULT_SETTINGS)
+  })
+
+  it('forgets an edit that browser sync has replaced, once both sides agree', async () => {
+    await settled()
+    down()
+    await edit('mine')
+    await arrive('sibling')
+    up()
+    await settle()
+    await settle()
+    await save({ layout: SYNC_LAYOUT })
+    await settle()
+    expect(held()).toBe('sibling')
+    expect(await edits()).toBeUndefined()
+  })
+
+  describe('in the hour after a first sign-in that took the account’s page', () => {
+    const takeAccounts = async () => {
+      server.put('settings', font('old'))
+      server.put('settings', font('account'))
+      await signIn()
+      const tab = await openTab()
+      expect(await stored()).toBe('account')
+      return tab
+    }
+
+    it('asks when this browser’s own page arrives after all, and sends nothing', async () => {
+      const { sync } = await takeAccounts()
+      await arrive('late')
+      await settle()
+      expect(sync.status.needsChoice).toBe(true)
+      expect(held()).toBe('account')
+      expect(await stored()).toBe('late')
+
+      await sync.choose('browser')
+      expect(held()).toBe('late')
+      expect(sync.status.needsChoice).toBe(false)
+      // The page is theirs now, and what comes after is a change like any other.
+      await arrive('later')
+      await settle()
+      expect(held()).toBe('later')
+    })
+
+    it('goes back to the account’s when that is chosen, and may ask again', async () => {
+      const { sync } = await takeAccounts()
+      await arrive('late')
+      await settle()
+      await sync.choose('account')
+      await flush()
+      expect(await stored()).toBe('account')
+      await save({ layout: SYNC_LAYOUT })
+      await settle()
+      expect(sync.status.needsChoice).toBe(true)
+    })
+
+    it('takes the account’s without a question over settings as they come, or an old page', async () => {
+      const { sync } = await takeAccounts()
+      for (const late of [DEFAULT_SETTINGS, font('old')]) {
+        await save({ settings: late })
+        await settle()
+        expect(await stored()).toBe('account')
+      }
+      expect(sync.status.needsChoice).toBe(false)
+      expect(held()).toBe('account')
+    })
+
+    it('sends an edit, and an arrival once the hour is over', async () => {
+      const { sync } = await takeAccounts()
+      await edit('mine')
+      await settle()
+      expect(held()).toBe('mine')
+      await vi.advanceTimersByTimeAsync(60 * MINUTE)
+      await arrive('late')
+      await settle()
+      expect(sync.status.needsChoice).toBe(false)
+      expect(held()).toBe('late')
+    })
+  })
+})
+
+describe('writing what was pulled', () => {
+  /** The items, with something that happens just before the first write of a pull. */
+  const before = (happens: () => Promise<unknown>) => {
+    let isDone = false
+    return {
+      ...syncedItems,
+      item: (name: string) => {
+        const item = syncedItems.item(name)
+        return (
+          item && {
+            ...item,
+            write: async (value: unknown, from: unknown) => {
+              if (!isDone) {
+                isDone = true
+                await happens()
+              }
+              return item.write(value, from)
+            },
+          }
+        )
+      },
+    }
+  }
+
+  it('leaves an edit made between the plan and the write, and sends it', async () => {
+    const { stop } = await syncedTab({ settings: DEFAULT_SETTINGS })
+    stop()
+    server.put('settings', DIM_OFF)
+    const mine = { ...DEFAULT_SETTINGS, font: 'geist' } as const
+    await openTab({ items: before(() => settingsItem.setValue(mine)) })
+    expect((await synced()).settings).toEqual(mine)
+    await settle()
+    expect(server.items.settings?.value).toEqual(mine)
+  })
+
+  it('merges onboarding again when an id was added between the plan and the write', async () => {
+    const seen = (...dismissed: string[]) => ({ dismissed, welcomed: true })
+    const { stop } = await syncedTab({ onboarding: seen('a') })
+    stop()
+    server.put('onboarding', seen('a', 'there'))
+    await openTab({ items: before(() => save({ onboarding: seen('a', 'here') })) })
+    await settle()
+    const { onboarding } = (await synced()) as { onboarding: ReturnType<typeof seen> }
+    expect([...onboarding.dismissed].sort()).toEqual(['a', 'here', 'there'])
+    expect(server.items.onboarding?.value).toEqual(onboarding)
+  })
+
+  it('holds onboarding back while the browser will not store what was merged', async () => {
+    const seen = (...dismissed: string[]) => ({ dismissed, welcomed: true })
+    const { comeBack } = await syncedTab({ onboarding: seen() })
+    await save({ onboarding: seen('here') })
+    server.put('onboarding', seen('there'))
+    const set = vi.spyOn(fakeBrowser.storage.sync, 'set').mockRejectedValue(new Error('quota'))
+    await comeBack()
+    await settle()
+    expect(puts()).toEqual([])
+    expect(server.items.onboarding?.value).toEqual(seen('there'))
+
+    set.mockRestore()
+    await vi.advanceTimersByTimeAsync(MINUTE)
+    expect(server.items.onboarding?.value).toEqual(seen('here', 'there'))
+    expect((await synced()).onboarding).toEqual(seen('here', 'there'))
+  })
+})
+
+describe('when it sends', () => {
+  const type = (count: number) => save({ layout: { ...SYNC_LAYOUT, typed: count } })
+
+  it('waits for a second without a change, so typing is one send', async () => {
+    await syncedTab()
+    for (let count = 1; count <= 12; count += 1) {
+      await type(count)
+      await vi.advanceTimersByTimeAsync(300)
+    }
+    expect(puts()).toEqual([])
+    await settle()
+    expect(sent('layout')).toEqual([{ ...SYNC_LAYOUT, typed: 12 }])
+  })
+
+  it('sends at once when the page is left, and only if something waits', async () => {
+    const { leave } = await syncedTab()
+    await leave()
+    expect(server.requests).toEqual([])
+    await type(1)
+    await leave()
+    expect(sent('layout')).toEqual([{ ...SYNC_LAYOUT, typed: 1 }])
+    await settle()
+    expect(puts()).toHaveLength(1)
+  })
+})
+
+describe('when it last synced', () => {
+  it.each([413, 422])('does not move while an item is refused with a %i', async (status) => {
+    const { comeBack, sync } = await syncedTab()
+    const { lastSyncedAt } = sync.status
+    server.answer = ({ method }) => (method === 'PUT' ? new Response(null, { status }) : undefined)
+    await save({ layout: OTHER_LAYOUT })
+    await settle()
+    await vi.advanceTimersByTimeAsync(MINUTE)
+    await comeBack()
+    expect(sync.status.lastSyncedAt).toBe(lastSyncedAt)
+
+    up()
+    await save({ layout: { ...OTHER_LAYOUT, widgets: [] } })
+    await settle()
+    expect(sync.status.lastSyncedAt).toBeGreaterThan(lastSyncedAt!)
+  })
+
+  it('moves when all that differs is what the account does not keep, or may not have', async () => {
+    const { comeBack, sync } = await syncedTab()
+    const { lastSyncedAt } = sync.status
+    server.answer = ({ path }) =>
+      path === '/v1/sync/settings' ? new Response(null, { status: 404 }) : undefined
+    await save({ layout: { v: 3, widgets: [] }, settings: DIM_OFF })
+    await settle()
+    await vi.advanceTimersByTimeAsync(MINUTE)
+    await comeBack()
+    expect(sync.status.lastSyncedAt).toBeGreaterThan(lastSyncedAt!)
+    expect(puts('settings')).toHaveLength(1)
   })
 })
 
@@ -640,8 +1091,54 @@ describe('versions', () => {
 
       expect((await synced()).layout).toEqual(newer)
       expect(server.items.layout?.value).toEqual(OTHER_LAYOUT)
+      expect(puts()).toEqual([])
     },
   )
+
+  it('takes a newer Layout even when this browser’s page is kept, and leaves nothing pending', async () => {
+    const newer = { future: true, v: 3, widgets: [] }
+    await save({ layout: SYNC_LAYOUT, settings: DIM_OFF })
+    server.put('layout', newer)
+    await signIn()
+    const { sync } = await openTab()
+    await sync.choose('browser')
+    await flush()
+
+    expect(await synced()).toEqual({ layout: newer, settings: DIM_OFF })
+    expect(await layoutItem.read()).toMatchObject({ newer: true })
+    expect(puts('layout')).toEqual([])
+    expect(server.items.settings?.value).toEqual(DIM_OFF)
+    expect(sync.status).toMatchObject({ lastSyncedAt: expect.any(Number), needsChoice: false })
+    const local = await fakeBrowser.storage.local.get(null)
+    expect(Object.keys(local).sort()).toEqual(['account', 'sync', 'sync-choice'])
+    expect(local.sync).toMatchObject({ known: contents({ layout: newer, settings: DIM_OFF }) })
+    expect((local.sync as SyncRecord).refused.layout).toBeUndefined()
+  })
+
+  it('takes a newer Layout when the page that is kept has none of its own', async () => {
+    const newer = { future: true, v: 3, widgets: [] }
+    await save({ settings: DIM_OFF })
+    server.put('layout', newer)
+    await signIn()
+    const { sync } = await openTab()
+    await sync.choose('browser')
+    await flush()
+    expect(await synced()).toEqual({ layout: newer, settings: DIM_OFF })
+    expect(server.items.layout?.value).toEqual(newer)
+    expect(sync.status.lastSyncedAt).not.toBeNull()
+    const { sync: record } = await fakeBrowser.storage.local.get('sync')
+    expect((record as SyncRecord).refused.layout).toBeUndefined()
+  })
+
+  it('takes the account’s in place of settings of 0.1.1, which it can never send', async () => {
+    const { comeBack } = await syncedTab({ settings: DEFAULT_SETTINGS })
+    await save({ settings: { favouriteSites: [], frequency: 'daily' } })
+    await settle()
+    expect(puts()).toEqual([])
+    server.put('settings', DIM_OFF)
+    await comeBack()
+    expect((await synced()).settings).toEqual(DIM_OFF)
+  })
 
   it('takes the account’s item when it turns out to be newer than the one being sent', async () => {
     await syncedTab()
@@ -906,6 +1403,101 @@ describe('stopping', () => {
     expect(vi.getTimerCount()).toBe(0)
     up()
     expect(await provoke(tab)).toEqual([])
+  })
+
+  it('starts no pass that was waiting when the page stopped it', async () => {
+    const tab = await syncedTab()
+    let release = () => {}
+    server.answer = () =>
+      new Promise((resolve) => {
+        release = () => resolve(undefined)
+      })
+    await tab.comeBack()
+    await save({ layout: OTHER_LAYOUT })
+    await vi.advanceTimersByTimeAsync(MINUTE)
+    void tab.comeBack()
+    tab.stop()
+    up()
+    release()
+    server.requests.length = 0
+    await vi.advanceTimersByTimeAsync(60 * MINUTE)
+    expect(server.requests).toEqual([])
+    expect(vi.getTimerCount()).toBe(0)
+
+    await tab.sync.choose('account')
+    expect(server.requests).toEqual([])
+    tabs.push({ stop: tab.sync.start() })
+    await flush()
+    expect(sent('layout')).toEqual([OTHER_LAYOUT])
+  })
+
+  it('writes nothing once the page has stopped it, though the account is the same', async () => {
+    const tab = await syncedTab({ settings: DEFAULT_SETTINGS })
+    server.put('settings', DIM_OFF)
+    const { fetch } = server
+    server.fetch = async (input, init) => {
+      const response = await fetch(input, { ...init, signal: undefined })
+      tab.stop()
+      return response
+    }
+    await tab.comeBack()
+    expect(gets()).toHaveLength(1)
+    expect(await synced()).toEqual({ settings: DEFAULT_SETTINGS })
+  })
+
+  it('makes no request when signed out just before it', async () => {
+    const tab = await syncedTab()
+    const { set } = fakeBrowser.storage.local
+    vi.spyOn(fakeBrowser.storage.local, 'set').mockImplementation(async (items) => {
+      await set(items)
+      if ('sync' in items) await signOut()
+    })
+    await tab.comeBack()
+    expect(server.requests).toEqual([])
+  })
+
+  it('gives up asking whether the device is pending, and lets the next tab go on', async () => {
+    const tab = await syncedTab()
+    const other = await openTab()
+    await vi.advanceTimersByTimeAsync(MINUTE)
+    const timeout = new AbortController()
+    const real = AbortSignal.timeout.bind(AbortSignal)
+    vi.spyOn(AbortSignal, 'timeout')
+      .mockImplementationOnce(real)
+      .mockReturnValueOnce(timeout.signal)
+    server.answer = ({ path }) =>
+      path === '/v1/sync'
+        ? new Response(null, { status: 403 })
+        : path === '/v1/me'
+          ? new Promise(() => {})
+          : undefined
+    await tab.comeBack()
+    expect(server.of('GET', '/v1/me')).toHaveLength(1)
+    await save({ layout: OTHER_LAYOUT })
+    await settle()
+    expect(puts()).toEqual([])
+
+    up()
+    timeout.abort()
+    await flush()
+    await other.comeBack()
+    expect(sent('layout')).toEqual([OTHER_LAYOUT])
+    expect(tab.account.state.status).toBe('signed-out')
+  })
+
+  it('stops asking whether the device is pending when the page stops it', async () => {
+    const tab = await syncedTab()
+    let signal: AbortSignal | null | undefined
+    const { fetch } = server
+    server.fetch = (input, init) => {
+      if (String(input).endsWith('/v1/me')) signal = init?.signal
+      return fetch(input, init)
+    }
+    server.answer = ({ path }) =>
+      path === '/v1/me' ? new Promise(() => {}) : new Response(null, { status: 403 })
+    await tab.comeBack()
+    tab.stop()
+    expect(signal?.aborted).toBe(true)
   })
 
   it('starts when someone signs in in another tab', async () => {
