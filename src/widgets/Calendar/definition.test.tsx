@@ -198,12 +198,9 @@ describe('its options', () => {
   it('ticks others, by Connection and calendar and nothing else', async () => {
     const { onChange } = await drawForm({ state: { connections: [HOME, WORK] } })
     fireEvent.click(account(WORK.account).getByRole('checkbox', { name: 'Team' }))
-    expect(last(onChange)).toEqual([
-      main('home'),
-      { calendar: 'team@example.com', connection: 'work' },
-    ])
+    expect(last(onChange)).toEqual([main('home'), { calendar: 'code-of-team', connection: 'work' }])
     fireEvent.click(account(HOME.account).getByRole('checkbox', { name: 'person@example.com' }))
-    expect(last(onChange)).toEqual([{ calendar: 'team@example.com', connection: 'work' }])
+    expect(last(onChange)).toEqual([{ calendar: 'code-of-team', connection: 'work' }])
     fireEvent.click(account(WORK.account).getByRole('checkbox', { name: 'Team' }))
     // Nothing ticked is not the same as nothing chosen yet.
     expect(last(onChange)).toEqual([])

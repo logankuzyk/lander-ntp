@@ -11,12 +11,14 @@ import { manifestCache } from '@/photos/storage'
 import type { ItemStorage } from '@/storage/guard'
 import {
   type CalendarsAnswer,
+  type ConnectionCalendars,
   createGoogleCalendar,
   type GetToken,
 } from '@/widgets/Calendar/googleCalendar'
 import type { ReadingCache } from '@/widgetSystem/source'
 
-import { parseEventsKey } from './chosen'
+import { MAIN, parseEventsKey } from './chosen'
+import { calendarCode } from './code'
 import {
   type CalendarReading,
   type Connecting,
@@ -123,6 +125,8 @@ export class GoogleClient {
   /** The tokens on their way, by Connection. */
   #asking = new Map<string, { answer: Promise<string | null>; fresh: boolean }>()
   #billing
+  /** By Connection, the ids behind the codes of its calendars. In memory only. */
+  #codes = new Map<string, Map<string, string>>()
   #connecting: Promise<GoogleResult> | undefined
   #known: Promise<void> | undefined
   #listeners = new Set<() => void>()
@@ -206,13 +210,14 @@ export class GoogleClient {
     return { ok: true }
   }
 
-  /** The Google calendars a Connection can see. */
+  /** The Google calendars a Connection can see, each with its code in place of its id. */
   listCalendars = async (id: string): Promise<CalendarsAnswer> => {
     const calendar = await this.#calendar()
     if (!calendar) return { calendars: [], failure: 'failed' }
     const answer = await calendar.listCalendars({ id })
     if (answer.failure === 'reconnect') await this.#refuse([id])
-    return answer
+    const calendars = await this.#encode(id, answer.calendars)
+    return calendars ? { ...answer, calendars } : { calendars: [], failure: 'failed' }
   }
 
   /**
@@ -224,7 +229,23 @@ export class GoogleClient {
     const calendar = await this.#calendar()
     if (!query || !calendar || this.#session?.email !== query.email) return null
     const session = this.#session
-    const { events, failures, gone } = await calendar.listEvents(query.read, Date.now())
+    const found = await Promise.all(query.read.map((one) => this.#decode(one)))
+    const answer = await calendar.listEvents(
+      found.flatMap(({ calendarIds, id }) => (calendarIds.length > 0 ? [{ calendarIds, id }] : [])),
+      Date.now(),
+    )
+    const failures = [
+      ...answer.failures.map((one) => ({
+        ...one,
+        calendarIds: one.calendarIds.map((id) => this.#codeOf(one.connectionId, id)),
+      })),
+      ...found.flatMap(({ failure }) => failure ?? []),
+    ]
+    const gone = [...answer.gone, ...found.flatMap((one) => one.gone)]
+    const events = answer.events.map((event) => ({
+      ...event,
+      calendarId: this.#codeOf(event.connectionId, event.calendarId),
+    }))
     if (!sameSession(await this.#account.session(), session)) return null
     await this.#refuse(
       failures
@@ -329,6 +350,13 @@ export class GoogleClient {
     )
   }
 
+  #codeOf(connectionId: string, calendarId: string): string {
+    if (calendarId === MAIN) return MAIN
+    const codes = [...(this.#codes.get(connectionId) ?? [])]
+    // Always there, as the id came from it. Never the id itself, which would then be kept.
+    return codes.find(([, id]) => id === calendarId)?.[0] ?? ''
+  }
+
   async #connect(widget: string): Promise<GoogleResult> {
     const session = await this.#account.session()
     if (!session) return { error: 'signed-out', ok: false }
@@ -406,6 +434,25 @@ export class GoogleClient {
     }
   }
 
+  /** The ids to read behind ticked calendars, from the list of them when one is not known yet. */
+  async #decode({ calendarIds: codes, id }: ConnectionCalendars) {
+    const isKnown = (code: string) => code === MAIN || this.#codes.get(id)?.has(code)
+    const listed = codes.every(isKnown) ? null : await this.listCalendars(id)
+    const unknown = codes.filter((code) => !isKnown(code))
+    const isGone = !listed?.failure
+    return {
+      calendarIds: codes.flatMap((code) =>
+        code === MAIN ? MAIN : (this.#codes.get(id)?.get(code) ?? []),
+      ),
+      failure:
+        unknown.length > 0 && listed?.failure
+          ? { calendarIds: unknown, connectionId: id, reason: listed.failure }
+          : null,
+      gone: isGone ? unknown.map((calendarId) => ({ calendarId, connectionId: id })) : [],
+      id,
+    }
+  }
+
   /** Forgets the events of Connections the account no longer has. */
   async #dropEventsOfOthers(session: Session) {
     const kept = await this.#store.read(session.email)
@@ -418,8 +465,23 @@ export class GoogleClient {
     )
   }
 
+  /** Remembers the codes. Null when there is no secret to make them with. */
+  async #encode(id: string, calendars: CalendarsAnswer['calendars']) {
+    const session = this.#session
+    const kept = session && (await this.#store.read(session.email))
+    const calendarKey = kept?.connections.find((one) => one.id === id)?.calendarKey
+    if (!session || !calendarKey) return null
+    const coded = await Promise.all(
+      calendars.map(async (one) => ({ ...one, code: await calendarCode(calendarKey, one.id) })),
+    )
+    if (!sameSession(this.#session, session)) return null
+    this.#codes.set(id, new Map(coded.map((one) => [one.code, one.id])))
+    return coded.map(({ code, name, primary }) => ({ id: primary ? MAIN : code, name, primary }))
+  }
+
   #forget() {
     this.#asking.clear()
+    this.#codes.clear()
     this.#refreshing = undefined
     this.#tokens.clear()
     this.#triedAt = 0
