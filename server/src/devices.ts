@@ -100,6 +100,7 @@ export class Devices {
 
   isPending(userId: string, sessionId: string): boolean {
     this.pruneExpired()
+    this.letIn(userId, sessionId)
     const row = this.db
       .prepare('SELECT pending FROM session WHERE id = ? AND userId = ? AND expiresAt > ?')
       .get(sessionId, userId, this.clock.now().toISOString()) as { pending: number } | undefined
@@ -109,6 +110,7 @@ export class Devices {
   list(userId: string, currentSessionId: string) {
     const now = this.clock.now()
     this.pruneExpired()
+    this.letIn(userId, currentSessionId)
     const rows = this.db
       .prepare(
         `SELECT id, userId, expiresAt, createdAt, updatedAt, userAgent, pending
@@ -153,27 +155,34 @@ export class Devices {
         return false
       }
       this.db.prepare('DELETE FROM session WHERE id = ? AND userId = ?').run(deviceId, userId)
-      if (caller.pending && deviceId !== bySessionId) {
-        const now = this.clock.now()
-        this.prune(now)
-        const active = this.db
-          .prepare(
-            `SELECT COUNT(*) AS count FROM session
-             WHERE userId = ? AND pending = 0 AND expiresAt > ?`,
-          )
-          .get(userId, now.toISOString()) as { count: number }
-        if (active.count < deviceLimit) {
-          this.db
-            .prepare('UPDATE session SET pending = 0, expiresAt = ? WHERE id = ?')
-            .run(new Date(now.getTime() + sessionLifetimeMs).toISOString(), bySessionId)
-        }
-      }
+      this.letIn(userId, bySessionId)
       this.db.exec('COMMIT')
       return true
     } catch (error) {
       this.db.exec('ROLLBACK')
       throw error
     }
+  }
+
+  // Lets a waiting device in once there is a place, however that came about. One statement, so two
+  // that wait cannot both take the last one.
+  private letIn(userId: string, sessionId: string): void {
+    const now = this.clock.now()
+    this.db
+      .prepare(
+        `UPDATE session SET pending = 0, expiresAt = ?
+         WHERE id = ? AND userId = ? AND pending = 1 AND (
+           SELECT COUNT(*) FROM session WHERE userId = ? AND pending = 0 AND expiresAt > ?
+         ) < ?`,
+      )
+      .run(
+        new Date(now.getTime() + sessionLifetimeMs).toISOString(),
+        sessionId,
+        userId,
+        userId,
+        now.toISOString(),
+        deviceLimit,
+      )
   }
 
   private prune(now: Date): void {
