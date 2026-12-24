@@ -1,9 +1,10 @@
+import { setMaxListeners } from 'node:events'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 
 import { ERROR_COPY } from '../src/account/errors.js'
 import { billingWords } from '../src/billing/copy.js'
 import type { PlanId } from '../src/billing/shared/plans.js'
-import { eventsKey } from '../src/google/chosen.js'
+import { type ChosenCalendar, eventsKey } from '../src/google/chosen.js'
 import { canAdd } from '../src/layout/limit.js'
 import { checkLayout } from '../src/layout/slots/index.js'
 import { MANIFEST_CACHE_SHAPE, manifestCache } from '../src/photos/storage.js'
@@ -24,7 +25,7 @@ import {
   type Server,
   stopClock,
 } from './devices.js'
-import { fakeGoogleApi } from './googleApi.js'
+import { COLLEAGUE, fakeGoogleApi } from './googleApi.js'
 import { takeErrors } from './logs.js'
 import { buy, change, end, inDays, loseDispute, openCheckout, refund, sendEvent } from './stripe.js'
 
@@ -39,6 +40,8 @@ let api: ReturnType<typeof fakeGoogleApi>
 beforeEach(async () => {
   stopClock('2027-01-04T09:00:00.000Z')
   page = Object.assign(new EventTarget(), { visibilityState: 'visible' })
+  // Every tab of every device listens to it.
+  setMaxListeners(100, page)
   vi.stubGlobal('document', page)
   vi.stubGlobal('window', new EventTarget())
   vi.stubGlobal('caches', fakeCaches())
@@ -108,9 +111,10 @@ async function openTab(device: Device) {
       return (await google.events.get(eventsKey(email!, null, connections!)))?.data.events
     },
     photos,
-    readEvents: async () => {
+    /** From the main calendar, unless others are ticked. */
+    readEvents: async (ticked: ChosenCalendar[] | null = null) => {
       const { connections, email } = google.state
-      const key = eventsKey(email!, null, connections!)
+      const key = eventsKey(email!, ticked, connections!)
       const data = await google.readEvents(key)
       if (data) await google.events.set(key, { data, fetchedAt: Date.now() })
       return data?.events.map(({ title }) => title) ?? null
@@ -196,7 +200,8 @@ describe('paying', () => {
     await second.view()
     expect((await second.page()).layout).toEqual(quickDials(9))
 
-    // The one that waited was let in by the event, and finds the page.
+    // The one that waited was let in by the event, as it may ask after its wait is over. It finds the page.
+    pass(16)
     await fourth.account.refresh()
     await quiet(server)
     expect(fourth.account.state.status).toBe('signed-in')
@@ -360,6 +365,55 @@ describe('a plan that ends', () => {
     expect(photoIds(there)).toHaveLength(3)
   })
 
+  it('and is paid for again, with the calendars that were ticked, by codes that name nobody', async () => {
+    const { first, here, second, server, subscription, there } = await payingAccount({ devices: 2 })
+    const [{ id: connection }] = here.google.state.connections as [{ id: string }]
+    const { calendars } = await here.google.listCalendars(connection)
+    expect(calendars.map(({ name }) => name)).toEqual(['home@example.com', 'Sam'])
+    const layout = {
+      v: 2,
+      widgets: [
+        {
+          id: 'widget01',
+          options: { calendars: [{ calendar: calendars[1]!.id, connection }] },
+          slot: 'middle-right',
+          type: 'calendar',
+        },
+      ],
+    }
+    await first.edit({ layout })
+    await quiet(server)
+    await look(first, second)
+    const ticked = async (device: Device) =>
+      ((await device.page()).layout as typeof layout).widgets[0]!.options.calendars
+    for (const [device, tab] of [
+      [first, here],
+      [second, there],
+    ] as const) {
+      expect(await tab.readEvents(await ticked(device))).toEqual(['Offsite'])
+    }
+
+    await end(server, subscription)
+    await look(first, second)
+    expect(await there.readEvents(await ticked(second))).toBeNull()
+    pass(29 * DAY)
+    await server.night('google')
+    await buy(first)
+    await look(first, second)
+    // In a tab that was opened since, too, which has to find what the code is for.
+    for (const tab of [there, await openTab(second)]) {
+      expect(await tab.readEvents(await ticked(second))).toEqual(['Offsite'])
+    }
+    // The colleague's address is in neither browser, nor in what it syncs, nor at the server.
+    for (const { answers, storage } of [first, second]) {
+      for (const area of ['local', 'sync'] as const) {
+        expect(JSON.stringify(await storage.snapshot(area))).not.toContain(COLLEAGUE)
+      }
+      expect(answers.join()).not.toContain(COLLEAGUE)
+    }
+    expect(JSON.stringify(await accountItems(first))).toContain(calendars[1]!.id)
+  })
+
   it('and is paid for again later, which brings everything back but Google', async () => {
     const { first, here, second, server, subscription, there } = await payingAccount({ devices: 2 })
     await end(server, subscription)
@@ -458,6 +512,7 @@ describe('the Offer', () => {
       'already-subscribed',
       'network',
       'pending-device',
+      'selling-off',
       'signed-out',
       'too-many-tries',
       'unavailable',

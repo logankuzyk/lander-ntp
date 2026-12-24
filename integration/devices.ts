@@ -252,6 +252,7 @@ export function makeNetwork(server: Server) {
       if (response.headers.get('content-type')?.startsWith('image/')) return response
       const text = await response.text()
       answers.push(text)
+      for (const [, key] of text.matchAll(/"calendarKey":"([^"]+)"/g)) keepOutOfLogs(key)
       const { headers: said, status } = response
       const body = server.isOlder && status === 200 ? asOlder(request.path, text) : text
       return new Response(body || null, { headers: said, status })
