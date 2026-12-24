@@ -44,11 +44,11 @@ export function FirstSignInChoice({ choose }: FirstSignInChoiceProps) {
       </div>
       <p>This choice covers every setting and the Layout.</p>
       <div class="first-sign-in-choice__actions">
-        <button class="callout__action" onClick={() => choose('account')} type="button">
-          Use your account's page
-        </button>
         <button class="callout__action" onClick={() => choose('browser')} type="button">
-          Keep this browser's
+          Use local layout
+        </button>
+        <button class="callout__action" onClick={() => choose('account')} type="button">
+          Use synced layout
         </button>
       </div>
     </section>

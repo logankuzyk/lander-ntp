@@ -265,8 +265,8 @@ describe('the question of a first sign-in', () => {
   })
 
   it.each([
-    ["Use your account's page", exampleLayout()],
-    ["Keep this browser's", SYNC_LAYOUT],
+    ['Use synced layout', exampleLayout()],
+    ['Use local layout', SYNC_LAYOUT],
   ])(
     'goes once %s is pressed, with that page on both sides and focus on Edit',
     async (name, kept) => {
@@ -290,7 +290,7 @@ describe('the question of a first sign-in', () => {
     await seed()
     const { container } = render(<App />)
     await findQuestion()
-    expect(container.querySelector('button')?.textContent).toBe("Use your account's page")
+    expect(container.querySelector('button')?.textContent).toBe('Use local layout')
   })
 
   it('holds the welcome back until it is answered', async () => {
@@ -299,7 +299,7 @@ describe('the question of a first sign-in', () => {
     await findQuestion()
     expect(screen.queryByRole('dialog')).toBeNull()
 
-    press("Keep this browser's")
+    press('Use local layout')
     expect(
       await screen.findByRole('dialog', { name: `${COPY['welcome.heading-prefix']}Lander` }),
     ).toBeTruthy()
@@ -315,7 +315,7 @@ describe('the question of a first sign-in', () => {
     await findQuestion()
     expect(screen.queryByRole('note')).toBeNull()
 
-    press("Keep this browser's")
+    press('Use local layout')
     const note = await screen.findByRole('note')
     expect(within(note).getByText(COPY['news-layout.title'])).toBeTruthy()
     vi.restoreAllMocks()
@@ -335,7 +335,7 @@ describe('the question of a first sign-in', () => {
     await findQuestion()
     expect(screen.queryByRole('note')).toBeNull()
 
-    press("Keep this browser's")
+    press('Use local layout')
     expect(await screen.findByRole('note')).toBeTruthy()
     vi.restoreAllMocks()
   })

@@ -48,9 +48,9 @@ export type SyncedItem = {
   sendable: (value: unknown) => boolean
   /**
    * Writes an account's value through the guarded item, over `from` and nothing else; null is for an
-   * account with none.
+   * account with none. Once `signal` is aborted it writes nothing.
    */
-  write: (value: unknown, from: unknown) => Promise<PullResult>
+  write: (value: unknown, from: unknown, signal?: AbortSignal) => Promise<PullResult>
 }
 
 /**
@@ -63,8 +63,8 @@ export type PullResult = 'changed' | 'refused' | 'rejected' | 'saved'
 export type SyncedIcons = Pick<Icons, 'exclusively' | 'ids'> & {
   read: (id: string) => Promise<unknown>
   sendable: (value: unknown) => boolean
-  /** Writes an account's icon through its guarded item, where there is none. */
-  write: (id: string, value: unknown) => Promise<PullResult>
+  /** Writes an account's icon through its guarded item, where there is none; `signal` as above. */
+  write: (id: string, value: unknown, signal?: AbortSignal) => Promise<PullResult>
 }
 
 export type SyncedItems = {
@@ -219,14 +219,20 @@ export function createSyncedItems(
       const { arranged, drawn, draws, fallback, merge, namesIcons, save } = registered[name]
       const shape = syncedShapes[name]
       const sendable = (value: unknown) => shape.check(value).ok
-      const write = async (value: unknown, from: unknown): Promise<PullResult> => {
+      const write = async (
+        value: unknown,
+        from: unknown,
+        signal?: AbortSignal,
+      ): Promise<PullResult> => {
         if (value !== null && !sendable(value) && !isNewer(value, shape.version)) return 'refused'
         return pulled(() =>
-          save(value, (stored) =>
-            stored === null
+          save(value, (stored) => {
+            // Someone may have signed out while this waited for another save of the item.
+            if (signal?.aborted) return false
+            return stored === null
               ? from === undefined || fallback !== undefined
-              : content(stored) === content(from),
-          ),
+              : content(stored) === content(from)
+          }),
         )
       }
       return [name, { arranged, drawn, draws, merge, namesIcons, sendable, write }]
@@ -241,9 +247,9 @@ export function createSyncedItems(
       ids: icons.ids,
       read: (id) => store.getItem<unknown>(`sync:${iconName(id)}`),
       sendable: isIconSendable,
-      write: async (id, value) =>
+      write: async (id, value, signal) =>
         isIconSendable(value) || isNewer(value, syncedIcon.version)
-          ? pulled(() => icons.iconItem(id).setRemoteValue(value))
+          ? pulled(() => icons.iconItem(id).setRemoteValue(value, signal))
           : 'refused',
     },
     item: (name) => items.get(name),

@@ -56,8 +56,9 @@ export function createIcons(store: ItemStorage = storage) {
       key: guarded.key,
       read: guarded.read,
       remove,
-      /** Store an icon pulled from an account, as it is and only where there is none. */
-      setRemoteValue: (value: unknown) => guarded.writeRaw(value, (stored) => stored === null),
+      /** Store an icon pulled from an account, as it is, only where there is none and until `signal`. */
+      setRemoteValue: (value: unknown, signal?: AbortSignal) =>
+        guarded.writeRaw(value, (stored) => stored === null && !signal?.aborted),
       setValue: write,
       watch: (callback: (value: StoredIcon | null, newer?: boolean) => void) =>
         guarded.watch((read) => callback(read?.value ?? null, read?.newer)),

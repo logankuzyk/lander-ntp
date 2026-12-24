@@ -13,8 +13,8 @@ describe('first sign-in choice', () => {
   })
 
   it.each([
-    ["Use your account's page", 'account'],
-    ["Keep this browser's", 'browser'],
+    ['Use synced layout', 'account'],
+    ['Use local layout', 'browser'],
   ] as const)('%s asks sync to keep the %s page once', (label, value) => {
     const choose = vi.fn()
     render(<FirstSignInChoice choose={choose} />)
@@ -43,7 +43,7 @@ describe('first sign-in choice', () => {
         </button>
       </>
     )
-    const answer = () => screen.getByRole('button', { name: "Keep this browser's" }).focus()
+    const answer = () => screen.getByRole('button', { name: 'Use local layout' }).focus()
     const focused = () => document.activeElement?.textContent
 
     it('gives focus back to what had it before', () => {

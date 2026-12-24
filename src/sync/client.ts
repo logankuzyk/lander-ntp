@@ -444,7 +444,11 @@ export class SyncClient {
         return
       }
       await this.#check(pass)
-      const result = await this.#items.icons.write(id, isRecord(item) ? item.value : undefined)
+      const result = await this.#items.icons.write(
+        id,
+        isRecord(item) ? item.value : undefined,
+        pass.signal,
+      )
       if (result === 'rejected') pass.missingIcons.add(id)
     }
   }
@@ -848,7 +852,7 @@ export class SyncClient {
 
   async #write(pass: Pass, name: string, value: unknown, from: unknown) {
     await this.#check(pass)
-    return this.#items.item(name)!.write(value, from)
+    return this.#items.item(name)!.write(value, from, pass.signal)
   }
 }
 

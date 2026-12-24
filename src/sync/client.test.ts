@@ -12,6 +12,7 @@ import { iconItem, saveIcon } from '@/quickDial/iconStorage'
 import { releaseIcon } from '@/quickDial/unusedIcons'
 import { DEFAULT_SETTINGS } from '@/settings/schema'
 import { settingsItem } from '@/settings/storage'
+import { exclusively } from '@/storage/guard'
 import { fakeAccountServer } from '@/test/accountServer'
 
 import { SyncClient } from './client'
@@ -1877,6 +1878,29 @@ describe('stopping', () => {
     await other.comeBack()
     expect(server.requests).toEqual([])
     expect(other.sync.status.lastSyncedAt).toBeNull()
+  })
+
+  it('writes nothing when signed out while a write waits for another save of the item', async () => {
+    const tab = await syncedTab()
+    server.put('settings', DIM_OFF)
+    const releases: (() => void)[] = []
+    const holdSettings = () =>
+      exclusively('sync:settings', () => new Promise<void>((resolve) => releases.push(resolve)))
+    // One save before the sync looks at the item, and one between its look and its write.
+    const first = holdSettings()
+    await tab.comeBack()
+    const second = holdSettings()
+    releases[0]!()
+    await first
+    await flush()
+    expect(releases).toHaveLength(2)
+    await tab.account.signOut()
+    await flush()
+
+    releases[1]!()
+    await second
+    await settle()
+    expect(await synced()).not.toHaveProperty('settings')
   })
 
   it.each(['GET', 'PUT'])('writes nothing when signed out during a %s', async (method) => {

@@ -232,6 +232,8 @@ describe('an icon pulled from the account', () => {
       'refused',
     )
     expect(await icons.write('abcdefgh', undefined)).toBe('refused')
+    expect(await icons.write('ijklmnop', ICON, AbortSignal.abort())).toBe('changed')
+    expect(await icons.ids()).not.toContain('ijklmnop')
     expect(await fakeBrowser.storage.sync.get(null)).toEqual({})
   })
 })
