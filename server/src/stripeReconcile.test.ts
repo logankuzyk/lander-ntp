@@ -451,8 +451,13 @@ describe('an account that pays twice', () => {
   it('takes its event though the email does not end, after five seconds', async () => {
     const limit = new AbortController()
     const timeout = vi.spyOn(AbortSignal, 'timeout').mockReturnValue(limit.signal)
-    const { failMail, send } = await payAgain()
-    failMail(new Promise(() => undefined))
+    const { failMail, mail, send, sweep } = await payAgain()
+    let release = () => undefined as void
+    failMail(
+      new Promise((resolve) => {
+        release = resolve
+      }),
+    )
     let status: number | undefined
     const sent = send('sub_2').then((value) => {
       status = value
@@ -463,6 +468,10 @@ describe('an account that pays twice', () => {
     limit.abort(new Error('Timed out'))
     await sent
     expect(status).toBe(200)
+    // It arrives after all, and is not sent again.
+    release()
+    await sweep()
+    expect(mail()).toHaveLength(1)
   })
 
   it('leaves nothing of itself when the account is deleted', async () => {

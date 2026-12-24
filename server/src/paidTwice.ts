@@ -7,7 +7,7 @@ import { errorKind } from './errors.js'
 import { type Cause, log } from './subscriptions.js'
 
 /** Stripe waits for the answer to its event meanwhile. */
-const sendWithinMs = 5000
+const waitAtMostMs = 5000
 
 type Dependencies = {
   clock: { now: () => Date }
@@ -54,20 +54,26 @@ export class PaidTwice {
     if (this.underWay.has(key)) return
     if (db.prepare('SELECT 1 FROM paid_twice_email WHERE subscriptions = ?').get(key)) return
     this.underWay.add(key)
-    const limits = [AbortSignal.timeout(sendWithinMs), ...(signal ? [signal] : [])]
-    try {
-      await orAborted(send({ ...makeEmail(subscriptions), to }), AbortSignal.any(limits))
-      db.prepare(
-        // The account may have been deleted meanwhile.
-        `INSERT INTO paid_twice_email (subscriptions, user_id, sent_at)
-         SELECT ?, id, ? FROM user WHERE id = ?`,
-      ).run(key, clock.now().toISOString(), accountId)
-    } catch (error) {
-      if (signal?.aborted) return
-      log('error', cause, 'The email about it failed', { error: errorKind(error), subscriptions })
-    } finally {
-      this.underWay.delete(key)
+    const work = async () => {
+      try {
+        await send({ ...makeEmail(subscriptions), to })
+        // The database is about to close, or closed.
+        if (signal?.aborted) return
+        db.prepare(
+          // The account may have been deleted meanwhile.
+          `INSERT INTO paid_twice_email (subscriptions, user_id, sent_at)
+           SELECT ?, id, ? FROM user WHERE id = ?`,
+        ).run(key, clock.now().toISOString(), accountId)
+      } catch (error) {
+        if (signal?.aborted) return
+        log('error', cause, 'The email about it failed', { error: errorKind(error), subscriptions })
+      } finally {
+        this.underWay.delete(key)
+      }
     }
+    const limits = [AbortSignal.timeout(waitAtMostMs), ...(signal ? [signal] : [])]
+    // One that takes longer goes on, and is noted when it has gone, so that it is not sent again.
+    await orAborted(work(), AbortSignal.any(limits)).catch(() => undefined)
   }
 }
 
