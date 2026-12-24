@@ -34,6 +34,15 @@ const signedIn: AccountState = {
   status: 'signed-in',
 }
 
+const deleteButton = () =>
+  within(screen.getByRole('dialog')).getByRole<HTMLButtonElement>('button', {
+    name: 'Delete account',
+  })
+const confirmDelete = (typed: string) => {
+  fireEvent.input(screen.getByLabelText(/to confirm/), { target: { value: typed } })
+  fireEvent.submit(deleteButton().closest('form')!)
+}
+
 describe('AccountSection', () => {
   beforeEach(() => {
     vi.useFakeTimers({ toFake: ['Date'] })
@@ -82,7 +91,9 @@ describe('AccountSection', () => {
     expect(screen.getByRole('dialog', { name: 'Delete account' })).toBeTruthy()
     expect(screen.getByText(/email, settings and device list/)).toBeTruthy()
     expect(screen.getByText(/page and browser sync/)).toBeTruthy()
-    expect(screen.getByRole('button', { name: 'Confirm delete account' })).toBeTruthy()
+    expect(
+      within(screen.getByRole('dialog')).getByLabelText('Type person@example.com to confirm'),
+    ).toBe(document.activeElement)
   })
 
   it('offers a device picker only to a pending device, with a cancel action', () => {
@@ -106,7 +117,8 @@ describe('AccountSection', () => {
 
   it.each([
     [null, 'Not synced yet'],
-    [0, 'Last synced today'],
+    [0, 'Last synced just now'],
+    [MINUTE, 'Last synced today'],
     [59 * MINUTE, 'Last synced today'],
     [60 * MINUTE, 'Last synced 1 hour ago'],
     [2.5 * 60 * MINUTE, 'Last synced 2 hours ago'],
@@ -133,7 +145,7 @@ describe('AccountSection', () => {
     )
 
     expect(screen.getByRole('status').textContent).toBe('Sync is paused until you choose a page.')
-    expect(screen.queryByRole('region', { name: 'Choose which page to keep' })).toBeNull()
+    expect(screen.queryByRole('dialog', { name: 'Choose which page to keep' })).toBeNull()
   })
 
   it('cancels the pending device by signing it out', () => {
@@ -154,13 +166,46 @@ describe('AccountSection', () => {
     signOut.mockRestore()
   })
 
+  it('deletes nothing until the account’s own address is typed, in any capitals', async () => {
+    const deleteAccount = vi
+      .spyOn(account, 'deleteAccount')
+      .mockResolvedValue({ ok: true, value: undefined })
+    render(<AccountSection stateOverride={signedIn} />)
+    fireEvent.click(screen.getByRole('button', { name: 'Delete account' }))
+
+    for (const typed of ['', 'other@example.com', 'person@example.co']) {
+      confirmDelete(typed)
+      expect(deleteButton().disabled).toBe(true)
+    }
+    expect(deleteAccount).not.toHaveBeenCalled()
+
+    confirmDelete(' Person@Example.com ')
+    await waitFor(() => expect(deleteAccount).toHaveBeenCalledOnce())
+    deleteAccount.mockRestore()
+  })
+
+  it('asks again from the start after Cancel or Escape', () => {
+    render(<AccountSection stateOverride={signedIn} />)
+    for (const close of [
+      () => fireEvent.click(screen.getByRole('button', { name: 'Cancel' })),
+      () => fireEvent(screen.getByRole('dialog'), new Event('cancel', { cancelable: true })),
+    ]) {
+      fireEvent.click(screen.getByRole('button', { name: 'Delete account' }))
+      const field = screen.getByLabelText<HTMLInputElement>(/to confirm/)
+      expect(field.value).toBe('')
+      fireEvent.input(field, { target: { value: 'person@example.com' } })
+      close()
+      expect(screen.queryByRole('dialog')).toBeNull()
+    }
+  })
+
   it('keeps the delete confirmation open and shows an error when deletion fails', async () => {
     const deleteAccount = vi
       .spyOn(account, 'deleteAccount')
       .mockResolvedValue({ error: 'network-error', ok: false })
     render(<AccountSection stateOverride={signedIn} />)
     fireEvent.click(screen.getByRole('button', { name: 'Delete account' }))
-    fireEvent.click(screen.getByRole('button', { name: 'Confirm delete account' }))
+    confirmDelete('person@example.com')
 
     expect(await screen.findByRole('alert')).toBeTruthy()
     expect(deleteAccount).toHaveBeenCalledOnce()
@@ -174,7 +219,7 @@ describe('AccountSection', () => {
       .mockResolvedValue({ ok: true, value: undefined })
     render(<AccountSection stateOverride={signedIn} />)
     fireEvent.click(screen.getByRole('button', { name: 'Delete account' }))
-    fireEvent.click(screen.getByRole('button', { name: 'Confirm delete account' }))
+    confirmDelete('person@example.com')
 
     expect((await screen.findByRole('status')).textContent).toBe('Your account has been deleted.')
     await waitFor(() => expect(screen.queryByRole('dialog', { name: 'Delete account' })).toBeNull())

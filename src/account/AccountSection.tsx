@@ -1,10 +1,12 @@
 import { useEffect, useRef, useState } from 'preact/hooks'
 
 import { type SyncStatus, useSyncStatus } from '@/sync/client'
+import { SyncNow } from '@/sync/SyncNow'
 
 import { account, useAccount } from './account'
 import type { AccountState } from './account'
 import { ACCOUNT_DATA_DISCLOSURE } from './copy'
+import { DeleteAccountDialog } from './DeleteAccountDialog'
 
 const POLICY_URL = 'https://github.com/logankuzyk/lander-ntp/blob/main/PRIVACY.md'
 
@@ -133,20 +135,30 @@ export function AccountSection({
               {syncStatus.needsChoice ? (
                 <p role="status">Sync is paused until you choose a page.</p>
               ) : (
-                <p>
-                  {syncStatus.syncing
-                    ? 'Syncing…'
-                    : syncStatus.lastSyncedAt === null
-                      ? 'Not synced yet'
-                      : `Last synced ${syncedAgo(syncStatus.lastSyncedAt)}`}
-                </p>
+                <div class="account-settings__sync">
+                  <p>
+                    {syncStatus.syncing
+                      ? 'Syncing…'
+                      : syncStatus.lastSyncedAt === null
+                        ? 'Not synced yet'
+                        : `Last synced ${syncedAgo(syncStatus.lastSyncedAt)}`}
+                  </p>
+                  <SyncNow />
+                </div>
               )}
               <p>Up to 3 devices</p>
               <DeviceList devices={devices} onSignOut={signOutDevice} />
               <button class="settings__button" onClick={signOut} type="button">
                 Sign out
               </button>
-              <button class="settings__link" onClick={() => setDeleteOpen(true)} type="button">
+              <button
+                class="settings__link"
+                onClick={() => {
+                  setError('')
+                  setDeleteOpen(true)
+                }}
+                type="button"
+              >
                 Delete account
               </button>
             </>
@@ -225,20 +237,18 @@ export function AccountSection({
           )}
         </>
       )}
-      {error && <p role="alert">{error}</p>}
+      {error && !deleteOpen && <p role="alert">{error}</p>}
       {deleted && <p role="status">Your account has been deleted.</p>}
       {deleteOpen && state.status === 'signed-in' && (
-        <dialog aria-labelledby="delete-account-title" open>
-          <h2 id="delete-account-title">Delete account</h2>
-          <p>This removes the server’s copy of your email, settings and device list.</p>
-          <p>Your page and browser sync stay on every device.</p>
-          <button class="settings__button" onClick={deleteAccount} type="button">
-            Confirm delete account
-          </button>
-          <button class="settings__link" onClick={() => setDeleteOpen(false)} type="button">
-            Cancel
-          </button>
-        </dialog>
+        <DeleteAccountDialog
+          email={state.email}
+          error={error}
+          onCancel={() => {
+            setDeleteOpen(false)
+            setError('')
+          }}
+          onDelete={deleteAccount}
+        />
       )}
     </section>
   )
@@ -274,7 +284,9 @@ function DeviceList({
 
 /** The devices' words, with the hours of the last day: a device's own time is only good to the day. */
 function syncedAgo(at: number): string {
-  const hours = Math.floor((Date.now() - at) / 3_600_000)
+  const elapsed = Date.now() - at
+  if (elapsed < 60_000) return 'just now'
+  const hours = Math.floor(elapsed / 3_600_000)
   return hours >= 1 && hours < 24 ? `${hours} ${hours === 1 ? 'hour' : 'hours'} ago` : timeAgo(at)
 }
 
