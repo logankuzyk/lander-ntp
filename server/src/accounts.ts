@@ -46,6 +46,11 @@ export function exportAccount(db: DatabaseSync, email: string) {
   }
 }
 
+/** Clears the sign-in codes nobody used, each of which is kept beside an email address. */
+export function deleteExpiredCodes(db: DatabaseSync, now: Date): void {
+  db.prepare('DELETE FROM verification WHERE expiresAt <= ?').run(now.toISOString())
+}
+
 export function deleteAccount(db: DatabaseSync, userId: string, now: Date): boolean {
   db.exec('BEGIN IMMEDIATE')
   try {

@@ -243,10 +243,10 @@ export const dials = (...ids: string[]) => ({
 /** Waits until nothing has been asked of the server for a moment, so that what is not sent can be told. */
 export async function quiet(server: Server) {
   let seen = -1
-  for (let still = 0; still < 3;) {
+  for (let still = 0; still < 4;) {
     still = server.inFlight === 0 && seen === server.requests.length ? still + 1 : 0
     seen = server.requests.length
-    await new Promise((resolve) => setTimeout(resolve, 2))
+    await new Promise((resolve) => setTimeout(resolve, 3))
   }
 }
 

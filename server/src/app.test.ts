@@ -1,9 +1,11 @@
+import { createHash } from 'node:crypto'
 import { DatabaseSync } from 'node:sqlite'
 import { inspect } from 'node:util'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 
 import { SYNC_LAYOUT } from '@/sync/shapes/fixtures.js'
 
+import { deleteExpiredCodes } from './accounts.js'
 import { createApp } from './app.js'
 import { createAuth, createConsoleMailer, type MailMessage } from './auth.js'
 import type { ServerConfig } from './config.js'
@@ -319,6 +321,25 @@ describe('createApp', () => {
     await expect(createConsoleMailer('production').send(message)).rejects.toThrow(
       /development-only/,
     )
+  })
+
+  it('keeps no code that a copy of the database gives away, and clears the unused ones', async () => {
+    const { app, db, messages } = await makeAuthApp()
+    const email = 'unused@example.com'
+    await postJson(app, '/api/auth/email-otp/send-verification-otp', { email, type: 'sign-in' })
+    const otp = messages.at(-1)!.text.match(/\b\d{6}\b/)![0]
+    const codes = () => db.prepare('SELECT value FROM verification').all() as { value: string }[]
+    const [{ value } = { value: '' }] = codes()
+    const plain = createHash('sha256').update(otp)
+    expect(value).not.toContain(otp)
+    expect(value).not.toContain(plain.copy().digest('hex'))
+    expect(value).not.toContain(plain.digest('base64url'))
+
+    const minutes = (count: number) => new Date(Date.now() + count * 60_000)
+    deleteExpiredCodes(db, minutes(4))
+    expect(codes()).toHaveLength(1)
+    deleteExpiredCodes(db, minutes(6))
+    expect(codes()).toHaveLength(0)
   })
 
   it('sends a fixed, short-lived reviewer code without sending email', async () => {
