@@ -29,7 +29,8 @@ development values, so do not copy it as it is.
   on the same volume as the database, and the VPS itself is backed up for one day.
 - Optional: `HEARTBEAT_URL`, `TRUSTED_EXTENSION_IDS`, and [the reviewers'](#the-reviewers-accounts)
   `REVIEWER_EMAIL` with `REVIEWER_CODE`, and `REVIEWER_PAID_EMAIL`.
-- To sell Lander Plus: the names under [Selling](#selling), and those of [own photos](#own-photos).
+- To sell Lander Plus: the names under [Selling](#selling), and those of [own photos](#own-photos) and
+  [Google calendars](#google-calendars).
 - Right by default in production: `SERVER_URL` (the server's own address,
   `https://lander.logankuzyk.com`) and `TRUST_PROXY_HEADER` (the header that holds the client
   address, `cf-connecting-ip`).
@@ -349,6 +350,66 @@ The server remembers a deletion for 30 days only. Within them, an event or the r
 subscription that names a deleted account cancelled. After them nothing here would, and the person would go on paying. So
 the cancelling before the deletion is what counts: never delete an account's rows by hand.
 
+### Google calendars
+
+A person with Lander Plus can connect up to five Google accounts, each of which is a Connection (see
+[CONTEXT.md](../CONTEXT.md)). The server keeps the Connection and gives the page access tokens that last an
+hour. The page reads the events straight from Google: **no event ever reaches this server**.
+
+| Name                   | Is                                                                                                                                                                                                                     |
+| ---------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `GOOGLE_CLIENT_ID`     | The id of an OAuth client in Google Cloud, of the type Web application, with `https://lander.logankuzyk.com/google/callback` as an authorised redirect URI                                                             |
+| `GOOGLE_CLIENT_SECRET` | Its secret                                                                                                                                                                                                             |
+| `TOKEN_ENCRYPTION_KEY` | 64 hexadecimal digits, from `openssl rand -hex 32`. To change it, put a new one before the old with a comma between. **Without the key every person has to connect again**, so keep a copy where the other secrets are |
+
+Set all three together, or none: without them no Google account can be connected. The Google Calendar API
+has to be enabled in the same project, and the consent screen has to have both scopes of
+[src/googleGateway.ts](src/googleGateway.ts), which only read.
+
+| Request                      | Answer                                                                                                                        |
+| ---------------------------- | ----------------------------------------------------------------------------------------------------------------------------- |
+| `GET /v1/google`             | `{limit, connections: [{id, account, calendarKey, created, needsReconnect}]}`. `account` is the address of the Google account |
+| `POST /v1/google/connect`    | `{url}`, a page of this server to open in a tab                                                                               |
+| `POST /v1/google/<id>/token` | `{accessToken, expiresAt}`, with at least five minutes left. `{fresh: true}` asks for another, after Google refused the last  |
+| `DELETE /v1/google/<id>`     | 204                                                                                                                           |
+
+| Refused with             | When                                                                                        |
+| ------------------------ | ------------------------------------------------------------------------------------------- |
+| 402 `not_paid`           | The account has no Lander Plus                                                              |
+| 404 `not_found`          | It has no such Connection                                                                   |
+| 409 `lapsed`             | Its plan ended less than 30 days ago. `revokeAt` says when the Connections go               |
+| 409 `needs_reconnect`    | Google takes the token no more: the person ended it there, or did not use it for six months |
+| 429 `rate_limited`       | 30 connects an hour for an account, 300 tokens an hour for a device                         |
+| 503 `google_unavailable` | It is not set up, or Google does not answer                                                 |
+
+**Connecting** goes through two pages of [src/googleRoutes.ts](src/googleRoutes.ts). The first, at
+`/google/connect`, says which Lander account the calendars are for, and leads to Google. It leaves a cookie,
+and its link to Google holds a secret that is nowhere else. Without both, `/google/callback` keeps nothing.
+Otherwise someone could send another person past that first page, straight to Google, and then read that
+person's calendars. A link works once and for ten
+minutes, and not after a restart of the server.
+
+**What is stored**, in `google_connection`: the account, the Google account's address, and Google's refresh token,
+encrypted with AES-256-GCM. So a dump gives nobody a calendar. `calendarKey` is a random secret of the Connection,
+encrypted in the same way. The devices scramble the ids of Google calendars with it before they store them in the
+Layout, as the id of a colleague's calendar is their address. Without the key nobody can try addresses against what
+the Layout holds: not the browser's sync, and not who has a dump. The running server could. Access tokens are in memory only.
+
+**Revoking.** A Connection that is deleted, by the person, with the account, or 30 days after a Lapse, leaves its
+encrypted token in `google_revocation` until Google has revoked it: at once, or in the sweep of each night
+if Google does not answer. Google revokes everything that a Google account agreed to for Lander, so while
+another account here has a working Connection to the same Google account, the token waits. One whose key
+is missing waits too, so put the key back. After 180 days a token is dropped, as Google ends one that was not
+used for six months.
+
+**To turn Google off for good**, delete the Connections first and let a night pass: without the settings the
+server cannot ask Google to revoke, and the tokens and addresses in `google_revocation` stay for 180 days.
+
+`npm run delete-account` leaves its Google connections to that sweep, as only the server knows whether someone
+is connecting the same Google account at that moment.
+
+Lines in the log have `"source":"google"` and the Connection's id, and never an address or a token.
+
 ### The device limit
 
 An account may have three devices, or ten with Lander Plus. `limit` in `GET /v1/me` and
@@ -520,10 +581,10 @@ successful dump.
 
 ## What runs each night
 
-| At        | What                                                                                                                                                                                                                      |
-| --------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| 03:17 UTC | Accounts that are [no longer used](#accounts-that-are-no-longer-used) and icons that no Layout names are removed, and then the database is [dumped](#nightly-database-dumps)                                              |
-| 08:41 UTC | The sweeps, one after another: the [own photos](#own-photos) and their files are compared and deleted files go, when those are on, and the [reconcile with Stripe](#the-reconcile-with-stripe), when Stripe is configured |
+| At        | What                                                                                                                                                                                                                                                                                                         |
+| --------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| 03:17 UTC | Accounts that are [no longer used](#accounts-that-are-no-longer-used) and icons that no Layout names are removed, and then the database is [dumped](#nightly-database-dumps)                                                                                                                                 |
+| 08:41 UTC | The sweeps, one after another: the [own photos](#own-photos) and their files are compared and deleted files go, when those are on, the Connections of [Google calendars](#google-calendars) that are due are revoked, and the [reconcile with Stripe](#the-reconcile-with-stripe), when Stripe is configured |
 
 A sweep that fails is logged with `"source":"sweeps"`, its name and the kind of error, and the others
 go on. One that a restart interrupts is done the next night. A new one is registered with `Sweeps` in

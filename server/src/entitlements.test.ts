@@ -6,8 +6,11 @@ import { SYNC_LAYOUT } from '@/sync/shapes/fixtures.js'
 
 import { createApp } from './app.js'
 import { Entitlements, type SubscriptionChange } from './entitlements.js'
+import { GoogleConnections } from './googleConnections.js'
+import { FakeGoogleGateway } from './googleGateway.js'
 import { FakeImageProcessor } from './images.js'
 import { Photos } from './photos.js'
+import { Seal } from './seal.js'
 
 const EMAIL = 'person@example.com'
 const origin = 'chrome-extension://ocglhjclnhfbgbccffinhioaangigioa'
@@ -26,6 +29,7 @@ type Snapshot = {
   tag: string
 }
 
+const google = new FakeGoogleGateway()
 const objectStore = {
   delete: async () => undefined,
   get: async () => undefined,
@@ -53,6 +57,7 @@ async function makeServer() {
     },
     db,
     getClientAddress: (context) => new URL(context.req.url).hostname,
+    google: { gateway: google, seal: new Seal([Buffer.alloc(32)]) },
     mailer: {
       send: async ({ text }) => {
         mail.push(text)
@@ -419,6 +424,18 @@ describe('whose rows they are', () => {
     })
     expect(await photos.add(account.id, new Uint8Array())).toMatchObject({ width: 2560 })
     photos.block(account.id)
+    const connections = new GoogleConnections({
+      clock: { now: () => server.time.now },
+      db,
+      entitlements,
+      google: { gateway: google, seal: new Seal([Buffer.alloc(32)]) },
+    })
+    for (const code of ['one', 'two']) {
+      google.codes.set(code, { account: `${code}@example.com` })
+      expect(await connections.connect(account.id, code)).toBe('connected')
+    }
+    // One that Google has not revoked yet.
+    db.exec("DELETE FROM google_connection WHERE google_account = 'one@example.com'")
     // The files of a photo deleted before, which the store has not deleted yet.
     db.exec("INSERT INTO own_photo_file VALUES ('own-1', 1, 0)")
     const tables = (
