@@ -5,7 +5,8 @@ import { browser } from 'wxt/browser'
 import { fakeBrowser } from 'wxt/testing/fake-browser'
 
 import { account } from '@/account/account'
-import { DEFAULT_BACKGROUND } from '@/backdrop/storage'
+import { favouritesItem } from '@/backdrop/favourites'
+import { backgroundItem, DEFAULT_BACKGROUND } from '@/backdrop/storage'
 import { useBackground } from '@/backdrop/useBackground'
 import { useFavourites } from '@/backdrop/useFavourites'
 import { EXAMPLE_LAYOUT_JSON, exampleLayout } from '@/layout/fixtures'
@@ -32,6 +33,7 @@ import { recordSeen } from '@/onboarding/useSeen'
 import { MANIFEST_CACHE_SHAPE, manifestCache, photoState } from '@/photos/storage'
 import { usePhotoRotation } from '@/photos/usePhotoRotation'
 import { deleteIcon, saveIcon } from '@/quickDial/iconStorage'
+import { releaseIcon } from '@/quickDial/unusedIcons'
 import { DEFAULT_SETTINGS, type Settings } from '@/settings/schema'
 import { settingsItem } from '@/settings/storage'
 import { useStorageItem } from '@/settings/useStorageItem'
@@ -57,7 +59,14 @@ import {
   readFrozenSync,
   readFrozenSyncChoice,
 } from './frozenReaders'
-import { read030, readOnboarding030, saveFont030 } from './v0.3.0'
+import {
+  read030,
+  readBackground030,
+  readFavourites030,
+  readIcon030,
+  readOnboarding030,
+  saveFont030,
+} from './v0.3.0'
 
 const asV030 = (raw: Record<string, unknown>) => {
   const settings = raw.settings ?? DEFAULT_SETTINGS
@@ -65,6 +74,16 @@ const asV030 = (raw: Record<string, unknown>) => {
   const read = read030(settings, layout)
   expect(read.settings).toEqual({ v: 1, ...(settings as Record<string, unknown>) })
   expect(read.sizes).toHaveLength((layout as { widgets: unknown[] }).widgets.length)
+  // It has to draw each of these as it is stored, and not in a default's place.
+  if (raw.background !== undefined) {
+    expect(readBackground030(raw.background)).toEqual(raw.background)
+  }
+  if (raw.favourites !== undefined) {
+    expect(readFavourites030(raw.favourites)).toEqual(raw.favourites)
+  }
+  for (const [name, icon] of Object.entries(raw)) {
+    if (name.startsWith('icon:')) expect(readIcon030(icon)).toBe((icon as { data: string }).data)
+  }
 }
 
 const json = (value: unknown) =>
@@ -77,7 +96,10 @@ const EMAIL = 'person@example.com'
 /** Runs the page's own sync against an account that holds `items`, until it has agreed with it. */
 const syncWith = async (items: Record<string, unknown>, answer?: () => Promise<void>) => {
   const server = fakeAccountServer({ email: EMAIL })
-  for (const [name, value] of Object.entries(items)) server.put(name, value)
+  for (const [name, value] of Object.entries(items)) {
+    if (name.startsWith('icon:')) server.putIcon(name, value)
+    else server.put(name, value)
+  }
   vi.stubGlobal('fetch', server.fetch)
   await browser.storage.local.set({ account: { email: EMAIL, token: 'token' } })
   const stop = startSync()
@@ -103,6 +125,16 @@ const pullFromAccount = async (items: Record<string, unknown>) => {
     'sync-choice': { email: EMAIL, state: 'complete', v: 1 },
   })
   await syncWith({ ...(await syncedItems.read()), ...items })
+}
+
+const COLOUR = { colour: '#123456', favouritesOnly: false, future: true, kind: 'colour', v: 1 }
+const FAVOURITES = { future: true, ids: ['photo-2', 'photo-1'], v: 1 }
+const ICON = { data: 'data:image/webp;base64,YQ==', future: true, v: 1 }
+const DIAL_LAYOUT = {
+  v: 2,
+  widgets: [
+    { id: 'dial', options: { icon: 'abcdefgh' }, slot: 'bottom-centre', type: 'quick-dial' },
+  ],
 }
 
 const syncWrites: { assert: () => Promise<void>; commit: () => Promise<void>; name: string }[] = [
@@ -285,6 +317,79 @@ const syncWrites: { assert: () => Promise<void>; commit: () => Promise<void>; na
       stop()
     },
     name: 'local:sync-edit from saves of the page that were not sent yet',
+  },
+  {
+    assert: async () => {
+      expect(await browser.storage.sync.get(null)).toEqual({
+        background: COLOUR,
+        favourites: FAVOURITES,
+        'icon:abcdefgh': ICON,
+        layout: DIAL_LAYOUT,
+      })
+      expect(await readFrozenSync()).toMatchObject({
+        icons: ['abcdefgh'],
+        known: contents(await syncedItems.read()),
+      })
+    },
+    commit: () =>
+      pullFromAccount({
+        background: COLOUR,
+        favourites: FAVOURITES,
+        'icon:abcdefgh': ICON,
+        layout: DIAL_LAYOUT,
+      }),
+    name: 'sync:background, sync:favourites, sync:icon and local:sync from a pull',
+  },
+  {
+    assert: async () => {
+      expect(await browser.storage.sync.get(null)).toEqual({ layout: exampleLayout() })
+    },
+    commit: async () => {
+      await browser.storage.sync.set({ background: COLOUR, favourites: FAVOURITES })
+      await syncWith({ layout: exampleLayout() }, choosing('account'))
+    },
+    name: 'sync:background and sync:favourites taken away from an account choice',
+  },
+  {
+    assert: async () => {
+      expect(await readFrozenSync()).toMatchObject({
+        icons: [],
+        known: contents({ layout: DIAL_LAYOUT }),
+        refusedIcons: { abcdefgh: expect.any(String) },
+      })
+    },
+    commit: async () => {
+      await pullFromAccount({})
+      await browser.storage.sync.set({ 'icon:abcdefgh': ICON, layout: DIAL_LAYOUT })
+      const server = fakeAccountServer({ email: EMAIL })
+      server.answer = ({ method, path }) =>
+        method === 'PUT' && path.startsWith('/v1/sync/icon:')
+          ? new Response(null, { status: 409 })
+          : undefined
+      vi.stubGlobal('fetch', server.fetch)
+      const stop = startSync()
+      await vi.waitFor(async () => expect((await readFrozenSync())?.known).toHaveProperty('layout'))
+      stop()
+    },
+    name: 'local:sync from an icon the server refuses',
+  },
+  {
+    assert: async () => {
+      expect(await readFrozenEdit('background')).toMatchObject({ replaced: [] })
+      expect(await readFrozenEdit('favourites')).toMatchObject({ replaced: [] })
+      expect((await browser.storage.local.get('unusedIcons')).unusedIcons).toEqual({ abcdefgh: 0 })
+    },
+    commit: async () => {
+      await pullFromAccount({ 'icon:abcdefgh': ICON, layout: DIAL_LAYOUT })
+      vi.stubGlobal('fetch', () => Promise.reject(new TypeError('Failed to fetch')))
+      const stop = startSync()
+      await backgroundItem.setValue({ ...DEFAULT_BACKGROUND, kind: 'colour' })
+      await favouritesItem.setValue({ ids: ['photo-1'], v: 1 })
+      await browser.storage.sync.set({ layout: { v: 2, widgets: [] } })
+      await releaseIcon('abcdefgh')
+      stop()
+    },
+    name: 'local:sync-edit of a background and favourites, and local:unusedIcons of an icon let go of',
   },
 ]
 

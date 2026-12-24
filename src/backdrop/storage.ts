@@ -1,4 +1,7 @@
-import { defineGuardedItem } from '@/storage/guard'
+import * as v from 'valibot'
+
+import { defineGuardedItem, type ItemStorage } from '@/storage/guard'
+import { syncedShapes } from '@/sync/shapes'
 
 export type Background = {
   [key: string]: unknown
@@ -33,38 +36,38 @@ export const displayKind = (background: Background): 'colour' | 'photo' =>
 const isRecord = (value: unknown): value is Record<string, unknown> =>
   typeof value === 'object' && value !== null && !Array.isArray(value)
 
+/** What the page draws of a stored value: field by field, the default for what is missing or wrong. */
 export function checkBackground(raw: unknown): Background {
   if (!isRecord(raw)) return DEFAULT_BACKGROUND
+  const kind = typeof raw.kind === 'string' ? raw.kind : DEFAULT_BACKGROUND.kind
+  return { ...v.parse(syncedShapes.background.schema, { ...raw, kind, v: 1 }), v: 1 }
+}
+
+/** The background choice, synced by the browser so that it is the same on every device. */
+export function createBackgroundItem(store?: ItemStorage) {
+  const guarded = defineGuardedItem<Background>({
+    check: checkBackground,
+    fallback: DEFAULT_BACKGROUND,
+    key: 'sync:background',
+    storage: store,
+    unreadable: (raw) => !isRecord(raw) || typeof raw.kind !== 'string',
+    version: syncedShapes.background.version,
+  })
 
   return {
-    ...raw,
-    colour:
-      typeof raw.colour === 'string' && /^#[0-9a-fA-F]{6}$/.test(raw.colour)
-        ? raw.colour
-        : BACKGROUND_COLOURS[0],
-    favouritesOnly:
-      typeof raw.favouritesOnly === 'boolean'
-        ? raw.favouritesOnly
-        : DEFAULT_BACKGROUND.favouritesOnly,
-    kind: typeof raw.kind === 'string' ? raw.kind : DEFAULT_BACKGROUND.kind,
-    v: 1,
+    fallback: DEFAULT_BACKGROUND,
+    getValue: async (): Promise<Background> => (await guarded.read()).value,
+    key: guarded.key,
+    onSave: guarded.onSave,
+    read: guarded.read,
+    /** Go back to the default, for an account's page that has none. */
+    removeValue: guarded.remove,
+    /** Store a background pulled from an account, which is not an edit made on this page. */
+    setRemoteValue: guarded.writeRaw,
+    setValue: (value: Background): Promise<void> => guarded.write(value),
+    watch: (callback: (value: Background | null, newer?: boolean) => void): (() => void) =>
+      guarded.watch((read) => callback(read?.value ?? null, read?.newer)),
   }
 }
 
-const guarded = defineGuardedItem<Background>({
-  check: checkBackground,
-  fallback: DEFAULT_BACKGROUND,
-  key: 'sync:background',
-  unreadable: (raw) => !isRecord(raw) || typeof raw.kind !== 'string',
-  version: 1,
-})
-
-export const backgroundItem = {
-  fallback: DEFAULT_BACKGROUND,
-  getValue: async (): Promise<Background> => (await guarded.read()).value,
-  key: guarded.key,
-  read: guarded.read,
-  setValue: (value: Background): Promise<void> => guarded.write(value),
-  watch: (callback: (value: Background | null, newer?: boolean) => void): (() => void) =>
-    guarded.watch((read) => callback(read?.value ?? null, read?.newer)),
-}
+export const backgroundItem = createBackgroundItem()

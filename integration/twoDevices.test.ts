@@ -4,13 +4,25 @@ import { exampleLayout } from '../src/layout/fixtures.js'
 import type { StoredLayout } from '../src/layout/slots/types.js'
 import { DEFAULT_SETTINGS } from '../src/settings/schema.js'
 import { SYNC_LAYOUT } from '../src/sync/shapes/fixtures.js'
-import { accountItems, makeDevice, makeServer, puts, quiet } from './devices.js'
+import {
+  accountIcons,
+  accountItems,
+  dials,
+  makeDevice,
+  makeServer,
+  pass,
+  picture,
+  puts,
+  quiet,
+} from './devices.js'
 import { FakeBrowserSync } from './fakeStorage.js'
 
 const layoutValue = (type: 'clock' | 'weather' = 'clock'): StoredLayout => {
   const layout = exampleLayout()
   return { ...layout, widgets: layout.widgets.filter((widget) => widget.type === type) }
 }
+const COLOUR = { colour: '#1d3557', favouritesOnly: false, kind: 'colour', v: 1 }
+const FAVOURITES = { ids: ['b', 'a'], v: 1 }
 const DIM_OFF = { ...DEFAULT_SETTINGS, dim: false }
 
 describe('two devices with one account', () => {
@@ -38,6 +50,44 @@ describe('two devices with one account', () => {
     // Nothing pulled was sent back.
     expect(puts(first)).toEqual(['/v1/sync/layout', '/v1/sync/settings'])
     expect(puts(second)).toEqual(['/v1/sync/layout'])
+  })
+
+  it.each([
+    ['background', COLOUR, { ...COLOUR, future: { kept: true }, kind: 'photo' }],
+    ['favourites', FAVOURITES, { future: { kept: true }, ids: ['b'], v: 1 }],
+  ])('shows the %s changed on either one on the other', async (name, one, later) => {
+    const server = await makeServer()
+    const [first, second] = [makeDevice(server), makeDevice(server)]
+    await first.signIn()
+    await second.signIn()
+    await first.edit({ [name]: one })
+    await quiet(server)
+    await second.view()
+    expect(await second.page()).toEqual({ [name]: one })
+    await second.edit({ [name]: later })
+    await quiet(server)
+    await first.view()
+    expect(await first.page()).toEqual({ [name]: later })
+    expect(puts(first)).toEqual([`/v1/sync/${name}`])
+    expect(puts(second)).toEqual([`/v1/sync/${name}`])
+  })
+
+  it('takes favourites as they were saved last, so one that was removed does not come back', async () => {
+    const server = await makeServer()
+    const [first, second] = [makeDevice(server), makeDevice(server)]
+    await first.edit({ favourites: FAVOURITES })
+    await first.signIn()
+    await second.signIn()
+    await first.edit({ favourites: { ids: ['a'], v: 1 } })
+    await quiet(server)
+    await second.edit({ favourites: { ids: ['c', 'b', 'a'], v: 1 } })
+    await quiet(server)
+    await first.view()
+    expect((await first.page()).favourites).toEqual({ ids: ['c', 'b', 'a'], v: 1 })
+    await first.edit({ favourites: { ids: ['a'], v: 1 } })
+    await quiet(server)
+    await second.view()
+    expect((await second.page()).favourites).toEqual({ ids: ['a'], v: 1 })
   })
 
   it('keeps every onboarding id that either has seen, edited on both at once', async () => {
@@ -157,6 +207,46 @@ describe('two devices with one account', () => {
     },
   )
 
+  it.each(['account', 'browser'] as const)(
+    'brings the icons and all else of the %s’s page, by choice, with 8 icons on each side',
+    async (choice) => {
+      const server = await makeServer()
+      const [first, second] = [makeDevice(server), makeDevice(server)]
+      const pages = []
+      for (const [device, name] of [
+        [first, 'there'],
+        [second, 'here'],
+      ] as const) {
+        const ids = []
+        for (let count = 0; count < 8; count += 1) {
+          ids.push(await device.icons.save(picture(`${name} ${count}`)))
+        }
+        const page = {
+          background: { ...COLOUR, colour: name === 'here' ? '#f4a261' : '#2a9d8f' },
+          favourites: { ids: [name], v: 1 },
+          layout: dials(...ids),
+          settings: { ...DIM_OFF, font: name },
+        }
+        await device.edit(page)
+        pages.push({ icons: await device.icons.all(), page })
+        await device.signIn()
+      }
+      expect(second.sync.status.needsChoice).toBe(true)
+      expect(puts(second)).toEqual([])
+      await second.sync.choose(choice)
+      await quiet(server)
+      await first.view()
+
+      const kept = pages[choice === 'account' ? 0 : 1]!
+      expect(await accountItems(second)).toEqual(kept.page)
+      for (const device of [first, second]) {
+        expect(await device.page()).toEqual(kept.page)
+        expect(await device.icons.all()).toMatchObject(kept.icons)
+        expect(device.sync.status.lastSyncedAt).not.toBeNull()
+      }
+    },
+  )
+
   it('waits as a fourth device, and syncs once the picker frees a place', async () => {
     const server = await makeServer()
     const first = makeDevice(server)
@@ -268,6 +358,125 @@ describe('two devices with one account', () => {
     first.open()
     await quiet(server)
     expect(await accountItems(first)).toEqual({ layout: layoutValue() })
+  })
+})
+
+describe('an uploaded icon', () => {
+  const pair = async () => {
+    const server = await makeServer()
+    const [first, second] = [makeDevice(server), makeDevice(server)]
+    await first.signIn()
+    await second.signIn()
+    return { first, second, server }
+  }
+
+  it('comes with its Quick dial, is replaced, and goes', async () => {
+    const { first, second, server } = await pair()
+    const one = await first.icons.save(picture('one'))
+    await first.edit({ layout: dials(one) })
+    await quiet(server)
+    await second.view()
+    expect((await second.page()).layout).toEqual(dials(one))
+    expect(await second.icons.all()).toEqual({ [one]: picture('one') })
+    expect(puts(first)).toEqual([`/v1/sync/icon:${one}`, '/v1/sync/layout'])
+    expect(puts(second)).toEqual([])
+
+    // On the other device, as `IconControl` does it.
+    const two = await second.icons.save(picture('two'))
+    await second.edit({ layout: dials(two) })
+    await second.icons.release(one)
+    // Until the change is sent, the account's Layout may still take its place.
+    expect(Object.keys(await second.icons.all()).sort()).toEqual([one, two].sort())
+    await quiet(server)
+    await second.view()
+    expect(await second.icons.all()).toEqual({ [two]: picture('two') })
+    await first.view()
+    expect(await first.icons.all()).toMatchObject({ [two]: picture('two') })
+    expect((await first.page()).layout).toEqual(dials(two))
+
+    await first.edit({ layout: dials() })
+    await quiet(server)
+    await first.icons.release(two)
+    await second.view()
+    pass(25 * 60)
+    for (const device of [first, second]) {
+      await device.view()
+      await device.view()
+      expect(await device.icons.all()).toEqual({})
+      expect((await device.page()).layout).toEqual(dials())
+    }
+    // Both are still there for a device that has been away for less than a week.
+    expect(await accountIcons(first)).toEqual([`icon:${one}`, `icon:${two}`])
+    pass(7 * 24 * 60)
+    await first.edit({ layout: { ...dials(), later: true } })
+    await quiet(server)
+    expect(await accountIcons(first)).toEqual([])
+  })
+
+  it('comes after its Layout when the account gets it later', async () => {
+    const { first, second, server } = await pair()
+    // The first got the Layout by browser sync, and the icon not yet.
+    await first.arrive({ layout: dials('late0000') })
+    await quiet(server)
+    await second.view()
+    expect((await second.page()).layout).toEqual(dials('late0000'))
+    expect(await second.icons.all()).toEqual({})
+
+    await first.arrive({ 'icon:late0000': { data: picture('late'), v: 1 } })
+    await first.view()
+    await second.view()
+    expect(await second.icons.all()).toEqual({ late0000: picture('late') })
+    expect(second.sync.status.lastSyncedAt).not.toBeNull()
+  })
+
+  it('goes nowhere before the Layout that names it', async () => {
+    const { first, second, server } = await pair()
+    await first.arrive({ 'icon:early000': { data: picture('early'), v: 1 } })
+    await first.view()
+    await quiet(server)
+    expect(await accountIcons(first)).toEqual([])
+    await first.arrive({ layout: dials('early000') })
+    await quiet(server)
+    await second.view()
+    expect(await second.icons.all()).toEqual({ early000: picture('early') })
+  })
+
+  it('is sent again with a Layout that comes back after the account let it go', async () => {
+    const { first, second, server } = await pair()
+    const one = await first.icons.save(picture('one'))
+    await first.edit({ layout: dials(one) })
+    await quiet(server)
+    await second.view()
+    second.stop()
+    await second.edit({ layout: { ...dials(one), offline: true } })
+    await first.edit({ layout: dials() })
+    await quiet(server)
+    pass(8 * 24 * 60)
+    await first.edit({ layout: { ...dials(), later: true } })
+    await quiet(server)
+    expect(await accountIcons(first)).toEqual([])
+
+    await second.view()
+    expect(await accountIcons(first)).toEqual([`icon:${one}`])
+    await first.view()
+    expect((await first.page()).layout).toEqual({ ...dials(one), offline: true })
+    expect(await first.icons.all()).toEqual({ [one]: picture('one') })
+  })
+
+  it('stays on the page at a sign-out, and at the end of the account', async () => {
+    const { first, second, server } = await pair()
+    const one = await first.icons.save(picture('one'))
+    await first.edit({ background: COLOUR, favourites: FAVOURITES, layout: dials(one) })
+    await quiet(server)
+    await second.view()
+    const page = { background: COLOUR, favourites: FAVOURITES, layout: dials(one) }
+    await second.account.signOut()
+    await expect(first.account.deleteAccount()).resolves.toMatchObject({ ok: true })
+    for (const device of [first, second]) {
+      await device.view()
+      expect(await device.page()).toEqual(page)
+      expect(await device.icons.all()).toEqual({ [one]: picture('one') })
+    }
   })
 })
 

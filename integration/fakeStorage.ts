@@ -20,6 +20,10 @@ export class FakeArea {
     for (const listener of this.#listeners) listener(key, this.get(key))
   }
 
+  snapshot(): Record<string, unknown> {
+    return Object.fromEntries([...this.#values.keys()].map((key) => [key, this.get(key)]))
+  }
+
   watch(listener: Listener): () => void {
     this.#listeners.add(listener)
     return () => this.#listeners.delete(listener)
@@ -104,6 +108,7 @@ export function fakeStorage(sync: FakeArea = new FakeArea()) {
   }
   const getItem = async (key: string) => at(key).area.get(at(key).name)
   const setItem = async (key: string, value: unknown) => at(key).area.set(at(key).name, value)
+  const snapshot = async (area: string) => areas[area]!.snapshot()
   const watch = (key: string, callback: (value: unknown) => void) =>
     at(key).area.watch((name, value) => {
       if (name === at(key).name) callback(value)
@@ -115,5 +120,7 @@ export function fakeStorage(sync: FakeArea = new FakeArea()) {
     watch: (callback: (value: unknown) => void) =>
       watch(key, (value) => callback(value ?? fallback)),
   })
-  return { defineItem, getItem, setItem, watch } as ItemStorage & { setItem: typeof setItem }
+  return { defineItem, getItem, setItem, snapshot, watch } as ItemStorage & {
+    setItem: typeof setItem
+  }
 }

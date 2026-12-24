@@ -3,13 +3,15 @@ import { describe, expect, it } from 'vitest'
 import { contentHash } from '../src/sync/edits.js'
 import { content } from '../src/sync/shapes/index.js'
 import { fakeAccountServer } from '../src/test/accountServer.js'
-import { makeDevice, makeServer } from './devices.js'
+import { makeDevice, makeServer, now, pass } from './devices.js'
 
 // The unit tests and the stories run against a server in memory (src/test/accountServer.ts). It is
 // only as good as it is alike: here both are sent the same and must answer the same.
 
 const layout = (name: string, v = 2) => ({ v, widgets: [{ id: name }] })
 const seen = (...dismissed: string[]) => ({ dismissed, welcomed: true })
+const COLOUR = { colour: '#123456', favouritesOnly: false, kind: 'colour', v: 1 }
+const icon = (base64: string) => ({ data: `data:image/webp;base64,${base64}`, v: 1 })
 const hash = (value: unknown) => contentHash(content(value))
 
 type Step = [name: string, item: string, body: () => object | Promise<object>]
@@ -64,44 +66,107 @@ const STEPS: Step[] = [
   ['onboarding as it was', 'onboarding', () => ({ value: seen('a') })],
   ['newer onboarding', 'onboarding', () => ({ value: { ...seen('a'), v: 2 } })],
   ['too much', 'layout', () => ({ value: { ...layout('big', 3), padding: 'x'.repeat(9000) } })],
-  ['an item it does not keep', 'background', () => ({ value: {} })],
+  ['an item it does not keep', 'made-up', () => ({ value: {} })],
+  ['a background', 'background', () => ({ value: COLOUR })],
+  ['a background with no kind', 'background', () => ({ value: { colour: '#123456' } })],
+  ['a newer background', 'background', () => ({ value: { ...COLOUR, v: 2 } })],
+  ['favourites', 'favourites', () => ({ edit: { id: 'f1' }, value: { ids: ['a'], v: 1 } })],
+  ['fewer', 'favourites', () => ({ edit: { id: 'f2' }, value: { ids: [], v: 1 } })],
+  ['the favourites it held', 'favourites', () => ({ value: { ids: ['a'], v: 1 } })],
+  ['favourites that are no record', 'favourites', () => ({ value: ['a'] })],
+  ['too many favourites', 'favourites', () => ({ value: { ids: ['x'.repeat(8200)], v: 1 } })],
+]
+
+const numbered = (count: number) => String(count).padStart(8, '0')
+const named = (count: number) => Array.from({ length: count }, (_, one) => numbered(one))
+
+const ICON_STEPS: Step[] = [
+  ['an icon in a dry run', 'icon:abcdefgh', () => ({ dryRun: true, value: icon('YQ==') })],
+  ['an icon', 'icon:abcdefgh', () => ({ value: icon('YQ==') })],
+  ['the icon again', 'icon:abcdefgh', () => ({ value: icon('YQ==') })],
+  ['another under its id', 'icon:abcdefgh', () => ({ value: icon('Yg==') })],
+  ['an icon that is no image', 'icon:bbbbbbbb', () => ({ value: icon('no base64') })],
+  ['a newer icon', 'icon:bbbbbbbb', () => ({ value: { ...icon('YQ=='), v: 2 } })],
+  [
+    'an icon with too much beside it',
+    'icon:bbbbbbbb',
+    () => ({ value: { ...icon('YQ=='), more: 'x'.repeat(8200) } }),
+  ],
+  ['an icon under a name of another shape', 'icon:Abcdefgh', () => ({ value: icon('YQ==') })],
+  ['a Layout that names 32 to come', 'layout', () => ({ value: { v: 2, widgets: named(32) } })],
+  ...named(32).map((id): Step => [`icon ${id}`, `icon:${id}`, () => ({ value: icon('YQ==') })]),
+  ['one icon too many', 'icon:cccccccc', () => ({ value: icon('YQ==') })],
+  ['a Layout that names fewer', 'layout', () => ({ value: { v: 2, widgets: named(30) } })],
+  ['the icon that has room now', 'icon:cccccccc', () => ({ value: icon('YQ==') })],
 ]
 
 describe('the server the unit tests have', () => {
-  it('answers as the real one does', async () => {
+  /** Sends both the same, one after another, and gives what the real one answered. */
+  const compare = async (steps: Step[]) => {
     const server = await makeServer()
     const device = makeDevice(server)
     await device.signIn()
     device.stop()
     const session = await device.account.session()
     const fake = fakeAccountServer()
+    fake.now = now
+    const real = (path: string, init?: RequestInit) =>
+      device.account.send(session?.token, path, init)
+    const faked = (path: string, init?: RequestInit) => fake.fetch(`https://fake.test${path}`, init)
+    const both = (path: string, init?: RequestInit) =>
+      Promise.all([real(path, init), faked(path, init)])
 
-    const answers: unknown[] = []
-    for (const [name, item, body] of STEPS) {
+    const answers: [status: number, body: { error?: string }][] = []
+    for (const [name, item, body] of steps) {
       const init = { body: JSON.stringify(await body()), method: 'PUT' }
-      const [real, faked] = await Promise.all([
-        device.account.send(session?.token, `/v1/sync/${item}`, init),
-        fake.fetch(`https://fake.test/v1/sync/${item}`, init),
-      ])
-      const answer = [real.status, await real.json()]
-      expect([faked.status, await faked.json()], name).toEqual(answer)
-      answers.push(answer)
+      const [one, other] = await both(`/v1/sync/${item}`, init)
+      const answer = (await one.json()) as { error?: string }
+      expect([other.status, await other.json()], name).toEqual([one.status, answer])
+      answers.push([one.status, answer])
+      // The server takes no more than 60 writes a minute.
+      if (answers.length % 50 === 0) pass(2)
     }
-    expect(new Set(answers.map((answer) => (answer as [number])[0]))).toEqual(
-      new Set([200, 404, 409, 413, 422]),
-    )
-    const real = await device.account.send(session?.token, '/v1/sync')
-    const faked = await fake.fetch('https://fake.test/v1/sync')
-    for (const answer of [real, faked]) {
+    const [one, other] = await both('/v1/sync')
+    for (const answer of [one, other]) {
       expect(Date.parse(answer.headers.get('date') ?? '')).not.toBeNaN()
     }
-    const { tag, ...said } = (await real.json()) as { tag: string }
-    const { tag: fakedTag, ...fakedSaid } = (await faked.json()) as { tag: string }
+    const { tag, ...said } = (await one.json()) as { icons: string[]; tag: string }
+    const { tag: fakedTag, ...fakedSaid } = (await other.json()) as { tag: string }
     expect(fakedSaid).toEqual(said)
     const unchanged = (value: string) => ({ headers: { 'if-none-match': `"${value}"` } })
     expect([
-      (await device.account.send(session?.token, '/v1/sync', unchanged(tag))).status,
-      (await fake.fetch('https://fake.test/v1/sync', unchanged(fakedTag))).status,
+      (await real('/v1/sync', unchanged(tag))).status,
+      (await faked('/v1/sync', unchanged(fakedTag))).status,
     ]).toEqual([304, 304])
+    for (const name of new Set(steps.map(([, item]) => item))) {
+      const [mine, theirs] = await both(`/v1/sync/${name}`)
+      expect([theirs.status, await theirs.json()], name).toEqual([mine.status, await mine.json()])
+    }
+    return { answers, icons: said.icons }
+  }
+
+  it('answers as the real one does', async () => {
+    const { answers } = await compare(STEPS)
+    expect(new Set(answers.map(([status]) => status))).toEqual(new Set([200, 404, 409, 413, 422]))
+  })
+
+  it('answers as the real one does about icons', async () => {
+    const { answers, icons } = await compare(ICON_STEPS)
+    expect(new Set(answers.map(([, { error }]) => error))).toEqual(
+      new Set([
+        'invalid',
+        'other_content',
+        'too_large',
+        'too_many_icons',
+        undefined,
+        'unknown_item',
+      ]),
+    )
+    // The first was named by no Layout, and went for the last of the 32 whatever its age. So did one
+    // of the two that the Layout let go of.
+    expect(icons).toHaveLength(32)
+    expect(icons).not.toContain('icon:abcdefgh')
+    expect(icons).not.toContain('icon:00000030')
+    expect(icons).toContain('icon:cccccccc')
   })
 })
