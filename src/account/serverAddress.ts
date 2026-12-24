@@ -1,4 +1,4 @@
-export const PRODUCTION_SERVER_URL = 'https://api.lander-ntp.com'
+export const PRODUCTION_SERVER_URL = 'https://lander.logankuzyk.com'
 
 export type ServerMode = 'development' | 'production'
 
