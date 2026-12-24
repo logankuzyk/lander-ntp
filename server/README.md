@@ -59,8 +59,10 @@ day in all are applied where mail is sent, so they hold for any route added late
 Browser sync carries the same items as the account, late and in its own order, so a device can send
 a value that is old. The server is what can tell, as every device sends to it.
 
-`GET /v1/sync` answers `{rev, items: {<item>: {v, value}}}`, or 304 when `If-None-Match` holds the
-current `rev`. `PUT /v1/sync/:item` takes `{value}` and one of these beside it:
+`GET /v1/sync` answers `{rev, tag, items: {<item>: {v, value}}}`, or 304 when `If-None-Match` holds
+the current `tag`, in quotes. The tag is the revision with a part that is new at each start of the
+server, so after a restart every device reads in full once. Each `/v1` answer has the server's time
+in `Date`, which devices go by where their own clock could be wrong. `PUT /v1/sync/:item` takes `{value}` and one of these beside it:
 
 - `edit: {id, base?, replaced?}`: a person made this change on that device. `id` is the same however
   often it is sent. `base` is the last `rev` the device had heard of when it was made. `replaced`
@@ -168,6 +170,10 @@ The commands below are for the compose setup. In a checkout, stop the server and
 
 5. Start the server with `docker compose up -d` and check that `docker compose ps` shows it
    healthy, which means `/health` answers.
+
+A restore takes everyone's page back to the dump's. Each device reads its account in full afterwards
+and takes the older page, unless it has a change of its own that was not sent yet. What was changed
+since the dump is lost, on the devices too.
 
 The separate `deleted-ids.json` object is kept outside the database so deletion records survive
 restoring an older dump. Entries contain only a random user id and its deletion time and are

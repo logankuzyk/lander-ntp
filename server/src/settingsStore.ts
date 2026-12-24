@@ -1,4 +1,4 @@
-import { createHash } from 'node:crypto'
+import { createHash, randomUUID } from 'node:crypto'
 import type { DatabaseSync } from 'node:sqlite'
 import * as v from 'valibot'
 
@@ -44,6 +44,12 @@ export const contentHash = (value: unknown): string =>
   createHash('sha256').update(content(value)).digest('hex')
 
 export class SettingsStore {
+  /**
+   * A restored dump counts its revisions again from an earlier one, for other contents. The server is
+   * stopped for a restore, so a part that is new at each start tells the two apart.
+   */
+  private readonly start = randomUUID()
+
   constructor(
     private readonly db: DatabaseSync,
     private readonly clock: { now: () => Date } = { now: () => new Date() },
@@ -123,6 +129,11 @@ export class SettingsStore {
       }
       throw error
     }
+  }
+
+  /** What a device keeps to ask whether anything has changed since. */
+  tag(rev: number): string {
+    return `${this.start}.${rev}`
   }
 
   touch(userId: string, now: Date): void {

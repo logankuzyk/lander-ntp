@@ -92,6 +92,16 @@ describe('the server the unit tests have', () => {
     )
     const real = await device.account.send(session?.token, '/v1/sync')
     const faked = await fake.fetch('https://fake.test/v1/sync')
-    expect(await faked.json()).toEqual(await real.json())
+    for (const answer of [real, faked]) {
+      expect(Date.parse(answer.headers.get('date') ?? '')).not.toBeNaN()
+    }
+    const { tag, ...said } = (await real.json()) as { tag: string }
+    const { tag: fakedTag, ...fakedSaid } = (await faked.json()) as { tag: string }
+    expect(fakedSaid).toEqual(said)
+    const unchanged = (value: string) => ({ headers: { 'if-none-match': `"${value}"` } })
+    expect([
+      (await device.account.send(session?.token, '/v1/sync', unchanged(tag))).status,
+      (await fake.fetch('https://fake.test/v1/sync', unchanged(fakedTag))).status,
+    ]).toEqual([304, 304])
   })
 })

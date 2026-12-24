@@ -31,9 +31,9 @@ export type SyncedItem = {
   sendable: (value: unknown) => boolean
   /**
    * Writes an account's value through the guarded item, over `from` and nothing else; null is for an
-   * account with none.
+   * account with none. Once `signal` is aborted it writes nothing.
    */
-  write: (value: unknown, from: unknown) => Promise<PullResult>
+  write: (value: unknown, from: unknown, signal?: AbortSignal) => Promise<PullResult>
 }
 
 /**
@@ -141,14 +141,20 @@ export function createSyncedItems(
       // A newer version is kept as it is, and the page draws it read-only.
       const isNewer = (value: unknown) =>
         isRecord(value) && hasNewerVersion(value, shape.version) && Number.isSafeInteger(value.v)
-      const write = async (value: unknown, from: unknown): Promise<PullResult> => {
+      const write = async (
+        value: unknown,
+        from: unknown,
+        signal?: AbortSignal,
+      ): Promise<PullResult> => {
         if (value !== null && !sendable(value) && !isNewer(value)) return 'refused'
         try {
-          await save(value, (stored) =>
-            stored === null
+          await save(value, (stored) => {
+            // Someone may have signed out while this waited for another save of the item.
+            if (signal?.aborted) return false
+            return stored === null
               ? from === undefined || fallback !== undefined
-              : content(stored) === content(from),
-          )
+              : content(stored) === content(from)
+          })
           return 'saved'
         } catch (error) {
           if (error instanceof ChangedError) return 'changed'

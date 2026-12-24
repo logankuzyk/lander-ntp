@@ -5,7 +5,16 @@ import { exclusively, type ItemStorage } from '@/storage/guard'
 
 import { contentHash, type Edit } from './edits'
 import { createSyncedItems, type SyncedItems, type SyncValues } from './items'
-import { contents, isBehind, isEdit, isUnsent, planFirstSignIn, planPull } from './planning'
+import {
+  contents,
+  isBehind,
+  isDrawnAlike,
+  isEdit,
+  isNews,
+  isUnsent,
+  planFirstSignIn,
+  planPull,
+} from './planning'
 import { content } from './shapes'
 import { createSyncState, type SyncRecord } from './state'
 
@@ -18,6 +27,8 @@ const SEND_AFTER_MS = 1000
  * over a write it has not uploaded.
  */
 const COMMITTED_AFTER_MS = 10 * 60_000
+/** How many earlier contents of an item are remembered. */
+const WAS_LIMIT = 50
 /** How long after a first sign-in this browser's own page may still arrive by browser sync. */
 const LATE_ARRIVALS_MS = 60 * 60_000
 /** After a failure, while the tab stays open; the last one repeats. */
@@ -53,6 +64,10 @@ type SyncClientOptions = {
 
 /** One run of the sync, as one account. */
 type Pass = {
+  /** The server's time at its last answer, if it said. This browser's own clock may be wrong. */
+  at?: number
+  /** Whether the question of whose page to keep is open. */
+  isAsking: boolean
   record: SyncRecord
   /** The items the browser would not store, to be tried again. None of them is sent meanwhile. */
   rejected: Set<string>
@@ -71,10 +86,10 @@ type Mark = {
 }
 
 /**
- * What became of a value: `old` when the account had it before and has gone on, `newer` when the
+ * What became of a value: `new` when a dry run finds that it would be taken, `old` when the account had it before and has gone on, `newer` when the
  * account's is a newer version's, and `refused` when the server will not have it.
  */
-type Sent = 'newer' | 'old' | 'refused' | 'sent'
+type Sent = 'new' | 'newer' | 'old' | 'refused' | 'sent'
 
 /** The account is signed out, or may not sync: the pass is over, and there is nothing to retry. */
 class Stopped extends Error {}
@@ -202,6 +217,34 @@ export class SyncClient {
     return () => this.#listeners.delete(listener)
   }
 
+  /**
+   * Records what both sides now have of an item: that it came by browser sync, was written here at
+   * a time, or was only `heard` of. What they had before is remembered, if it was in place here.
+   */
+  async #agree(
+    pass: Pass,
+    name: string,
+    value: unknown,
+    since: 'heard' | number | undefined,
+    change: Partial<SyncRecord> = {},
+  ): Promise<void> {
+    const { known, refused, uncommitted, was = {} } = pass.record
+    const before = known[name]
+    const now = content(value)
+    const wasHere = before !== undefined && before !== now && uncommitted?.[name] !== 'heard'
+    const isRemembered = wasHere && !this.#items.item(name)?.merge
+    const earlier = isRemembered
+      ? [...new Set([await contentHash(before), ...(was[name] ?? [])])].slice(0, WAS_LIMIT)
+      : was[name]
+    await this.#save(pass, {
+      known: { ...known, [name]: now },
+      refused: { ...refused, [name]: undefined },
+      uncommitted: { ...uncommitted, [name]: since },
+      ...(earlier && { was: { ...was, [name]: earlier } }),
+      ...change,
+    })
+  }
+
   /** Cancels what is running for the last session, and what it was going to retry. */
   #changeSession(session: Session | null): void {
     this.#session = session
@@ -246,9 +289,27 @@ export class SyncClient {
         content(value) === known ||
         !item?.sendable(value) ||
         record.notKept?.includes(name) ||
-        (known === undefined && item.arranged?.(value) === false)
+        !isNews(item, value, known)
       )
     })
+  }
+
+  /**
+   * Whether something was changed here while signed out, which there is no record of. Once it has been
+   * asked about, only the two sides coming to be alike settles it.
+   */
+  async #hasLeft(pass: Pass, remote: SyncValues): Promise<boolean> {
+    for (const [name, value] of Object.entries(await this.#items.read())) {
+      const item = this.#items.item(name)
+      const known = pass.record.known[name]
+      if (!item?.sendable(value) || item.merge || remote[name] === undefined) continue
+      if (isDrawnAlike(item, value, remote[name])) continue
+      if (pass.isAsking) return true
+      const edit = await this.#state.edits.get(name, pass.session.email)
+      const isChanged = content(value) !== known && isNews(item, value, known)
+      if (isChanged && !isEdit(value, known, edit)) return true
+    }
+    return false
   }
 
   #isUnsent({ record }: Pass, name: string, value: unknown, edit?: Edit): boolean {
@@ -268,18 +329,19 @@ export class SyncClient {
     }))
   }
 
-  /** Notes what this browser wrote so long ago, and still has, that browser sync has it by now. */
+  /** Notes what is still in place here, so long after it was written that browser sync has it by now. */
   async #noteCommitted(pass: Pass): Promise<void> {
     const local = await this.#items.read()
     const { known, uncommitted = {} } = pass.record
-    const now = this.#now()
-    const committed = Object.entries(uncommitted).filter(
-      ([name, at]) =>
-        at !== undefined && now - at >= COMMITTED_AFTER_MS && content(local[name]) === known[name],
-    )
-    if (committed.length === 0) return
-    const gone = Object.fromEntries(committed.map(([name]) => [name, undefined]))
-    await this.#save(pass, { uncommitted: { ...uncommitted, ...gone } })
+    const { at } = pass
+    if (at === undefined) return
+    const next = { ...uncommitted }
+    for (const [name, since] of Object.entries(uncommitted)) {
+      if (since === undefined || content(local[name]) !== known[name]) continue
+      if (since === 'heard') next[name] = at
+      else if (at - since >= COMMITTED_AFTER_MS) next[name] = undefined
+    }
+    if (content(next) !== content(uncommitted)) await this.#save(pass, { uncommitted: next })
   }
 
   async #pass(read: boolean, choice: FirstSignInChoiceValue | undefined): Promise<void> {
@@ -295,18 +357,18 @@ export class SyncClient {
   /** Reads the account and writes here what changed there. */
   async #pull(pass: Pass, choice?: FirstSignInChoiceValue): Promise<void> {
     const local = await this.#items.read()
-    const { known, rev } = pass.record
+    const { known, tag } = pass.record
     // An older value has come back over a newer one, which an unchanged answer would leave.
     const stale = Object.entries(local).some(([name, value]) => isBehind(value, known[name]))
     // A first sign-in is settled by both sides as they are.
-    const isFull = rev === undefined || stale || !pass.settled
+    const isFull = tag === undefined || stale || !pass.settled
     await this.#save(pass, { checkedAt: this.#now(), hasAnswered: false })
     const response = await this.#request(
       pass,
       '/v1/sync',
-      isFull ? {} : { headers: { 'if-none-match': `"${rev}"` } },
+      isFull ? {} : { headers: { 'if-none-match': `"${tag}"` } },
     )
-    if (response.status === 304) return this.#save(pass, { hasAnswered: true, seen: rev })
+    if (response.status === 304) return this.#save(pass, { hasAnswered: true })
     const snapshot: unknown = response.ok ? await response.json() : null
     if (!isRecord(snapshot) || !isRecord(snapshot.items) || typeof snapshot.rev !== 'number') {
       throw new Error('The account could not be read')
@@ -324,13 +386,14 @@ export class SyncClient {
         Object.entries(pass.record.known).filter(([name]) => name in remote),
       ),
       // Read again in full when something is still to be stored.
-      rev: pass.rejected.size > 0 ? undefined : snapshot.rev,
+      tag: pass.rejected.size === 0 && typeof snapshot.tag === 'string' ? snapshot.tag : undefined,
     })
   }
 
   async #pullItem(pass: Pass, name: string, value: unknown): Promise<void> {
     const { email } = pass.session
-    const { known, refused, uncommitted } = pass.record
+    const { known } = pass.record
+    const written = pass.at ?? 'heard'
     // Planned from what is stored now, and planned again when that is no longer what is replaced.
     for (;;) {
       const { edit, value: mine } = await this.#look(name, email)
@@ -339,12 +402,9 @@ export class SyncClient {
       const plan = planPull(this.#items, local, { [name]: value }, known, edits)
       if (!(name in plan)) {
         if (content(value) === known[name]) return
-        // The same is here already and this browser did not write it: it came by browser sync.
-        const hasArrived = content(mine) === content(value) && !edit
-        return this.#save(pass, {
-          known: { ...known, [name]: content(value) },
-          uncommitted: { ...uncommitted, [name]: hasArrived ? undefined : this.#now() },
-        })
+        if (content(mine) !== content(value)) return this.#agree(pass, name, value, 'heard')
+        // The same is here already. If this browser did not write it, it came by browser sync.
+        return this.#agree(pass, name, value, edit ? written : undefined)
       }
       const result = await this.#write(pass, name, plan[name], mine)
       if (result === 'changed') continue
@@ -352,11 +412,7 @@ export class SyncClient {
       if (result === 'rejected') pass.rejected.add(name)
       if (result !== 'saved') return
       if (edit) await this.#state.edits.drop(name, edit)
-      return this.#save(pass, {
-        known: { ...known, [name]: content(value) },
-        refused: { ...refused, [name]: undefined },
-        uncommitted: { ...uncommitted, [name]: this.#now() },
-      })
+      return this.#agree(pass, name, value, written)
     }
   }
 
@@ -393,23 +449,21 @@ export class SyncClient {
         result = item?.arranged?.(value)
           ? await this.#send(pass, name, value, { dryRun: true })
           : 'old'
-        if (result === 'sent') {
+        if (result === 'new') {
           await this.#check(pass)
           await this.#state.saveChoice(email, 'needs-choice')
           pass.settled = false
           return outcome
         }
       } else {
-        // It came over the very content the account holds, and so after it.
-        const isLater = known !== undefined && pass.record.uncommitted?.[name] === undefined
-        const over = isLater ? await contentHash(known) : undefined
-        result = await this.#send(pass, name, value, { over })
+        result = await this.#sendArrival(pass, name, value)
       }
       if (result === 'old') {
         // As if this were what both sides had last: the account's is then the change to take.
         await this.#save(pass, {
           known: { ...pass.record.known, [name]: content(value) },
-          rev: undefined,
+          tag: undefined,
+          uncommitted: { ...pass.record.uncommitted, [name]: 'heard' },
         })
       }
       if (result === 'sent') outcome.sent = true
@@ -435,6 +489,8 @@ export class SyncClient {
       ...init,
       signal: bounded(),
     })
+    const date = Date.parse(response.headers.get('date') ?? '')
+    if (!Number.isNaN(date)) pass.at = date
     // The device is pending, or no longer: the account client finds out which.
     if (response.status === 403) await this.#account.refresh(bounded())
     if (response.status === 401 || response.status === 403) throw new Stopped()
@@ -487,20 +543,16 @@ export class SyncClient {
       body: JSON.stringify({ value, ...mark }),
       method: 'PUT',
     })
-    const { known, notKept = [], refused, uncommitted } = pass.record
+    const { notKept = [], refused } = pass.record
     const answer: unknown = await response.json().catch(() => null)
-    const { error, rev } = isRecord(answer) ? answer : {}
+    const { changed, error, rev } = isRecord(answer) ? answer : {}
     if (response.ok) {
-      if (!mark.dryRun) {
-        await this.#save(pass, {
-          known: { ...known, [name]: content(value) },
-          notKept: notKept.filter((other) => other !== name),
-          refused: { ...refused, [name]: undefined },
-          ...(typeof rev === 'number' && { seen: rev }),
-          // What came by browser sync is there already.
-          uncommitted: { ...uncommitted, [name]: mark.edit && this.#now() },
-        })
-      }
+      if (mark.dryRun && changed !== false) return 'new'
+      // What came by browser sync is there already.
+      await this.#agree(pass, name, value, mark.edit && (pass.at ?? 'heard'), {
+        notKept: notKept.filter((other) => other !== name),
+        ...(typeof rev === 'number' && { seen: rev }),
+      })
       return 'sent'
     }
     if (error === 'already_taken' || error === 'held_before') return 'old'
@@ -510,6 +562,27 @@ export class SyncClient {
       refused: { ...refused, [name]: content(value) },
     })
     return response.status === 409 ? 'newer' : 'refused'
+  }
+
+  /**
+   * Sends what came by browser sync. If the account has held it before, only its place in browser
+   * sync can tell whether it is old: it is later than the account's if it came over that here. But
+   * Chrome lets a value it downloads win over a write it has not uploaded, so what this browser wrote
+   * must have been in place for long. It was if a pass has seen it so. It is also taken to have been
+   * after enough time, if this is a page that was here before, as what Chrome brings then was not.
+   */
+  async #sendArrival(pass: Pass, name: string, value: unknown): Promise<Sent> {
+    const known = pass.record.known[name]
+    const since = pass.record.uncommitted?.[name]
+    const over = known === undefined ? undefined : await contentHash(known)
+    if (since === undefined) return this.#send(pass, name, value, { over })
+
+    const result = await this.#send(pass, name, value)
+    if (result !== 'old' || since === 'heard' || pass.at === undefined) return result
+    const wasHere = pass.record.was?.[name]?.includes(await contentHash(content(value)))
+    return wasHere && pass.at - since >= COMMITTED_AFTER_MS
+      ? this.#send(pass, name, value, { over })
+      : result
   }
 
   /** Sends once the changes have stopped for a moment. */
@@ -527,7 +600,7 @@ export class SyncClient {
   }
 
   /**
-   * The first sign-in: whose page is kept, by the two sides as they are now, or a question. The side
+   * The first sign-in, or another to the same account: whose page is kept, by the two sides as they are now, or a question. The side
    * that gives way then counts as what was last known on both, so that the other's items are the
    * changes, and the rest is an ordinary pull and push.
    */
@@ -538,7 +611,14 @@ export class SyncClient {
   ): Promise<boolean> {
     const { email } = pass.session
     const local = await this.#items.read()
-    let action = planFirstSignIn(this.#items, local, remote)
+    const { hasReturned } = pass.record
+    if (hasReturned && !(await this.#hasLeft(pass, remote))) {
+      await this.#save(pass, { hasReturned: undefined })
+      await this.#state.saveChoice(email, 'complete')
+      pass.settled = true
+      return true
+    }
+    let action = hasReturned ? 'ask' : planFirstSignIn(this.#items, local, remote)
     if (action === 'ask') {
       if (!choice) {
         await this.#check(pass)
@@ -580,9 +660,16 @@ export class SyncClient {
     }
     const { tookAt } = pass.record
     await this.#save(pass, {
+      hasReturned: undefined,
       known: contents(givesWay),
       tookAt: choice === 'browser' ? undefined : action === 'download' && !choice ? now : tookAt,
-      uncommitted: Object.fromEntries(Object.keys(other).map((name) => [name, now])),
+      // What gives way here was in place, though nobody knows for how long. The account's never was.
+      uncommitted: Object.fromEntries(
+        Object.keys(other).map((name) => [
+          name,
+          action === 'download' ? (pass.at ?? 'heard') : 'heard',
+        ]),
+      ),
     })
     await this.#state.saveChoice(email, 'complete')
     pass.settled = true
@@ -610,10 +697,11 @@ export class SyncClient {
     await this.#check({ session, signal })
     const stored = await this.#state.read(session.email)
     const pass: Pass = {
+      isAsking: stored.choice === 'needs-choice',
       record: stored.record,
       rejected: new Set(),
       session,
-      settled: stored.choice === 'complete',
+      settled: stored.choice === 'complete' && !stored.record.hasReturned,
       signal,
     }
     const { checkedAt = 0, hasAnswered = true } = pass.record
@@ -650,7 +738,7 @@ export class SyncClient {
 
   async #write(pass: Pass, name: string, value: unknown, from: unknown) {
     await this.#check(pass)
-    return this.#items.item(name)!.write(value, from)
+    return this.#items.item(name)!.write(value, from, pass.signal)
   }
 }
 

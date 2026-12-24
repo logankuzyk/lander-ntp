@@ -82,6 +82,17 @@ describe('SettingsStore', () => {
     expect(store.put('account-a', 'layout', { v: 1, waiting: {} })).toBe('invalid')
   })
 
+  it('tags a revision with this start of the server, as a restored dump repeats revisions', () => {
+    const db = new DatabaseSync(':memory:')
+    databases.push(db)
+    db.exec("CREATE TABLE user (id TEXT PRIMARY KEY); INSERT INTO user (id) VALUES ('account-a')")
+    const store = new SettingsStore(db)
+    store.put('account-a', 'layout', { v: 2, widgets: [] })
+    expect(store.tag(1)).toBe(store.tag(1))
+    expect(store.tag(1)).not.toBe(store.tag(2))
+    expect(new SettingsStore(db).tag(1)).not.toBe(store.tag(1))
+  })
+
   it('uses version 1 when a layout omits its version', () => {
     const store = makeStore()
     const layout = { widgets: [{ options: {}, type: 'clock' }] }

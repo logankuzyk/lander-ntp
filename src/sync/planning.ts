@@ -27,9 +27,6 @@ export function planFirstSignIn(
   local: SyncValues,
   remote: SyncValues,
 ): SyncAction {
-  // By what the page draws of it, so that two ways to store one page raise no question.
-  const drawn = (values: SyncValues, name: string) =>
-    items.item(name)?.draws?.(values[name]) ?? content(values[name])
   const arranged = (values: SyncValues) =>
     Object.entries(values).some(([name, value]) => items.item(name)?.arranged?.(value))
   if (!arranged(local) && !arranged(remote)) return 'nothing'
@@ -37,11 +34,23 @@ export function planFirstSignIn(
   if (!arranged(remote)) return 'upload'
 
   return Object.keys({ ...local, ...remote }).some(
-    (name) => !items.item(name)?.merge && drawn(local, name) !== drawn(remote, name),
+    (name) =>
+      !items.item(name)?.merge && !isDrawnAlike(items.item(name), local[name], remote[name]),
   )
     ? 'ask'
     : 'nothing'
 }
+
+/**
+ * Whether a value says anything to an account that is `known` to have, or not have, one: settings as
+ * they come do not, to one that has none, and they differ by the browser's language.
+ */
+export const isNews = (item: SyncedItem, value: unknown, known: string | undefined): boolean =>
+  known !== undefined || item.arranged?.(value) !== false
+
+/** By what the page draws of it, so that two ways to store one page raise no question. */
+export const isDrawnAlike = (item: SyncedItem | undefined, one: unknown, other: unknown): boolean =>
+  (item?.draws?.(one) ?? content(one)) === (item?.draws?.(other) ?? content(other))
 
 /** Whether a value is an edit made here that the server may not have had, or a take-back of one. */
 export const isEdit = (value: unknown, known: string | undefined, edit: Edit | undefined) =>
@@ -74,7 +83,8 @@ export function planPull(
     const localChanged =
       mine !== undefined &&
       item?.sendable(mine) === true &&
-      (content(mine) !== known[name] || isEdit(mine, known[name], edits[name]))
+      (isEdit(mine, known[name], edits[name]) ||
+        (content(mine) !== known[name] && isNews(item, mine, known[name])))
     if (item?.merge && mine !== undefined) {
       const mineIsLater = localChanged && remoteVersion === localVersion
       const merged = mineIsLater ? item.merge(mine, value) : item.merge(value, mine)
@@ -95,7 +105,5 @@ export function isUnsent(
 ): boolean {
   if (!item.sendable(value) || isBehind(value, known) || content(value) === refused) return false
   if (isEdit(value, known, edit)) return true
-  if (content(value) === known) return false
-  // Settings as they come are no news to an account that has none, and differ by the browser's language.
-  return known !== undefined || item.arranged?.(value) !== false
+  return content(value) !== known && isNews(item, value, known)
 }
