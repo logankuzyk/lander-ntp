@@ -2,10 +2,9 @@ import { PLAN_IDS, type PlanId } from '@/billing/shared/plans.js'
 
 import type { BillingConfig } from './config.js'
 import { errorKind } from './errors.js'
+import { HourlyLimit } from './hourlyLimit.js'
 import type { CheckoutParams, StripeGateway } from './stripeGateway.js'
 
-const windowMs = 60 * 60 * 1000
-const sessionLimit = 10
 const sameSessionMs = 5 * 60 * 1000
 /** Stripe takes no less than 30 minutes. The one more is for a clock that differs from Stripe's. */
 const openForMs = 31 * 60 * 1000
@@ -27,14 +26,14 @@ export function readPlan(body: unknown): PlanId | undefined {
 
 /** Starts Checkout Sessions, a few an hour for each account. */
 export class Checkouts {
-  private readonly startedAt = new Map<string, number[]>()
+  private readonly limit = new HourlyLimit(10)
 
   constructor(private readonly dependencies: Dependencies) {}
 
   async start(buyer: Buyer): Promise<'billing_unavailable' | 'rate_limited' | { url: string }> {
     const { billing, clock, serverUrl, stripe } = this.dependencies
     const now = clock.now().getTime()
-    if (!this.take(buyer.accountId, now)) return 'rate_limited'
+    if (!this.limit.take(buyer.accountId, now)) return 'rate_limited'
     if (!billing?.prices || !stripe) return 'billing_unavailable'
     const params = sessionParams(
       buyer,
@@ -49,19 +48,6 @@ export class Checkouts {
       console.error(JSON.stringify({ error: errorKind(error), level: 'error', source: 'stripe' }))
       return 'billing_unavailable'
     }
-  }
-
-  /** Counts a try before it is made, a failed one too, so that many at once cannot pass the limit. */
-  private take(accountId: string, now: number): boolean {
-    for (const [id, times] of this.startedAt) {
-      const recent = times.filter((time) => now - time < windowMs)
-      if (recent.length === 0) this.startedAt.delete(id)
-      else this.startedAt.set(id, recent)
-    }
-    const times = this.startedAt.get(accountId) ?? []
-    if (times.length >= sessionLimit) return false
-    this.startedAt.set(accountId, [...times, now])
-    return true
   }
 }
 

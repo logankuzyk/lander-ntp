@@ -83,6 +83,8 @@ export type StripeGateway = {
     params: CheckoutParams,
     idempotencyKey: string,
   ) => Promise<{ url: string }>
+  /** The customer's own pages at Stripe, which lead back to `returnUrl`. */
+  createPortalSession: (customerId: string, returnUrl: string) => Promise<{ url: string }>
   /** The subscription that a payment, by the id of its PaymentIntent, was for. */
   findSubscription: (paymentId: string) => Promise<string | undefined>
   getDispute: (id: string) => Promise<StripeDispute>
@@ -194,6 +196,12 @@ export function createStripeAdapter(
     createCheckoutSession: async (params, idempotencyKey) => {
       const { url } = await ask(() => stripe.checkout.sessions.create(params, { idempotencyKey }))
       if (!url) throw new StripeFailure()
+      return { url }
+    },
+    createPortalSession: async (customer, return_url) => {
+      const { url } = await ask(() =>
+        stripe.billingPortal.sessions.create({ customer, return_url }),
+      )
       return { url }
     },
     findSubscription: async (paymentId) => {
@@ -413,6 +421,7 @@ export class FakeStripeGateway implements StripeGateway {
   pageSize = 100
   /** The subscription each payment was for. */
   readonly payments = new Map<string, string>()
+  readonly portals: { customerId: string; returnUrl: string }[] = []
   readonly prices = new Map<string, StripePrice>([
     [fakePrices.monthly, fakePrice],
     [fakePrices.yearly, { ...fakePrice, amount: 2400, interval: 'year' }],
@@ -438,6 +447,11 @@ export class FakeStripeGateway implements StripeGateway {
       this.urls.get(idempotencyKey) ?? `https://checkout.stripe.invalid/${this.urls.size + 1}`
     this.urls.set(idempotencyKey, url)
     return { url }
+  }
+
+  async createPortalSession(customerId: string, returnUrl: string) {
+    this.portals.push({ customerId, returnUrl })
+    return { url: `https://billing.stripe.invalid/${customerId}` }
   }
 
   async findSubscription(paymentId: string) {
