@@ -9,7 +9,7 @@ import { words } from './words.js'
 type Word = keyof typeof words
 type Page = { body: string; isIndexed: boolean; path: string; title: Word }
 
-/** The extension links to the same address, in `src/account/AccountSection.tsx`. */
+/** The extension links to the same address, in `src/account/SignInForm.tsx`. */
 const policyUrl = 'https://github.com/logankuzyk/lander-ntp/blob/main/PRIVACY.md'
 
 const escapes: Record<string, string> = {
