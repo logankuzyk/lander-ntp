@@ -1527,12 +1527,17 @@ button.widget-list__row:hover {
   gap: 0.25rem 0.75rem;
 }
 
-.account-devices li > span:first-child {
-  grid-column: 1 / -1;
+.account-devices li > span {
+  grid-column: 1;
 }
 
 .account-devices li > button {
-  justify-self: start;
+  grid-area: 1 / 2;
+}
+
+.account-settings {
+  /* A long email address breaks where it must. */
+  overflow-wrap: anywhere;
 }
 
 .account-settings dialog {
@@ -1895,7 +1900,7 @@ button.widget-list__row:hover {
   }
 
   .settings__nav {
-    flex-direction: row;
+    flex-flow: row wrap;
     gap: 0.25rem;
     width: auto;
   }
