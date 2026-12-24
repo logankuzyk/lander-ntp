@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'preact/hooks'
 import { storage } from 'wxt/utils/storage'
 
-import type { ItemStorage } from '@/storage/guard'
+import { exclusively, type ItemStorage } from '@/storage/guard'
 import { createSyncState } from '@/sync/state'
 
 import config from './config'
@@ -59,6 +59,8 @@ export class AccountClient {
     return this.#state
   }
   #fetch: typeof globalThis.fetch
+  /** The tokens of sign-ins that were given up, until the server has ended them. */
+  #givenUp
   #initialized = false
   #item
   #listeners = new Set<(state: AccountState) => void>()
@@ -73,6 +75,7 @@ export class AccountClient {
   }: AccountClientOptions = {}) {
     this.#fetch = fetch
     this.#item = store.defineItem<StoredAccount | null>('local:account', { fallback: null })
+    this.#givenUp = store.defineItem<string[]>('local:given-up-sessions', { fallback: [] })
     this.#syncState = createSyncState(store)
   }
 
@@ -160,10 +163,11 @@ export class AccountClient {
     return result.ok ? { ok: true, value: undefined } : result
   }
 
-  /** Revokes a token kept from a sign-out the server did not hear of, if there is one. */
+  /** Revokes the tokens kept from a sign-out, or a given up sign-in, that the server did not hear of. */
   async revokeStale(): Promise<void> {
     const staleToken = (await this.#item.getValue())?.staleToken
     if (staleToken && (await signInConsented())) await this.#revoke(staleToken)
+    await this.#revokeGivenUp()
   }
 
   /**
@@ -257,23 +261,30 @@ export class AccountClient {
       typeof data.token === 'string' ? data.token : result.response.headers.get('set-auth-token')
     const signedInEmail = typeof data.user?.email === 'string' ? data.user.email : email
     if (!token) return { error: 'invalid-response', ok: false }
-    if (signal?.aborted) return this.#discard(signedInEmail, token)
+    if (signal?.aborted) return this.#discard(token)
 
     await this.revokeStale()
     // Before it is stored, as it says whether the device is pending, which must not sync.
     const state = await this.#load(token, signedInEmail)
-    if (signal?.aborted) return this.#discard(signedInEmail, token)
+    if (signal?.aborted) return this.#discard(token)
     if (!state) {
       this.#setState(signedOutElsewhere())
       return { error: 'signed-out', ok: false }
     }
     await this.#syncState.startFor(signedInEmail)
-    const staleToken = (await this.#item.getValue())?.staleToken
+    const before = await this.#item.getValue()
+    if (signal?.aborted) return this.#discard(token)
+    const staleToken = before?.staleToken
     await this.#item.setValue({
       email: signedInEmail,
       token,
       ...(staleToken && staleToken !== token && { staleToken }),
     })
+    if (signal?.aborted) {
+      // Given up during that very write.
+      if ((await this.#item.getValue())?.token === token) await this.#item.setValue(before)
+      return this.#discard(token)
+    }
     this.#setState(state)
     return { ok: true, value: undefined }
   }
@@ -294,6 +305,12 @@ export class AccountClient {
     return this.#request(path, { ...init, token: stored.token })
   }
 
+  async #changeGivenUp(change: (tokens: string[]) => string[]): Promise<void> {
+    await exclusively('lander-given-up-sessions', async () => {
+      await this.#givenUp.setValue(change(await this.#givenUp.getValue()))
+    })
+  }
+
   async #consentGuard(): Promise<AccountResult> {
     if (await signInConsented()) return { ok: true, value: undefined }
     const stored = await this.#item.getValue()
@@ -304,11 +321,13 @@ export class AccountClient {
     return { error: 'consent-refused', ok: false }
   }
 
-  /** Ends a session nobody wants, at the next chance if not now, and leaves the one there is. */
-  async #discard(email: string, token: string): Promise<AccountResult> {
-    const stored = await this.#item.getValue()
-    if (!stored?.staleToken) await this.#item.setValue({ email, ...stored, staleToken: token })
-    await this.#revoke(token)
+  /**
+   * Ends a session that was given up as it was made, at the next chance if not now. It is kept apart
+   * from the account, which may be a later sign-in's by then.
+   */
+  async #discard(token: string): Promise<AccountResult> {
+    await this.#changeGivenUp((tokens) => [...tokens, token])
+    await this.#revokeGivenUp()
     return { error: 'signed-out', ok: false }
   }
 
@@ -386,6 +405,20 @@ export class AccountClient {
       await this.#item.setValue(kept.token || kept.staleToken ? kept : null)
     }
     return result
+  }
+
+  async #revokeGivenUp(): Promise<void> {
+    const tokens = await this.#givenUp.getValue()
+    if (tokens.length === 0 || !(await signInConsented())) return
+    for (const token of tokens) {
+      const result = await this.#request('/api/auth/sign-out', {
+        body: json({}),
+        method: 'POST',
+        token,
+      })
+      if (!result.ok && result.error !== 'signed-out') continue
+      await this.#changeGivenUp((all) => all.filter((other) => other !== token))
+    }
   }
 
   #setState(state: AccountState): void {
