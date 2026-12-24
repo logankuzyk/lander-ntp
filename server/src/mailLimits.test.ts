@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest'
 
+import { StatusError } from './errors.js'
 import { MailLimitError, MailLimits } from './mailLimits.js'
 
 const makeLimits = () => new MailLimits({ now: () => new Date('2026-01-01T00:00:00.000Z') })
@@ -25,17 +26,29 @@ describe('MailLimits', () => {
   it('gives a place back when nothing was sent', async () => {
     const limits = makeLimits()
     const fail = async () => {
-      throw new Error('offline')
+      throw new StatusError('MailDeliveryError', 'refused', 500)
     }
     for (let index = 0; index < 6; index += 1) {
       expect(await limits.hold('a@example.com', sent)).toBe(true)
-      await expect(limits.send('a@example.com', fail)).rejects.toThrow('offline')
+      await expect(limits.send('a@example.com', fail)).rejects.toThrow('refused')
       await limits.hold('a@example.com', () =>
         limits.send('a@example.com', fail).catch(() => undefined),
       )
     }
 
     for (let index = 0; index < 5; index += 1) await limits.send('a@example.com', sent)
+    await expect(limits.send('a@example.com', sent)).rejects.toThrow(MailLimitError)
+  })
+
+  it('counts an email that may have gone before the connection dropped', async () => {
+    const limits = makeLimits()
+    const drop = async () => {
+      throw new TypeError('fetch failed')
+    }
+    for (let index = 0; index < 5; index += 1) {
+      await expect(limits.send('a@example.com', drop)).rejects.toThrow('fetch failed')
+    }
+
     await expect(limits.send('a@example.com', sent)).rejects.toThrow(MailLimitError)
   })
 

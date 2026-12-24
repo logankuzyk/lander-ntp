@@ -1,5 +1,7 @@
 import { AsyncLocalStorage } from 'node:async_hooks'
 
+import { StatusError } from './errors.js'
+
 const emailWindowMs = 60 * 60 * 1000
 const dailyWindowMs = 24 * 60 * 60 * 1000
 const emailSendLimit = 5
@@ -42,7 +44,8 @@ export class MailLimits {
     try {
       await deliver()
     } catch (error) {
-      this.giveBack(place)
+      // Only an answer says that nothing was sent. A dropped connection can come after the email.
+      if (error instanceof StatusError) this.giveBack(place)
       throw error
     }
   }
