@@ -3,6 +3,7 @@ import { fakeBrowser } from 'wxt/testing/fake-browser'
 
 import { backgroundItem, DEFAULT_BACKGROUND } from '@/backdrop/storage'
 import { NO_ENTITLEMENT } from '@/billing/shared/entitlement'
+import { settingsItem } from '@/settings/storage'
 import { fakeAccountServer, type ServerRequest } from '@/test/accountServer'
 import { fakeCaches } from '@/test/fakeCaches'
 import { PAGE_SEEDS, seedPage } from '@/test/seed'
@@ -240,4 +241,26 @@ it('has the first upload cycle with Lander’s photos, and a later one change no
   await screen.findByText('2 of 100')
   await act(() => new Promise((resolve) => setTimeout(resolve, 20)))
   expect((await backgroundItem.getValue()).photos).toBe('lander')
+})
+
+it('keeps the photo that is held when an own photo asked for cannot be had', async () => {
+  server.photos.splice(0)
+  for (const id of ['own-1', 'own-2', 'own-3']) server.addPhoto(id)
+  const stored = await settingsItem.getValue()
+  const mode = async () => (await settingsItem.getValue()).photos.mode
+  await settingsItem.setValue({ ...stored, photos: { ...stored.photos, mode: 'pinned', pinnedId: 'own-held' } })
+  server.answer = ({ path }) => {
+    if (/^\/v1\/photos\/[^/]+$/.test(path)) throw new TypeError('No network')
+    return undefined
+  }
+  render(<App />)
+  await openSettings()
+  await press(await screen.findByRole('button', { name: 'Mine' }))
+  const tile = () => screen.getAllByRole('button', { name: /^Your photo 1 of 3/ }).at(-1)!
+  await press(tile())
+  await act(() => new Promise((resolve) => setTimeout(resolve, 30)))
+  expect(await mode()).toBe('pinned')
+  server.answer = undefined
+  await press(tile())
+  await waitFor(async () => expect(await mode()).toBe('cycle'))
 })

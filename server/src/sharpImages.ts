@@ -1,7 +1,7 @@
 import { type ImageProcessor, pictureFormat, refusalByBytes } from './images.js'
 
 /** Each format takes another amount of memory for a pixel, and a progressive JPEG far more. */
-export const megapixelLimits = { avif: 60, jpeg: 60, png: 60, progressiveJpeg: 60, webp: 60 }
+export const megapixelLimits = { avif: 24, jpeg: 60, png: 60, progressiveJpeg: 60, webp: 60 }
 
 const photoSize = { height: 3840, width: 2560 }
 const thumbnailWidth = 600

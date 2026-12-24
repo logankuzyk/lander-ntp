@@ -149,7 +149,7 @@ describe('usePhotoRotation', () => {
       }
       expect(result.current.photo?.id).toBe('a')
 
-      await act(async () => result.current.select('c'))
+      await act(async () => void (await result.current.select('c')))
       expect(result.current.photo?.id).toBe('c')
       expect((await photoState.getValue())?.currentId).toBe('c')
 
@@ -171,7 +171,7 @@ describe('usePhotoRotation', () => {
     const { rerender, result } = renderRotation(pinned('a'))
     await waitFor(() => expect(result.current.photo?.id).toBe('a'))
 
-    await act(async () => result.current.select('b'))
+    await act(async () => void (await result.current.select('b')))
     rerender(cycle('daily'))
     await act(async () => {})
 
@@ -198,7 +198,7 @@ describe('usePhotoRotation', () => {
     const { rerender, result } = renderRotation(pinned('a'))
     await waitFor(() => expect(fetch).toHaveBeenCalled())
 
-    await act(async () => result.current.select('b'))
+    await act(async () => void (await result.current.select('b')))
     rerender(cycle('daily'))
     respond(
       new Response(JSON.stringify(makeManifest(IDS.map((id) => makePhoto(id)))), {

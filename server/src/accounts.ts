@@ -41,7 +41,15 @@ export function exportAccount(db: DatabaseSync, email: string) {
       clock: { now: () => new Date() },
       db,
       entitlements,
-    }).list(user.id),
+    })
+      .list(user.id)
+      // Without its secrets, as the export is sent by mail.
+      .map(({ account, created, id, needsReconnect }) => ({
+        account,
+        created,
+        id,
+        needsReconnect,
+      })),
     photos: new Photos({ db, entitlements }).forExport(user.id),
     settings: {
       ...Object.fromEntries(

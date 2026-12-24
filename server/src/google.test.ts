@@ -205,6 +205,7 @@ describe('connecting a Google account', () => {
     expect(await list()).toEqual([
       {
         account: 'calendar@example.com',
+        calendarKey: expect.stringMatching(/^[\w-]{43}$/),
         created: '2027-01-01T00:00:00.000Z',
         id: expect.any(String),
         needsReconnect: false,
@@ -532,8 +533,32 @@ describe('what is stored', () => {
     await restart([next, old])
     expect((await askToken(connection!))[0]).toBe(200)
     await restart([next])
+    expect((await list())[0]?.calendarKey).toBeNull()
     expect(await askToken(connection!)).toEqual([409, { error: 'needs_reconnect' }])
     expect(logged.join()).toContain('Its key is not in the settings')
+    // Connecting again puts all of it right, under the key there is.
+    await connect()
+    const [again] = await list()
+    expect(again).toEqual({ ...connection, calendarKey: expect.stringMatching(/^[\w-]{43}$/) })
+    expect(again!.calendarKey).not.toBe(connection!.calendarKey)
+    expect((await askToken(again!))[0]).toBe(200)
+  })
+
+  it('has the key of the calendars encrypted too, which every device gets and no other account', async () => {
+    const { databasePath, db, signIn } = await makeServer()
+    const one = await signIn()
+    const again = await signIn()
+    const other = await signIn('other@example.com')
+    for (const person of [one, other]) await person.connect()
+    const [key] = (await one.list()).map(({ calendarKey }) => calendarKey)
+    expect((await again.list())[0]?.calendarKey).toBe(key)
+    expect((await other.list())[0]?.calendarKey).not.toBe(key)
+    // Connected again, so that the calendars chosen before still count.
+    await one.connect()
+    expect((await one.list())[0]?.calendarKey).toBe(key)
+    db.exec('PRAGMA wal_checkpoint(TRUNCATE)')
+    expect(readFileSync(databasePath).toString('latin1')).not.toContain(key)
+    expect(logged.join()).not.toContain(key)
   })
 
   it('is in the export, with no token', async () => {
@@ -541,8 +566,9 @@ describe('what is stored', () => {
     const { connect, list } = await signIn()
     await connect()
     const exported = exportAccount(db, 'person@example.com')
-    expect(exported).toMatchObject({ googleConnections: await list() })
-    expect(JSON.stringify(exported)).not.toContain('token')
+    const [connection] = await list()
+    expect(exported?.googleConnections).toEqual([{ ...connection, calendarKey: undefined }])
+    expect(JSON.stringify(exported)).not.toMatch(/token|calendarKey/)
   })
 })
 

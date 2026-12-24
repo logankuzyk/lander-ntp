@@ -855,7 +855,7 @@ const PHASE_3_WRITES = [
       const before = await fakeBrowser.storage.sync.get(null)
       const { result } = renderHook(() => usePhotoRotation(SEED.photos))
       await waitFor(() => expect(result.current.photo?.id).toBe('a'))
-      await act(async () => result.current.select('b'))
+      await act(async () => void (await result.current.select('b')))
       await waitFor(async () => expect((await photoState.getValue())?.currentId).toBe('b'))
       return { after: await fakeBrowser.storage.sync.get(null), before }
     },

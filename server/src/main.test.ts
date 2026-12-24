@@ -293,8 +293,12 @@ describe('startServer', () => {
       })
       const token = signedIn.headers.get('set-auth-token') ?? ''
       const checkout = await post('/v1/billing/checkout', { plan: 'yearly' }, token)
-      expect(checkout.status).toBe(200)
-      expect(await checkout.json()).toEqual({ url: 'https://checkout.stripe.invalid/1' })
+      // Together, so that a failure says what was answered.
+      expect([signedIn.status, checkout.status, await checkout.text()]).toEqual([
+        200,
+        200,
+        JSON.stringify({ url: 'https://checkout.stripe.invalid/1' }),
+      ])
     } finally {
       const closed = once(server, 'close')
       process.emit('SIGTERM')
