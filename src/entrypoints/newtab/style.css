@@ -2577,6 +2577,15 @@ button.chip:hover {
   gap: 1rem;
 }
 
+/* Over the settings, which are as dark as it is. */
+.settings .dialog {
+  border: 1px solid rgb(255 255 255 / 20%);
+}
+
+.dialog form {
+  display: block;
+}
+
 .dialog__field {
   display: grid;
   gap: 0.5rem;
