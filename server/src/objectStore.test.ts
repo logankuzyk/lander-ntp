@@ -112,7 +112,9 @@ describe('R2 object store', () => {
     'gives up on a body that stalls, at a %s',
     async (method) => {
       vi.stubGlobal('fetch', async ({ signal }: Request) => {
-        // As fetch does: the answer is there, and its body ends with the signal.
+        // As fetch does. On a slow machine the time can be up before the request is signed.
+        signal.throwIfAborted()
+        // The answer is there, and its body ends with the signal.
         const body = new ReadableStream({
           start: (controller) => {
             controller.enqueue(new Uint8Array([1]))
@@ -128,7 +130,7 @@ describe('R2 object store', () => {
           bucket: 'fake-bucket',
           secretAccessKey: 'fake-secret-key',
         },
-        10,
+        100,
       )
       await expect(store[method]('own-1.webp')).rejects.toThrow('timed out')
     },
