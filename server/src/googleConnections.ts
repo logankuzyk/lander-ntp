@@ -1,4 +1,4 @@
-import { randomUUID } from 'node:crypto'
+import { randomBytes, randomUUID } from 'node:crypto'
 import type { DatabaseSync } from 'node:sqlite'
 
 import { orAborted } from './abort.js'
@@ -20,6 +20,11 @@ const revocableDays = 180
 /** The link between an account and one Google account. `account` is the Google account's address. */
 export type Connection = {
   account: string
+  /**
+   * What the devices scramble the ids of its Google calendars with, for the Layout: such an id can be
+   * a colleague's address. Null when it cannot be read, as its key is not in the settings.
+   */
+  calendarKey: string | null
   created: string
   id: string
   /** Whether Google still takes its token. If not, the person has to connect it again. */
@@ -42,12 +47,16 @@ type Dependencies = {
 }
 
 type Row = {
+  calendar_key: string
   created_at: string
   google_account: string
   id: string
   needs_reconnect: number
   token: string
 }
+
+/** So that neither value can take the other's place. */
+const keyLabel = (id: string) => `${id} calendars`
 
 type Revocation = { connection_id: string; google_account: string; token: string }
 
@@ -86,6 +95,7 @@ export class GoogleConnections {
               user_id TEXT NOT NULL REFERENCES user(id) ON DELETE CASCADE,
               google_account TEXT NOT NULL,
               token TEXT NOT NULL,
+              calendar_key TEXT NOT NULL,
               needs_reconnect INTEGER NOT NULL DEFAULT 0,
               created_at TEXT NOT NULL,
               UNIQUE (user_id, google_account)
@@ -159,6 +169,7 @@ export class GoogleConnections {
       .all(accountId) as Row[]
     return rows.map((row) => ({
       account: row.google_account,
+      calendarKey: this.dependencies.google?.seal.open(row.calendar_key, keyLabel(row.id)) ?? null,
       created: row.created_at,
       id: row.id,
       needsReconnect: row.needs_reconnect === 1,
@@ -288,10 +299,18 @@ export class GoogleConnections {
     if (!existing && connections.length >= maximumConnections) return 'too_many_connections'
     const id = existing?.id ?? randomUUID()
     db.prepare(
-      `INSERT INTO google_connection (id, user_id, google_account, token, created_at)
-       VALUES (?, ?, ?, ?, ?)
+      `INSERT INTO google_connection (id, user_id, google_account, token, calendar_key, created_at)
+       VALUES (?, ?, ?, ?, ?, ?)
        ON CONFLICT (user_id, google_account) DO UPDATE SET token = excluded.token, needs_reconnect = 0`,
-    ).run(id, accountId, account, google.seal.close(refresh, id), clock.now().toISOString())
+    ).run(
+      id,
+      accountId,
+      account,
+      google.seal.close(refresh, id),
+      // Kept when the same Google account is connected again, as Layouts go by it.
+      google.seal.close(randomBytes(32).toString('base64url'), keyLabel(id)),
+      clock.now().toISOString(),
+    )
     this.kept.delete(id)
     return 'connected'
   }

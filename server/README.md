@@ -366,12 +366,12 @@ Set all three together, or none: without them no Google account can be connected
 has to be enabled in the same project, and the consent screen has to have both scopes of
 [src/googleGateway.ts](src/googleGateway.ts), which only read.
 
-| Request                      | Answer                                                                                                                       |
-| ---------------------------- | ---------------------------------------------------------------------------------------------------------------------------- |
-| `GET /v1/google`             | `{limit, connections: [{id, account, created, needsReconnect}]}`. `account` is the address of the Google account             |
-| `POST /v1/google/connect`    | `{url}`, a page of this server to open in a tab                                                                              |
-| `POST /v1/google/<id>/token` | `{accessToken, expiresAt}`, with at least five minutes left. `{fresh: true}` asks for another, after Google refused the last |
-| `DELETE /v1/google/<id>`     | 204                                                                                                                          |
+| Request                      | Answer                                                                                                                        |
+| ---------------------------- | ----------------------------------------------------------------------------------------------------------------------------- |
+| `GET /v1/google`             | `{limit, connections: [{id, account, calendarKey, created, needsReconnect}]}`. `account` is the address of the Google account |
+| `POST /v1/google/connect`    | `{url}`, a page of this server to open in a tab                                                                               |
+| `POST /v1/google/<id>/token` | `{accessToken, expiresAt}`, with at least five minutes left. `{fresh: true}` asks for another, after Google refused the last  |
+| `DELETE /v1/google/<id>`     | 204                                                                                                                           |
 
 | Refused with             | When                                                                                        |
 | ------------------------ | ------------------------------------------------------------------------------------------- |
@@ -390,7 +390,10 @@ person's calendars. A link works once and for ten
 minutes, and not after a restart of the server.
 
 **What is stored**, in `google_connection`: the account, the Google account's address, and Google's refresh token,
-encrypted with AES-256-GCM. So a dump gives nobody a calendar. Access tokens are in memory only.
+encrypted with AES-256-GCM. So a dump gives nobody a calendar. `calendarKey` is a random secret of the Connection,
+encrypted in the same way. The devices scramble the ids of Google calendars with it before they store them in the
+Layout, as the id of a colleague's calendar is their address. Without the key nobody can try addresses against what
+the Layout holds: not the browser's sync, and not who has a dump. The running server could. Access tokens are in memory only.
 
 **Revoking.** A Connection that is deleted, by the person, with the account, or 30 days after a Lapse, leaves its
 encrypted token in `google_revocation` until Google has revoked it: at once, or in the sweep of each night
