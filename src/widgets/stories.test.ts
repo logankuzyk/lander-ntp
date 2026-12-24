@@ -2,7 +2,7 @@ import { act, render } from '@testing-library/preact'
 import { h } from 'preact'
 import { describe, expect, it } from 'vitest'
 
-import { MAX_SIZE, MIN_SIZE } from '@/settings/widgetSize'
+import { LARGE_SIZE, SMALL_SIZE } from '@/settings/widgetSize'
 import { WIDGETS } from '@/widgetSystem/registry'
 import { hasSetup } from '@/widgetSystem/SetupButton'
 
@@ -57,7 +57,7 @@ describe('the Widget matrix', () => {
     const cells = boxes.map(({ size, slot }) => `${size} ${slot}`)
     expect(cells).toEqual(
       ['top-left', 'top-centre', 'middle-centre', 'middle-right'].flatMap((slot) =>
-        [MIN_SIZE, 1, MAX_SIZE].map((size) => `${size} ${slot}`),
+        [SMALL_SIZE, 1, LARGE_SIZE].map((size) => `${size} ${slot}`),
       ),
     )
   })

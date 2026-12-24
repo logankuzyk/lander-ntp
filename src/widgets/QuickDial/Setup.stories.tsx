@@ -2,7 +2,7 @@ import type { Meta, StoryObj } from '@storybook/preact-vite'
 
 import { App } from '@/entrypoints/newtab/App'
 import { DEFAULT_SETTINGS } from '@/settings/schema'
-import { MAX_SIZE, MIN_SIZE } from '@/settings/widgetSize'
+import { LARGE_SIZE, SMALL_SIZE } from '@/settings/widgetSize'
 import { seedPage } from '@/test/seed'
 
 const meta = { component: App, title: 'Quick dial/Setup/ChooseSite' } satisfies Meta<typeof App>
@@ -27,6 +27,6 @@ const seeded = (size?: number) => () =>
     settings: { ...DEFAULT_SETTINGS, widgetSize: size },
   })
 
-export const Smallest: Story = { beforeEach: seeded(MIN_SIZE) }
+export const Smallest: Story = { beforeEach: seeded(SMALL_SIZE) }
 export const Starting: Story = { beforeEach: seeded() }
-export const Largest: Story = { beforeEach: seeded(MAX_SIZE) }
+export const Largest: Story = { beforeEach: seeded(LARGE_SIZE) }

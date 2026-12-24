@@ -57,6 +57,7 @@ describe('OptionsPopover', () => {
 
     const dialog = screen.getByRole('dialog', { name: 'Clock options' })
     expect(dialog.getAttribute('aria-modal')).toBeNull()
+    expect(screen.queryByRole('combobox', { name: 'Size' })).toBeNull()
     expect(dialog.classList.contains('popover')).toBe(true)
     expect(screen.getByRole('switch', { name: 'Show date' })).toBeTruthy()
   })

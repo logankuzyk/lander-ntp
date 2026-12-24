@@ -131,3 +131,14 @@ export const NewerLayout: Story = {
     await userEvent.click(await canvas.findByRole('button', { name: /^Clock/ }))
   },
 }
+
+export const LargeSize: Story = {
+  beforeEach: seeded({
+    ...PAGE_SEEDS.slotsUpdatedClockAndWeather,
+    settings: { ...PAGE_SEEDS.slotsUpdatedClockAndWeather.settings, widgetSize: 1.33 },
+  }),
+  play: async ({ canvasElement }) => {
+    const canvas = await openWidgets(canvasElement)
+    await userEvent.click(canvas.getByRole('combobox', { name: 'Size' }))
+  },
+}

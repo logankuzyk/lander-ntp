@@ -1,6 +1,6 @@
 import type { Meta, StoryObj } from '@storybook/preact-vite'
 
-import { MAX_SIZE, MIN_SIZE } from '@/settings/widgetSize'
+import { LARGE_SIZE, SMALL_SIZE } from '@/settings/widgetSize'
 
 import { withBox } from '../../../.storybook/withBox'
 import { withPage } from '../../../.storybook/withPage'
@@ -19,12 +19,18 @@ const story = (face: 'minimal' | 'numerals' | 'ticks', size?: number): Story => 
   parameters: { box: { size, type: 'analog-clock' } },
 })
 
-export const MinimalSmallest: Story = { ...story('minimal', MIN_SIZE), name: 'Minimal / Smallest' }
+export const MinimalSmallest: Story = {
+  ...story('minimal', SMALL_SIZE),
+  name: 'Minimal / Smallest',
+}
 export const MinimalStarting: Story = { ...story('minimal'), name: 'Minimal / Starting' }
-export const MinimalLargest: Story = { ...story('minimal', MAX_SIZE), name: 'Minimal / Largest' }
+export const MinimalLargest: Story = { ...story('minimal', LARGE_SIZE), name: 'Minimal / Largest' }
 export const NumeralsSmallest: Story = {
-  ...story('numerals', MIN_SIZE),
+  ...story('numerals', SMALL_SIZE),
   name: 'Numerals / Smallest',
 }
 export const NumeralsStarting: Story = { ...story('numerals'), name: 'Numerals / Starting' }
-export const NumeralsLargest: Story = { ...story('numerals', MAX_SIZE), name: 'Numerals / Largest' }
+export const NumeralsLargest: Story = {
+  ...story('numerals', LARGE_SIZE),
+  name: 'Numerals / Largest',
+}

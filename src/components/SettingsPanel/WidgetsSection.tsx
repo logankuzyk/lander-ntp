@@ -114,7 +114,7 @@ export function WidgetsSection({
 
   return (
     <div class="settings__widgets" ref={list}>
-      {!canChange && <p class="settings__note">{READ_ONLY_UPDATE_NOTE}</p>}
+      {(!canChange || pageValuesDisabled) && <p class="settings__note">{READ_ONLY_UPDATE_NOTE}</p>}
       {widgets.length === 0 && <p class="settings__note">There are no widgets on the page.</p>}
       {SLOTS.map((slot) => {
         const stack = widgets.filter(({ placed }) => placed.slot === slot)

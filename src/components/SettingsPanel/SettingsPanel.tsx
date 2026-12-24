@@ -23,13 +23,12 @@ import { availableTags } from '@/photos/tags'
 import { FONT_IDS, type FontId, FONTS } from '@/settings/fonts'
 import type { Settings } from '@/settings/schema'
 import type { StorageItemOptions } from '@/settings/useStorageItem'
-import { pageSize } from '@/settings/widgetSize'
+import { pageSize, SIZE_CHOICES } from '@/settings/widgetSize'
 import { Choice } from '@/widgetSystem/controls/Choice'
 import { Switch } from '@/widgetSystem/controls/Switch'
 
 import { Gallery } from './Gallery'
 import { PermissionsSection, type PermissionState } from './PermissionsSection'
-import { SizeSlider } from './SizeSlider'
 import { WidgetsSection, type WidgetsSectionProps } from './WidgetsSection'
 
 const FREQUENCY_LABELS: Record<Frequency, string> = {
@@ -248,11 +247,10 @@ function PhotosSection({
 
 type SectionProps = {
   onChange: (settings: Settings) => void
-  onPreviewSize?: (size?: number) => void
   settings: Settings
 }
 
-function GeneralSection({ onChange, onPreviewSize, settings }: SectionProps) {
+function GeneralSection({ onChange, settings }: SectionProps) {
   return (
     <section>
       <Choice<FontId>
@@ -260,11 +258,6 @@ function GeneralSection({ onChange, onPreviewSize, settings }: SectionProps) {
         label="Font"
         onChange={(font) => onChange({ ...settings, font })}
         value={settings.font}
-      />
-      <SizeSlider
-        onPreview={onPreviewSize}
-        onSave={(widgetSize) => onChange({ ...settings, widgetSize })}
-        value={pageSize(settings.widgetSize)}
       />
     </section>
   )
@@ -302,7 +295,6 @@ type SettingsPanelProps = {
   onChange: (settings: Settings) => void
   onClose: () => void
   onPreviewColour?: (colour: string | null) => void
-  onPreviewSize?: (size?: number) => void
   onSelectPhoto?: (id: string) => void
   permissionsBookmarks?: BookmarksPort
   permissionsConsentState?: boolean
@@ -342,7 +334,6 @@ export function SettingsPanel({
   onChange,
   onClose,
   onPreviewColour,
-  onPreviewSize,
   onSelectPhoto = () => {},
   permissionsBookmarks,
   permissionsConsentState,
@@ -519,9 +510,22 @@ export function SettingsPanel({
               {UPDATE_TO_CHANGE}
             </p>
           )}
-          {section === 'widgets' && widgets && (
+          {section === 'widgets' && (
             <div class="settings__widgets">
-              <WidgetsSection {...widgets} />
+              <Choice
+                choices={SIZE_CHOICES}
+                disabled={readOnly || widgets?.pageValuesDisabled}
+                label="Size"
+                onChange={(value) => onChange({ ...settings, widgetSize: Number(value) })}
+                value={String(pageSize(settings.widgetSize))}
+              />
+              {readOnly && !widgets?.loaded && <p class="settings__note">{UPDATE_TO_CHANGE}</p>}
+              {widgets && (
+                <WidgetsSection
+                  {...widgets}
+                  pageValuesDisabled={readOnly || widgets.pageValuesDisabled}
+                />
+              )}
             </div>
           )}
           {section === 'permissions' && (
@@ -557,13 +561,7 @@ export function SettingsPanel({
                   settings={known}
                 />
               )}
-              {section === 'general' && (
-                <GeneralSection
-                  onChange={onChange}
-                  onPreviewSize={onPreviewSize}
-                  settings={known}
-                />
-              )}
+              {section === 'general' && <GeneralSection onChange={onChange} settings={known} />}
             </fieldset>
           )}
         </div>

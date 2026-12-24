@@ -1,7 +1,7 @@
 import type { Meta, StoryObj } from '@storybook/preact-vite'
 
 import { DEFAULT_SETTINGS, WEATHER_FIELDS } from '@/settings/schema'
-import { MAX_SIZE, MIN_SIZE } from '@/settings/widgetSize'
+import { LARGE_SIZE, SMALL_SIZE } from '@/settings/widgetSize'
 import { makePlace, makeWeather } from '@/test/fixtures'
 
 import { withBox } from '../../../.storybook/withBox'
@@ -34,19 +34,19 @@ export default meta
 type Story = StoryObj<typeof meta>
 
 /** The smallest a Weather may be, with the line a new one has on. */
-export const Smallest: Story = { parameters: { box: { ...BOX, size: MIN_SIZE } } }
+export const Smallest: Story = { parameters: { box: { ...BOX, size: SMALL_SIZE } } }
 
 /** A new Weather. */
 export const Starting: Story = {}
 
 /** The largest a Weather may be. */
-export const Largest: Story = { parameters: { box: { ...BOX, size: MAX_SIZE } } }
+export const Largest: Story = { parameters: { box: { ...BOX, size: LARGE_SIZE } } }
 
 /** Every line on, at Small. */
 export const SmallestAllLines: Story = {
   args: { fields: fieldsWhere(true) },
   parameters: {
-    box: { ...BOX, size: MIN_SIZE },
+    box: { ...BOX, size: SMALL_SIZE },
   },
 }
 
@@ -61,7 +61,7 @@ export const StartingAllLines: Story = {
 /** Every line on, at Large. */
 export const LargestAllLines: Story = {
   args: { fields: fieldsWhere(true) },
-  parameters: { box: { ...BOX, size: MAX_SIZE } },
+  parameters: { box: { ...BOX, size: LARGE_SIZE } },
 }
 
 /** The temperature and its icon alone: every optional line hidden. */
@@ -75,7 +75,7 @@ export const LongestLines: Story = {
     weather: makeWeather({ code: 96, feelsLike: -12.2, temperature: -12.4 }),
   },
   parameters: {
-    box: { ...BOX, size: MIN_SIZE },
+    box: { ...BOX, size: SMALL_SIZE },
   },
 }
 

@@ -1,7 +1,7 @@
 import type { Meta, StoryObj } from '@storybook/preact-vite'
 import { expect, userEvent, within } from 'storybook/test'
 
-import { MAX_SIZE, MIN_SIZE } from '@/settings/widgetSize'
+import { LARGE_SIZE, SMALL_SIZE } from '@/settings/widgetSize'
 
 import { withPage } from '../../../.storybook/withPage'
 import { BookmarksStory } from './BookmarksStory'
@@ -14,12 +14,12 @@ const meta = {
 } satisfies Meta<typeof BookmarksStory>
 export default meta
 type Story = StoryObj<typeof meta>
-export const Smallest: Story = { args: { mode: 'allow', size: MIN_SIZE } }
+export const Smallest: Story = { args: { mode: 'allow', size: SMALL_SIZE } }
 export const Starting: Story = {}
-export const Largest: Story = { args: { mode: 'allow', size: MAX_SIZE } }
+export const Largest: Story = { args: { mode: 'allow', size: LARGE_SIZE } }
 
 export const DeniedSmallest: Story = {
-  args: { mode: 'denied', size: MIN_SIZE },
+  args: { mode: 'denied', size: SMALL_SIZE },
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement)
     await userEvent.click(
@@ -40,6 +40,6 @@ export const DeniedStarting: Story = {
 }
 
 export const DeniedLargest: Story = {
-  args: { mode: 'denied', size: MAX_SIZE },
+  args: { mode: 'denied', size: LARGE_SIZE },
   play: DeniedSmallest.play,
 }

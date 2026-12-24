@@ -474,35 +474,82 @@ describe('App, at the Widget limit', () => {
   })
 })
 
-it('previews page Size over legacy Size, saves with current settings and estimates Add at that Size', async () => {
-  const { container } = await drawn(DEFAULT_SETTINGS, {
+describe('page Size', () => {
+  const size = () => screen.getByRole('combobox', { name: 'Size' }) as HTMLButtonElement
+  const tab = (name: string) => fireEvent.click(screen.getByRole('tab', { name }))
+  const open = () => {
+    fireEvent.click(screen.getByRole('button', { name: 'Settings' }))
+    tab('Widgets')
+  }
+  const choose = (name: string) => {
+    fireEvent.click(size())
+    fireEvent.click(screen.getByRole('option', { name }))
+  }
+  const layout = {
     v: 2,
     widgets: [{ id: 'clock000', options: {}, size: 'L', slot: 'top-left', type: 'clock' }],
-  })
-  const box = () =>
-    container.querySelector<HTMLElement>('.widget-box')?.style.getPropertyValue('--widget-size')
-  await waitFor(() => expect(box()).toBe('1'))
-  fireEvent.click(screen.getByRole('button', { name: 'Settings' }))
-  fireEvent.click(screen.getByRole('tab', { name: 'General' }))
-  const slider = screen.getByRole('slider', { name: 'Size' })
-  fireEvent.input(slider, { target: { value: '1.21' } })
-  expect(box()).toBe('1.21')
-  expect((await settingsItem.getValue()).widgetSize).toBeUndefined()
-  const changed = {
-    ...DEFAULT_SETTINGS,
-    dim: false,
-    font: 'geist' as const,
-    photos: { ...DEFAULT_SETTINGS.photos, frequency: 'daily' as const },
   }
-  await act(async () => {
-    await settingsItem.setValue(changed)
+  const scale = () =>
+    document.querySelector<HTMLElement>('.widget-box')?.style.getPropertyValue('--widget-size')
+  it('appears once above the list, applies to Slots and Add, and writes settings alone', async () => {
+    await drawn(DEFAULT_SETTINGS, layout)
+    await waitFor(() => expect(scale()).toBe('1'))
+    open()
+    tab('General')
+    expect(screen.queryByRole('combobox', { name: 'Size' })).toBeNull()
+    tab('Widgets')
+    fireEvent.click(screen.getByRole('button', { name: /^Clock/ }))
+    expect(size().closest('[data-widget-row]')).toBeNull()
+    expect(size().textContent).toContain('Medium')
+    const set = vi.spyOn(fakeBrowser.storage.sync, 'set')
+    choose('Large')
+    await waitFor(() => expect(scale()).toBe('1.33'))
+    await settled()
+    expect(writtenKeys(set)).toEqual(['settings'])
+    expect((await settingsItem.getValue()).widgetSize).toBe(1.33)
+    fireEvent.keyDown(size(), { key: 'Escape' })
+    edit()
+    const estimate = vi.spyOn(estimates, 'naturalSize')
+    fireEvent.click(screen.getByRole('button', { name: 'Add' }))
+    expect(estimate).toHaveBeenCalledWith(expect.objectContaining({ type: 'date' }), 1.33)
   })
-  await waitFor(async () =>
-    expect(await settingsItem.getValue()).toMatchObject({ ...changed, widgetSize: 1.21 }),
-  )
-  fireEvent.keyDown(slider, { key: 'Escape' })
-  edit()
-  const estimate = vi.spyOn(estimates, 'naturalSize')
-  fireEvent.click(screen.getByRole('button', { name: 'Add' }))
-  expect(estimate).toHaveBeenCalledWith(expect.objectContaining({ type: 'date' }), 1.21)
+  it('keeps synced changes across rapid choices even with no Widgets', async () => {
+    await drawn(DEFAULT_SETTINGS, { v: 2, widgets: [] })
+    open()
+    const changed = {
+      ...DEFAULT_SETTINGS,
+      dim: false,
+      font: 'geist' as const,
+      photos: { ...DEFAULT_SETTINGS.photos, frequency: 'daily' as const },
+    }
+    await act(async () => {
+      await settingsItem.setValue(changed)
+    })
+    choose('Small')
+    choose('Large')
+    await settled()
+    expect(await settingsItem.getValue()).toMatchObject({ ...changed, widgetSize: 1.33 })
+  })
+  it.each([true, false])('disables Size only for read-only settings (%s)', async (settingsOnly) => {
+    await drawn(DEFAULT_SETTINGS, layout)
+    await act(async () => {
+      if (settingsOnly)
+        await fakeBrowser.storage.sync.set({ settings: { ...DEFAULT_SETTINGS, v: 2 } })
+      else await fakeBrowser.storage.sync.set({ layout: { ...layout, v: 3 } })
+    })
+    open()
+    expect(size().disabled).toBe(settingsOnly)
+    expect(screen.getByText('Update Lander to change this.')).toBeTruthy()
+    if (!settingsOnly) {
+      choose('Small')
+      await waitFor(() => expect(scale()).toBe('0.75'))
+    }
+  })
+  it.each([1.17, 'bad'])('draws %s as Medium without resetting the font', async (widgetSize) => {
+    await drawn({ ...DEFAULT_SETTINGS, font: 'geist', widgetSize: widgetSize as number }, layout)
+    await waitFor(() => expect(scale()).toBe('1'))
+    open()
+    expect(size().textContent).toContain('Medium')
+    expect((await settingsItem.getValue()).font).toBe('geist')
+  })
 })

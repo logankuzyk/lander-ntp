@@ -1,6 +1,6 @@
 import type { Meta, StoryObj } from '@storybook/preact-vite'
 
-import { MAX_SIZE, MIN_SIZE } from '@/settings/widgetSize'
+import { LARGE_SIZE, SMALL_SIZE } from '@/settings/widgetSize'
 import { ICONS } from '@/test/seed'
 
 import { withBox } from '../../../.storybook/withBox'
@@ -29,9 +29,9 @@ export default meta
 
 type Story = StoryObj<typeof meta>
 
-export const Smallest: Story = { parameters: { box: { ...BOX, size: MIN_SIZE } } }
+export const Smallest: Story = { parameters: { box: { ...BOX, size: SMALL_SIZE } } }
 export const Starting: Story = {}
-export const Largest: Story = { parameters: { box: { ...BOX, size: MAX_SIZE } } }
+export const Largest: Story = { parameters: { box: { ...BOX, size: LARGE_SIZE } } }
 
 export const AtTheLeft: Story = { parameters: { box: SIDE } }
 /** The icon is on the outside, so that those of a column line up. */

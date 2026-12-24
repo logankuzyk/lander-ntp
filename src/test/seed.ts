@@ -11,7 +11,7 @@ import { MANIFEST_CACHE_SHAPE, manifestCache, photoState } from '@/photos/storag
 import type { Place, Settings } from '@/settings/schema'
 import { DEFAULT_SETTINGS } from '@/settings/schema'
 import { settingsItem } from '@/settings/storage'
-import { MAX_SIZE, MIN_SIZE } from '@/settings/widgetSize'
+import { LARGE_SIZE, SMALL_SIZE } from '@/settings/widgetSize'
 import { cacheKey, type Weather } from '@/weather/openMeteo'
 import { weatherSource } from '@/weather/weatherSource'
 import { effectiveUnit, unitFromSettings, type WeatherUnit } from '@/widgets/Weather/units'
@@ -641,7 +641,7 @@ export type WeatherBoxState = 'failed' | 'loading' | 'off'
 /** The sizes the Weather stories draw it at. */
 export type WeatherBoxSize = 'largest' | 'smallest' | 'starting'
 
-const SIZES = { largest: MAX_SIZE, smallest: MIN_SIZE, starting: 1 } as const
+const SIZES = { largest: LARGE_SIZE, smallest: SMALL_SIZE, starting: 1 } as const
 
 /**
  * A page with one Weather, at one of its sizes, that has no reading to show: `loading` has none

@@ -87,8 +87,7 @@ export function App() {
   // newer device may have a Weather. A local clean-up: it writes nothing to the synced storage,
   // and nothing to the Layout.
   // Taking a Widget out and putting it back. Its Undo is the page's one notice, below.
-  const [previewSize, setPreviewSize] = useState<number>()
-  const size = previewSize ?? pageSize(settings.widgetSize)
+  const size = pageSize(settings.widgetSize)
   const { hasRoom, onMeasure, roomToMove } = useSlotRoom(size)
   const removal = useRemovalController({
     commit,
@@ -345,7 +344,6 @@ export function App() {
               onChange={setSettings}
               onClose={close}
               onPreviewColour={setPreviewColour}
-              onPreviewSize={setPreviewSize}
               onSelectPhoto={selectPhoto}
               photos={availablePhotos}
               readOnly={settingsReadOnly}

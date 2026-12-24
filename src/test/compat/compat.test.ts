@@ -631,9 +631,9 @@ const PHASE_2_WRITES: PhaseTwoWrite[] = [
     write: changeSettings((s) => ({ ...s, dim: true })),
   },
   {
-    changes: { widgetSize: 1.17 },
+    changes: { widgetSize: 1.33 },
     name: 'set page Size',
-    write: saveSize(1.17),
+    write: saveSize(1.33),
   },
   { changes: { widgetSize: 1 }, name: 'return to Medium', write: saveSize(1) },
   {
@@ -1018,18 +1018,18 @@ describe('what phase 2 may write, read by the frozen v0.2.3 reader', () => {
       })),
     })
     await layoutItem.setValue(layout)
-    await saveSize(1.17)()
+    await saveSize(1.33)()
     const changed = setOptions({ layout }, 'clock000', { showSeconds: true })
     if (!changed.ok) throw new Error('Clock options refused')
     await commitThroughPage(changed.layout, 'clock')
     await saveFont030('instrument-serif')
     const raw = await fakeBrowser.storage.sync.get(null)
     expect(read030(raw.settings, raw.layout)).toMatchObject({
-      settings: { font: 'instrument-serif', widgetSize: 1.17 },
+      settings: { font: 'instrument-serif', widgetSize: 1.33 },
       sizes: [0.75, 1, 1.33],
     })
   })
-  it.each([null, 'large', 0.64, 1.61])(
+  it.each([null, 'large', 0.64, 1.17, 1.61])(
     'ignores invalid Size %s without resetting settings',
     async (widgetSize) => {
       await fakeBrowser.storage.sync.set({ settings: { ...SEED, widgetSize } })

@@ -33,7 +33,7 @@ A Widget's options shown in a popover beside it. It opens from the Widget's opti
 _Avoid_: Settings panel
 
 **Size**:
-How big the Widgets are drawn: one choice for the whole page, set with a slider. It scales every Widget's type and icons. Medium is the default.
+How big the Widgets are drawn: one choice of Small, Medium or Large for the whole page. It scales every Widget's type and icons. Medium is the default.
 
 **Need**:
 Something that must be true before a Widget can show its content, such as a granted permission or chosen place. A Widget lists its Needs in order.

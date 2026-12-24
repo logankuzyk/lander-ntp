@@ -5,7 +5,7 @@ import { browser } from 'wxt/browser'
 import { App } from '@/entrypoints/newtab/App'
 import { COPY } from '@/onboarding/copy'
 import { MANIFEST_CACHE_SHAPE, manifestCache } from '@/photos/storage'
-import { MAX_SIZE, MIN_SIZE } from '@/settings/widgetSize'
+import { LARGE_SIZE, SMALL_SIZE } from '@/settings/widgetSize'
 
 import { STORY_PHOTOS } from './fixtures'
 import { device } from './permissions'
@@ -56,7 +56,7 @@ const boxes = (container: ParentNode) =>
     box.dataset.size,
   ])
 
-const SIZE = { largest: String(MAX_SIZE), smallest: String(MIN_SIZE), starting: '1' } as const
+const SIZE = { largest: String(LARGE_SIZE), smallest: String(SMALL_SIZE), starting: '1' } as const
 
 describe('the page stories', () => {
   it.each([

@@ -1,6 +1,6 @@
 import type { Meta, StoryObj } from '@storybook/preact-vite'
 
-import { MAX_SIZE, MIN_SIZE } from '@/settings/widgetSize'
+import { LARGE_SIZE, SMALL_SIZE } from '@/settings/widgetSize'
 
 import { withBox } from '../../../.storybook/withBox'
 import { withPage } from '../../../.storybook/withPage'
@@ -26,7 +26,7 @@ type Story = StoryObj<typeof meta>
 /** The most it must hold: seconds and the date, at Small. */
 export const Smallest: Story = {
   args: { showDate: true, showSeconds: true },
-  parameters: { box: { ...BOX, size: MIN_SIZE } },
+  parameters: { box: { ...BOX, size: SMALL_SIZE } },
 }
 
 /** A new Clock: Medium, in the middle. */
@@ -35,7 +35,7 @@ export const Starting: Story = {}
 /** The biggest a Clock may be, with seconds and the date. */
 export const Largest: Story = {
   args: { showDate: true, showSeconds: true },
-  parameters: { box: { ...BOX, size: MAX_SIZE } },
+  parameters: { box: { ...BOX, size: LARGE_SIZE } },
 }
 
 // The options, at the size a Clock with them starts at.

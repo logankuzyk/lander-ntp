@@ -1,6 +1,6 @@
 import type { Meta, StoryObj } from '@storybook/preact-vite'
 
-import { MAX_SIZE, MIN_SIZE } from '@/settings/widgetSize'
+import { LARGE_SIZE, SMALL_SIZE } from '@/settings/widgetSize'
 
 import { withPage } from '../../../.storybook/withPage'
 import { BookmarksStory } from './BookmarksStory'
@@ -14,9 +14,9 @@ const meta = {
 export default meta
 type Story = StoryObj<typeof meta>
 
-export const Smallest: Story = { args: { mode: 'ready', size: MIN_SIZE } }
+export const Smallest: Story = { args: { mode: 'ready', size: SMALL_SIZE } }
 export const Starting: Story = {}
-export const Largest: Story = { args: { mode: 'ready', size: MAX_SIZE } }
+export const Largest: Story = { args: { mode: 'ready', size: LARGE_SIZE } }
 
 /** Fewer than a column. */
 export const Three: Story = { args: { count: 3, mode: 'ready' } }
