@@ -523,6 +523,23 @@ describe('events', () => {
       expect(Object.keys(reading!.behind)).toEqual([home])
     })
 
+    it('keep their codes when the list fails while they are read', async () => {
+      const before = answerGoogle
+      let release = () => {}
+      const held = new Promise<void>((resolve) => (release = resolve))
+      answerGoogle = async (what, token) => {
+        if (what === 'list') return new Response('', { status: 500 })
+        await held
+        return before(what, token)
+      }
+      const reading = google.readEvents(key(ticked))
+      await flush()
+      expect((await google.listCalendars(home)).failure).toBe('failed')
+      release()
+      const codes = (await reading)?.events.map(({ calendarId }) => calendarId)
+      expect(codes?.sort()).toEqual(ticked.map(({ calendar }) => calendar).sort())
+    })
+
     it('cannot be read when the server has lost the secret, and no address is let through', async () => {
       server.connections.find(({ id }) => id === home)!.calendarKey = null
       await google.refresh()

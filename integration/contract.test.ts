@@ -6,6 +6,7 @@ import { contentHash } from '../src/sync/edits.js'
 import { content } from '../src/sync/shapes/index.js'
 import { fakeAccountServer, PHOTO_REFUSALS } from '../src/test/accountServer.js'
 import { makeDevice, makeServer, now, pass } from './devices.js'
+import { takeErrors } from './logs.js'
 
 // The unit tests and the stories run against a server in memory (src/test/accountServer.ts). It is
 // only as good as it is alike: here both are sent the same and must answer the same.
@@ -421,11 +422,11 @@ describe('the contract of Google calendars', () => {
     expect(await compare('/v1/google')).toBe(200)
     expect(await compare('/v1/google/<id>', { method: 'DELETE' }, 1)).toBe(204)
     expect(await compare('/v1/google/<id>', { method: 'DELETE' })).toBe(404)
-    vi.spyOn(console, 'error').mockImplementation(() => {})
     server.google.isDown = true
     fake.googleAvailable = false
     pass(1)
     expect(await compare('/v1/google/<id>/token', post({ fresh: true }), 0)).toBe(503)
+    expect(takeErrors()).toEqual(['Google gave no access token'])
     server.google.isDown = false
     fake.googleAvailable = true
 
