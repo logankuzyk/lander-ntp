@@ -3,8 +3,10 @@ import { bearer, emailOTP } from 'better-auth/plugins'
 import type { DatabaseSync } from 'node:sqlite'
 
 import type { ServerConfig } from './config.js'
+import { errorKind, StatusError } from './errors.js'
+import type { MailLimits } from './mailLimits.js'
 
-export type MailMessage = { subject: string; text: string; to: string }
+export type MailMessage = { html: string; subject: string; text: string; to: string }
 
 export type Mailer = { send: (message: MailMessage) => Promise<void> }
 
@@ -12,14 +14,30 @@ type AuthDependencies = {
   config: ServerConfig
   db: DatabaseSync
   mailer: Mailer
+  mailLimits: MailLimits
 }
+
+type LogLevel = 'debug' | 'error' | 'info' | 'warn'
 
 type CreatedSession = { id: string; userId: string }
 
+// Better Auth puts what the caller sent, such as a refused Origin header, after a colon in its
+// messages, and whole errors in the values after them. No log may hold an address, an email, a
+// code or a token, so this keeps only the fixed words and the kind of error.
+function logWithoutRequestData(level: LogLevel, message: string, ...values: unknown[]): void {
+  const [words] = message.replace(/^\[better-auth\] (Warning: )?/, '').split(':')
+  const cause = values.find((value) => value instanceof Error)
+  const error = cause && errorKind(cause)
+  const write = level === 'error' ? console.error : console.warn
+  write(JSON.stringify({ error, level, message: words, source: 'better-auth' }))
+}
+
 export function sendSignInEmail(mailer: Mailer, email: string, code: string) {
+  const text = `Your Lander sign-in code is ${code}. It expires in five minutes. Ignore this email if you did not ask for a code.`
   return mailer.send({
+    html: `<p>${text}</p>`,
     subject: 'Your Lander sign-in code',
-    text: `Your Lander sign-in code is ${code}. It expires in five minutes. Ignore this email if you did not ask for a code.`,
+    text,
     to: email,
   })
 }
@@ -34,6 +52,7 @@ export function createResendMailer(config: ServerConfig, fetcher: typeof fetch =
       const response = await fetcher('https://api.resend.com/emails', {
         body: JSON.stringify({
           from: config.mailFrom,
+          html: message.html,
           reply_to: config.mailReplyTo,
           subject: message.subject,
           text: message.text,
@@ -46,7 +65,9 @@ export function createResendMailer(config: ServerConfig, fetcher: typeof fetch =
         },
         method: 'POST',
       })
-      if (!response.ok) throw new Error('Email delivery failed')
+      if (!response.ok) {
+        throw new StatusError('MailDeliveryError', 'Email delivery failed', response.status)
+      }
     },
   }
 }
@@ -67,7 +88,7 @@ export function createConsoleMailer(nodeEnv: ServerConfig['nodeEnv']): Mailer {
 }
 
 export async function createAuth(
-  { config, db, mailer }: AuthDependencies,
+  { config, db, mailer, mailLimits }: AuthDependencies,
   onSessionCreated: (session: CreatedSession) => Promise<void>,
 ) {
   const options = {
@@ -78,6 +99,7 @@ export async function createAuth(
     },
     appName: 'Lander NTP',
     basePath: '/api/auth',
+    baseURL: config.serverUrl,
     database: db,
     databaseHooks: {
       session: {
@@ -89,6 +111,9 @@ export async function createAuth(
         },
       },
     },
+    logger: { log: logWithoutRequestData },
+    // Its router would otherwise print an unexpected error whole. The app answers and logs it.
+    onAPIError: { throw: true },
     plugins: [
       emailOTP({
         allowedAttempts: 3,
@@ -98,7 +123,7 @@ export async function createAuth(
         otpLength: 6,
         sendVerificationOTP: async ({ email, otp }) => {
           if (email.toLowerCase() === config.reviewerEmail && config.reviewerCode) return
-          await sendSignInEmail(mailer, email, otp)
+          await mailLimits.send(email, () => sendSignInEmail(mailer, email, otp))
         },
         storeOTP: 'hashed',
       }),

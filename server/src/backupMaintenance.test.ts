@@ -88,4 +88,17 @@ describe('backup maintenance', () => {
     const deletedIds = await store.get('deleted-ids.json')
     expect(new TextDecoder().decode(deletedIds)).toContain('stale')
   })
+
+  it('logs a failed startup dump by the kind of error only', async () => {
+    const error = vi.spyOn(console, 'error').mockImplementation(() => undefined)
+    const { backups } = makeBackups(() => new Date())
+    vi.spyOn(backups, 'ensureRecentDump').mockRejectedValue(new Error('at 203.0.113.9'))
+
+    const maintenance = startBackupMaintenance(backups, { now: () => new Date() })
+    await maintenance.startup
+    maintenance.stop()
+
+    expect(error.mock.calls).toEqual([['Startup database dump failed', 'Error']])
+    error.mockRestore()
+  })
 })

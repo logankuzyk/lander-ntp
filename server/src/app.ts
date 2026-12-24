@@ -1,4 +1,4 @@
-import { type Context, Hono } from 'hono'
+import { type Context, type Handler, Hono, type MiddlewareHandler } from 'hono'
 import { bodyLimit } from 'hono/body-limit'
 import { cors } from 'hono/cors'
 import type { DatabaseSync } from 'node:sqlite'
@@ -8,16 +8,14 @@ import { createAuth, type Mailer } from './auth.js'
 import { publishDeletedIds } from './backups.js'
 import type { ServerConfig } from './config.js'
 import { Devices } from './devices.js'
+import { errorKind } from './errors.js'
+import { MailLimits } from './mailLimits.js'
 import type { ObjectStore } from './objectStore.js'
 import { SettingsStore } from './settingsStore.js'
 import { pruneExpiredSyncWrites } from './syncWriteLimit.js'
 
 const maximumBodyBytes = 16 * 1024
-const emailWindowMs = 60 * 60 * 1000
-const dailyWindowMs = 24 * 60 * 60 * 1000
 const ipWindowMs = 60 * 1000
-const emailSendLimit = 5
-const dailySendLimit = 90
 const ipSendLimit = 3
 
 export type AppDependencies = {
@@ -37,7 +35,8 @@ export async function createApp(dependencies: AppDependencies) {
     deleted_at TEXT NOT NULL
   )`)
   const devicesRef: { value?: Devices } = {}
-  const auth = await createAuth(dependencies, async (session) => {
+  const mailLimits = new MailLimits(dependencies.clock)
+  const auth = await createAuth({ ...dependencies, mailLimits }, async (session) => {
     if (!devicesRef.value) throw new Error('Devices are not initialized')
     const user = db.prepare('SELECT email FROM user WHERE id = ?').get(session.userId) as
       { email: string } | undefined
@@ -55,9 +54,20 @@ export async function createApp(dependencies: AppDependencies) {
   const app = new Hono<{ Variables: { sessionId: string; userId: string } }>()
   const settings = new SettingsStore(db, dependencies.clock)
   const syncWrites = new Map<string, number[]>()
-  const emailSends = new Map<string, number[]>()
-  const dailySends = new Map<number, number>()
   const ipSends = new Map<string, number[]>()
+
+  // Before everything that can answer, so that no request goes unlogged.
+  app.use('*', async (context, next) => {
+    const startedAt = performance.now()
+    await next()
+    console.info(
+      JSON.stringify({
+        durationMs: Math.round(performance.now() - startedAt),
+        route: context.req.routePath ?? '/*',
+        status: context.res.status,
+      }),
+    )
+  })
 
   app.use(
     '*',
@@ -70,7 +80,24 @@ export async function createApp(dependencies: AppDependencies) {
     }),
   )
 
-  app.use('/api/auth/email-otp/send-verification-otp', async (context, next) => {
+  app.use(
+    '*',
+    bodyLimit({
+      maxSize: maximumBodyBytes,
+      onError: (context) => context.json({ error: 'too_large' }, 413),
+    }),
+  )
+
+  app.get('/health', (context) => {
+    try {
+      db.prepare('SELECT 1').get()
+      return context.json({ ok: true })
+    } catch {
+      return context.json({ error: 'unavailable' }, 503)
+    }
+  })
+
+  const limitCodeRequests: MiddlewareHandler = async (context, next) => {
     let body: unknown
     try {
       body = await context.req.raw.clone().json()
@@ -108,73 +135,22 @@ export async function createApp(dependencies: AppDependencies) {
     recentIpSends.push(now)
     ipSends.set(ip, recentIpSends)
 
-    if (email === dependencies.config.reviewerEmail && dependencies.config.reviewerCode) {
+    // The only code the email's words fit, and the only one the extension asks for.
+    if (!('type' in body) || body.type !== 'sign-in') {
+      return context.json({ error: 'invalid' }, 422)
+    }
+
+    const isReviewer =
+      email === dependencies.config.reviewerEmail && dependencies.config.reviewerCode
+    if (isReviewer) {
       await next()
       return
     }
+    if (!(await mailLimits.hold(email, next))) return context.json({ error: 'rate_limited' }, 429)
+  }
 
-    const currentDay = Math.floor(now / dailyWindowMs)
-    for (const [address, sentAt] of emailSends) {
-      const activeSends = sentAt.filter((time) => now - time < emailWindowMs)
-      if (activeSends.length === 0) {
-        emailSends.delete(address)
-      } else {
-        emailSends.set(address, activeSends)
-      }
-    }
-    for (const day of dailySends.keys()) {
-      if (day < currentDay) dailySends.delete(day)
-    }
-    const recentSends = emailSends.get(email) ?? []
-    if (
-      recentSends.length >= emailSendLimit ||
-      (dailySends.get(currentDay) ?? 0) >= dailySendLimit
-    ) {
-      return context.json({ error: 'rate_limited' }, 429)
-    }
-
-    recentSends.push(now)
-    emailSends.set(email, recentSends)
-    dailySends.set(currentDay, (dailySends.get(currentDay) ?? 0) + 1)
-    await next()
-  })
-
-  app.use('*', async (context, next) => {
-    const startedAt = performance.now()
-    await next()
-    console.info(
-      JSON.stringify({
-        durationMs: Math.round(performance.now() - startedAt),
-        route: context.req.routePath ?? '/*',
-        status: context.res.status,
-      }),
-    )
-  })
-
-  app.use(
-    '*',
-    bodyLimit({
-      maxSize: maximumBodyBytes,
-      onError: (context) => context.json({ error: 'too_large' }, 413),
-    }),
-  )
-
-  app.get('/health', (context) => {
-    try {
-      db.prepare('SELECT 1').get()
-      return context.json({ ok: true })
-    } catch {
-      return context.json({ error: 'unavailable' }, 503)
-    }
-  })
-
-  app.use('/api/auth/*', async (context, next) => {
+  const refusePendingDevice: MiddlewareHandler = async (context, next) => {
     devices?.pruneExpired()
-    const path = new URL(context.req.url).pathname
-    if (path === '/api/auth/sign-out') {
-      await next()
-      return
-    }
     const session = await auth.api.getSession({
       headers: context.req.raw.headers,
       query: { disableRefresh: true },
@@ -183,9 +159,23 @@ export async function createApp(dependencies: AppDependencies) {
       return context.json({ error: 'device_limit' }, 403)
     }
     await next()
-  })
+  }
 
-  app.on(['GET', 'POST'], '/api/auth/*', (context) => auth.handler(context.req.raw))
+  // Better Auth has many more routes, some of which send mail. Only the ones the extension calls
+  // are served; the rest are not found.
+  const handleAuth: Handler = (context) => auth.handler(context.req.raw)
+  app.post(
+    '/api/auth/email-otp/send-verification-otp',
+    limitCodeRequests,
+    refusePendingDevice,
+    handleAuth,
+  )
+  app.post('/api/auth/sign-in/email-otp', refusePendingDevice, handleAuth)
+  // The extension sends no body and no content type here. The HTTP server still gives the request an
+  // empty body, which Better Auth refuses for having no type, so it gets one without.
+  app.post('/api/auth/sign-out', ({ req }) =>
+    auth.handler(new Request(req.url, { headers: req.raw.headers, method: 'POST' })),
+  )
 
   app.use('/v1/*', async (context, next) => {
     devices?.pruneExpired()
@@ -247,7 +237,7 @@ export async function createApp(dependencies: AppDependencies) {
           timedOut,
         ])
       } catch (error) {
-        console.error('Deleted account list publication failed', error)
+        console.error('Deleted account list publication failed', errorKind(error))
       } finally {
         if (timeout) clearTimeout(timeout)
       }
@@ -296,7 +286,9 @@ export async function createApp(dependencies: AppDependencies) {
   })
 
   app.notFound((context) => context.json({ error: 'not_found' }, 404))
-  app.onError((_error, context) => {
+  app.onError((error, context) => {
+    // Only the kind of error, as its message can hold what the caller sent.
+    console.error(JSON.stringify({ error: errorKind(error), level: 'error', source: 'server' }))
     return context.json({ error: 'internal_error' }, 500)
   })
 

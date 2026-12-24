@@ -36,6 +36,7 @@ async function makeServer(options: { reviewer?: boolean } = {}) {
     databasePath: ':memory:',
     nodeEnv: 'test',
     port: 3000,
+    serverUrl: 'http://localhost:3000',
     trustAnyExtensionOrigin: false,
     trustedExtensionIds: ['ocglhjclnhfbgbccffinhioaangigioa'],
     trustProxyHeader: 'x-test-client-ip',

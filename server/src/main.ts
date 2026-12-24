@@ -1,14 +1,16 @@
 import { serve } from '@hono/node-server'
 import { getConnInfo } from '@hono/node-server/conninfo'
 import { type Server as HttpServer } from 'node:http'
+import { basename } from 'node:path'
 import { type DatabaseSync } from 'node:sqlite'
 import { pathToFileURL } from 'node:url'
 
 import { createApp } from './app.js'
 import { createServerMailer } from './auth.js'
-import { Backups } from './backups.js'
+import { Backups, restoreLeftovers } from './backups.js'
 import { loadConfig, type ServerConfig } from './config.js'
 import { openDatabase } from './database.js'
+import { errorKind } from './errors.js'
 import { pingHeartbeat } from './heartbeat.js'
 import { createDirectoryObjectStore, createR2ObjectStore, type ObjectStore } from './objectStore.js'
 
@@ -57,7 +59,7 @@ export function scheduleNightlyBackup(backups: Backups, clock: { now: () => Date
 export function startBackupMaintenance(backups: Backups, clock: { now: () => Date }) {
   const startup = backups
     .ensureRecentDump()
-    .catch((error: unknown) => console.error('Startup database dump failed', error))
+    .catch((error: unknown) => console.error('Startup database dump failed', errorKind(error)))
   const stop = scheduleNightlyBackup(backups, clock)
   return { startup, stop }
 }
@@ -65,6 +67,13 @@ export function startBackupMaintenance(backups: Backups, clock: { now: () => Dat
 export async function startServer(options: StartServerOptions = {}) {
   const config = options.config ?? loadConfig()
   const db = options.db ?? openDatabase(config.databasePath)
+  const leftovers = await restoreLeftovers(config.databasePath)
+  if (leftovers.length > 0) {
+    console.warn(
+      `A restore was interrupted and left ${leftovers.map((path) => basename(path)).join(', ')} ` +
+        'beside the database. It may hold deleted accounts. Remove it once the server works',
+    )
+  }
   const clock = { now: () => new Date() }
   const objectStore = options.objectStore ?? makeObjectStore(config)
   const backups = new Backups({

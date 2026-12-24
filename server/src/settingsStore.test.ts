@@ -108,6 +108,24 @@ describe('SettingsStore', () => {
     })
   })
 
+  it('does not raise the account revision when only the key order differs', () => {
+    const store = makeStore()
+    const widget = { id: 'a', options: { one: 1, two: 2 }, type: 'clock' }
+    const reordered = { type: 'clock', options: { two: 2, one: 1 }, id: 'a' } // eslint-disable-line perfectionist/sort-objects
+
+    store.put('account-a', 'layout', { v: 1, widgets: [widget] })
+    expect(store.put('account-a', 'layout', { v: 1, widgets: [reordered] })).toMatchObject({
+      changed: false,
+      rev: 1,
+    })
+    expect(
+      store.put('account-a', 'layout', { v: 1, widgets: [widget, { ...widget, id: 'b' }] }),
+    ).toMatchObject({ changed: true, rev: 2 })
+    expect(
+      store.put('account-a', 'layout', { v: 1, widgets: [{ ...widget, id: 'b' }, widget] }),
+    ).toMatchObject({ changed: true, rev: 3 })
+  })
+
   it('rejects unknown items and values outside the shared shape', () => {
     const store = makeStore()
 

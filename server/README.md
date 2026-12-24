@@ -23,16 +23,45 @@ development values, so do not copy it as it is.
 
 - Required: `AUTH_SECRET` (at least 32 characters), `RESEND_API_KEY`, `MAIL_FROM` and
   `MAIL_REPLY_TO`.
-- Optional: `R2_ACCOUNT_ID`, `R2_BUCKET`, `R2_ACCESS_KEY_ID` and `R2_SECRET_ACCESS_KEY` (all four
-  together; without them the dumps are only on the same volume as the database), `HEARTBEAT_URL`,
-  `TRUSTED_EXTENSION_IDS`, `TRUST_PROXY_HEADER` (a client address header that the edge proxy
-  always overwrites), and `REVIEWER_EMAIL` with `REVIEWER_CODE`.
+- Required before launch, though the server starts without them: `R2_ACCOUNT_ID`, `R2_BUCKET`,
+  `R2_ACCESS_KEY_ID` and `R2_SECRET_ACCESS_KEY`, all four together. Without them the dumps are only
+  on the same volume as the database, and the VPS itself is backed up for one day.
+- Optional: `HEARTBEAT_URL`, `TRUSTED_EXTENSION_IDS`, and `REVIEWER_EMAIL` with `REVIEWER_CODE`.
+- Right by default in production: `SERVER_URL` (the server's own address,
+  `https://lander.logankuzyk.com`) and `TRUST_PROXY_HEADER` (the header that holds the client
+  address, `cf-connecting-ip`).
 - Set by the image and the compose file, over anything in `.env`: `NODE_ENV`, `PORT`,
   `DATABASE_PATH` and `OBJECT_STORE_DIR`.
 
+### The client address
+
+The limit of three code requests a minute is for each client address, which the server reads from
+`cf-connecting-ip` in production. **The origin must not be reachable except through Cloudflare**: a
+caller that gets past it can make that header up, and then has no such limit. Allow only
+[Cloudflare's ranges](https://www.cloudflare.com/ips/) at the edge proxy. A request without the
+header counts under the edge proxy's own address.
+
+### Logs
+
+The server logs one line for each request, with its route, status and duration. No line holds an
+address, an email, a code or a token: from Better Auth's messages and unexpected errors it keeps
+only the fixed words and the kind of error, such as `TypeError ECONNREFUSED`. The codes that a development server prints instead of
+mailing them are the one exception. The edge proxy keeps no logs for this host.
+
+### Routes
+
+Of Better Auth's routes only the three the extension calls are served: asking for a sign-in code,
+signing in with it, and signing out. The limits of five emails an hour to one address and ninety a
+day in all are applied where mail is sent, so they hold for any route added later.
+
 ### Deploy
 
-Once, in the service's directory on the host, with `compose.example.yaml` copied there as
+[ops/stand-up.sh](ops/stand-up.sh) guides the owner through all of the first deploy, from DNS to
+the restore test. It prints the commands for the VPS and checks the results from outside; it runs
+nothing there and asks for no secret. Stop it at any stage and go on with `--from <stage>`.
+`--list` shows the stages, and `--print-vhost` prints the edge proxy's vhost.
+
+By hand, once, in the service's directory on the host, with `compose.example.yaml` copied there as
 `compose.yaml` and `.env` written:
 
 ```bash
@@ -84,9 +113,19 @@ The commands below are for the compose setup. In a checkout, stop the server and
    a particular dump. The restore verifies SQLite integrity and removes every user recorded in
    `deleted-ids.json` before writing the destination.
 
-4. To replace the live database, pass its exact path and add `--replace`. If the server did not
-   stop cleanly, move `lander.sqlite-wal` and `lander.sqlite-shm` away first, or SQLite would apply
-   the old log to the restored database.
+4. To replace the live database, pass its exact path and add `--replace`. The restore refuses while
+   the server has the database open, removes the log an unclean stop left behind, and checks the
+   database again once it is in place. If that fails, the old database stays as it was.
+
+   The restore can tell that the server has the database open even when the file is damaged. It
+   cannot tell when the file is empty: it then asks for `--server-stopped`, which you add once
+   `docker compose ps` shows the server is not running. Nor does it see another tool, such as a
+   `sqlite3` shell, that has the file open and is idle, so close those too.
+
+   When it says that the new database is in place but a copy could not be removed, the restore
+   worked. The copy, `lander.sqlite.old-<id>`, may hold deleted accounts: remove it. An interrupted
+   restore can leave one too. The server names it in its log at each start, and the next restore
+   that works removes it.
 
    ```bash
    docker compose run --rm server npm run restore -- latest --to /data/lander.sqlite --replace

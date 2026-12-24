@@ -2,6 +2,8 @@ import { AwsClient } from 'aws4fetch'
 import { mkdir, readdir, readFile, rm, stat, writeFile } from 'node:fs/promises'
 import { dirname, join, relative, resolve, sep } from 'node:path'
 
+import { StatusError } from './errors.js'
+
 export type StoredObject = { key: string; lastModified?: Date }
 
 export type ObjectStore = {
@@ -78,6 +80,10 @@ function decodeXml(value: string): string {
     .replaceAll('&apos;', "'")
 }
 
+function refused({ status }: Response): StatusError {
+  return new StatusError('ObjectStoreError', `R2 request failed with status ${status}`, status)
+}
+
 export function createR2ObjectStore(
   credentials: R2Credentials,
   requestTimeoutMs = 10_000,
@@ -108,7 +114,7 @@ export function createR2ObjectStore(
   }
   const request = async (url: string, init?: RequestInit) => {
     const response = await fetchWithTimeout(url, init)
-    if (!response.ok) throw new Error(`R2 request failed with status ${response.status}`)
+    if (!response.ok) throw refused(response)
     return response
   }
 
@@ -119,7 +125,7 @@ export function createR2ObjectStore(
     get: async (key) => {
       const response = await fetchWithTimeout(objectUrl(key))
       if (response.status === 404) return undefined
-      if (!response.ok) throw new Error(`R2 request failed with status ${response.status}`)
+      if (!response.ok) throw refused(response)
       return new Uint8Array(await response.arrayBuffer())
     },
     list: async (prefix = '') => {

@@ -168,7 +168,7 @@ describe('Backups', () => {
     expect(errorLog).toHaveBeenCalledWith(
       'Inactive account deletion failed',
       'broken',
-      expect.any(Error),
+      'Error ERR_SQLITE_ERROR 1811',
     )
   })
 
@@ -306,7 +306,7 @@ describe('Backups', () => {
     expect(heartbeatAborted).toBe(true)
     expect(error).toHaveBeenCalledWith(
       'Nightly backup completed but heartbeat failed',
-      expect.anything(),
+      'TimeoutError',
     )
   })
 
@@ -323,5 +323,29 @@ describe('Backups', () => {
     expect(await store.get('deleted-ids.json')).toEqual(
       new TextEncoder().encode('[{"id":"kept-id","deletedAt":"2026-01-01T03:17:00.000Z"}]'),
     )
+  })
+
+  it('logs why a dump failed without an address, a message or a stack', async () => {
+    const { databasePath, db, store } = fixture()
+    const error = vi.spyOn(console, 'error').mockImplementation(() => undefined)
+    const cause = Object.assign(new Error('connect ECONNREFUSED 203.0.113.9:443'), {
+      address: '203.0.113.9',
+      code: 'ECONNREFUSED',
+    })
+    const failing = new Backups({
+      clock: { now: () => new Date('2026-01-31T03:17:00.000Z') },
+      databasePath,
+      db,
+      objectStore: {
+        ...store,
+        put: async () => {
+          throw new TypeError('fetch failed', { cause })
+        },
+      },
+    })
+
+    await expect(failing.runNightly()).rejects.toThrow()
+
+    expect(error.mock.calls).toEqual([['Nightly database dump failed', 'TypeError ECONNREFUSED']])
   })
 })
