@@ -65,8 +65,10 @@ type Batch = { abort: AbortController; added: number; files: File[]; number: num
 
 /** The waits before an upload is tried again. */
 const RETRY_MS = [3_000, 6_000, 12_000]
-/** Longer than an Undo can last: whichever tab offered it is gone. */
-const LEFT_BEHIND_MS = 60_000
+/** How often a tab says that it still offers an Undo, which lasts for as long as someone is at it. */
+const UNDO_HELD_MS = 20_000
+/** The tab that offered an Undo and has said nothing for so long is gone. A hidden one says it each minute. */
+const LEFT_BEHIND_MS = 150_000
 /** How often a list is read again when it was changed here meanwhile. */
 const READS = 3
 
@@ -91,6 +93,7 @@ export class OwnPhotosClient {
   #deleted: OwnPhotosState['deleted'] = null
   #deleteFailed = false
   #failed: readonly FailedUpload[] = []
+  #holding: ReturnType<typeof setInterval> | undefined
   #kept: KeptPhotos | null = null
   #listeners = new Set<() => void>()
   #lock
@@ -144,11 +147,7 @@ export class OwnPhotosClient {
     this.#deleted = null
     this.#publish()
     const session = await this.#account.session()
-    if (!session || (await this.#delete(session, id))) return
-    // It is still there, so it is shown again.
-    const isBack = await this.#store.change(this.#account, session, (kept) => without(kept, id))
-    if (isBack) this.#deleteFailed = true
-    await this.#look()
+    if (session) await this.#finish(session, id)
   }
 
   /** Says whether the list is up to date. What cannot be had or read changes nothing. */
@@ -177,7 +176,11 @@ export class OwnPhotosClient {
           removing: [...without(kept, id)!.removing, { at: Date.now(), id }],
         },
     )
-    if (isGone) this.#deleted = { id, identity: `own photo ${(this.#count += 1)}` }
+    if (isGone) {
+      this.#deleted = { id, identity: `own photo ${(this.#count += 1)}` }
+      clearInterval(this.#holding)
+      this.#holding = setInterval(() => void this.#hold(session, id), UNDO_HELD_MS)
+    }
     await this.#look()
   }
 
@@ -280,9 +283,18 @@ export class OwnPhotosClient {
     }
   }
 
+  /** Deletes a photo whose Undo is over. One that the server still has is shown again, and why. */
+  async #finish(session: Session, id: string): Promise<void> {
+    if (await this.#delete(session, id)) return
+    const isBack = await this.#store.change(this.#account, session, (kept) => without(kept, id))
+    if (isBack) this.#deleteFailed = true
+    await this.#look()
+  }
+
   /** What was of the account that is no longer signed in. An upload on its way ends. */
   #forget() {
     this.#batch?.abort.abort()
+    clearInterval(this.#holding)
     this.#batch = undefined
     this.#refreshing = undefined
     this.#added = 0
@@ -290,6 +302,18 @@ export class OwnPhotosClient {
     this.#deleteFailed = false
     this.#failed = []
     this.#unread = false
+  }
+
+  /** Says to the other tabs that the Undo is still offered here. */
+  async #hold(session: Session, id: string): Promise<void> {
+    if (this.#deleted?.id !== id) return clearInterval(this.#holding)
+    await this.#store.change(this.#account, session, (kept) => {
+      if (this.#deleted?.id !== id || !kept?.removing.some((one) => one.id === id)) return null
+      return {
+        ...kept,
+        removing: kept.removing.map((one) => (one.id === id ? { at: Date.now(), id } : one)),
+      }
+    })
   }
 
   async #isStill(session: Session) {
@@ -370,12 +394,14 @@ export class OwnPhotosClient {
       const isKept = await this.#store.change(this.#account, session, (kept) => {
         if ((kept?.rev ?? 0) !== (before?.rev ?? 0)) return null
         const ids = new Set(photos.map(({ id }) => id))
+        const isSame = JSON.stringify(kept?.photos) === JSON.stringify(photos)
         return {
           email: session.email,
           etag,
           photos,
           removing: kept?.removing.filter(({ id }) => ids.has(id)) ?? [],
-          rev: kept?.rev ?? 0,
+          // So that an older answer, on its way to another tab, is not taken for this list's next.
+          rev: (kept?.rev ?? 0) + (isSame ? 0 : 1),
         }
       })
       if (isKept) {
@@ -424,16 +450,17 @@ export class OwnPhotosClient {
     if (kept && kept.photos.length >= PAID.photos && kept.removing.length > 0) {
       // Photos on their way out still take up places on the server.
       this.#deleted = null
-      for (const { id } of kept.removing) await this.#delete(session, id)
+      for (const { id } of kept.removing) await this.#finish(session, id)
       kept = await this.#store.read(session.email)
     }
     if (kept && kept.photos.length >= PAID.photos) return 'too-many-photos'
-    const known = kept && new Set(kept.photos.map(({ id }) => id))
+    /** Its name at the server, as another device may add a photo at the same time. */
+    const upload = crypto.randomUUID()
     /** Whether the photo is there after all, by a list from now on, or null when nobody can say. */
     const hasArrived = async () => {
-      if (!(await this.#readAgain()) || !known) return null
+      if (!(await this.#readAgain())) return null
       const { photos } = (await this.#store.read(session.email)) ?? { photos: [] }
-      return photos.some(({ id }) => !known.has(id))
+      return photos.some((photo) => photo.upload === upload)
     }
 
     let reason: UploadError = 'network'
@@ -447,7 +474,7 @@ export class OwnPhotosClient {
         // Sent again without knowing, it could be there twice.
         if (isThere === null) return 'network'
       }
-      const sent = await this.#uploadOnce(session, file, signal)
+      const sent = await this.#uploadOnce(session, file, upload, signal)
       if (signal.aborted) return reason
       if (sent === null) return null
       if (sent === 'lost') {
@@ -464,12 +491,13 @@ export class OwnPhotosClient {
   async #uploadOnce(
     session: Session,
     file: File,
+    upload: string,
     signal: AbortSignal,
   ): Promise<'lost' | UploadError | null> {
     let response: Response
     let value: unknown
     try {
-      response = await this.#account.send(session.token, '/v1/photos', {
+      response = await this.#account.send(session.token, `/v1/photos?upload=${upload}`, {
         body: file,
         // The server goes by the bytes.
         headers: { 'content-type': 'application/octet-stream' },

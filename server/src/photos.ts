@@ -18,6 +18,8 @@ export type OwnPhoto = {
   focus: { x: number; y: number }
   height: number
   id: string
+  /** What the device called its upload, so that it finds a photo whose answer was lost. */
+  upload?: string
   width: number
 }
 
@@ -49,6 +51,7 @@ type PhotoRow = {
   focus_y: number
   height: number
   id: string
+  upload: string | null
   width: number
 }
 
@@ -120,11 +123,21 @@ export class Photos {
           `)
         },
       },
+      {
+        id: 9,
+        up: (database) => {
+          database.exec('ALTER TABLE own_photo ADD COLUMN upload TEXT')
+        },
+      },
     ])
   }
 
   /** The account may change while the picture is converted and stored, so it is asked about twice. */
-  async add(accountId: string, picture: Uint8Array): Promise<AddRefusal | OwnPhoto> {
+  async add(
+    accountId: string,
+    picture: Uint8Array,
+    upload?: string,
+  ): Promise<AddRefusal | OwnPhoto> {
     const refusal = this.refusal(accountId)
     if (refusal) return refusal
     const { images, store } = this.dependencies
@@ -146,7 +159,7 @@ export class Photos {
       log('Storing a photo failed', { error: errorKind(error) })
       return 'photos_unavailable'
     }
-    const photo = this.keep(accountId, id, bytes, converted)
+    const photo = this.keep(accountId, id, bytes, converted, upload)
     if (typeof photo === 'string') await this.removeFiles()
     return photo
   }
@@ -174,7 +187,7 @@ export class Photos {
   list(accountId: string): OwnPhoto[] {
     const rows = this.db
       .prepare(
-        `SELECT id, bytes, width, height, focus_x, focus_y, created_at
+        `SELECT id, bytes, width, height, focus_x, focus_y, created_at, upload
          FROM own_photo WHERE user_id = ? ORDER BY seq`,
       )
       .all(accountId) as PhotoRow[]
@@ -352,6 +365,7 @@ export class Photos {
     id: string,
     bytes: number,
     { height, width }: ConvertedPhoto,
+    upload?: string,
   ): 'photos_unavailable' | AccountRefusal | OwnPhoto {
     return this.write(() => {
       const refusal = this.accountRefusal(accountId)
@@ -367,10 +381,10 @@ export class Photos {
       if (Number(changes) === 0) return 'photos_unavailable'
       const row = this.db
         .prepare(
-          `INSERT INTO own_photo (id, user_id, bytes, width, height, created_at)
-           VALUES (?, ?, ?, ?, ?, ?) RETURNING *`,
+          `INSERT INTO own_photo (id, user_id, bytes, width, height, created_at, upload)
+           VALUES (?, ?, ?, ?, ?, ?, ?) RETURNING *`,
         )
-        .get(id, accountId, bytes, width, height, now.toISOString()) as PhotoRow
+        .get(id, accountId, bytes, width, height, now.toISOString(), upload ?? null) as PhotoRow
       return viewPhoto(row)
     })
   }
@@ -409,6 +423,7 @@ const viewPhoto = (row: PhotoRow): OwnPhoto => ({
   focus: { x: row.focus_x, y: row.focus_y },
   height: row.height,
   id: row.id,
+  ...(row.upload === null ? {} : { upload: row.upload }),
   width: row.width,
 })
 

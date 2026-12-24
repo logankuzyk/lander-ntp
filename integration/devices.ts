@@ -150,7 +150,8 @@ export function makeDevice(server: Server, area?: FakeArea) {
   const clientIp = `10.0.${addresses >> 8}.${addresses & 255}`
   const requests: Request[] = []
   const send = async (input: RequestInfo | URL, init: RequestInit = {}): Promise<Response> => {
-    const request = { method: init.method ?? 'GET', path: new URL(String(input)).pathname }
+    const { pathname, search } = new URL(String(input))
+    const request = { method: init.method ?? 'GET', path: pathname }
     requests.push(request)
     if (!server.isUp) throw new TypeError('Failed to fetch')
     server.requests.push(request)
@@ -159,7 +160,7 @@ export function makeDevice(server: Server, area?: FakeArea) {
     headers.set('x-test-client-ip', clientIp)
     server.inFlight += 1
     try {
-      const response = await fetch(`${server.url}${request.path}`, { ...init, headers })
+      const response = await fetch(`${server.url}${pathname}${search}`, { ...init, headers })
       if (request.method === 'PUT' && device.losesAnswer) {
         device.losesAnswer = false
         await response.arrayBuffer()

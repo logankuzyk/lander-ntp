@@ -60,6 +60,7 @@ export type ServerRequest = {
   method: string
   /** Without the server's address, e.g. `/v1/sync/layout`. */
   path: string
+  query: URLSearchParams
 }
 
 const json = (body: unknown, status = 200) =>
@@ -93,13 +94,14 @@ export function fakeAccountServer({ email = 'person@example.com' } = {}) {
   const photoTag = () => `"${server.history}.photos${photoRev}"`
   const server = {
     /** Adds a photo as another device would. */
-    addPhoto: (id = `own-${photos.length + 1}-${photoRev}`): OwnPhoto => {
+    addPhoto: (id = `own-${photos.length + 1}-${photoRev}`, upload?: string): OwnPhoto => {
       const photo = {
         bytes: 1000,
         created: new Date(server.now()).toISOString(),
         focus: { x: 50, y: 50 },
         height: 1600,
         id,
+        ...(upload ? { upload } : {}),
         width: 2560,
       }
       photos.push(photo)
@@ -116,6 +118,7 @@ export function fakeAccountServer({ email = 'person@example.com' } = {}) {
         headers: new Headers(init.headers),
         method: init.method ?? 'GET',
         path: new URL(String(input)).pathname,
+        query: new URL(String(input)).searchParams,
       }
       requests.push(request)
       const answered = await Promise.race([
@@ -246,7 +249,7 @@ export function fakeAccountServer({ email = 'person@example.com' } = {}) {
   }
 
   /** As server/src/photoRoutes.ts answers. */
-  const photosAnswer = ({ body, headers, method, path }: ServerRequest): Response => {
+  const photosAnswer = ({ body, headers, method, path, query }: ServerRequest): Response => {
     const refuse = (error: keyof typeof PHOTO_REFUSALS) => json({ error }, PHOTO_REFUSALS[error])
     if (server.pending) return json({ error: 'device_limit' }, 403)
     const [id, part] = path.split('/').slice(3)
@@ -257,7 +260,7 @@ export function fakeAccountServer({ email = 'person@example.com' } = {}) {
         if (photos.length >= PAID.photos) return refuse('too_many_photos')
         if ((body as Blob).size > PHOTO_MAX_BYTES) return refuse('too_large')
         if (server.photosRefusedWith) return refuse(server.photosRefusedWith)
-        return json(server.addPhoto(), 201)
+        return json(server.addPhoto(undefined, query.get('upload') ?? undefined), 201)
       }
       const etag = photoTag()
       return headers.get('if-none-match') === etag

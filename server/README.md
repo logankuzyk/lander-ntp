@@ -445,14 +445,14 @@ What it is goes by its bytes, never by its name, and no other format reaches a d
 refused with a reason of its own. A moving picture becomes its first frame. Nobody looks at the
 pictures, and nothing scans them.
 
-| Request                         | Answer                                                                                                    |
-| ------------------------------- | --------------------------------------------------------------------------------------------------------- |
-| `GET /v1/photos`                | `{limit, photos: [{id, width, height, bytes, focus: {x, y}, created}]}`, oldest first, or 304 for its tag |
-| `PUT /v1/photos`                | 201 with the photo, for a body that is the picture itself                                                 |
-| `GET /v1/photos/<id>`           | The photo, as WebP                                                                                        |
-| `GET /v1/photos/<id>/thumbnail` | Its thumbnail                                                                                             |
-| `PUT /v1/photos/<id>/focus`     | 200 `{focus}`, for the point to keep in view, `{x, y}` in percent. 422 `invalid` for any other            |
-| `DELETE /v1/photos/<id>`        | 204                                                                                                       |
+| Request                         | Answer                                                                                                                                                 |
+| ------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| `GET /v1/photos`                | `{limit, photos: [{id, width, height, bytes, focus: {x, y}, created}]}`, oldest first, or 304 for its tag                                              |
+| `PUT /v1/photos?upload=<name>`  | 201 with the photo, for a body that is the picture itself. The photo keeps the name as `upload`, by which a device finds one whose answer it never got |
+| `GET /v1/photos/<id>`           | The photo, as WebP                                                                                                                                     |
+| `GET /v1/photos/<id>/thumbnail` | Its thumbnail                                                                                                                                          |
+| `PUT /v1/photos/<id>/focus`     | 200 `{focus}`, for the point to keep in view, `{x, y}` in percent. 422 `invalid` for any other                                                         |
+| `DELETE /v1/photos/<id>`        | 204                                                                                                                                                    |
 
 A photo that is not there, or is another account's, is 404 `not_found`. All need the session, as each
 `/v1` route does: a photo has no address that works without it. None may be kept by the browser
