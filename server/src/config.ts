@@ -107,7 +107,7 @@ export type BillingConfig = {
   /** Whether anyone may buy. When it is off, preview accounts still may. */
   sellingEnabled: boolean
   stripeMode: 'live' | 'test'
-  /** What Stripe signs its events with. Without it none is taken. */
+  /** What Stripe signs its events with. */
   webhookSecret?: string
 }
 
@@ -209,10 +209,11 @@ function readBilling(values: v.InferOutput<typeof environmentSchema>): BillingCo
   if (fakeStripe && secretKey) {
     throw new Error('FAKE_STRIPE and STRIPE_SECRET_KEY must not be set together')
   }
-  const stripeValues = [secretKey, monthly, yearly]
+  // The webhook secret too: without it a preview account would pay, and nobody would hear of it.
+  const stripeValues = [secretKey, monthly, yearly, webhookSecret]
   if (stripeValues.some(Boolean) && stripeValues.some((value) => !value)) {
     throw new Error(
-      'STRIPE_SECRET_KEY, STRIPE_PRICE_MONTHLY and STRIPE_PRICE_YEARLY must be set together',
+      'STRIPE_SECRET_KEY, STRIPE_PRICE_MONTHLY, STRIPE_PRICE_YEARLY and STRIPE_WEBHOOK_SECRET must be set together',
     )
   }
   if (secretKey && !['rk', 'sk'].some((kind) => secretKey.startsWith(`${kind}_${stripeMode}_`))) {
@@ -220,14 +221,11 @@ function readBilling(values: v.InferOutput<typeof environmentSchema>): BillingCo
   }
   if (sellingEnabled && !secretKey) {
     throw new Error(
-      'SELLING_ENABLED needs STRIPE_SECRET_KEY, STRIPE_PRICE_MONTHLY and STRIPE_PRICE_YEARLY',
+      'SELLING_ENABLED needs STRIPE_SECRET_KEY, STRIPE_PRICE_MONTHLY, STRIPE_PRICE_YEARLY and STRIPE_WEBHOOK_SECRET',
     )
   }
   if (webhookSecret && !webhookSecret.startsWith('whsec_')) {
     throw new Error('STRIPE_WEBHOOK_SECRET is not the signing secret of a webhook endpoint')
-  }
-  if (sellingEnabled && !webhookSecret) {
-    throw new Error('SELLING_ENABLED needs STRIPE_WEBHOOK_SECRET, or nobody gets what they pay for')
   }
   return {
     checkoutTaxMode: values.CHECKOUT_TAX_MODE,

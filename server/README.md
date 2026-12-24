@@ -149,15 +149,15 @@ says so.
 
 With none of these set the server starts and sells nothing. A name with nothing after it is not set.
 
-| Name                                          | Is                                                                                                                                                                             |
-| --------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
-| `STRIPE_SECRET_KEY`                           | The secret key, or a restricted one                                                                                                                                            |
-| `STRIPE_PRICE_MONTHLY`, `STRIPE_PRICE_YEARLY` | The ids of the two prices. Set the key and both together, or none                                                                                                              |
-| `STRIPE_WEBHOOK_SECRET`                       | The signing secret of the [webhook endpoint](#stripes-events). Needed to turn the switch on. Without it no payment is heard of, so set it before marking a preview account too |
-| `STRIPE_MODE`                                 | `live`, the default, or `test`. The key must be of this mode, and production is always `live`                                                                                  |
-| `SELLING_ENABLED`                             | The switch: `true` sells to everyone. When it is `false`, the default, only preview accounts can buy                                                                           |
-| `CHECKOUT_TAX_MODE`                           | `managed_payments`, the default, has Stripe sell the plan and see to the tax. `stripe_tax` has us sell it, and Stripe work the tax out                                         |
-| `FAKE_STRIPE`                                 | `true`, in development only, uses a Stripe in memory, with no key. The switch needs a real one, so mark a preview account to buy                                               |
+| Name                                          | Is                                                                                                                                     |
+| --------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------- |
+| `STRIPE_SECRET_KEY`                           | The secret key, or a restricted one                                                                                                    |
+| `STRIPE_PRICE_MONTHLY`, `STRIPE_PRICE_YEARLY` | The ids of the two prices. Set the key, both prices and the webhook secret together, or none                                           |
+| `STRIPE_WEBHOOK_SECRET`                       | The signing secret of the [webhook endpoint](#stripes-events). Without it no payment would be heard of                                 |
+| `STRIPE_MODE`                                 | `live`, the default, or `test`. The key must be of this mode, and production is always `live`                                          |
+| `SELLING_ENABLED`                             | The switch: `true` sells to everyone. When it is `false`, the default, only preview accounts can buy                                   |
+| `CHECKOUT_TAX_MODE`                           | `managed_payments`, the default, has Stripe sell the plan and see to the tax. `stripe_tax` has us sell it, and Stripe work the tax out |
+| `FAKE_STRIPE`                                 | `true`, in development only, uses a Stripe in memory, with no key. The switch needs a real one, so mark a preview account to buy       |
 
 The server speaks version `2026-12-16.endive` of Stripe's API, `STRIPE_API_VERSION` in
 [src/stripeGateway.ts](src/stripeGateway.ts). Give the webhook endpoint in Stripe's dashboard the same

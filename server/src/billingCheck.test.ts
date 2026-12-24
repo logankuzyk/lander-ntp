@@ -30,6 +30,7 @@ beforeEach(async () => {
   vi.stubEnv('STRIPE_PRICE_MONTHLY', 'price_made_up_monthly')
   vi.stubEnv('STRIPE_PRICE_YEARLY', 'price_made_up_yearly')
   vi.stubEnv('STRIPE_SECRET_KEY', KEY)
+  vi.stubEnv('STRIPE_WEBHOOK_SECRET', 'whsec_made_up')
 })
 
 afterEach(() => {
@@ -80,6 +81,7 @@ describe('billing-check', () => {
     stripe.prices.delete('price_made_up_yearly')
     await expect(run()).rejects.toThrow(StripeFailure)
     vi.stubEnv('STRIPE_SECRET_KEY', '')
+    vi.stubEnv('STRIPE_WEBHOOK_SECRET', '')
     vi.stubEnv('STRIPE_PRICE_MONTHLY', '')
     vi.stubEnv('STRIPE_PRICE_YEARLY', '')
     await expect(run()).rejects.toThrow(/STRIPE_SECRET_KEY/)

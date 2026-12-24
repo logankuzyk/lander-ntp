@@ -193,7 +193,13 @@ describe('loadConfig', () => {
       STRIPE_PRICE_YEARLY: 'price_made_up_yearly',
     }
     const secret = 'whsec_made_up'
-    const stripe = { ...base, ...prices, STRIPE_MODE: 'test', STRIPE_SECRET_KEY: key }
+    const stripe = {
+      ...base,
+      ...prices,
+      STRIPE_MODE: 'test',
+      STRIPE_SECRET_KEY: key,
+      STRIPE_WEBHOOK_SECRET: secret,
+    }
     const names = [
       'CHECKOUT_TAX_MODE',
       'FAKE_STRIPE',
@@ -238,15 +244,10 @@ describe('loadConfig', () => {
       })
     })
 
-    it('starts with a key and no webhook secret while it sells to nobody', () => {
-      expect(loadConfig(stripe).billing?.webhookSecret).toBeUndefined()
-    })
-
     it('has prices and a webhook secret of its own with the fake Stripe', () => {
       const { billing } = loadConfig({
         ...base,
         FAKE_STRIPE: 'true',
-        STRIPE_WEBHOOK_SECRET: secret,
       })
       expect(billing?.webhookSecret).toBe('whsec_fake')
       expect(billing?.fakeStripe).toBe(true)
@@ -280,6 +281,7 @@ describe('loadConfig', () => {
       ['a key alone', { ...base, STRIPE_SECRET_KEY: key }, /set together/],
       ['no key', { ...stripe, STRIPE_SECRET_KEY: undefined }, /set together/],
       ['no monthly price', { ...stripe, STRIPE_PRICE_MONTHLY: '' }, /set together/],
+      ['no webhook secret', { ...stripe, STRIPE_WEBHOOK_SECRET: '' }, /set together/],
       ['no yearly price', { ...stripe, STRIPE_PRICE_YEARLY: ' ' }, /set together/],
       ['selling, without Stripe', { ...base, SELLING_ENABLED: 'true' }, /SELLING_ENABLED needs/],
       [
@@ -289,7 +291,7 @@ describe('loadConfig', () => {
       ],
       [
         'a test key in production, with the mode left out',
-        { ...production, ...prices, STRIPE_SECRET_KEY: key },
+        { ...production, ...prices, STRIPE_SECRET_KEY: key, STRIPE_WEBHOOK_SECRET: secret },
         /STRIPE_SECRET_KEY.*STRIPE_MODE/,
       ],
       ['test mode in production', { ...production, STRIPE_MODE: 'test' }, /STRIPE_MODE/],
@@ -300,11 +302,6 @@ describe('loadConfig', () => {
       ],
       ['the fake in production', { ...production, FAKE_STRIPE: 'true' }, /FAKE_STRIPE.*production/],
       ['the fake beside a key', { ...stripe, FAKE_STRIPE: 'true' }, /FAKE_STRIPE.*KEY/],
-      [
-        'selling, with no webhook secret',
-        { ...stripe, SELLING_ENABLED: 'true', STRIPE_WEBHOOK_SECRET: ' ' },
-        /SELLING_ENABLED needs STRIPE_WEBHOOK_SECRET/,
-      ],
       [
         'a webhook secret that is something else',
         { ...stripe, STRIPE_WEBHOOK_SECRET: key },
