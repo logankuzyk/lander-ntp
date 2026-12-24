@@ -203,7 +203,7 @@ describe('the first sign-in stories’ seeds', () => {
       const restore = stubAccount({ email: seed.account, layout: SYNC_LAYOUT })
       const { container } = render(<App />)
 
-      expect(await screen.findByRole('region', { name: 'Choose which page to keep' })).toBeTruthy()
+      expect(await screen.findByRole('dialog', { name: 'Choose which page to keep' })).toBeTruthy()
       await waitFor(() =>
         expect(boxes(container)).toEqual([
           ['weather', 'top-left', 'M'],

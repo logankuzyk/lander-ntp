@@ -19,8 +19,8 @@ import { App } from './App'
 
 let server: ReturnType<typeof fakeAccountServer>
 
-const question = () => screen.queryByRole('region', { name: 'Choose which page to keep' })
-const findQuestion = () => screen.findByRole('region', { name: 'Choose which page to keep' })
+const question = () => screen.queryByRole('dialog', { name: 'Choose which page to keep' })
+const findQuestion = () => screen.findByRole('dialog', { name: 'Choose which page to keep' })
 const press = (name: string) => fireEvent.click(screen.getByRole('button', { name }))
 const layout = async () => (await fakeBrowser.storage.sync.get('layout')).layout
 const signIn = () =>
@@ -226,7 +226,7 @@ describe('the question of a first sign-in', () => {
     await seed()
     render(<App />)
     await findQuestion()
-    expect(screen.queryByRole('dialog')).toBeNull()
+    expect(screen.getAllByRole('dialog')).toHaveLength(1)
     expect(await layout()).toEqual(SYNC_LAYOUT)
 
     act(cleanup)
@@ -236,7 +236,7 @@ describe('the question of a first sign-in', () => {
     expect(await layout()).toEqual(SYNC_LAYOUT)
   })
 
-  it('is drawn once while the settings are open on Account, which says sync is paused', async () => {
+  it('leaves the settings open behind it, where Account says sync is paused', async () => {
     await seed()
     render(<App />)
     await findQuestion()
@@ -244,9 +244,7 @@ describe('the question of a first sign-in', () => {
     fireEvent.click(await screen.findByRole('tab', { name: 'Account' }))
 
     expect(await screen.findByText('Sync is paused until you choose a page.')).toBeTruthy()
-    expect(screen.getAllByRole('region', { name: 'Choose which page to keep' })).toHaveLength(1)
-    // The panel places it, as there may be no room beside it.
-    expect(question()?.parentElement).toBe(screen.getByRole('dialog', { name: 'Settings' }))
+    expect(screen.getAllByRole('dialog', { name: 'Choose which page to keep' })).toHaveLength(1)
     // A press on it is not a press outside the panel.
     fireEvent.pointerDown(screen.getByText('This choice covers every setting and the Layout.'))
     expect(screen.getByRole('dialog', { name: 'Settings' })).toBeTruthy()
@@ -290,7 +288,7 @@ describe('the question of a first sign-in', () => {
       expect(document.activeElement).toBe(screen.getByRole('button', { name: 'Edit' }))
       press('Settings')
       fireEvent.click(await screen.findByRole('tab', { name: 'Account' }))
-      expect(await screen.findByText('Last synced today')).toBeTruthy()
+      expect(await screen.findByText('Last synced just now')).toBeTruthy()
     },
   )
 
@@ -305,7 +303,7 @@ describe('the question of a first sign-in', () => {
     await seed(PAGE_SEEDS.newInstall)
     render(<App />)
     await findQuestion()
-    expect(screen.queryByRole('dialog')).toBeNull()
+    expect(screen.getAllByRole('dialog')).toHaveLength(1)
 
     press('Use local layout')
     expect(

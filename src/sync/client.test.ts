@@ -15,7 +15,7 @@ import { settingsItem } from '@/settings/storage'
 import { exclusively } from '@/storage/guard'
 import { fakeAccountServer } from '@/test/accountServer'
 
-import { SyncClient } from './client'
+import { SYNC_NOW_EVERY_MS, SyncClient } from './client'
 import { contentHash, type Edit } from './edits'
 import { syncedItems } from './items'
 import { contents } from './planning'
@@ -428,6 +428,44 @@ describe('reading', () => {
     await comeBack()
     await comeBack()
     expect(gets()).toHaveLength(1)
+  })
+
+  describe('asked for by the person', () => {
+    it('reads at once, however lately it did, and takes what is there', async () => {
+      const { sync } = await syncedTab()
+      expect(await sync.syncNow()).toBe('synced')
+      const before = gets().length
+      await vi.advanceTimersByTimeAsync(SYNC_NOW_EVERY_MS)
+
+      server.put('layout', OTHER_LAYOUT)
+      expect(await sync.syncNow()).toBe('synced')
+      expect(gets()).toHaveLength(before + 1)
+      expect((await synced()).layout).toEqual(OTHER_LAYOUT)
+    })
+
+    it('makes no request when it is asked for again too soon', async () => {
+      const { sync } = await syncedTab()
+      await sync.syncNow()
+      const before = server.requests.length
+      await vi.advanceTimersByTimeAsync(SYNC_NOW_EVERY_MS - 1)
+
+      expect(await sync.syncNow()).toBe('too-soon')
+      expect(server.requests).toHaveLength(before)
+    })
+
+    it('says when the server cannot be reached', async () => {
+      const { sync } = await syncedTab()
+      down()
+      expect(await sync.syncNow()).toBe('failed')
+    })
+
+    it('does not make the passes after it read early', async () => {
+      const { comeBack, sync } = await syncedTab()
+      await sync.syncNow()
+      const before = gets().length
+      await comeBack()
+      expect(gets()).toHaveLength(before)
+    })
   })
 
   it('reads again at once when the clock was moved back', async () => {

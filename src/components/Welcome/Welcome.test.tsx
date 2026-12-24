@@ -38,7 +38,7 @@ describe('Welcome', () => {
     // A second press during the fade is not a second answer.
     fireEvent.click(tour)
 
-    expect(screen.getByRole('dialog').classList.contains('welcome--leaving')).toBe(true)
+    expect(screen.getByRole('dialog').classList.contains('dialog--leaving')).toBe(true)
     expect(onTour).not.toHaveBeenCalled()
 
     await waitFor(() => expect(onTour).toHaveBeenCalledOnce())
@@ -66,12 +66,12 @@ describe('Welcome', () => {
     await waitFor(() => expect(onSkip).toHaveBeenCalledOnce())
   })
 
-  it('counts as skipped if the browser closes it anyway', () => {
+  it('counts as skipped if the browser closes it anyway', async () => {
     const { onSkip } = renderWelcome()
 
     fireEvent(screen.getByRole('dialog'), new Event('close'))
 
-    expect(onSkip).toHaveBeenCalledOnce()
+    await waitFor(() => expect(onSkip).toHaveBeenCalledOnce())
   })
 
   it('does not wait when motion is turned down', () => {

@@ -13,7 +13,7 @@ export function useStrayPress(active: boolean, target: () => Element | null, onS
       const path = event.composedPath()
       const node = path.find((part): part is Element => part instanceof Element)
       return (
-        path.some((part) => part instanceof Element && part.matches('.callout, .welcome')) ||
+        path.some((part) => part instanceof Element && part.matches('.callout, .dialog')) ||
         (node !== undefined && latest.current.target()?.contains(node) === true)
       )
     }

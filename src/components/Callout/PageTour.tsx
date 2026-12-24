@@ -226,7 +226,7 @@ export function PageTour({
 
   const dismiss = () => {
     // Focus was on the note's button, which is about to go: to the Edit button, not the page.
-    if (document.activeElement?.closest('.callout, .welcome')) {
+    if (document.activeElement?.closest('.callout, .dialog')) {
       document.querySelector<HTMLElement>('[data-edit-toggle]')?.focus()
     }
     latest.current.onEnd()

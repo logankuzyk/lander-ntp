@@ -129,7 +129,7 @@ export function AddMenu({
       // A note beside the menu (the tour's, which opens it) is the page's own: pressing it must
       // not take the menu away, as the note goes with the thing it is beside, from under the
       // pointer, before the click arrives.
-      if (target instanceof Element && target.closest('.callout, .welcome')) return
+      if (target instanceof Element && target.closest('.callout, .dialog')) return
       onOpenChange(false)
     }
     document.addEventListener('pointerdown', onPointerDown)
@@ -205,8 +205,8 @@ export function AddMenu({
     const to = event.relatedTarget
     if (!(to instanceof Node)) return
     if (menu.current?.contains(to) || button.current?.contains(to)) return
-    // Into the tour's warning, which hands focus back to a stop that points at this menu.
-    if (to instanceof Element && to.closest('.welcome')) return
+    // Into the tour's warning, or back from it to the stop that points at this menu.
+    if (to instanceof Element && to.closest('.callout, .dialog')) return
     onOpenChange(false)
   }
 
