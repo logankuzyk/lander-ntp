@@ -24,3 +24,32 @@ updates:
       # ERESOLVE. Drop this once typescript-eslint supports it.
       - dependency-name: typescript
         update-types: [version-update:semver-major]
+
+  - package-ecosystem: npm
+    directory: /server
+    schedule:
+      interval: weekly
+    commit-message:
+      prefix: chore(server)
+    groups:
+      server-dependencies:
+        patterns: ['*']
+    ignore:
+      # typescript-eslint 8 peers on typescript <6.1.0, as at the root.
+      - dependency-name: typescript
+        update-types: [version-update:semver-major]
+      # The types follow the Node major the server runs on.
+      - dependency-name: '@types/node'
+        update-types: [version-update:semver-major]
+
+  # The base image in server/Dockerfile.
+  - package-ecosystem: docker
+    directory: /server
+    schedule:
+      interval: weekly
+    commit-message:
+      prefix: chore(server)
+    ignore:
+      # A new Node major is a choice, made together with server/.nvmrc.
+      - dependency-name: node
+        update-types: [version-update:semver-major]

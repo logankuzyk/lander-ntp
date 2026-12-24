@@ -1,11 +1,26 @@
-import { copyFile, mkdir, mkdtemp, readFile, rename, rm, writeFile } from 'node:fs/promises'
+import { randomUUID } from 'node:crypto'
+import { existsSync } from 'node:fs'
+import {
+  copyFile,
+  link,
+  mkdir,
+  mkdtemp,
+  open,
+  readdir,
+  readFile,
+  rename,
+  rm,
+  stat,
+  writeFile,
+} from 'node:fs/promises'
 import { tmpdir } from 'node:os'
-import { dirname, resolve } from 'node:path'
+import { basename, dirname, resolve } from 'node:path'
 import { DatabaseSync } from 'node:sqlite'
 import { promisify } from 'node:util'
 import { gunzip, gzip } from 'node:zlib'
 
 import { deleteInactiveAccounts } from './accounts.js'
+import { errorKind } from './errors.js'
 import type { ObjectStore } from './objectStore.js'
 
 const gzipAsync = promisify(gzip)
@@ -138,7 +153,7 @@ export class Backups {
     let temporaryDirectory: string | undefined
     try {
       deleteInactiveAccounts(db, now, this.dependencies.reviewerEmail, (userId, error) => {
-        logger.error('Inactive account deletion failed', userId, error)
+        logger.error('Inactive account deletion failed', userId, errorKind(error))
       })
       await this.publishDeletedIds()
       temporaryDirectory = await mkdtemp(resolve(tmpdir(), 'lander-dump-'))
@@ -152,13 +167,13 @@ export class Backups {
         try {
           await heartbeat(AbortSignal.timeout(this.dependencies.heartbeatTimeoutMs ?? 10_000))
         } catch (error) {
-          logger.error('Nightly backup completed but heartbeat failed', error)
+          logger.error('Nightly backup completed but heartbeat failed', errorKind(error))
         }
       }
       logger.info(`Nightly database dump uploaded: ${key}`)
       return key
     } catch (error) {
-      logger.error('Nightly database dump failed', error)
+      logger.error('Nightly database dump failed', errorKind(error))
       throw error
     } finally {
       if (temporaryDirectory) await rm(temporaryDirectory, { force: true, recursive: true })
@@ -183,10 +198,18 @@ export type RestoreOptions = {
   liveDatabasePath: string
   objectStore: ObjectStore
   replace?: boolean
+  // The owner's word for it, for when the database cannot show whether it is open.
+  serverStopped?: boolean
   targetPath: string
 }
 
-export type RestoreResult = { deletedAccounts: number; integrity: 'ok'; key: string }
+export type RestoreResult = {
+  deletedAccounts: number
+  integrity: 'ok'
+  key: string
+  // Copies of the database that could not be removed.
+  leftovers: string[]
+}
 
 function parseDeletedAccounts(data: Uint8Array | undefined): DeletedAccount[] {
   if (!data) return []
@@ -208,8 +231,150 @@ function parseDeletedAccounts(data: Uint8Array | undefined): DeletedAccount[] {
   })
 }
 
+function checkDatabase(db: DatabaseSync): void {
+  const result = db.prepare('PRAGMA integrity_check').get() as { integrity_check?: string }
+  if (result.integrity_check !== 'ok') {
+    throw new Error('Restored database failed integrity_check')
+  }
+  const userTable = db
+    .prepare("SELECT 1 FROM sqlite_schema WHERE type = 'table' AND name = 'user'")
+    .get()
+  if (!userTable) throw new Error('Restored database does not contain the user table')
+}
+
+const logSuffixes = ['-wal', '-shm', '-journal']
+
+// Leaving WAL mode writes the log of an unclean stop into the old database and removes the log. It
+// needs every other connection closed, and the server keeps its own open for as long as it runs.
+// Answers false when the database is too damaged for that.
+function leaveWalMode(path: string): boolean {
+  const sqliteBusy = 5
+  const sqliteCorrupt = 11
+  const sqliteNotADatabase = 26
+  const db = new DatabaseSync(path)
+  try {
+    db.prepare('PRAGMA journal_mode = DELETE').get()
+    return true
+  } catch (error) {
+    // The low byte is the kind of error, the rest says more about it.
+    const code = ((error as { errcode?: number }).errcode ?? 0) & 0xff
+    if (code === sqliteBusy) {
+      throw new Error('The database is in use. Stop the server, then restore again', {
+        cause: error,
+      })
+    }
+    if (code === sqliteCorrupt || code === sqliteNotADatabase) return false
+    throw error
+  } finally {
+    db.close()
+  }
+}
+
+async function settleOldDatabase(path: string, serverStopped: boolean): Promise<void> {
+  if ((await stat(path)).size === 0 && !serverStopped) {
+    throw new Error(
+      'The database is empty, so the restore cannot tell whether the server has it open. ' +
+        'Stop the server, then restore again with --server-stopped',
+    )
+  }
+  if (leaveWalMode(path)) return
+  // SQLite reads a damaged header before it looks for other connections. A rollback journal turns
+  // that round: it needs the database to itself first. This one holds nothing to roll back.
+  const journal = `${path}-journal`
+  if (existsSync(journal)) return
+  await writeFile(journal, 'x')
+  try {
+    leaveWalMode(path)
+  } finally {
+    await rm(journal, { force: true })
+  }
+}
+
+// What an interrupted restore left beside a database: a copy of the old one, or of the new one.
+export async function restoreLeftovers(path: string): Promise<string[]> {
+  const directory = dirname(path)
+  if (!existsSync(directory)) return []
+  const prefix = `${basename(path)}.`
+  return (await readdir(directory))
+    .filter(
+      (name) =>
+        name.startsWith(prefix) &&
+        /^(old|restore)-[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}(-wal|-shm|-journal)?$/.test(
+          name.slice(prefix.length),
+        ),
+    )
+    .sort()
+    .map((name) => resolve(directory, name))
+}
+
+async function removeLeftovers(path: string): Promise<string[]> {
+  for (const leftover of await restoreLeftovers(path)) {
+    await rm(leftover, { force: true }).catch(() => undefined)
+  }
+  return restoreLeftovers(path)
+}
+
+// Puts the restored file in place of the old one, and the old one back if the result is not good.
+// SQLite applies any log it finds beside a database, so none of the old ones may stay. Answers with
+// the old copies it could not remove, which is no reason to call the restore a failure.
+async function installDatabase(
+  source: string,
+  destination: string,
+  serverStopped: boolean,
+): Promise<string[]> {
+  await mkdir(dirname(destination), { recursive: true })
+  const id = randomUUID()
+  const stagedPath = `${destination}.restore-${id}`
+  const oldPath = `${destination}.old-${id}`
+  const moveLogs = async (from: string, to: string) => {
+    for (const suffix of logSuffixes) {
+      if (existsSync(from + suffix)) await rename(from + suffix, to + suffix)
+    }
+  }
+  try {
+    await copyFile(source, stagedPath)
+    const staged = await open(stagedPath, 'r+')
+    try {
+      await staged.sync()
+    } finally {
+      await staged.close()
+    }
+    const hadDatabase = existsSync(destination)
+    if (hadDatabase) {
+      await settleOldDatabase(destination, serverStopped)
+      await link(destination, oldPath)
+    }
+    try {
+      await moveLogs(destination, oldPath)
+      await rename(stagedPath, destination)
+      const db = new DatabaseSync(destination)
+      try {
+        checkDatabase(db)
+      } finally {
+        db.close()
+      }
+    } catch (error) {
+      if (hadDatabase) await rename(oldPath, destination)
+      else await rm(destination, { force: true })
+      await moveLogs(oldPath, destination)
+      await rm(oldPath, { force: true }).catch(() => undefined)
+      throw error
+    }
+  } catch (error) {
+    await rm(stagedPath, { force: true }).catch(() => undefined)
+    throw error
+  }
+  return removeLeftovers(destination)
+}
+
 export async function restoreDump(key: string, options: RestoreOptions): Promise<RestoreResult> {
-  const { liveDatabasePath, objectStore, replace = false, targetPath } = options
+  const {
+    liveDatabasePath,
+    objectStore,
+    replace = false,
+    serverStopped = false,
+    targetPath,
+  } = options
   const destination = resolve(targetPath)
   if (!replace && destination === resolve(liveDatabasePath)) {
     throw new Error('Refusing to overwrite the live database without --replace')
@@ -227,21 +392,13 @@ export async function restoreDump(key: string, options: RestoreOptions): Promise
 
   const temporaryDirectory = await mkdtemp(resolve(tmpdir(), 'lander-restore-'))
   const temporaryDatabase = resolve(temporaryDirectory, 'restored.sqlite')
+  const leftovers: string[] = []
   try {
     await writeFile(temporaryDatabase, await gunzipAsync(compressed))
     const db = new DatabaseSync(temporaryDatabase)
     let deletedAccounts = 0
     try {
-      const result = db.prepare('PRAGMA integrity_check').get() as { integrity_check?: string }
-      if (result.integrity_check !== 'ok') {
-        throw new Error('Restored database failed integrity_check')
-      }
-      const tables = db.prepare("SELECT name FROM sqlite_master WHERE type = 'table'").all() as {
-        name: string
-      }[]
-      if (!tables.some(({ name }) => name === 'user')) {
-        throw new Error('Restored database does not contain the user table')
-      }
+      checkDatabase(db)
       db.exec('PRAGMA foreign_keys = ON')
       ensureDeletedAccountsTable(db)
       const storedDeleted = db
@@ -265,23 +422,11 @@ export async function restoreDump(key: string, options: RestoreOptions): Promise
       db.close()
     }
 
-    const integrityDb = new DatabaseSync(temporaryDatabase)
-    try {
-      const result = integrityDb.prepare('PRAGMA integrity_check').get() as {
-        integrity_check?: string
-      }
-      if (result.integrity_check !== 'ok') {
-        throw new Error('Restored database failed integrity_check')
-      }
-    } finally {
-      integrityDb.close()
-    }
-    await mkdir(dirname(destination), { recursive: true })
-    const stagedPath = `${destination}.restore-${process.pid}`
-    await copyFile(temporaryDatabase, stagedPath)
-    await rename(stagedPath, destination)
-    return { deletedAccounts, integrity: 'ok', key: selectedKey }
+    leftovers.push(...(await installDatabase(temporaryDatabase, destination, serverStopped)))
+    return { deletedAccounts, integrity: 'ok', key: selectedKey, leftovers }
   } finally {
-    await rm(temporaryDirectory, { force: true, recursive: true })
+    await rm(temporaryDirectory, { force: true, recursive: true }).catch(() => {
+      leftovers.push(temporaryDirectory)
+    })
   }
 }
