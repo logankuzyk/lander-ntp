@@ -673,6 +673,18 @@ describe('account', () => {
       expect((await stored('account')) ?? null).toBeNull()
       expect(await stored('given-up-sessions')).toEqual([])
     })
+
+    it('sends no more of them once consent is taken back', async () => {
+      await browser.storage.local.set({ 'given-up-sessions': ['one', 'two'] })
+      const fetcher = vi.fn(async () => {
+        vi.mocked(browser.permissions.contains).mockResolvedValue(false as never)
+        return response(200, { success: true })
+      })
+      vi.stubGlobal('fetch', fetcher)
+      await account.revokeStale()
+      expect(fetcher).toHaveBeenCalledOnce()
+      expect(await stored('given-up-sessions')).toEqual(['two'])
+    })
   })
 
   describe('a token the server has not revoked', () => {
