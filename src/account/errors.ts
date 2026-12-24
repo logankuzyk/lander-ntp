@@ -1,4 +1,8 @@
+import { billingWords } from '@/billing/copy'
+
 export const ERROR_COPY: Record<string, string> = {
+  // Only deleting an account is refused for this.
+  'billing-unavailable': billingWords('delete.refused'),
   'consent-refused': 'Lander needs your OK to send your email and settings.',
   'http-error': 'Couldn’t complete that request. Try again.',
   'network-error': 'Couldn’t connect. Check your connection and try again.',

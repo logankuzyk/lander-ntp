@@ -43,4 +43,23 @@ export const words = {
   'error.no-billing-profile': 'There is no billing profile for this account.',
   'error.network': 'Couldn’t connect. Check your connection and try again.',
   close: 'Close',
+
+  // In the Account section. {date} is in the person's own language.
+  'plan.free': 'Free',
+  'plan.monthly': 'Lander Plus, paid monthly',
+  'plan.yearly': 'Lander Plus, paid yearly',
+  'plan.complimentary': 'Lander Plus, free of charge',
+  'plan.renews': 'Renews on {date}.',
+  'plan.cancels': 'Paid until {date}. It does not renew.',
+  'plan.failed':
+    'Your last payment failed. Lander Plus stays on while Stripe tries again. To update your card, use Manage subscription.',
+  'plan.ended': 'Your plan ended on {date}.',
+  'plan.kept':
+    'Everything you made is kept. You cannot add photos, or widgets beyond the free {freeWidgets}.',
+  'plan.manage': 'Manage subscription',
+  'plan.check': 'Check again',
+  'plan.unchanged': 'Your plan has not changed.',
+  'delete.subscription': 'This also cancels your Lander Plus subscription. It is not a refund.',
+  'delete.refused':
+    'Your account was not deleted, because your subscription could not be cancelled. Try again later, or write to {supportEmail}.',
 } as const satisfies Record<string, string>

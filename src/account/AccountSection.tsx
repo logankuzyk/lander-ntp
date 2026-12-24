@@ -2,6 +2,7 @@ import { useEffect, useState } from 'preact/hooks'
 
 import { useBilling } from '@/billing'
 import { billingWords } from '@/billing/copy'
+import type { Entitlement } from '@/billing/shared/entitlement'
 import { openUpgrade } from '@/components/UpgradeDialog/UpgradeDialog'
 import { type SyncStatus, useSyncStatus } from '@/sync/client'
 
@@ -10,6 +11,7 @@ import type { AccountState } from './account'
 import { DeviceList, timeAgo } from './DeviceList'
 import { ERROR_COPY } from './errors'
 import { PendingDevice } from './PendingDevice'
+import { PlanRow } from './PlanRow'
 import { SignInForm } from './SignInForm'
 
 type AccountSectionProps = {
@@ -27,7 +29,7 @@ export function AccountSection({
   stateOverride,
   syncOverride,
 }: AccountSectionProps = {}) {
-  const { offer } = useBilling()
+  const { entitlement, offer } = useBilling()
   const currentState = useAccount()
   const state = stateOverride ?? currentState
   const currentSyncStatus = useSyncStatus()
@@ -77,7 +79,7 @@ export function AccountSection({
 
   return (
     <section aria-label="Account" class="account-settings">
-      {offer.upgrade && (
+      {offer.upgrade && state.status !== 'signed-in' && (
         <button class="settings__button" onClick={() => openUpgrade('account')} type="button">
           {billingWords('upgrade')}
         </button>
@@ -100,6 +102,7 @@ export function AccountSection({
                       : `Last synced ${syncedAgo(syncStatus.lastSyncedAt)}`}
                 </p>
               )}
+              <PlanRow />
               <p>Up to 3 devices</p>
               <DeviceList devices={devices} onSignOut={signOutDevice} />
               <button class="settings__button" onClick={signOut} type="button">
@@ -131,6 +134,7 @@ export function AccountSection({
           <h2 id="delete-account-title">Delete account</h2>
           <p>This removes the server’s copy of your email, settings and device list.</p>
           <p>Your page and browser sync stay on every device.</p>
+          {entitlement && isCharged(entitlement) && <p>{billingWords('delete.subscription')}</p>}
           <button class="settings__button" onClick={deleteAccount} type="button">
             Confirm delete account
           </button>
@@ -142,6 +146,10 @@ export function AccountSection({
     </section>
   )
 }
+
+/** Whether Stripe has a subscription for it that is still going. */
+const isCharged = ({ plan, state }: Entitlement) =>
+  (plan === 'monthly' || plan === 'yearly') && state !== 'ended'
 
 /** The devices' words, with the hours of the last day: a device's own time is only good to the day. */
 function syncedAgo(at: number): string {

@@ -1535,6 +1535,17 @@ button.widget-list__row:hover {
   grid-area: 1 / 2;
 }
 
+/* As wide as they need, one under the other. */
+.account-plan {
+  display: grid;
+  gap: var(--popover-gap);
+  justify-items: start;
+}
+
+.account-plan > p {
+  margin: 0;
+}
+
 .account-settings {
   /* A long email address breaks where it must. */
   overflow-wrap: anywhere;
