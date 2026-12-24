@@ -150,8 +150,8 @@ describe('AccountSection', () => {
       />,
     )
 
-    expect(screen.getByRole('status').textContent).toBe('Sync is paused until you choose a page.')
-    expect(screen.queryByRole('dialog', { name: 'Choose which page to keep' })).toBeNull()
+    expect(screen.getByRole('status').textContent).toBe('Sync is paused until you choose a layout.')
+    expect(screen.queryByRole('dialog', { name: 'Choose which layout to keep' })).toBeNull()
   })
 
   it('cancels the pending device by signing it out', () => {

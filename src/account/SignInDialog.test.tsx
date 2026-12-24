@@ -13,8 +13,9 @@ const answer = (value: unknown, status = 200) =>
 
 /** Answers each path in turn; the last answer to a path repeats. */
 let answers: Record<string, (() => Promise<Response> | Response)[]>
-let requests: { body: unknown; path: string }[]
+let requests: { body: unknown; path: string; token: string | null }[]
 const bodies = (path: string) => requests.filter((r) => r.path === path).map(({ body }) => body)
+const tokens = (path: string) => requests.filter((r) => r.path === path).map(({ token }) => token)
 const SEND = '/api/auth/email-otp/send-verification-otp'
 const VERIFY = '/api/auth/sign-in/email-otp'
 const SIGN_OUT = '/api/auth/sign-out'
@@ -32,7 +33,11 @@ beforeEach(async () => {
   }
   vi.stubGlobal('fetch', async (url: string, init: RequestInit = {}) => {
     const path = new URL(url).pathname
-    requests.push({ body: init.body && JSON.parse(String(init.body)), path })
+    requests.push({
+      body: init.body && JSON.parse(String(init.body)),
+      path,
+      token: new Headers(init.headers).get('authorization'),
+    })
     const queue = answers[path]
     if (!queue) throw new Error(`No answer for ${path}`)
     return (queue.length > 1 ? queue.shift()! : queue[0]!)()
@@ -211,6 +216,35 @@ describe('SignInDialog', () => {
       await waitFor(() => expect(bodies(SIGN_OUT)).toHaveLength(1))
       await waitFor(() => expect(account.state.status).toBe('signed-out'))
       expect(await account.session()).toBeNull()
+    })
+
+    it('leaves a later sign-in alone when the one given up is answered after it', async () => {
+      let say = (_response: Response) => {}
+      answers[VERIFY] = [
+        () => new Promise((resolve) => (say = resolve)),
+        () => answer({ token: 'second', user: { email: EMAIL } }),
+      ]
+      const { unmount } = render(<SignInDialog onClose={() => {}} />)
+      await sendCode()
+      type('Code', '123456')
+      await waitFor(() => expect(bodies(VERIFY)).toHaveLength(1))
+      press('Close')
+      press('Cancel sign-in')
+      unmount()
+
+      const onClose = open()
+      await sendCode()
+      type('Code', '654321')
+      await waitFor(() => expect(onClose).toHaveBeenCalledOnce())
+      await act(async () => say(answer({ token: 'first', user: { email: EMAIL } })))
+
+      await waitFor(() => expect(tokens(SIGN_OUT)).toEqual(['Bearer first']))
+      expect(await account.session()).toEqual({ email: EMAIL, token: 'second' })
+      await waitFor(async () =>
+        expect(await browser.storage.local.get('account')).toEqual({
+          account: { email: EMAIL, token: 'second' },
+        }),
+      )
     })
   })
 

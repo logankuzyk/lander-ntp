@@ -91,7 +91,7 @@ export function AccountSection({
           ) : (
             <>
               {syncStatus.needsChoice ? (
-                <p role="status">Sync is paused until you choose a page.</p>
+                <p role="status">Sync is paused until you choose a layout.</p>
               ) : (
                 <div class="account-settings__sync">
                   <p>
