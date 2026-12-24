@@ -17,7 +17,7 @@ export type ImageProcessor = {
 
 type PictureFormat = 'avif' | 'heic' | 'jpeg' | 'png' | 'webp'
 
-const maximumBytes = 25 * 1024 * 1024
+export const maximumPictureBytes = 25 * 1024 * 1024
 const heicBrands = ['heic', 'heim', 'heis', 'heix', 'hevc', 'hevm', 'hevs', 'hevx']
 const avifBrands = ['avif', 'avis']
 /** Each picture that waits is in memory, at up to 25 MB. */
@@ -42,7 +42,7 @@ export function pictureFormat(picture: Uint8Array): PictureFormat | undefined {
 
 /** What needs no decoder to refuse. */
 export function refusalByBytes(picture: Uint8Array): ImageRefusal | undefined {
-  if (picture.length > maximumBytes) return 'too_large'
+  if (picture.length > maximumPictureBytes) return 'too_large'
   const format = pictureFormat(picture)
   if (!format) return 'unsupported_format'
   return format === 'heic' ? 'heic' : undefined
