@@ -2,6 +2,7 @@ import { DatabaseSync } from 'node:sqlite'
 import { afterEach, describe, expect, it } from 'vitest'
 
 import { deleteAccount, deleteInactiveAccounts, exportAccount } from './accounts.js'
+import { SettingsStore } from './settingsStore.js'
 
 const databases: DatabaseSync[] = []
 const now = new Date('2026-11-01T00:00:00.000Z')
@@ -207,5 +208,33 @@ describe('account deletion', () => {
     expect(JSON.stringify(exported)).not.toContain('192.0.2.1')
     expect(JSON.stringify(exported)).not.toContain('ipAddress')
     expect(JSON.stringify(exported)).not.toContain('accessToken')
+  })
+
+  it('exports and deletes a background, favourites and icons too', () => {
+    const db = new DatabaseSync(':memory:')
+    databases.push(db)
+    db.exec(`
+      CREATE TABLE user (id TEXT PRIMARY KEY, email TEXT, name TEXT, createdAt TEXT, updatedAt TEXT);
+      CREATE TABLE session (id TEXT, userId TEXT, userAgent TEXT, createdAt TEXT, updatedAt TEXT);
+      CREATE TABLE verification (id TEXT PRIMARY KEY, identifier TEXT);
+      CREATE TABLE deleted_account (user_id TEXT PRIMARY KEY, deleted_at TEXT NOT NULL);
+      INSERT INTO user (id, email) VALUES ('u1', 'person@example.test');
+    `)
+    const store = new SettingsStore(db)
+    const items = {
+      background: { colour: '#123456', kind: 'colour', v: 1 },
+      favourites: { ids: ['a'], v: 1 },
+      'icon:abcdefgh': { data: 'data:image/png;base64,YQ==', v: 1 },
+    }
+    for (const [name, value] of Object.entries(items)) store.put('u1', name, value)
+
+    expect(exportAccount(db, 'person@example.test')?.settings).toEqual(
+      Object.fromEntries(Object.entries(items).map(([name, value]) => [name, { v: 1, value }])),
+    )
+
+    expect(deleteAccount(db, 'u1', now)).toBe(true)
+    for (const table of ['settings_item', 'settings_icon', 'settings_content']) {
+      expect(db.prepare(`SELECT * FROM ${table}`).all(), table).toEqual([])
+    }
   })
 })

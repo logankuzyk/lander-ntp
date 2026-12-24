@@ -21,6 +21,7 @@ import { gunzip, gzip } from 'node:zlib'
 
 import { deleteInactiveAccounts } from './accounts.js'
 import { errorKind } from './errors.js'
+import { sweepIcons } from './icons.js'
 import type { ObjectStore } from './objectStore.js'
 
 const gzipAsync = promisify(gzip)
@@ -155,6 +156,11 @@ export class Backups {
       deleteInactiveAccounts(db, now, this.dependencies.reviewerEmail, (userId, error) => {
         logger.error('Inactive account deletion failed', userId, errorKind(error))
       })
+      try {
+        sweepIcons(db, now)
+      } catch (error) {
+        logger.error('Removing unused icons failed', errorKind(error))
+      }
       await this.publishDeletedIds()
       temporaryDirectory = await mkdtemp(resolve(tmpdir(), 'lander-dump-'))
       const copyPath = resolve(temporaryDirectory, 'snapshot.sqlite')

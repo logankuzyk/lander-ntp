@@ -61,6 +61,7 @@ describe('SettingsStore', () => {
       saved: { v: 1, value: settings },
     })
     expect(store.get('account-a')).toEqual({
+      icons: [],
       items: { settings: { v: 1, value: settings } },
       rev: 1,
     })
@@ -146,6 +147,26 @@ describe('SettingsStore', () => {
 
     expect(store.put('account-a', 'not-an-item', {})).toBe('unknown_item')
     expect(store.put('account-a', 'settings', { clock: 'not settings' })).toBe('invalid')
+  })
+
+  it('keeps a background and favourites with everything in them, and refuses what is neither', () => {
+    const store = makeStore()
+    const background = { colour: '#123456', favouritesOnly: false, future: 1, kind: 'colour', v: 1 }
+    const favourites = { future: 1, ids: ['a', 'b'], v: 1 }
+    expect(store.put('account-a', 'background', background)).toMatchObject({ rev: 1 })
+    expect(store.put('account-a', 'favourites', favourites)).toMatchObject({ rev: 2 })
+    expect(store.get('account-a').items).toEqual({
+      background: { v: 1, value: background },
+      favourites: { v: 1, value: favourites },
+    })
+    expect(store.put('account-a', 'background', { colour: '#123456', v: 1 })).toBe('invalid')
+    expect(store.put('account-a', 'background', { ...background, v: 2 })).toBe('invalid')
+    expect(store.put('account-a', 'favourites', ['a'])).toBe('invalid')
+    const ids = Array.from({ length: 303 }, () => 'x'.repeat(24))
+    expect(store.put('account-a', 'favourites', { ids, v: 1 })).toBe('too_large')
+    expect(store.getOne('account-a', 'favourites')).toEqual({ v: 1, value: favourites })
+    expect(store.getOne('account-a', 'settings')).toBeUndefined()
+    expect(store.getOne('account-a', 'toString')).toBeUndefined()
   })
 
   it('refuses a lower item version and leaves the stored version intact', () => {
@@ -401,6 +422,7 @@ describe('a database from before the server remembered contents', () => {
   it('opens with every item and revision as it was, and opens again', () => {
     const db = oldDatabase()
     const before = {
+      icons: [],
       items: {
         layout: { v: 2, value: { v: 2, widgets: [1] } },
         onboarding: { v: 1, value: { dismissed: ['a'], welcomed: true } },
@@ -412,6 +434,17 @@ describe('a database from before the server remembered contents', () => {
     expect(db.prepare('SELECT last_used_at FROM settings_account').get()).toEqual({
       last_used_at: 1000,
     })
+  })
+
+  it('takes icons, a background and favourites beside what is there', () => {
+    const store = new SettingsStore(oldDatabase())
+    const icon = { data: 'data:image/png;base64,YQ==', v: 1 }
+    expect(store.put('person', 'icon:abcdefgh', icon)).toMatchObject({ changed: true, rev: 8 })
+    expect(store.put('person', 'background', { kind: 'colour' })).toMatchObject({ rev: 9 })
+    expect(store.put('person', 'favourites', { ids: ['a'] })).toMatchObject({ rev: 10 })
+    const { icons, items } = store.get('person')
+    expect(icons).toEqual(['icon:abcdefgh'])
+    expect(Object.keys(items).sort()).toEqual(['background', 'favourites', 'layout', 'onboarding'])
   })
 
   it('remembers what the account held before the upgrade, from the first change on', () => {

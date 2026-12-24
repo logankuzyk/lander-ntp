@@ -1,4 +1,7 @@
-import { defineGuardedItem } from '@/storage/guard'
+import * as v from 'valibot'
+
+import { defineGuardedItem, type ItemStorage } from '@/storage/guard'
+import { syncedShapes } from '@/sync/shapes'
 
 export type Favourites = { [key: string]: unknown; ids: string[]; v: 1 }
 
@@ -9,29 +12,37 @@ const isRecord = (value: unknown): value is Record<string, unknown> =>
 
 export function checkFavourites(raw: unknown): Favourites {
   if (!isRecord(raw)) return DEFAULT_FAVOURITES
-  const ids = Array.isArray(raw.ids)
-    ? [...new Set(raw.ids.filter((id): id is string => typeof id === 'string'))]
-    : []
-  return { ...raw, ids, v: 1 }
+  return { ...v.parse(syncedShapes.favourites.schema, { ...raw, v: 1 }), v: 1 }
 }
 
-const guarded = defineGuardedItem<Favourites>({
-  check: checkFavourites,
-  fallback: DEFAULT_FAVOURITES,
-  key: 'sync:favourites',
-  unreadable: (raw) => !isRecord(raw),
-  version: 1,
-})
+/** The favourite photos, synced by the browser so that they are the same on every device. */
+export function createFavouritesItem(store?: ItemStorage) {
+  const guarded = defineGuardedItem<Favourites>({
+    check: checkFavourites,
+    fallback: DEFAULT_FAVOURITES,
+    key: 'sync:favourites',
+    storage: store,
+    unreadable: (raw) => !isRecord(raw),
+    version: syncedShapes.favourites.version,
+  })
 
-export const favouritesItem = {
-  fallback: DEFAULT_FAVOURITES,
-  getValue: async (): Promise<Favourites> => (await guarded.read()).value,
-  key: guarded.key,
-  read: guarded.read,
-  setValue: (value: Favourites): Promise<void> => guarded.write(value),
-  watch: (callback: (value: Favourites | null, newer?: boolean) => void): (() => void) =>
-    guarded.watch((read) => callback(read?.value ?? null, read?.newer)),
+  return {
+    fallback: DEFAULT_FAVOURITES,
+    getValue: async (): Promise<Favourites> => (await guarded.read()).value,
+    key: guarded.key,
+    onSave: guarded.onSave,
+    read: guarded.read,
+    /** Go back to none, for an account's page that has none. */
+    removeValue: guarded.remove,
+    /** Store favourites pulled from an account, which are not an edit made on this page. */
+    setRemoteValue: guarded.writeRaw,
+    setValue: (value: Favourites): Promise<void> => guarded.write(value),
+    watch: (callback: (value: Favourites | null, newer?: boolean) => void): (() => void) =>
+      guarded.watch((read) => callback(read?.value ?? null, read?.newer)),
+  }
 }
+
+export const favouritesItem = createFavouritesItem()
 
 export const isFavourite = (ids: readonly string[], id: string): boolean => ids.includes(id)
 

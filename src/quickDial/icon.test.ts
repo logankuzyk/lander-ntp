@@ -1,6 +1,8 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
 
-import { canvasIconEncoder, encodeIcon, ICON_DATA_URL_LIMIT } from './icon'
+import { ICON_DATA_URL_LIMIT } from '@/sync/shapes'
+
+import { canvasIconEncoder, encodeIcon } from './icon'
 import type { IconEncoder } from './icon'
 
 const webp = (bytes: number) => new Blob([new Uint8Array(bytes)], { type: 'image/webp' })

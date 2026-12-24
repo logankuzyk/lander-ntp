@@ -7,7 +7,7 @@ import { storage, type WxtStorage } from 'wxt/utils/storage'
  */
 
 /** What the stored items need of a storage: the browser's, or in a test another device's. */
-export type ItemStorage = Pick<WxtStorage, 'defineItem' | 'getItem' | 'watch'>
+export type ItemStorage = Pick<WxtStorage, 'defineItem' | 'getItem' | 'snapshot' | 'watch'>
 
 /** A save was refused because what is stored was written by a newer version of the page. */
 export class NewerVersionError extends Error {

@@ -2,18 +2,37 @@ import { createHash, randomUUID } from 'node:crypto'
 import type { DatabaseSync } from 'node:sqlite'
 import * as v from 'valibot'
 
-import { content, itemBytes, syncedShapes } from '@/sync/shapes/index.js'
+import {
+  content,
+  iconIdOf,
+  itemBytes,
+  type SyncedItemKey,
+  syncedShapes,
+} from '@/sync/shapes/index.js'
+
+import { type IconError, Icons } from './icons.js'
 
 /** How much an item remembers: the contents it has held, those it never held, and the edits taken. */
 const rememberedContents = 50
 const rememberedEdits = 500
 
-export type SyncItem = 'layout' | 'onboarding' | 'settings'
+export type SyncItem = SyncedItemKey
 export type StoredItem = { v: number; value: unknown }
-export type SettingsSnapshot = { items: Partial<Record<SyncItem, StoredItem>>; rev: number }
+export type SettingsSnapshot = {
+  /** The names of the icons, without their data. */
+  icons: string[]
+  items: Partial<Record<SyncItem, StoredItem>>
+  rev: number
+}
 export type PutResult = { changed: boolean; rev: number; saved: StoredItem }
 export type PutError =
-  'already_taken' | 'held_before' | 'invalid' | 'older_version' | 'too_large' | 'unknown_item'
+  | 'already_taken'
+  | 'held_before'
+  | 'invalid'
+  | 'older_version'
+  | 'too_large'
+  | 'unknown_item'
+  | IconError
 
 const HashSchema = v.pipe(v.string(), v.regex(/^[0-9a-f]{64}$/))
 const MarkSchema = v.object({
@@ -44,6 +63,7 @@ export const contentHash = (value: unknown): string =>
   createHash('sha256').update(content(value)).digest('hex')
 
 export class SettingsStore {
+  private readonly icons: Icons
   /**
    * A restored dump counts its revisions again from an earlier one, for other contents. The server is
    * stopped for a restore, so a part that is new at each start tells the two apart.
@@ -85,6 +105,7 @@ export class SettingsStore {
         UNIQUE (user_id, item, edit_id)
       );
     `)
+    this.icons = new Icons(db)
   }
 
   get(userId: string): SettingsSnapshot {
@@ -99,7 +120,17 @@ export class SettingsStore {
     for (const row of rows) {
       if (isSyncItem(row.item)) items[row.item] = { v: row.v, value: JSON.parse(row.value) }
     }
-    return { items, rev: account.rev }
+    return { icons: this.icons.names(userId), items, rev: account.rev }
+  }
+
+  /** One item or icon by its name, or undefined when the account has none. */
+  getOne(userId: string, name: string): StoredItem | undefined {
+    const iconId = iconIdOf(name)
+    if (iconId !== undefined) return this.icons.get(userId, iconId)
+    const row = this.db
+      .prepare('SELECT v, value FROM settings_item WHERE user_id = ? AND item = ?')
+      .get(userId, name) as { v: number; value: string } | undefined
+    return row && isSyncItem(name) ? { v: row.v, value: JSON.parse(row.value) } : undefined
   }
 
   put(
@@ -108,17 +139,21 @@ export class SettingsStore {
     value: unknown,
     mark: Mark = { dryRun: false },
   ): PutError | PutResult {
-    if (!isSyncItem(item)) return 'unknown_item'
+    const iconId = iconIdOf(item)
+    if (iconId === undefined && !isSyncItem(item)) return 'unknown_item'
     if (itemBytes(item, value) > 8192) return 'too_large'
-    const version = itemVersion(item, value)
+    const version = isSyncItem(item) ? itemVersion(item, value) : Icons.version(value)
     if (version === undefined) return 'invalid'
+    const saved = { v: version, value }
 
     // The account tools write from a second process. `ensureAccount` writes first, so a plain BEGIN
     // would take the write lock just as early; IMMEDIATE keeps that true if a read ever comes first.
     this.db.exec('BEGIN IMMEDIATE')
     try {
       this.ensureAccount(userId)
-      const result = this.take(userId, item, { v: version, value }, mark)
+      const result = isSyncItem(item)
+        ? this.take(userId, item, saved, mark)
+        : this.takeIcon(userId, iconId!, saved)
       this.db.exec(mark.dryRun || typeof result === 'string' ? 'ROLLBACK' : 'COMMIT')
       return result
     } catch (error) {
@@ -150,6 +185,11 @@ export class SettingsStore {
     this.db
       .prepare('INSERT INTO settings_account (user_id) VALUES (?) ON CONFLICT(user_id) DO NOTHING')
       .run(userId)
+  }
+
+  private raise(userId: string): number {
+    this.db.prepare('UPDATE settings_account SET rev = rev + 1 WHERE user_id = ?').run(userId)
+    return this.rev(userId)
   }
 
   /** Remembers a content as the latest seen. One that was only ever replaced on a device is not held. */
@@ -254,20 +294,28 @@ export class SettingsStore {
            v = excluded.v, value = excluded.value, updated_at = excluded.updated_at`,
       )
       .run(userId, item, saved.v, JSON.stringify(saved.value), this.clock.now().getTime())
-    this.db.prepare('UPDATE settings_account SET rev = rev + 1 WHERE user_id = ?').run(userId)
-    const rev = this.rev(userId)
+    // The revision that rises here says for any icon that goes too.
+    if (item === 'layout') this.icons.sweep(this.clock.now(), userId)
+    const rev = this.raise(userId)
     this.recordContent(userId, item, hash, { arrivedRev: edit ? undefined : rev, held: true })
     this.recordEdit(userId, item, edit)
     return { changed: true, rev, saved }
   }
+
+  /** Stores an icon, inside `put`'s transaction. */
+  private takeIcon(userId: string, id: string, saved: StoredItem): PutError | PutResult {
+    const result = this.icons.add(userId, id, saved, this.clock.now())
+    if (typeof result === 'string') return result
+    return { ...result, rev: result.changed ? this.raise(userId) : this.rev(userId), saved }
+  }
 }
 
 function isSyncItem(item: string): item is SyncItem {
-  return item === 'layout' || item === 'settings' || item === 'onboarding'
+  return Object.hasOwn(syncedShapes, item)
 }
 
 function itemVersion(item: SyncItem, value: unknown): number | undefined {
-  if (item === 'settings' || item === 'onboarding') {
+  if (item !== 'layout') {
     const checked = syncedShapes[item].check(value)
     return checked.ok ? checked.v : undefined
   }

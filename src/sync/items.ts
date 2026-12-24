@@ -1,8 +1,16 @@
 import { storage } from 'wxt/utils/storage'
 
+import { checkFavourites, DEFAULT_FAVOURITES, favouritesItem } from '@/backdrop/favourites'
+import {
+  backgroundItem,
+  checkBackground,
+  DEFAULT_BACKGROUND,
+  displayKind,
+} from '@/backdrop/storage'
 import { deriveLayout, storedLayout } from '@/layout/slots'
 import { layoutItem } from '@/layout/storage'
 import { onboardingItem } from '@/onboarding/storage'
+import { type Icons, icons as pageIcons } from '@/quickDial/iconStorage'
 import { DEFAULT_SETTINGS } from '@/settings/schema'
 import { currentSettings, settingsItem } from '@/settings/storage'
 import {
@@ -12,7 +20,15 @@ import {
   type SaveListener,
 } from '@/storage/guard'
 
-import { content, hasNewerVersion, type SyncedItemKey, syncedShapes } from './shapes'
+import {
+  content,
+  hasNewerVersion,
+  iconName,
+  isIconNamed,
+  syncedIcon,
+  type SyncedItemKey,
+  syncedShapes,
+} from './shapes'
 
 /** Raw stored values by the item's name, which is its key in browser sync. */
 export type SyncValues = Record<string, unknown>
@@ -27,6 +43,8 @@ export type SyncedItem = {
   draws?: (value: unknown) => string
   /** For an item that takes what both sides have; `first` wins where they cannot both be kept. */
   merge?: (first: unknown, second: unknown) => unknown
+  /** Whether it names icons, which then go before it both ways. */
+  namesIcons?: boolean
   /** Whether this version can read a value, so it may be sent. */
   sendable: (value: unknown) => boolean
   /**
@@ -42,7 +60,18 @@ export type SyncedItem = {
  */
 export type PullResult = 'changed' | 'refused' | 'rejected' | 'saved'
 
+/** What the account sync knows of the icons, which are written once and never edited. */
+export type SyncedIcons = Pick<Icons, 'exclusively' | 'ids'> & {
+  /** Deletes an icon that the account has too, unless the Layout stored here names it; `signal` as above. */
+  drop: (id: string, signal?: AbortSignal) => Promise<void>
+  read: (id: string) => Promise<unknown>
+  sendable: (value: unknown) => boolean
+  /** Writes an account's icon through its guarded item, where there is none; `signal` as above. */
+  write: (id: string, value: unknown, signal?: AbortSignal) => Promise<PullResult>
+}
+
 export type SyncedItems = {
+  icons: SyncedIcons
   item: (name: string) => SyncedItem | undefined
   /** Calls back after each save the page makes itself, of an item that does not merge. */
   onSave: (
@@ -63,6 +92,9 @@ type Registered = Omit<SyncedItem, 'sendable' | 'write'> & {
 
 /** The items the page saves through, whose saves are a person's edits. */
 type PageItems = {
+  background: typeof backgroundItem
+  favourites: typeof favouritesItem
+  icons: Icons
   layout: typeof layoutItem
   onboarding: typeof onboardingItem
   settings: typeof settingsItem
@@ -95,12 +127,43 @@ const unversioned = (value: unknown): unknown => {
 }
 
 /**
+ * What the page draws of a Background: of a colour that is remembered while photos are on, or of
+ * Favourites only under a colour, nothing. A kind this version does not know is kept as different.
+ */
+const drawnBackground = (value: unknown): string => {
+  const { colour, favouritesOnly, ...rest } = checkBackground(value)
+  return displayKind(checkBackground(value)) === 'colour'
+    ? content({ ...rest, colour: colour.toLowerCase() })
+    : content({ ...rest, favouritesOnly })
+}
+
+const drawnFavourites = (value: unknown): string => content(checkFavourites(value))
+
+/** A newer version is kept as it is, and the page draws it read-only. */
+const isNewer = (value: unknown, version: number): boolean =>
+  isRecord(value) && hasNewerVersion(value, version) && Number.isSafeInteger(value.v)
+
+/** Says what became of a save of an account's value. */
+const pulled = async (save: () => Promise<void>): Promise<PullResult> => {
+  try {
+    await save()
+    return 'saved'
+  } catch (error) {
+    if (error instanceof ChangedError) return 'changed'
+    return error instanceof NewerVersionError ? 'refused' : 'rejected'
+  }
+}
+
+/**
  * The items an account keeps in sync. This is the one place that names them: one more is a shape in
  * `syncedShapes`, which the server checks too, and an entry here.
  */
 export function createSyncedItems(
   store: ItemStorage = storage,
-  { layout, onboarding, settings }: PageItems = {
+  { background, favourites, icons, layout, onboarding, settings }: PageItems = {
+    background: backgroundItem,
+    favourites: favouritesItem,
+    icons: pageIcons,
     layout: layoutItem,
     onboarding: onboardingItem,
     settings: settingsItem,
@@ -109,9 +172,30 @@ export function createSyncedItems(
   const drawnSettings = (value: unknown) => content(currentSettings(value))
 
   const registered: Record<SyncedItemKey, Registered> = {
+    background: {
+      arranged: (value) => drawnBackground(value) !== drawnBackground(DEFAULT_BACKGROUND),
+      drawn: background.getValue,
+      draws: drawnBackground,
+      onSave: background.onSave,
+      save: (value, isStill) =>
+        value === null
+          ? background.removeValue(isStill)
+          : background.setRemoteValue(value, isStill),
+    },
+    favourites: {
+      arranged: (value) => drawnFavourites(value) !== drawnFavourites(DEFAULT_FAVOURITES),
+      drawn: favourites.getValue,
+      draws: drawnFavourites,
+      onSave: favourites.onSave,
+      save: (value, isStill) =>
+        value === null
+          ? favourites.removeValue(isStill)
+          : favourites.setRemoteValue(value, isStill),
+    },
     layout: {
       arranged: () => true,
       drawn: async () => storedLayout(deriveLayout(await settings.getValue())),
+      namesIcons: true,
       onSave: layout.onSave,
       save: (value, isStill) =>
         value === null ? layout.removeValue(isStill) : layout.setRemoteValue(value, isStill),
@@ -135,37 +219,47 @@ export function createSyncedItems(
   const names = Object.keys(registered) as SyncedItemKey[]
   const items = new Map<string, SyncedItem>(
     names.map((name) => {
-      const { arranged, drawn, draws, fallback, merge, save } = registered[name]
+      const { arranged, drawn, draws, fallback, merge, namesIcons, save } = registered[name]
       const shape = syncedShapes[name]
       const sendable = (value: unknown) => shape.check(value).ok
-      // A newer version is kept as it is, and the page draws it read-only.
-      const isNewer = (value: unknown) =>
-        isRecord(value) && hasNewerVersion(value, shape.version) && Number.isSafeInteger(value.v)
       const write = async (
         value: unknown,
         from: unknown,
         signal?: AbortSignal,
       ): Promise<PullResult> => {
-        if (value !== null && !sendable(value) && !isNewer(value)) return 'refused'
-        try {
-          await save(value, (stored) => {
+        if (value !== null && !sendable(value) && !isNewer(value, shape.version)) return 'refused'
+        return pulled(() =>
+          save(value, (stored) => {
             // Someone may have signed out while this waited for another save of the item.
             if (signal?.aborted) return false
             return stored === null
               ? from === undefined || fallback !== undefined
               : content(stored) === content(from)
-          })
-          return 'saved'
-        } catch (error) {
-          if (error instanceof ChangedError) return 'changed'
-          return error instanceof NewerVersionError ? 'refused' : 'rejected'
-        }
+          }),
+        )
       }
-      return [name, { arranged, drawn, draws, merge, sendable, write }]
+      return [name, { arranged, drawn, draws, merge, namesIcons, sendable, write }]
     }),
   )
 
+  const isIconSendable = (value: unknown) => syncedIcon.check(value).ok
+
   return {
+    icons: {
+      drop: (id, signal) =>
+        icons.exclusively(async () => {
+          const isNamed = isIconNamed(await store.getItem('sync:layout'), id)
+          if (!isNamed) await icons.iconItem(id).dropRemoteValue(signal)
+        }),
+      exclusively: icons.exclusively,
+      ids: icons.ids,
+      read: (id) => store.getItem<unknown>(`sync:${iconName(id)}`),
+      sendable: isIconSendable,
+      write: async (id, value, signal) =>
+        isIconSendable(value) || isNewer(value, syncedIcon.version)
+          ? pulled(() => icons.iconItem(id).setRemoteValue(value, signal))
+          : 'refused',
+    },
     item: (name) => items.get(name),
     onSave: (listener) => {
       const stops = names.map((name) =>
