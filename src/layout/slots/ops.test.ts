@@ -287,6 +287,34 @@ describe('Slot operations', () => {
     expect(add({ layout: full }, 'clock', room)).toEqual({ ok: false, reason: 'at limit' })
   })
 
+  it('adds for an account that pays until the Layout leaves no reserve, whatever its count', () => {
+    const limit = { kind: 'fit' } as const
+    let layout = checkLayout({ v: 2, widgets: [] })
+    let result = add({ layout, limit }, 'quick-dial', room)
+    // Bounded, as without the rule it would never end.
+    while (result.ok && layout.widgets.length < 500) {
+      layout = result.layout
+      result = add({ layout, limit }, 'quick-dial', room)
+    }
+    expect(result).toEqual({ ok: false, reason: 'layout full' })
+    expect(layout.widgets.length).toBeGreaterThan(30)
+    expect(syncBytes('layout', storedLayout(layout))).toBeLessThanOrEqual(7168)
+    // The reserve is there for changes of what is on the page, and Undo.
+    const { id } = (layout.widgets[0] as { placed: { id: string } }).placed
+    expect(remove({ layout, limit }, id).ok).toBe(true)
+    // The same page, once the plan has ended: it stays whole, and only adding stops.
+    expect(checkLayout(storedLayout(layout)).widgets).toHaveLength(layout.widgets.length)
+    expect(add({ layout }, 'clock', room)).toEqual({ ok: false, reason: 'at limit' })
+  })
+
+  it('says no room, and not a full Layout, when it is a Slot that lacks it', () => {
+    const layout = checkLayout({ v: 2, widgets: [] })
+    expect(add({ layout, limit: { kind: 'fit' } }, 'clock', () => false)).toEqual({
+      ok: false,
+      reason: 'no room anywhere',
+    })
+  })
+
   it('allows a move inside a full Slot, refuses a full different Slot, and returns itself for no change', () => {
     const layout = checkLayout({
       v: 2,

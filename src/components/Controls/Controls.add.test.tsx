@@ -458,9 +458,9 @@ describe('Controls, at the Widget limit', () => {
     expect(popup().textContent).not.toContain('no room')
   })
 
-  it('does not apply when the limit is null', () => {
+  it('does not apply when there is none', () => {
     const editable = { layout: weathers(9), readOnly: false }
-    expect(menuNote(editable, null)).toBeNull()
+    expect(menuNote({ ...editable, limit: { kind: 'fit' } })).toBeNull()
     expect(menuNote(editable)).toBe(LINE)
     expect(menuNote({ layout: weathers(7), readOnly: false })).toBeNull()
   })

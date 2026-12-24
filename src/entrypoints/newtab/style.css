@@ -2422,6 +2422,10 @@ button.chip:hover {
   white-space: normal;
 }
 
+.add-menu__upgrade {
+  align-self: flex-start;
+}
+
 .add-menu__items {
   display: flex;
   flex-direction: column;

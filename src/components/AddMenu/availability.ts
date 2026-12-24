@@ -1,28 +1,41 @@
+import { billingWords } from '@/billing/copy'
 import { READ_ONLY_UPDATE_NOTE } from '@/components/EditMode/copy'
-import { canAdd, WIDGET_LIMIT } from '@/layout/limit'
+import { canAdd, drawnCount, FREE_LIMIT } from '@/layout/limit'
 import { add, type Editable } from '@/layout/slots'
 import type { HasRoom } from '@/layout/slots/ops'
+import { WIDGETS } from '@/widgetSystem/registry'
 
 /**
  * What the Add menu says beside its title, if anything: why nothing in it can be added. It is
  * the one place the reasons that apply to the whole menu are decided, so that each is added
  * here and nowhere else:
  *
+ * - a Layout written by a newer version ("Update Lander to change this.") is the next change;
  * - the Widget limit, once the Layout holds as many as are allowed (LR-17). Nothing is said
- *   before then, no count is shown, and no paid tier is mentioned;
- * - a Layout written by a newer version ("Update Lander to change this.") is the next change.
+ *   before then, no count is shown, and no paid tier is mentioned. Someone whose plan ended may have
+ *   far more, and hears why;
+ * - with no Widget limit, a Layout too long to be stored with even the shortest Widget added.
  *
  * Nothing else stops adding in this version except room, and that is per item (see `itemState`).
- * The limit is a parameter so that the line can be tried without one (`null`, a later paid tier).
  */
-export function menuNote(
-  { layout, readOnly }: Editable,
-  limit: number | null = WIDGET_LIMIT,
-): string | null {
+export function menuNote(editable: Editable, { hasLapsed = false } = {}): string | null {
+  const { layout, limit = FREE_LIMIT, readOnly } = editable
   if (readOnly) return READ_ONLY_UPDATE_NOTE
-  if (limit === null || canAdd(layout, limit)) return null
-  return `That's all ${limit} widgets. Remove one to add another.`
+  if (limit.kind === 'fit') {
+    const isFull = WIDGETS.every(({ type }) => {
+      const attempt = add(editable, type, () => true)
+      return !attempt.ok && attempt.reason === 'layout full'
+    })
+    return isFull ? billingWords('limit.full', { count: String(drawnCount(layout)) }) : null
+  }
+  if (canAdd(layout, limit)) return null
+  if (hasLapsed && drawnCount(layout) > limit.max) return billingWords('limit.lapsed')
+  return `That's all ${limit.max} widgets. Remove one to add another.`
 }
+
+/** Whether paying would let more be added, for an account that is offered it. */
+export const isAtFreeLimit = ({ layout, limit = FREE_LIMIT, readOnly }: Editable): boolean =>
+  !readOnly && !canAdd(layout, limit)
 
 /**
  * Whether an item of the menu can be picked, and if not, the words beside it. `reason` is null
@@ -51,6 +64,7 @@ export function itemState(
   if (attempt.ok) return { available: true }
   return {
     available: false,
-    reason: attempt.reason === 'no room anywhere' ? NO_ROOM : null,
+    // The Layout has room for a shorter one, or the menu's note would say it.
+    reason: ['layout full', 'no room anywhere'].includes(attempt.reason) ? NO_ROOM : null,
   }
 }

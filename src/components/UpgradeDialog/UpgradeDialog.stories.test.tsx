@@ -59,8 +59,8 @@ it('provides every state without storage or network, and uses every suggested wo
     view.unmount()
   }
   for (const key of Object.keys(words) as (keyof typeof words)[]) {
-    // The Account section's own: src/account/PlanRow.test.tsx.
-    if (/^(plan|delete)\./.test(key)) continue
+    // Those of the Account section and the Add menu have tests of their own.
+    if (/^(plan|delete|device|limit)\./.test(key)) continue
     expect(seen, `unused words: ${key}`).toContain(billingWords(key))
     expect(billingWords(key)).not.toMatch(/\{|\}|undefined/)
   }

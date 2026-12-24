@@ -1,6 +1,9 @@
 import { useEffect, useId, useRef, useState } from 'preact/hooks'
 
+import { useBilling } from '@/billing'
+import { billingWords } from '@/billing/copy'
 import { useEditMode } from '@/components/EditMode/useEditMode'
+import { openUpgrade } from '@/components/UpgradeDialog/UpgradeDialog'
 import { add } from '@/layout/slots'
 import type { Layout } from '@/layout/slots'
 import type { HasRoom } from '@/layout/slots/ops'
@@ -11,7 +14,7 @@ import { recordSeen } from '@/onboarding/useSeen'
 import { widgetStop } from '@/widgetSystem/focusBox'
 import { WIDGETS } from '@/widgetSystem/registry'
 
-import { type ItemState, itemState, menuNote } from './availability'
+import { isAtFreeLimit, type ItemState, itemState, menuNote } from './availability'
 
 type AddMenuProps = {
   /**
@@ -86,10 +89,14 @@ export function AddMenu({
   // The Widget just added, until its line has gone; `seen` once the Layout has had it.
   const added = useRef<{ id: string; seen: boolean } | null>(null)
 
-  const editable = { layout, readOnly: !canChange || !loaded }
+  const { capabilities, offer } = useBilling()
+  // Until the plan is known it is as for a free account.
+  const limit = capabilities?.widgets
+  const editable = { layout, limit, readOnly: !canChange || !loaded }
   // Only a known newer Layout gets the update message; before it loads, the items stay off but
   // the page must not claim that an update is needed.
-  const note = menuNote({ layout, readOnly: !canChange })
+  const known = { layout, limit, readOnly: !canChange }
+  const note = open ? menuNote(known, { hasLapsed: capabilities?.lapsed }) : null
 
   // Into the menu on open: the first item, whether it can be picked or not (its reason is read).
   useEffect(() => {
@@ -266,6 +273,20 @@ export function AddMenu({
                 <span class="add-menu__note" id={noteId}>
                   {note}
                 </span>
+              )}
+              {offer.upgrade && isAtFreeLimit(known) && (
+                <button
+                  class="settings__link add-menu__upgrade"
+                  onClick={() => {
+                    onOpenChange(false)
+                    // Where the dialog gives the focus back, as this button goes with the menu.
+                    button.current?.focus()
+                    openUpgrade('widgets')
+                  }}
+                  type="button"
+                >
+                  {billingWords('upgrade')}
+                </button>
               )}
             </div>
           )}

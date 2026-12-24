@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 
-import { canAdd, drawnCount, WIDGET_LIMIT } from './limit'
+import { canAdd, drawnCount, FREE_LIMIT, leavesReserve } from './limit'
 import { checkLayout, type Layout, type Slot, SLOTS } from './slots'
 
 const clock = (id: string, slot: Slot) => ({
@@ -17,8 +17,8 @@ const clocks = (n: number) =>
 const layoutOf = (...widgets: unknown[]): Layout => checkLayout({ v: 2, widgets })
 
 describe('the Widget limit', () => {
-  it('is eight (LR-17)', () => {
-    expect(WIDGET_LIMIT).toBe(8)
+  it('is eight for a free account (LR-17)', () => {
+    expect(FREE_LIMIT).toEqual({ kind: 'count', max: 8 })
   })
 
   it('lets a Widget be added up to seven, and not at eight', () => {
@@ -61,12 +61,22 @@ describe('the Widget limit', () => {
     expect(canAdd(layout)).toBe(true)
   })
 
-  it('is never reached when there is no limit (a later paid tier)', () => {
-    expect(canAdd(layoutOf(...clocks(9)), null)).toBe(true)
+  it('is not there for an account that pays', () => {
+    expect(canAdd(layoutOf(...clocks(9)), { kind: 'fit' })).toBe(true)
   })
 
   it('takes the limit as an argument, so that a different number can be tried', () => {
-    expect(canAdd(layoutOf(...clocks(2)), 2)).toBe(false)
-    expect(canAdd(layoutOf(...clocks(1)), 2)).toBe(true)
+    expect(canAdd(layoutOf(...clocks(2)), { kind: 'count', max: 2 })).toBe(false)
+    expect(canAdd(layoutOf(...clocks(1)), { kind: 'count', max: 2 })).toBe(true)
   })
+})
+
+it('leaves 1 KB of the 8,192 bytes that browser sync takes, its key and every byte counted', () => {
+  const of = (bytes: number, letter = 'x') => {
+    const rest = new TextEncoder().encode('layout' + JSON.stringify({ text: '' })).byteLength
+    return { text: letter.repeat((bytes - rest) / new TextEncoder().encode(letter).byteLength) }
+  }
+  expect(leavesReserve(of(7168))).toBe(true)
+  expect(leavesReserve(of(7169))).toBe(false)
+  expect(leavesReserve(of(7170, 'é'))).toBe(false)
 })

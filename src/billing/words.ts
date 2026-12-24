@@ -44,6 +44,11 @@ export const words = {
   'error.network': 'Couldn’t connect. Check your connection and try again.',
   close: 'Close',
 
+  // Beside the title of the Add menu, when nothing can be added.
+  'limit.full': 'Your layout is full at {count} widgets. Remove one to add another.',
+  'limit.lapsed':
+    'Your plan ended, so adding stops at {freeWidgets} widgets. Remove some to add another.',
+
   // In the Account section. {date} is in the person's own language.
   'plan.free': 'Free',
   'plan.monthly': 'Lander Plus, paid monthly',
@@ -59,6 +64,8 @@ export const words = {
   'plan.manage': 'Manage subscription',
   'plan.check': 'Check again',
   'plan.unchanged': 'Your plan has not changed.',
+  'device.limit': 'Up to {count} devices',
+  'device.remove': 'Sign out {count} devices so this one can sync',
   'delete.subscription': 'This also cancels your Lander Plus subscription. It is not a refund.',
   'delete.refused':
     'Your account was not deleted, because your subscription could not be cancelled. Try again later, or write to {supportEmail}.',
