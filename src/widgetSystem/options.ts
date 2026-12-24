@@ -3,7 +3,12 @@ import * as v from 'valibot'
 import type { DefinitionOf, OptionDescription } from './definition'
 
 const PlaceSchema = v.nullable(
-  v.looseObject({ latitude: v.number(), longitude: v.number(), name: v.string() }),
+  v.looseObject({
+    countryCode: v.optional(v.string()),
+    latitude: v.number(),
+    longitude: v.number(),
+    name: v.string(),
+  }),
 )
 
 /** One thing to store: the key it is stored under, what it starts as, and what it must be. */
@@ -20,11 +25,21 @@ function fieldsOf(option: OptionDescription): Field[] {
     case 'choice':
       return [
         {
-          default: option.default,
+          default: typeof option.default === 'function' ? option.default() : option.default,
           key: option.id,
           schema: v.picklist(option.choices.map((choice) => choice.value)),
         },
       ]
+    case 'colour':
+      return [
+        {
+          default: option.default,
+          key: option.id,
+          schema: v.pipe(v.string(), v.regex(/^#[0-9a-fA-F]{6}$/)),
+        },
+      ]
+    case 'icon':
+      return [{ default: option.default, key: option.id, schema: v.nullable(v.string()) }]
     case 'orderedList': {
       const ids = option.items.map((item) => item.id)
       return [
@@ -42,6 +57,14 @@ function fieldsOf(option: OptionDescription): Field[] {
         },
       ]
     }
+    case 'pick':
+      return [
+        {
+          default: option.default,
+          key: option.id,
+          schema: option.multiple ? v.array(v.string()) : v.string(),
+        },
+      ]
     case 'place':
       return [
         {
@@ -53,6 +76,8 @@ function fieldsOf(option: OptionDescription): Field[] {
       ]
     case 'switch':
       return [{ default: option.default, key: option.id, schema: v.boolean() }]
+    case 'text':
+      return [{ default: option.default, key: option.id, schema: v.string() }]
   }
 }
 

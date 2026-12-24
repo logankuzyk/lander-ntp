@@ -1,8 +1,14 @@
 import type { ComponentChildren } from 'preact'
 import { useCallback, useEffect, useId, useLayoutEffect, useMemo, useRef } from 'preact/hooks'
 
+import { ColourPicker } from '@/components/ColourPicker/ColourPicker'
+import { siteIconUrl } from '@/quickDial/siteIconUrl'
+import { tidyUrl } from '@/quickDial/tidyUrl'
+
 import { Choice } from './controls/Choice'
+import { IconControl } from './controls/IconControl'
 import { OrderedListControl } from './controls/OrderedListControl'
+import { PickFromList } from './controls/PickFromList'
 import { PlaceControl } from './controls/PlaceControl'
 import { Switch } from './controls/Switch'
 import type {
@@ -134,8 +140,10 @@ type OptionsFormProps = {
    * take focus on, such as the place search for a Weather that has no place.
    */
   focusOption?: string
+  /** Injectable site icon address, so stories never make a request. */
+  iconUrl?: (host: string) => string
   /** The Widget's whole options, with the change made: one call, and so one save, per change. */
-  onChange: (options: Record<string, unknown>) => void
+  onChange: (options: Record<string, unknown>) => Promise<unknown> | void
   /** A page-wide value changed. It is the page's, so it does not go through `onChange`. */
   onPageValueChange: <N extends PageValueName>(name: N, value: PageValues[N]) => void
   /**
@@ -161,6 +169,7 @@ export function OptionsForm({
   definition,
   disabled = false,
   focusOption,
+  iconUrl = siteIconUrl,
   onChange,
   onPageValueChange,
   options,
@@ -170,6 +179,7 @@ export function OptionsForm({
   const form = useRef<HTMLDivElement>(null)
   const headings = useId()
   const read: Record<string, unknown> = readOptions(definition, options)
+  const shown = definition.options.filter(({ when }) => when === undefined || when(read))
 
   // A change from a control that waited on the browser (the place, following the device) is made
   // on the options as they are when it comes, not as they were at the click, and not at all if
@@ -178,8 +188,8 @@ export function OptionsForm({
   latest.current = { disabled, options, pageValuesDisabled }
 
   const change = (changes: Record<string, unknown>) => {
-    if (latest.current.disabled) return
-    onChange(writeOptions(definition, latest.current.options, changes))
+    if (latest.current.disabled) return Promise.resolve(false)
+    return onChange(writeOptions(definition, latest.current.options, changes))
   }
 
   // Only when the form appears. The controls know nothing of their option's id, so each option
@@ -225,6 +235,31 @@ export function OptionsForm({
             value={read[option.id] as string}
           />
         )
+      case 'colour':
+        return (
+          <>
+            <h3>{option.label}</h3>
+            <ColourPicker
+              disabled={off}
+              label={option.label}
+              onChange={(value) => change({ [option.id]: value })}
+              value={read[option.id] as string}
+            />
+          </>
+        )
+      case 'icon': {
+        const site = typeof read.url === 'string' ? tidyUrl(read.url) : null
+        const host = site ? new URL(site).hostname : ''
+        return (
+          <IconControl
+            disabled={off}
+            letter={host.charAt(0).toUpperCase()}
+            onChange={(value) => change({ [option.id]: value })}
+            siteIcon={host && iconUrl(host)}
+            value={read[option.id] as string | null}
+          />
+        )
+      }
       case 'orderedList': {
         const heading = `${headings}-${option.id}`
         return (
@@ -240,6 +275,33 @@ export function OptionsForm({
           </>
         )
       }
+      case 'pick':
+        return option.multiple ? (
+          <PickFromList
+            disabled={off}
+            emptyText={option.emptyText}
+            failedText={option.failedText}
+            label={option.label}
+            load={option.load}
+            missingLabel={option.missingLabel}
+            multiple
+            onChange={(value) => change({ [option.id]: value })}
+            value={read[option.id] as string[]}
+            valueLabel={option.valueLabel}
+          />
+        ) : (
+          <PickFromList
+            disabled={off}
+            emptyText={option.emptyText}
+            failedText={option.failedText}
+            label={option.label}
+            load={option.load}
+            missingLabel={option.missingLabel}
+            onChange={(value) => change({ [option.id]: value })}
+            value={read[option.id] as string}
+            valueLabel={option.valueLabel}
+          />
+        )
       case 'place':
         return (
           <PlaceControl
@@ -261,12 +323,26 @@ export function OptionsForm({
             onChange={(value) => change({ [option.id]: value })}
           />
         )
+      case 'text':
+        return (
+          <label class="settings__row settings__row--text">
+            <span>{option.label}</span>
+            <input
+              class="settings__input"
+              disabled={off}
+              onInput={(event) => change({ [option.id]: event.currentTarget.value })}
+              placeholder={option.placeholder}
+              type="text"
+              value={read[option.id] as string}
+            />
+          </label>
+        )
     }
   }
 
   return (
     <div class={disabled ? 'options-form options-form--disabled' : 'options-form'} ref={form}>
-      {definition.options.map((option) => (
+      {shown.map((option) => (
         <div class="options-form__option" data-option={option.id} key={option.id}>
           <NeedGate definition={definition} option={option} options={read}>
             {(held, whyId) => control(option, held, whyId)}

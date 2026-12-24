@@ -1,9 +1,15 @@
 // @vitest-environment node
 import { describe, expect, it } from 'vitest'
 
+import { SYNC_LAYOUT } from './fixtures'
 import { itemBytes, syncedShapes } from './index'
 
 describe('synced stored shapes', () => {
+  it('accepts a 0.3.0 Layout and declares its own version', () => {
+    expect(syncedShapes.layout.check(SYNC_LAYOUT)).toEqual({ ok: true, v: 2 })
+    expect(syncedShapes.layout.version).toBe(2)
+  })
+
   it('checks settings stored by 0.2.3 and treats the missing version as 1', () => {
     const settings = {
       clock: { enabled: true, hour12: false, showDate: false, showSeconds: false },
@@ -59,7 +65,7 @@ describe('synced stored shapes', () => {
   it('rejects an unreadable or newer Layout shape', () => {
     expect(syncedShapes.layout.check({ v: 1 })).toEqual({ ok: false })
     expect(syncedShapes.layout.check({ v: 1, widgets: 'not a list' })).toEqual({ ok: false })
-    expect(syncedShapes.layout.check({ v: 2, widgets: [] })).toEqual({ ok: false })
+    expect(syncedShapes.layout.check({ v: 3, widgets: [] })).toEqual({ ok: false })
   })
 
   it('rejects values outside the current shape', () => {

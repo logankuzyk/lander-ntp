@@ -2,7 +2,7 @@ import * as v from 'valibot'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 
 import { ManifestSchema } from '@/photos/schema'
-import { manifestCache } from '@/photos/storage'
+import { MANIFEST_CACHE_SHAPE, manifestCache } from '@/photos/storage'
 import { makeManifest, makePhoto } from '@/test/fixtures'
 
 import { describeCode } from './conditions'
@@ -65,6 +65,7 @@ describe('fetchWeather', () => {
       },
       etag: null,
       fetchedAt: Date.now(),
+      shape: MANIFEST_CACHE_SHAPE,
     })
 
     await fetchWeather(PLACE, 'celsius')
@@ -97,6 +98,7 @@ describe('searchPlaces', () => {
         {
           admin1: 'British Columbia',
           country: 'Canada',
+          country_code: 'CA',
           id: 6174041,
           latitude: 48.4359,
           longitude: -123.35155,
@@ -110,7 +112,7 @@ describe('searchPlaces', () => {
       {
         id: 6174041,
         label: 'Victoria, British Columbia, Canada',
-        place: { latitude: 48.44, longitude: -123.35, name: 'Victoria' },
+        place: { countryCode: 'CA', latitude: 48.44, longitude: -123.35, name: 'Victoria' },
       },
       {
         id: 241131,
@@ -140,6 +142,7 @@ describe('endpoints from the manifest', () => {
       data: v.parse(ManifestSchema, { ...makeManifest([makePhoto('a')]), weather }),
       etag: null,
       fetchedAt: Date.now(),
+      shape: MANIFEST_CACHE_SHAPE,
     })
 
   it('asks wherever the manifest says, keeping the address it leaves alone', async () => {

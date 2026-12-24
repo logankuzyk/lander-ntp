@@ -53,19 +53,15 @@ describe('the setup button styles', () => {
 
   it('draws no ring round a box that was handed focus outside edit mode, and keeps the frame ring in it', () => {
     expect(rule('.widget-box:focus')).toMatch(/outline:\s*none/)
-    // The frame's ring is more specific (it names the grid), so it still wins in edit mode.
-    expect(rule('.grid--editing .widget-box:focus-visible')).toMatch(/outline:\s*2px solid/)
+    // The frame draws its own ring, round the outside of the box.
+    expect(rule('.slots--editing .widget-box:focus-visible::before')).toMatch(
+      /outline:\s*2px solid/,
+    )
   })
 
-  it('keeps clear of the Options button and the name in edit mode, in a box tall enough to', () => {
-    const edit = css.indexOf('.grid--editing .widget-setup {')
-    expect(edit).toBeGreaterThan(-1)
-    // Inside a container query on the box's height, which is what makes room for the margins.
-    const query = css.lastIndexOf('@container', edit)
-    expect(query).toBeGreaterThan(-1)
-    expect(css.slice(query, edit)).toMatch(/min-height/)
-    const text = css.slice(edit, css.indexOf('}', edit))
-    expect(text).toMatch(/margin-block:\s*2\.25rem/)
-    expect(text).toMatch(/max-height:\s*calc\(100% - 4rem\)/)
+  it('wraps its words, as nothing else says how wide it may be', () => {
+    for (const selector of ['.widget-setup', '.widget-state']) {
+      expect(rule(selector)).toMatch(/max-width:\s*16rem/)
+    }
   })
 })

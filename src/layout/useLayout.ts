@@ -2,10 +2,11 @@ import { useCallback, useMemo } from 'preact/hooks'
 
 import type { Settings } from '@/settings/schema'
 import { type StorageItemOptions, useStorageItem } from '@/settings/useStorageItem'
+import type { SaveResult } from '@/storage/writeQueue'
 
-import { deriveLayout } from './derive'
+import { deriveLayout } from './slots'
+import type { Layout } from './slots'
 import { layoutItem } from './storage'
-import type { Layout } from './types'
 
 /**
  * The Layout, and how to change it. No UI: it only stores and reads.
@@ -19,7 +20,7 @@ import type { Layout } from './types'
  *   worked-out one, which a Layout that turns up may replace.
  * - `readOnly` is true while a newer version of the page wrote the Layout (or it has no shape
  *   to read). Nothing is saved then.
- * - `commit(next)` shows the whole Layout at once and saves it in one write, stamped `v: 1`.
+ * - `commit(next)` shows the whole Layout at once and saves it in one write, stamped `v: 2`.
  *   The first one stores everything that was worked out, ids and waiting options included, in
  *   `sync:layout` and nowhere in `sync:settings`; a Layout with no Widgets is a stored Layout,
  *   so deleting everything does not bring the worked-out one back. Saves go one at a time with
@@ -29,11 +30,11 @@ import type { Layout } from './types'
  *
  * Call `commit` only once `loaded` is true. Before the stored Layout has arrived `readOnly` is
  * still false, and the write-time guard (see storage/guard) protects only a newer or unreadable
- * Layout, so a commit made too early can overwrite a normal version-1 Layout it has not seen.
+ * Layout, so a commit made too early can overwrite a normal Layout it has not seen.
  */
 export function useLayout(settings: Settings, options?: StorageItemOptions) {
   const [stored, update, loaded, readOnly] = useStorageItem(layoutItem, options)
   const derived = useMemo(() => deriveLayout(settings), [settings])
-  const commit = useCallback((next: Layout) => update(next), [update])
+  const commit = useCallback((next: Layout): Promise<SaveResult> => update(next), [update])
   return { commit, layout: stored ?? derived, loaded, readOnly }
 }

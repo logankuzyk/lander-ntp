@@ -8,8 +8,9 @@ import { type Onboarding, onboardingItem } from '@/onboarding/storage'
 import { DEFAULT_SETTINGS, type Settings } from '@/settings/schema'
 import { settingsItem } from '@/settings/storage'
 
+import { commitPulledItem } from './commit'
 import { canon, mergeOnboarding, planFirstSignIn } from './planning'
-import { syncedShapes } from './shapes'
+import { type SyncedItemKey, syncedShapes } from './shapes'
 
 type StoredAccount = { email: string; token?: string }
 type SyncValues = Record<string, unknown>
@@ -48,12 +49,29 @@ const onboardingContent = (value: unknown): Onboarding | undefined => {
     ? (item as Onboarding)
     : undefined
 }
-const versionedOnboarding = (value: unknown): Onboarding & { v: number } => ({
-  ...record(value),
-  dismissed: onboardingContent(value)?.dismissed ?? [],
-  v: syncedShapes.onboarding.version,
-  welcomed: onboardingContent(value)?.welcomed ?? false,
-})
+const unversionedOnboarding = (value: unknown): Onboarding => {
+  const item = { ...record(value) }
+  delete item.v
+  return {
+    ...item,
+    dismissed: onboardingContent(value)?.dismissed ?? [],
+    welcomed: onboardingContent(value)?.welcomed ?? false,
+  }
+}
+const readable = (items: SyncValues): boolean =>
+  (Object.keys(syncedShapes) as SyncedItemKey[]).every(
+    (key) => items[key] === undefined || syncedShapes[key].check(items[key]).ok,
+  )
+
+const localItems = async (): Promise<SyncValues> => {
+  const stored = await browser.storage.sync.get(['layout', 'settings', 'onboarding'])
+  const items: SyncValues = { settings: stored.settings ?? (await settingsItem.getValue()) }
+  if (stored.layout !== undefined) items.layout = stored.layout
+  const onboarding = stored.onboarding ?? (await onboardingItem.getValue())
+  if (onboarding !== null && onboarding !== undefined) items.onboarding = onboarding
+  return items
+}
+
 const itemValue = (items: SyncValues, key: string): unknown => record(items[key]).value
 
 class SyncClient {
@@ -71,6 +89,9 @@ class SyncClient {
     const stored = await accountItem.getValue()
     if (!stored?.token || stored.email !== question.email || !(await signInConsented())) return
 
+    if (!readable(question.local) || !readable(question.remote) || !readable(await localItems())) {
+      return this.#pause()
+    }
     this.#setStatus({ needsChoice: true, ready: false, syncing: true })
     const selected = choice === 'account' ? question.remote : question.local
     const selectedSettings = selected.settings ?? DEFAULT_SETTINGS
@@ -92,10 +113,16 @@ class SyncClient {
       if (!saved) return this.#pause()
     }
 
-    if (selected.layout !== undefined) await browser.storage.sync.set({ layout: selected.layout })
-    else if (choice === 'account') await browser.storage.sync.remove('layout')
-    await settingsItem.setValue(versionedSettings(selectedSettings))
-    await onboardingItem.setValue(versionedOnboarding(onboarding))
+    if (selected.layout !== undefined || choice === 'account') {
+      if ((await commitPulledItem('layout', selected.layout ?? null)) !== 'saved')
+        return this.#pause()
+    }
+    if ((await commitPulledItem('settings', versionedSettings(selectedSettings))) !== 'saved') {
+      return this.#pause()
+    }
+    if ((await commitPulledItem('onboarding', unversionedOnboarding(onboarding))) !== 'saved') {
+      return this.#pause()
+    }
     await choiceItem.setValue({ email: stored.email, state: 'complete', v: 1 })
     this.#setStatus({ needsChoice: false, ready: true, syncing: false })
   }
@@ -146,18 +173,15 @@ class SyncClient {
       return this.#finish()
     }
     const remoteItems = record(snapshot.items)
-    const local: SyncValues = { settings: settingsContent(await settingsItem.getValue()) }
-    const storedLayout = (await browser.storage.sync.get('layout')).layout
-    if (storedLayout !== undefined) local.layout = storedLayout
-    const localOnboarding = onboardingContent(await onboardingItem.getValue())
-    if (localOnboarding) local.onboarding = localOnboarding
+    const local = await localItems()
 
     const remote: SyncValues = {}
     for (const key of ['layout', 'settings', 'onboarding']) {
       const value = itemValue(remoteItems, key)
-      if (value !== undefined) remote[key] = key === 'settings' ? settingsContent(value) : value
+      if (value !== undefined) remote[key] = value
     }
 
+    if (!readable(local) || !readable(remote)) return this.#finish()
     const action = planFirstSignIn(local, remote)
     if (action === 'ask') {
       await choiceItem.setValue({
@@ -172,7 +196,9 @@ class SyncClient {
       return
     }
     if (action === 'download' && remote.settings) {
-      await settingsItem.setValue(versionedSettings(remote.settings))
+      if ((await commitPulledItem('settings', versionedSettings(remote.settings))) !== 'saved') {
+        return this.#finish()
+      }
     } else if (action === 'upload') {
       if (local.layout !== undefined) {
         const saved = await this.#put(stored.token, 'layout', local.layout)
@@ -182,26 +208,32 @@ class SyncClient {
       if (!saved) return this.#finish()
     }
     if (action === 'download' && remote.layout !== undefined) {
-      await browser.storage.sync.set({ layout: remote.layout })
+      if ((await commitPulledItem('layout', remote.layout)) !== 'saved') return this.#finish()
     }
-    await this.#mergeOnboarding(stored.token, local.onboarding, remote.onboarding)
+    if (!(await this.#mergeOnboarding(stored.token, local.onboarding, remote.onboarding))) {
+      return this.#finish()
+    }
     await choiceItem.setValue({ email: stored.email, state: 'complete', v: 1 })
     this.#setStatus({ needsChoice: false, ready: true, syncing: false })
   }
 
-  async #mergeOnboarding(token: string, local: unknown, remote: unknown): Promise<void> {
+  async #mergeOnboarding(token: string, local: unknown, remote: unknown): Promise<boolean> {
     const merged = mergeOnboarding(local, remote)
     if (canon(merged) !== canon(remote)) {
-      await this.#put(token, 'onboarding', { ...merged, v: syncedShapes.onboarding.version })
+      if (
+        !(await this.#put(token, 'onboarding', { ...merged, v: syncedShapes.onboarding.version }))
+      )
+        return false
     }
-    await onboardingItem.setValue(versionedOnboarding(merged))
+    return (await commitPulledItem('onboarding', unversionedOnboarding(merged))) === 'saved'
   }
 
   #pause(): void {
     this.#setStatus({ needsChoice: true, ready: false, syncing: false })
   }
 
-  async #put(token: string, item: string, value: unknown): Promise<boolean> {
+  async #put(token: string, item: SyncedItemKey, value: unknown): Promise<boolean> {
+    if (!syncedShapes[item].check(value).ok) return false
     const response = await this.#request(token, `/v1/sync/${item}`, {
       body: JSON.stringify({ value }),
       headers: { 'content-type': 'application/json' },

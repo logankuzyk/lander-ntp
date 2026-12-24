@@ -1,12 +1,12 @@
 import { fireEvent, render, screen, waitFor, within } from '@testing-library/preact'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 
-import { EXAMPLE_SIZES } from '@/test/fixtures'
 import { devicePosition } from '@/weather/deviceLocation'
 import { clockDefinition } from '@/widgets/Clock/definition'
 import { weatherDefinition } from '@/widgets/Weather/definition'
 
 import type { PageValues, WidgetDefinition } from './definition'
+import { defaultOptions } from './options'
 import { OptionsForm } from './OptionsForm'
 
 const VICTORIA = { latitude: 48.44, longitude: -123.35, name: 'Victoria' }
@@ -48,7 +48,6 @@ const example: WidgetDefinition<Record<string, unknown>> = {
     },
     { control: 'switch', id: 'hour12', label: 'Twelve-hour time', shared: 'hour12' },
   ],
-  sizes: EXAMPLE_SIZES,
   type: 'example',
   View: () => null,
 }
@@ -98,6 +97,106 @@ afterEach(() => {
 })
 
 describe('OptionsForm', () => {
+  it('leaves an option out while what else is chosen gives it nothing to do, and keeps its value', () => {
+    const definition: typeof example = {
+      ...example,
+      options: [
+        { ...example.options[0]!, when: ({ size }) => size === 'large' },
+        example.options[1]!,
+      ],
+    }
+    const { onChange } = draw({ definition, options: { flag: false, size: 'small' } })
+    expect(screen.queryByRole('switch', { name: 'Flag' })).toBeNull()
+
+    fireEvent.click(screen.getByRole('combobox', { name: 'Size' }))
+    fireEvent.click(screen.getByRole('option', { name: 'Large' }))
+    expect(onChange).toHaveBeenCalledWith({ flag: false, size: 'large' })
+  })
+
+  it('has it when the stored options, as the Widget reads them, give it something to do', () => {
+    const definition: typeof example = {
+      ...example,
+      options: [
+        { ...example.options[0]!, when: ({ size }) => size === 'small' },
+        example.options[1]!,
+      ],
+    }
+    // Nothing stored: the size is read as its default.
+    draw({ definition, options: {} })
+    expect(screen.getByRole('switch', { name: 'Flag' })).toBeTruthy()
+  })
+
+  it('draws a pick option, focuses its trigger, and saves one picked value with unknown keys', async () => {
+    const definition: WidgetDefinition<Record<string, unknown>> = {
+      ...example,
+      options: [
+        {
+          control: 'pick',
+          default: 'work',
+          emptyText: 'No folders',
+          failedText: 'Could not load folders',
+          id: 'folder',
+          label: 'Folder',
+          load: async () => [
+            { label: 'Work', value: 'work' },
+            { label: 'Personal', value: 'personal' },
+          ],
+        },
+      ],
+    }
+    const onChange = vi.fn()
+    render(
+      <OptionsForm
+        definition={definition}
+        focusOption="folder"
+        onChange={onChange}
+        onPageValueChange={vi.fn()}
+        options={{ folder: 'missing', future: { retained: true } }}
+        page={PAGE}
+      />,
+    )
+
+    const trigger = screen.getByRole('combobox', { name: 'Folder' })
+    await waitFor(() => expect(document.activeElement).toBe(trigger))
+    fireEvent.click(trigger)
+    fireEvent.click(await screen.findByRole('option', { name: 'Personal' }))
+    expect(onChange).toHaveBeenCalledTimes(1)
+    expect(onChange).toHaveBeenCalledWith({ folder: 'personal', future: { retained: true } })
+  })
+
+  it('loads choices for a multiple pick option when its menu opens', async () => {
+    const load = vi.fn(async () => [{ label: 'Work', value: 'work' }])
+    const definition: WidgetDefinition<Record<string, unknown>> = {
+      ...example,
+      options: [
+        {
+          control: 'pick',
+          default: [],
+          emptyText: 'No calendars',
+          failedText: 'Could not load calendars',
+          id: 'calendars',
+          label: 'Calendars',
+          load,
+          multiple: true,
+        },
+      ],
+    }
+    render(
+      <OptionsForm
+        definition={definition}
+        onChange={vi.fn()}
+        onPageValueChange={vi.fn()}
+        options={{}}
+        page={PAGE}
+      />,
+    )
+
+    fireEvent.click(screen.getByRole('combobox', { name: 'Calendars' }))
+
+    expect(await screen.findByRole('option', { name: 'Work' })).toBeTruthy()
+    expect(load).toHaveBeenCalledTimes(1)
+  })
+
   describe('draws each kind of control from the description', () => {
     it('a switch, on or off as stored', () => {
       draw()
@@ -409,6 +508,22 @@ describe('OptionsForm', () => {
       expect(screen.getByRole('switch', { name: '24-hour time' })).toBeTruthy()
       const credit = screen.getByRole('link', { name: 'Weather data by Open-Meteo.com' })
       expect(credit.getAttribute('href')).toBe('https://open-meteo.com/')
+    })
+
+    it('shows Automatic first and saves a manual unit choice', () => {
+      const options = defaultOptions(weatherDefinition)
+      const { onChange } = draw({ definition: weatherDefinition, options })
+      const units = screen.getByRole('combobox', { name: 'Units' })
+
+      expect(units.textContent).toBe('Automatic')
+      fireEvent.click(units)
+      expect(screen.getAllByRole('option').map((option) => option.textContent)).toEqual([
+        'Automatic',
+        'Celsius',
+        'Fahrenheit',
+      ])
+      fireEvent.click(screen.getByRole('option', { name: 'Celsius' }))
+      expect(onChange).toHaveBeenCalledWith({ ...options, unit: 'celsius' })
     })
   })
 

@@ -34,7 +34,7 @@ const preview: Preview = {
   parameters: {
     chromatic: { disableSnapshot: true },
     layout: 'fullscreen',
-    // The two windows the Grid is judged at (1440 by 900 and 1366 by 768, as laptops come);
+    // The two windows the page is judged at (1440 by 900 and 1366 by 768, as laptops come);
     // pick one from the toolbar's Viewport menu.
     viewport: {
       options: {
@@ -53,6 +53,11 @@ const preview: Preview = {
         phone390: {
           name: '390 by 800',
           styles: { height: '800px', width: '390px' },
+          type: 'mobile',
+        },
+        phone390x780: {
+          name: '390 by 780',
+          styles: { height: '780px', width: '390px' },
           type: 'mobile',
         },
         short1366: {

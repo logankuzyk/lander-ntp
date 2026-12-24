@@ -53,7 +53,8 @@ const LayoutSchema = v.looseObject({
   widgets: v.array(v.unknown()),
 })
 
-const CURRENT_ITEM_VERSION = 1
+// Cell Layouts travel unchanged; the extension converts them on its first edit.
+const ITEM_VERSIONS = { layout: 2, onboarding: 1, settings: 1 } as const
 
 type ShapeCheck = { ok: false } | { ok: true; v: number }
 
@@ -65,14 +66,15 @@ export const hasNewerVersion = (value: unknown, supportedVersion: number): boole
   typeof value.v === 'number' &&
   value.v > supportedVersion
 
-const check = (schema: v.GenericSchema, value: unknown): ShapeCheck => {
+const check = (schema: v.GenericSchema, value: unknown, supportedVersion: number): ShapeCheck => {
   if (!v.safeParse(schema, value).success) return { ok: false }
   if (typeof value !== 'object' || value === null) return { ok: false }
   const version = 'v' in value ? value.v : undefined
   const itemVersion = version ?? 1
   return typeof itemVersion === 'number' &&
     Number.isSafeInteger(itemVersion) &&
-    itemVersion === CURRENT_ITEM_VERSION
+    itemVersion >= 1 &&
+    itemVersion <= supportedVersion
     ? { ok: true, v: itemVersion }
     : { ok: false }
 }
@@ -80,22 +82,22 @@ const check = (schema: v.GenericSchema, value: unknown): ShapeCheck => {
 /** Pure shape checks shared by the extension and the sync server. */
 export const syncedShapes = {
   layout: {
-    check: (value: unknown): ShapeCheck => check(LayoutSchema, value),
+    check: (value: unknown): ShapeCheck => check(LayoutSchema, value, ITEM_VERSIONS.layout),
     key: 'layout',
     schema: LayoutSchema,
-    version: CURRENT_ITEM_VERSION,
+    version: ITEM_VERSIONS.layout,
   },
   onboarding: {
-    check: (value: unknown): ShapeCheck => check(OnboardingSchema, value),
+    check: (value: unknown): ShapeCheck => check(OnboardingSchema, value, ITEM_VERSIONS.onboarding),
     key: 'onboarding',
     schema: OnboardingSchema,
-    version: CURRENT_ITEM_VERSION,
+    version: ITEM_VERSIONS.onboarding,
   },
   settings: {
-    check: (value: unknown): ShapeCheck => check(SettingsSchema, value),
+    check: (value: unknown): ShapeCheck => check(SettingsSchema, value, ITEM_VERSIONS.settings),
     key: 'settings',
     schema: SettingsSchema,
-    version: CURRENT_ITEM_VERSION,
+    version: ITEM_VERSIONS.settings,
   },
 } as const
 

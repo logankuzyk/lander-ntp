@@ -42,7 +42,10 @@ export function planFirstSignIn(local: SyncItems, remote: SyncItems): SyncAction
 
   const keys = new Set([...Object.keys(local), ...Object.keys(remote)])
   for (const key of keys) {
-    if (key !== 'onboarding' && canon(local[key]) !== canon(remote[key])) return 'ask'
+    if (key === 'onboarding') continue
+    const left = key === 'settings' ? withoutSettingsVersion(local[key]) : local[key]
+    const right = key === 'settings' ? withoutSettingsVersion(remote[key]) : remote[key]
+    if (canon(left) !== canon(right)) return 'ask'
   }
   return 'nothing'
 }

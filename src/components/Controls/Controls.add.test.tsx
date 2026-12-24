@@ -3,10 +3,8 @@ import { describe, expect, it, vi } from 'vitest'
 
 import { menuNote } from '@/components/AddMenu/availability'
 import { EditModeProvider } from '@/components/EditMode/useEditMode'
-import { checkLayout } from '@/layout/check'
-import { deriveLayout } from '@/layout/derive'
-import { addWidget } from '@/layout/ops'
-import type { Layout } from '@/layout/types'
+import { checkLayout, deriveLayout, type Layout, SLOTS } from '@/layout/slots'
+import type { HasRoom } from '@/layout/slots/ops'
 import { DEFAULT_SETTINGS } from '@/settings/schema'
 
 import { Controls } from './Controls'
@@ -20,29 +18,22 @@ const BOTH_OFF = deriveLayout({
   clock: { ...DEFAULT_SETTINGS.clock, enabled: false },
 })
 
-/** A stored Clock of any size, which the check keeps as it is. */
-const clock = (id: string, col: number, row: number, w: number, h = 4) => ({
-  col,
-  h,
-  id,
-  options: { showDate: false, showSeconds: false },
-  row,
-  type: 'clock',
-  w,
-})
-
-const storedLayout = (...widgets: ReturnType<typeof clock>[]): Layout =>
-  checkLayout({ v: 1, widgets })
-
 const renderControls = ({
   canChange = true,
+  hasRoom,
   layout = NEW_INSTALL,
   loaded = true,
-}: { canChange?: boolean; layout?: Layout; loaded?: boolean } = {}) => {
+}: {
+  canChange?: boolean
+  hasRoom?: HasRoom
+  layout?: Layout
+  loaded?: boolean
+} = {}) => {
   const onCommit = vi.fn()
   const tree = (current: Layout) => (
     <EditModeProvider canChange={canChange}>
       <Controls
+        hasRoom={hasRoom}
         layout={current}
         layoutLoaded={loaded}
         onCommit={onCommit}
@@ -103,11 +94,15 @@ describe('Controls, the Add menu', () => {
       within(menu())
         .getAllByRole('menuitem')
         .map((el) => el.textContent),
-    ).toEqual(['Clock', 'Weather'])
+    ).toEqual(['Clock', 'Date', 'Analog clock', 'Bookmarks', 'Weather', 'Quick dial'])
     expect(document.activeElement).toBe(item('Clock'))
     // Each is something a callout can point at.
     expect(item('Clock').getAttribute('data-callout-target')).toBe('menu:clock')
+    expect(item('Date').getAttribute('data-callout-target')).toBe('menu:date')
+    expect(item('Analog clock').getAttribute('data-callout-target')).toBe('menu:analog-clock')
+    expect(item('Bookmarks').getAttribute('data-callout-target')).toBe('menu:bookmarks')
     expect(item('Weather').getAttribute('data-callout-target')).toBe('menu:weather')
+    expect(item('Quick dial').getAttribute('data-callout-target')).toBe('menu:quick-dial')
   })
 
   it('opens with the A key in edit mode, and not outside it', () => {
@@ -129,9 +124,9 @@ describe('Controls, the Add menu', () => {
     render(
       <>
         <input aria-label="Search" />
-        <aside aria-label="Options" class="popover" role="dialog">
+        <div aria-label="Options" class="popover" role="dialog">
           <button type="button">Inside</button>
-        </aside>
+        </div>
       </>,
     )
 
@@ -172,15 +167,23 @@ describe('Controls, the Add menu', () => {
     openMenu()
 
     fireEvent.keyDown(item('Clock'), { key: 'ArrowDown' })
+    expect(document.activeElement).toBe(item('Date'))
+    fireEvent.keyDown(item('Date'), { key: 'ArrowDown' })
+    expect(document.activeElement).toBe(item('Analog clock'))
+    fireEvent.keyDown(item('Analog clock'), { key: 'ArrowDown' })
+    expect(document.activeElement).toBe(item('Bookmarks'))
+    fireEvent.keyDown(item('Bookmarks'), { key: 'ArrowDown' })
     expect(document.activeElement).toBe(item('Weather'))
     fireEvent.keyDown(item('Weather'), { key: 'ArrowDown' })
+    expect(document.activeElement).toBe(item('Quick dial'))
+    fireEvent.keyDown(item('Quick dial'), { key: 'ArrowDown' })
     expect(document.activeElement).toBe(item('Clock'))
     fireEvent.keyDown(item('Clock'), { key: 'ArrowUp' })
-    expect(document.activeElement).toBe(item('Weather'))
-    fireEvent.keyDown(item('Weather'), { key: 'Home' })
+    expect(document.activeElement).toBe(item('Quick dial'))
+    fireEvent.keyDown(item('Quick dial'), { key: 'Home' })
     expect(document.activeElement).toBe(item('Clock'))
     fireEvent.keyDown(item('Clock'), { key: 'End' })
-    expect(document.activeElement).toBe(item('Weather'))
+    expect(document.activeElement).toBe(item('Quick dial'))
   })
 
   it('does not change the photo, or anything else, from the arrow keys inside it', () => {
@@ -226,9 +229,13 @@ describe('Controls, the Add menu', () => {
     expect(screen.getByRole('button', { name: 'Edit' })).toBeTruthy()
   })
 
-  it('closes on a press elsewhere, and on pressing Add again', () => {
+  it('closes on a primary press elsewhere, ignores non-primary presses, and toggles on Add', () => {
     renderControls()
     openMenu()
+
+    fireEvent.pointerDown(document.body, { button: 2 })
+    fireEvent.pointerDown(document.body, { button: 1 })
+    expect(screen.queryByRole('menu')).not.toBeNull()
 
     fireEvent.pointerDown(document.body)
     expect(screen.queryByRole('menu')).toBeNull()
@@ -313,23 +320,17 @@ describe('Controls, picking a Widget', () => {
 })
 
 describe('Controls, a Widget with no room', () => {
-  // Four Clocks cover the Grid: no cell is left for either.
-  const FULL = storedLayout(
-    clock('clock0aa', 1, 1, 8),
-    clock('clock0bb', 9, 1, 4),
-    clock('clock0cc', 1, 5, 8),
-    clock('clock0dd', 9, 5, 4),
-  )
+  const noRoom = () => false
 
   it('makes the item unavailable, still focusable, with the reason beside it', () => {
-    const { onCommit } = renderControls({ layout: FULL })
+    const { onCommit } = renderControls({ hasRoom: noRoom })
     openMenu()
 
     const weather = item(/Weather/)
     expect(weather.getAttribute('aria-disabled')).toBe('true')
     expect(weather.getAttribute('disabled')).toBeNull()
-    expect(weather.textContent).toContain('There is no room for a Weather.')
-    expect(item(/Clock/).textContent).toContain('There is no room for a Clock.')
+    expect(weather.textContent).toContain('There is no room on the page.')
+    expect(item(/Clock/).textContent).toContain('There is no room on the page.')
     // Focus can reach it, so the reason is read.
     weather.focus()
     expect(document.activeElement).toBe(weather)
@@ -342,17 +343,8 @@ describe('Controls, a Widget with no room', () => {
     expect(screen.queryByRole('menu')).not.toBeNull()
   })
 
-  it('leaves the other item available when only that one has no room', () => {
-    // Only columns 9 and 10 of rows 5 and 6 are left: room for a Weather (2 by 2) and not for a
-    // Clock (3 by 2 at the least).
-    const layout = storedLayout(
-      clock('clock0aa', 1, 1, 8),
-      clock('clock0bb', 9, 1, 4),
-      clock('clock0cc', 1, 5, 8),
-      clock('clock0dd', 11, 5, 2),
-      clock('clock0ee', 9, 7, 2, 2),
-    )
-    renderControls({ layout })
+  it('leaves the Widgets there is room for available', () => {
+    renderControls({ hasRoom: (_slot, { type }) => type === 'weather' })
     openMenu()
 
     expect(item(/Clock/).getAttribute('aria-disabled')).toBe('true')
@@ -360,12 +352,12 @@ describe('Controls, a Widget with no room', () => {
   })
 
   it('reads the reason once: in the item, not again as a description of it', () => {
-    renderControls({ layout: FULL })
+    renderControls({ hasRoom: noRoom })
     openMenu()
 
     const weather = item(/Weather/)
     expect(weather.getAttribute('aria-describedby')).toBeNull()
-    expect(weather.textContent).toContain('There is no room for a Weather.')
+    expect(weather.textContent).toContain('There is no room on the page.')
   })
 })
 
@@ -375,39 +367,25 @@ describe('Controls, at the Widget limit', () => {
 
   const LINE = "That's all 8 widgets. Remove one to add another."
 
-  const weather = (id: string, col: number, row: number) => ({
-    col,
-    h: 2,
-    id,
-    options: {},
-    row,
-    type: 'weather',
-    w: 2,
-  })
-
-  /** `n` Weathers along the top and bottom edges, with the middle free for more. */
+  /** `n` Weathers, each in a Slot of its own. */
   const weathers = (n: number): Layout =>
     checkLayout({
-      v: 1,
-      widgets: [
-        weather('weather1', 1, 1),
-        weather('weather2', 3, 1),
-        weather('weather3', 9, 1),
-        weather('weather4', 11, 1),
-        weather('weather5', 1, 7),
-        weather('weather6', 3, 7),
-        weather('weather7', 9, 7),
-        weather('weather8', 11, 7),
-        weather('weather9', 5, 7),
-      ].slice(0, n),
+      v: 2,
+      widgets: SLOTS.slice(0, n).map((slot, i) => ({
+        id: `weather${i + 1}`,
+        options: {},
+        slot,
+        type: 'weather',
+      })),
     })
 
-  it('says nothing before the limit: seven widgets, both items available', () => {
+  it('says nothing before the limit: seven widgets, every item available', () => {
     renderControls({ layout: weathers(7) })
     openMenu()
 
     expect(popup().textContent).not.toContain('widgets')
     expect(item('Clock').getAttribute('aria-disabled')).toBeNull()
+    expect(item('Date').getAttribute('aria-disabled')).toBeNull()
     expect(item('Weather').getAttribute('aria-disabled')).toBeNull()
   })
 
@@ -428,7 +406,7 @@ describe('Controls, at the Widget limit', () => {
     const { onCommit } = renderControls({ layout: weathers(8) })
     openMenu()
 
-    for (const name of ['Clock', 'Weather']) {
+    for (const name of ['Clock', 'Date', 'Weather']) {
       const el = item(name)
       expect(el.getAttribute('aria-disabled')).toBe('true')
       expect(el.hasAttribute('disabled')).toBe(false)
@@ -440,11 +418,6 @@ describe('Controls, at the Widget limit', () => {
 
     expect(onCommit).not.toHaveBeenCalled()
     expect(screen.queryByRole('menu')).not.toBeNull()
-  })
-
-  it('has room for another at eight, so that the limit is what stops it', () => {
-    const result = addWidget({ layout: weathers(8), readOnly: false }, 'clock', undefined, null)
-    expect(result.ok).toBe(true)
   })
 
   it('reads the line once: described by the menu, not again by each item or by a live region', () => {
@@ -477,14 +450,8 @@ describe('Controls, at the Widget limit', () => {
     expect(view.onCommit).toHaveBeenCalledOnce()
   })
 
-  it('says the limit rather than no room when the Grid is full as well', () => {
-    const full = checkLayout({
-      v: 1,
-      widgets: Array.from({ length: 8 }, (_, i) =>
-        clock(`clock${i}`.padEnd(8, '0'), 1 + (i % 4) * 3, 1 + Math.floor(i / 4) * 4, 3),
-      ),
-    })
-    renderControls({ layout: full })
+  it('says the limit rather than no room when there is no room either', () => {
+    renderControls({ hasRoom: () => false, layout: weathers(8) })
     openMenu()
 
     expect(popup().textContent).toContain(LINE)
@@ -519,7 +486,7 @@ describe('Controls, when the Layout cannot be changed', () => {
     expect(onCommit).not.toHaveBeenCalled()
   })
 
-  it('offers a Clock on an empty Grid, as an update with the Clock off finds it', () => {
+  it('offers a Clock on an empty page, as an update with the Clock off finds it', () => {
     const { onCommit } = renderControls({ layout: BOTH_OFF })
     openMenu()
 

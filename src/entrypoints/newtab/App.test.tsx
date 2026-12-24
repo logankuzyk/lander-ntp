@@ -2,9 +2,12 @@ import { act, fireEvent, render, screen, waitFor, within } from '@testing-librar
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { fakeBrowser } from 'wxt/testing/fake-browser'
 
+import { favouritesItem } from '@/backdrop/favourites'
+import { backgroundItem, DEFAULT_BACKGROUND } from '@/backdrop/storage'
 import { layoutItem } from '@/layout/storage'
+import { COPY } from '@/onboarding/copy'
 import { onboardingItem } from '@/onboarding/storage'
-import { manifestCache, photoState } from '@/photos/storage'
+import { MANIFEST_CACHE_SHAPE, manifestCache, photoState } from '@/photos/storage'
 import { DEFAULT_SETTINGS } from '@/settings/schema'
 import { settingsItem } from '@/settings/storage'
 import { makeManifest, makePhoto, makeWeather } from '@/test/fixtures'
@@ -32,6 +35,7 @@ const seedPhotos = () =>
     data: makeManifest([makePhoto('a'), makePhoto('b')]),
     etag: null,
     fetchedAt: Date.now(),
+    shape: MANIFEST_CACHE_SHAPE,
   })
 
 beforeEach(() => {
@@ -71,6 +75,136 @@ describe('App', () => {
     expect(await currentPhotoSrc()).toContain(`/photos/${stored?.currentId}/`)
   })
 
+  it('draws a solid colour without photo controls, credit or photo state changes', async () => {
+    await seedPhotos()
+    await photoState.setValue({ bag: ['b'], currentId: 'a', shownAt: 123 })
+    await backgroundItem.setValue({ ...DEFAULT_BACKGROUND, colour: '#f2e8cf', kind: 'colour' })
+    const before = await photoState.getValue()
+    const { container } = render(<App />)
+
+    await waitFor(() => expect(container.querySelector('.background')).not.toBeNull())
+    expect(container.querySelector('.background')?.getAttribute('style')).toContain('#f2e8cf')
+    expect(container.querySelector('img')).toBeNull()
+    expect(container.querySelector('.credit')).toBeNull()
+    expect(fetch).not.toHaveBeenCalled()
+    expect(screen.queryByRole('button', { name: 'Photo details' })).toBeNull()
+    expect(screen.queryByRole('button', { name: 'Next photo' })).toBeNull()
+    fireEvent.keyDown(window, { key: 'i' })
+    fireEvent.keyDown(window, { key: 'ArrowRight' })
+    expect(await photoState.getValue()).toEqual(before)
+    expect((await settingsItem.getValue()).photos).toEqual(DEFAULT_SETTINGS.photos)
+  })
+
+  it.each([
+    ['light page ink for a dark colour', '#1d3557', 'light'],
+    ['dark page ink for a light colour', '#f2e8cf', 'dark'],
+  ])('sets %s', async (_name, colour, ink) => {
+    await backgroundItem.setValue({ ...DEFAULT_BACKGROUND, colour, kind: 'colour' })
+    const { container } = render(<App />)
+
+    await waitFor(() => expect(container.querySelector('.background')).not.toBeNull())
+    expect(container.querySelector('.app')?.getAttribute('data-ink')).toBe(ink)
+  })
+
+  it('uses the live background preview to choose page ink', async () => {
+    await backgroundItem.setValue({ ...DEFAULT_BACKGROUND, colour: '#1d3557', kind: 'colour' })
+    const { container } = render(<App />)
+    await waitFor(() => expect(container.querySelector('.background')).not.toBeNull())
+    expect(container.querySelector('.app')?.getAttribute('data-ink')).toBe('light')
+
+    fireEvent.click(screen.getByRole('button', { name: 'Settings' }))
+    fireEvent.input(await screen.findByLabelText('Choose custom colour'), {
+      target: { value: '#f2e8cf' },
+    })
+
+    await waitFor(() => {
+      expect(container.querySelector('.background')?.getAttribute('style')).toContain('#f2e8cf')
+      expect(container.querySelector('.app')?.getAttribute('data-ink')).toBe('dark')
+    })
+    expect((await backgroundItem.getValue()).colour).toBe('#1d3557')
+  })
+
+  it('restores the stored background when the native colour picker is cancelled', async () => {
+    await backgroundItem.setValue({ ...DEFAULT_BACKGROUND, colour: '#1d3557', kind: 'colour' })
+    const { container } = render(<App />)
+    await waitFor(() => expect(container.querySelector('.background')).not.toBeNull())
+    fireEvent.click(screen.getByRole('button', { name: 'Settings' }))
+    const picker = await screen.findByLabelText('Choose custom colour')
+    fireEvent.input(picker, { target: { value: '#f2e8cf' } })
+    expect(container.querySelector('.app')?.getAttribute('data-ink')).toBe('dark')
+
+    fireEvent(picker, new Event('cancel', { bubbles: true }))
+
+    await waitFor(() => {
+      expect(container.querySelector('.background')?.getAttribute('style')).toContain('#1d3557')
+      expect(container.querySelector('.app')?.getAttribute('data-ink')).toBe('light')
+    })
+    expect((await backgroundItem.getValue()).colour).toBe('#1d3557')
+  })
+
+  it('shows the same photo after changing to a colour and back', async () => {
+    await seedPhotos()
+    await photoState.setValue({ bag: ['b'], currentId: 'a', shownAt: Date.now() })
+    render(<App />)
+    await waitFor(async () =>
+      expect(await currentPhotoSrc()).toContain(
+        `/photos/${(await photoState.getValue())?.currentId}/`,
+      ),
+    )
+    const before = await photoState.getValue()
+    const shown = await currentPhotoSrc()
+
+    await act(async () =>
+      backgroundItem.setValue({ ...DEFAULT_BACKGROUND, colour: '#f2e8cf', kind: 'colour' }),
+    )
+    expect(await photoState.getValue()).toEqual(before)
+
+    await act(async () =>
+      backgroundItem.setValue({ ...DEFAULT_BACKGROUND, colour: '#f2e8cf', kind: 'photo' }),
+    )
+    expect(await currentPhotoSrc()).toBe(shown)
+    expect(await photoState.getValue()).toEqual(before)
+  })
+
+  it('closes photo details when the page changes to a colour', async () => {
+    await seedPhotos()
+    render(<App />)
+    fireEvent.click(await screen.findByRole('button', { name: 'Photo details' }))
+    expect(await screen.findByRole('dialog', { name: 'Photo details' })).toBeTruthy()
+
+    await act(async () =>
+      backgroundItem.setValue({ ...DEFAULT_BACKGROUND, colour: '#ffffff', kind: 'colour' }),
+    )
+
+    await waitFor(() => expect(screen.queryByRole('dialog', { name: 'Photo details' })).toBeNull())
+  })
+
+  it('loads a photo from Settings over a colour background without stopping cycling', async () => {
+    await manifestCache.setValue({
+      data: makeManifest([makePhoto('a', { alt: 'Forest' }), makePhoto('b', { alt: 'Coast' })]),
+      etag: null,
+      fetchedAt: Date.now(),
+      shape: MANIFEST_CACHE_SHAPE,
+    })
+    await backgroundItem.setValue({ ...DEFAULT_BACKGROUND, colour: '#f2e8cf', kind: 'colour' })
+    render(<App />)
+
+    fireEvent.click(await screen.findByRole('button', { name: 'Settings' }))
+    const panel = await screen.findByRole('dialog', { name: 'Settings' })
+    fireEvent.click(within(panel).getByRole('combobox', { name: 'Background' }))
+    fireEvent.click(within(panel).getByRole('option', { name: 'Photo' }))
+    expect(await within(panel).findByRole('heading', { name: 'Gallery' })).toBeTruthy()
+    fireEvent.click(within(panel).getByRole('button', { name: 'Forest' }))
+
+    await waitFor(async () =>
+      expect((await settingsItem.getValue()).photos).toMatchObject({
+        mode: 'cycle',
+        pinnedId: null,
+      }),
+    )
+    expect((await photoState.getValue())?.currentId).toBe('a')
+  })
+
   it('shows the bundled photo when offline with nothing cached', async () => {
     render(<App />)
 
@@ -82,6 +216,7 @@ describe('App', () => {
       data: makeManifest([makePhoto('a', { location: 'Tofino, BC' })]),
       etag: null,
       fetchedAt: Date.now(),
+      shape: MANIFEST_CACHE_SHAPE,
     })
     render(<App />)
 
@@ -142,6 +277,7 @@ describe('App', () => {
       data: makeManifest([makePhoto('a', { exif: { camera: 'Canon, EOS R5' } })]),
       etag: null,
       fetchedAt: Date.now(),
+      shape: MANIFEST_CACHE_SHAPE,
     })
     render(<App />)
 
@@ -153,9 +289,10 @@ describe('App', () => {
     await waitFor(() => expect(screen.queryByRole('dialog', { name: 'Photo details' })).toBeNull())
   })
 
-  it('pins a photo picked from the gallery in settings', async () => {
+  it('shows a photo picked from the gallery and keeps cycling with Favourites only available', async () => {
     await seedPhotos()
     await photoState.setValue({ bag: ['b'], currentId: 'a', shownAt: Date.now() })
+    await favouritesItem.setValue({ ids: ['b'], v: 1 })
     await settingsItem.setValue({
       ...DEFAULT_SETTINGS,
       photos: { ...DEFAULT_SETTINGS.photos, frequency: '1h' },
@@ -171,12 +308,43 @@ describe('App', () => {
     await waitFor(async () =>
       expect((await settingsItem.getValue()).photos).toEqual({
         frequency: '1h',
-        mode: 'pinned',
-        pinnedId: 'b',
+        mode: 'cycle',
+        pinnedId: null,
         tags: [],
       }),
     )
     expect((await photoState.getValue())?.currentId).toBe('b')
+
+    const favouritesOnly = within(settings).getByRole('switch', { name: 'Favourites only' })
+    fireEvent.click(favouritesOnly)
+    await waitFor(async () => expect((await backgroundItem.getValue()).favouritesOnly).toBe(true))
+  })
+
+  it('resumes a held photo selection so the chosen photo survives a new tab', async () => {
+    await seedPhotos()
+    await favouritesItem.setValue({ ids: ['a'], v: 1 })
+    await backgroundItem.setValue({ ...DEFAULT_BACKGROUND, favouritesOnly: true })
+    await photoState.setValue({ bag: ['b'], currentId: 'a', shownAt: Date.now() })
+    await settingsItem.setValue({
+      ...DEFAULT_SETTINGS,
+      photos: { ...DEFAULT_SETTINGS.photos, frequency: 'daily', mode: 'pinned', pinnedId: 'a' },
+    })
+    const firstTab = render(<App />)
+    expect(await currentPhotoSrc()).toContain('/photos/a/')
+
+    fireEvent.click(screen.getByRole('button', { name: 'Settings' }))
+    const settings = await screen.findByRole('dialog', { name: 'Settings' })
+    fireEvent.click(await within(settings).findByRole('button', { name: 'Photo b' }))
+
+    await waitFor(async () => expect((await settingsItem.getValue()).photos.mode).toBe('cycle'))
+    expect((await photoState.getValue())?.currentId).toBe('b')
+    act(() => firstTab.unmount())
+
+    render(<App />)
+    expect(await currentPhotoSrc()).toContain('/photos/b/')
+
+    fireEvent.click(screen.getByRole('button', { name: 'Next photo' }))
+    await waitFor(async () => expect(await currentPhotoSrc()).toContain('/photos/a/'))
   })
 
   it('pins the next photo when → is pressed while pinned', async () => {
@@ -306,9 +474,11 @@ describe('App', () => {
       await onboardingItem.setValue({ dismissed: ['weather'], welcomed: false })
       render(<App />)
 
-      expect(await screen.findByRole('dialog', { name: 'Welcome to Lander' })).toBeTruthy()
+      expect(
+        await screen.findByRole('dialog', { name: `${COPY['welcome.heading-prefix']}Lander` }),
+      ).toBeTruthy()
 
-      fireEvent.click(screen.getByRole('button', { name: 'Skip' }))
+      fireEvent.click(screen.getByRole('button', { name: COPY['welcome.skip'] }))
 
       await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull())
       expect(screen.queryByRole('note')).toBeNull()
@@ -328,14 +498,15 @@ describe('App', () => {
         .mockImplementation(() => new DOMRect(1100, 834, 40, 40))
       render(<App />)
 
-      fireEvent.click(await screen.findByRole('button', { name: 'Show me around' }))
+      fireEvent.click(await screen.findByRole('button', { name: COPY['welcome.tour'] }))
 
       const note = await screen.findByRole('note')
       drawn.mockRestore()
-      expect(screen.queryByRole('dialog', { name: 'Welcome to Lander' })).toBeNull()
-
-      expect(note.textContent).toContain('Edit your page')
-      expect(note.textContent).toContain('1 of 7')
+      expect(
+        screen.queryByRole('dialog', { name: `${COPY['welcome.heading-prefix']}Lander` }),
+      ).toBeNull()
+      expect(note.textContent).toContain(COPY['tour-edit.title'])
+      expect(note.textContent).toContain('1 of 3')
       // The settings come at the end of the tour, and the tour is not offered again from the gear.
       expect(screen.queryByRole('dialog', { name: 'Settings' })).toBeNull()
       await waitFor(async () => expect((await onboardingItem.getValue())?.welcomed).toBe(true))
@@ -370,15 +541,14 @@ describe('App', () => {
   })
 })
 
-describe('App, on the Grid', () => {
+describe('App, with its Widgets', () => {
   const PLACE = { latitude: 48.44, longitude: -123.35, name: 'Victoria' }
 
-  /** Each box on the page as [type, column, row]: where CSS grid is told to put it. */
+  /** Each box on the page as [type, Slot]. */
   const boxes = (container: ParentNode) =>
     [...container.querySelectorAll<HTMLElement>('.widget-box')].map((box) => [
       box.dataset.widget,
-      box.style.gridColumn,
-      box.style.gridRow,
+      box.dataset.slot,
     ])
 
   const settingsWith = (settings: {
@@ -397,20 +567,20 @@ describe('App, on the Grid', () => {
       fetchedAt: Date.now(),
     })
 
-  /** Waits until the page has drawn the Grid, which it does once settings and Layout are known. */
+  /** Waits until the page has drawn the Slots, which it does once settings and Layout are known. */
   const drawn = async (container: ParentNode) => {
-    await waitFor(() => expect(container.querySelector('.grid')).not.toBeNull())
+    await waitFor(() => expect(container.querySelector('.slots')).not.toBeNull())
   }
 
-  it('draws one Clock box at column 5, row 4, 4 by 2, on a new install', async () => {
+  it('draws the Clock alone in the middle on a new install', async () => {
     await seedPhotos()
     const { container } = render(<App />)
 
     await drawn(container)
-    expect(boxes(container)).toEqual([['clock', '5 / span 4', '4 / span 2']])
+    expect(boxes(container)).toEqual([['clock', 'middle-centre']])
   })
 
-  it('draws no Grid before the stored settings and Layout are known', async () => {
+  it('draws no Slots before the stored settings and Layout are known', async () => {
     await seedPhotos()
     // A Weather stored in the settings: drawn from the defaults first, it would not be there.
     await settingsItem.setValue(
@@ -419,7 +589,7 @@ describe('App, on the Grid', () => {
     await cacheReading()
     const { container } = render(<App />)
 
-    expect(container.querySelector('.grid')).toBeNull()
+    expect(container.querySelector('.slots')).toBeNull()
     expect(container.querySelector('.widget-box')).toBeNull()
 
     await drawn(container)
@@ -441,7 +611,7 @@ describe('App, on the Grid', () => {
   /** Long enough for everything that is not held to have arrived and been drawn. */
   const settle = () => act(() => new Promise((resolve) => setTimeout(resolve, 30)))
 
-  it('draws no Grid while the stored Layout is still being read, however soon the settings arrive', async () => {
+  it('draws no Slots while the stored Layout is still being read, however soon the settings arrive', async () => {
     await seedPhotos()
     const release = holdRead(layoutItem)
     const { container } = render(<App />)
@@ -449,27 +619,27 @@ describe('App, on the Grid', () => {
     await settle()
     // The settings are in (the photo credit and controls are not held back), the Layout is not.
     expect(screen.getByRole('button', { name: 'Settings' })).toBeTruthy()
-    expect(container.querySelector('.grid')).toBeNull()
+    expect(container.querySelector('.slots')).toBeNull()
 
     release()
     await drawn(container)
     vi.restoreAllMocks()
   })
 
-  it('draws no Grid while the stored settings are still being read, however soon the Layout arrives', async () => {
+  it('draws no Slots while the stored settings are still being read, however soon the Layout arrives', async () => {
     await seedPhotos()
     const release = holdRead(settingsItem)
     const { container } = render(<App />)
 
     await settle()
-    expect(container.querySelector('.grid')).toBeNull()
+    expect(container.querySelector('.slots')).toBeNull()
 
     release()
     await drawn(container)
     vi.restoreAllMocks()
   })
 
-  it('draws the Weather of an updated user at column 11, row 1, and the Clock where it was', async () => {
+  it('draws an updated user’s Weather in the top right Slot and the Clock in the middle', async () => {
     await seedPhotos()
     await settingsItem.setValue(
       settingsWith({ weather: { enabled: true, place: PLACE, unit: 'celsius' } }),
@@ -479,21 +649,21 @@ describe('App, on the Grid', () => {
 
     await drawn(container)
     expect(boxes(container)).toEqual([
-      ['weather', '11 / span 2', '1 / span 2'],
-      ['clock', '5 / span 4', '4 / span 2'],
+      ['weather', 'top-right'],
+      ['clock', 'middle-centre'],
     ])
   })
 
-  it('draws the Clock with seconds 6 wide, from column 4', async () => {
+  it('draws the Clock with seconds in the middle', async () => {
     await seedPhotos()
     await settingsItem.setValue(settingsWith({ clock: { showSeconds: true } }))
     const { container } = render(<App />)
 
     await drawn(container)
-    expect(boxes(container)).toEqual([['clock', '4 / span 6', '4 / span 2']])
+    expect(boxes(container)).toEqual([['clock', 'middle-centre']])
   })
 
-  it('draws an empty Grid when the Clock and the Weather are both off', async () => {
+  it('draws no Widget when the Clock and the Weather are both off', async () => {
     await seedPhotos()
     await settingsItem.setValue(settingsWith({ clock: { enabled: false } }))
     const { container } = render(<App />)
@@ -506,37 +676,14 @@ describe('App, on the Grid', () => {
     await seedPhotos()
     await fakeBrowser.storage.sync.set({
       layout: {
-        v: 1,
-        widgets: [{ col: 1, h: 2, id: 'aaaaaaaa', options: {}, row: 7, type: 'clock', w: 4 }],
+        v: 2,
+        widgets: [{ id: 'aaaaaaaa', options: {}, slot: 'bottom-left', type: 'clock' }],
       },
     })
     const { container } = render(<App />)
 
     await drawn(container)
-    expect(boxes(container)).toEqual([['clock', '1 / span 4', '7 / span 2']])
-  })
-
-  it('draws a stored Widget that sits on another in the free place nearest the middle', async () => {
-    await seedPhotos()
-    const clock = (id: string) => ({
-      col: 5,
-      h: 2,
-      id,
-      options: {},
-      row: 4,
-      type: 'clock',
-      w: 4,
-    })
-    await fakeBrowser.storage.sync.set({
-      layout: { v: 1, widgets: [clock('aaaaaaaa'), clock('bbbbbbbb')] },
-    })
-    const { container } = render(<App />)
-
-    await drawn(container)
-    expect(boxes(container)).toEqual([
-      ['clock', '5 / span 4', '2 / span 2'],
-      ['clock', '5 / span 4', '4 / span 2'],
-    ])
+    expect(boxes(container)).toEqual([['clock', 'bottom-left']])
   })
 
   it('writes nothing to sync storage: not on load, and not on a resize', async () => {
@@ -562,30 +709,29 @@ describe('App, in edit mode', () => {
   const drawnPage = async () => {
     await seedPhotos()
     const view = render(<App />)
-    await waitFor(() => expect(view.container.querySelector('.grid')).not.toBeNull())
+    await waitFor(() => expect(view.container.querySelector('.slots')).not.toBeNull())
     await currentPhotoSrc()
     return view
   }
 
-  it('starts every page out of it, with the Edit button not pressed and no dots', async () => {
+  it('starts every page out of it, with the Edit button not pressed and no frames', async () => {
     const { container } = await drawnPage()
 
     expect(editButton().getAttribute('aria-pressed')).toBe('false')
-    expect(container.querySelector('.grid--editing')).toBeNull()
-    expect(container.querySelector('.grid__dots')).toBeNull()
+    expect(container.querySelector('.slots--editing')).toBeNull()
   })
 
-  it('is entered with the Edit button and left with Done, which shows the dots over the Grid', async () => {
+  it('is entered with the Edit button and left with Done, which frames each Widget', async () => {
     const { container } = await drawnPage()
 
     fireEvent.click(editButton())
     expect(doneButton().getAttribute('aria-pressed')).toBe('true')
-    expect(container.querySelector('.grid--editing .grid__dots')).not.toBeNull()
+    expect(container.querySelector('.slots--editing')).not.toBeNull()
     expect(screen.getByRole('group', { name: 'Clock' }).getAttribute('tabindex')).toBe('0')
 
     fireEvent.click(doneButton())
     expect(editButton().getAttribute('aria-pressed')).toBe('false')
-    expect(container.querySelector('.grid__dots')).toBeNull()
+    expect(container.querySelector('.slots--editing')).toBeNull()
     // The box keeps its name (W20) but is no longer a tab stop.
     expect(screen.getByRole('group', { name: 'Clock' }).getAttribute('tabindex')).toBeNull()
   })
@@ -636,7 +782,7 @@ describe('App, in edit mode', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Settings' }))
     const settings = await screen.findByRole('dialog', { name: 'Settings' })
 
-    fireEvent.keyDown(within(settings).getByRole('tab', { name: 'Photos' }), { key: 'e' })
+    fireEvent.keyDown(within(settings).getByRole('tab', { name: 'Background' }), { key: 'e' })
 
     expect(editButton()).toBeTruthy()
   })
@@ -688,19 +834,19 @@ describe('App, in edit mode', () => {
   it('is not remembered: the next page starts out of it', async () => {
     const first = await drawnPage()
     fireEvent.click(editButton())
-    first.unmount()
+    act(() => first.unmount())
 
     const { container } = render(<App />)
-    await waitFor(() => expect(container.querySelector('.grid')).not.toBeNull())
+    await waitFor(() => expect(container.querySelector('.slots')).not.toBeNull())
 
     expect(editButton().getAttribute('aria-pressed')).toBe('false')
   })
 
   it('can be entered while the Layout is from a newer version, which it does not save over', async () => {
     await seedPhotos()
-    await fakeBrowser.storage.sync.set({ layout: { v: 2, widgets: [] } })
+    await fakeBrowser.storage.sync.set({ layout: { v: 3, widgets: [] } })
     const { container } = render(<App />)
-    await waitFor(() => expect(container.querySelector('.grid')).not.toBeNull())
+    await waitFor(() => expect(container.querySelector('.slots')).not.toBeNull())
 
     fireEvent.click(editButton())
 
@@ -839,7 +985,7 @@ describe('App, when a change cannot be saved', () => {
     const timer =
       started.mock.results[started.mock.calls.findIndex(([, delay]) => delay === 8_000)]?.value
 
-    unmount()
+    act(() => unmount())
 
     expect(cleared).toHaveBeenCalledWith(timer)
   })
@@ -862,7 +1008,7 @@ describe('App, when a change cannot be saved', () => {
     vi.spyOn(onboardingItem, 'setValue').mockRejectedValue(new Error('quota'))
     render(<App />)
 
-    fireEvent.click(await screen.findByRole('button', { name: 'Skip' }))
+    fireEvent.click(await screen.findByRole('button', { name: COPY['welcome.skip'] }))
 
     await waitFor(() => expect(said()).toContain(SAVE_FAILED))
   })
@@ -871,26 +1017,20 @@ describe('App, when a change cannot be saved', () => {
 describe('App, when the Layout is from a newer version', () => {
   const UPDATE_TO_CHANGE = 'Update Lander to change this.'
   const NEWER_LAYOUT = {
-    v: 2,
+    v: 3,
     widgets: [
       {
-        col: 5,
-        h: 2,
         id: 'clock0001',
         options: { showDate: true, showSeconds: false },
-        row: 4,
+        slot: 'middle-centre',
         type: 'clock',
-        w: 4,
       },
       {
-        col: 1,
         future: { colour: 'blue' },
-        h: 2,
         id: 'future01',
         options: { future: true },
-        row: 1,
+        slot: 'top-left',
         type: 'calendar',
-        w: 2,
       },
     ],
   }
@@ -915,14 +1055,12 @@ describe('App, when the Layout is from a newer version', () => {
     fireEvent.click(await screen.findByRole('button', { name: 'Edit' }))
     const done = screen.getByRole('button', { name: 'Done' })
     expect(done.parentElement?.textContent).toContain(UPDATE_TO_CHANGE)
-    expect(container.querySelector('.grid--movable')).toBeNull()
-    expect(container.querySelector('.widget-box__resize')).toBeNull()
     expect(container.querySelector('.widget-box__remove')).toBeNull()
 
     fireEvent.click(await screen.findByRole('button', { name: 'Add' }))
     const menu = screen.getByRole('menu', { name: 'Add a widget' })
     expect(menu.parentElement?.textContent).toContain(UPDATE_TO_CHANGE)
-    for (const name of ['Clock', 'Weather']) {
+    for (const name of ['Clock', 'Date', 'Weather']) {
       expect(within(menu).getByRole('menuitem', { name }).getAttribute('aria-disabled')).toBe(
         'true',
       )

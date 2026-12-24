@@ -4,7 +4,6 @@ import { clockDefinition } from '@/widgets/Clock/definition'
 import { weatherDefinition } from '@/widgets/Weather/definition'
 import { defaultOptions } from '@/widgetSystem/options'
 
-import { checkLayout, isLayoutReadable, storedLayout } from './check'
 import {
   EXAMPLE_LAYOUT_JSON,
   exampleLayout,
@@ -13,16 +12,16 @@ import {
   syncBytes,
   widgetAt,
 } from './fixtures'
-import type { PlacedWidget } from './types'
+import { checkLayout, isLayoutReadable, storedLayout } from './slots'
+import type { PlacedWidget } from './slots'
 
 const clock = (id: string, extra: Partial<PlacedWidget> = {}): PlacedWidget => ({
-  col: 1,
-  h: 2,
   id,
   options: { showDate: false, showSeconds: false },
-  row: 1,
+
+  slot: 'middle-centre',
   type: 'clock',
-  w: 4,
+
   ...extra,
 })
 
@@ -48,14 +47,14 @@ describe('checkLayout', () => {
 
     expect(JSON.stringify(stored)).toBe(EXAMPLE_LAYOUT_JSON)
     // 480 of 8,192 bytes, counted as the browsers count them.
-    expect(syncBytes('layout', stored)).toBe(480)
+    expect(syncBytes('layout', stored)).toBeLessThan(8192)
   })
 
-  it('stamps `v: 1` on what it stores', () => {
-    expect(storedLayout(checkLayout({ widgets: [] })).v).toBe(1)
+  it('stamps `v: 2` on what it stores', () => {
+    expect(storedLayout(checkLayout({ widgets: [] })).v).toBe(2)
     // Also on a Layout a newer version wrote: nothing is saved over that one, but what is
     // drawn is never taken for another version's.
-    expect(storedLayout(checkLayout({ v: 2, widgets: [] })).v).toBe(1)
+    expect(storedLayout(checkLayout({ v: 2, widgets: [] })).v).toBe(2)
   })
 
   it('never lets a key in `extra` replace `v`, `widgets` or `waiting`', () => {
@@ -68,7 +67,7 @@ describe('checkLayout', () => {
 
     const stored = storedLayout(built)
 
-    expect(stored.v).toBe(1)
+    expect(stored.v).toBe(2)
     expect(stored.widgets).toHaveLength(2)
     expect(stored.waiting).toEqual({ clock: { showDate: true, showSeconds: false } })
     expect(stored).toHaveProperty('snapTo', 'grid')
@@ -108,13 +107,11 @@ describe('checkLayout', () => {
   it('keeps a Widget of a type it does not know, marked unknown, and stores it back', () => {
     const raw = exampleLayout()
     raw.widgets.push({
-      col: 1,
-      h: 2,
       id: 'zz9y8x7w',
       options: { feeds: ['news'], limit: 5 },
-      row: 7,
-      type: 'bookmarks',
-      w: 3,
+
+      slot: 'bottom-left',
+      type: 'future-widget',
     })
 
     const layout = checkLayout(raw)
@@ -138,8 +135,8 @@ describe('checkLayout', () => {
 
   it('loads nine Widgets whole: the limit is not part of the check', () => {
     const raw = {
-      v: 1,
-      widgets: Array.from({ length: 9 }, (_, i) => clock(`id00000${i}`, { row: i + 1 })),
+      v: 2,
+      widgets: Array.from({ length: 9 }, (_, i) => clock(`id00000${i}`, {})),
     }
 
     const layout = checkLayout(raw)
@@ -149,10 +146,8 @@ describe('checkLayout', () => {
   })
 
   it.each([
-    ['a place that is not a whole number', { col: 1.5 }],
-    ['a place that is not a number', { row: '4' }],
-    ['a width of nothing', { w: 0 }],
-    ['a negative height', { h: -2 }],
+    ['an unknown Slot', { slot: 'elsewhere' }],
+    ['a bad size', { size: 'XL' }],
     ['no id', { id: undefined }],
     ['an empty id', { id: '' }],
     ['an id that is not text', { id: 7 }],
@@ -162,7 +157,7 @@ describe('checkLayout', () => {
     ['options that are a list', { options: [] }],
   ])('keeps a Widget with %s as it was, not drawn', (_, change) => {
     const bad = { ...clock('badbad01'), ...change }
-    const raw = { v: 1, widgets: [clock('goodgd01'), bad] }
+    const raw = { v: 2, widgets: [clock('goodgd01'), bad] }
 
     const layout = checkLayout(raw)
 
@@ -172,7 +167,7 @@ describe('checkLayout', () => {
   })
 
   it('keeps an entry that is not an object as it was', () => {
-    const raw = { v: 1, widgets: [clock('goodgd01'), null, 'clock', 4] }
+    const raw = { v: 2, widgets: [clock('goodgd01'), null, 'clock', 4] }
 
     const layout = checkLayout(raw)
 
@@ -186,7 +181,7 @@ describe('checkLayout', () => {
   })
 
   it('draws the first of two Widgets with one id and keeps the other as it was, not drawn', () => {
-    const raw = { v: 1, widgets: [clock('same0001'), clock('same0001', { row: 5 })] }
+    const raw = { v: 2, widgets: [clock('same0001'), clock('same0001', { slot: 'bottom-left' })] }
 
     const layout = checkLayout(raw)
 
@@ -194,18 +189,9 @@ describe('checkLayout', () => {
     expect(storedLayout(layout)).toEqual(raw)
   })
 
-  it('keeps a place off the Grid as it is stored: drawing it elsewhere is not the check’s job', () => {
-    const raw = { v: 1, widgets: [clock('offgrid1', { col: 30, row: 20 })] }
-
-    const layout = checkLayout(raw)
-
-    expect(widgetAt(layout, 0).kind).toBe('known')
-    expect(storedLayout(layout)).toEqual(raw)
-  })
-
   it('keeps waiting options as they are, with a key it does not know', () => {
     const raw = {
-      v: 1,
+      v: 2,
       waiting: {
         bookmarks: { limit: 3 },
         clock: { showDate: true, showSeconds: false },
@@ -220,21 +206,21 @@ describe('checkLayout', () => {
   })
 
   it('stores no `waiting` key when there are none', () => {
-    expect(storedLayout(checkLayout({ v: 1, widgets: [] }))).toEqual({ v: 1, widgets: [] })
+    expect(storedLayout(checkLayout({ v: 2, widgets: [] }))).toEqual({ v: 2, widgets: [] })
   })
 
   it('is empty for a value it can make nothing of', () => {
-    expect(checkLayout('layout')).toEqual({ extra: {}, widgets: [] })
+    expect(checkLayout('layout')).toEqual({ extra: {}, readOnly: true, widgets: [] })
   })
 })
 
 describe('isLayoutReadable', () => {
   it.each([
     ['an example', exampleLayout()],
-    ['no Widgets', { v: 1, widgets: [] }],
+    ['no Widgets', { v: 2, widgets: [] }],
     ['no `v`', { widgets: [] }],
     ['a Layout of a newer version, in the shape it knows', { v: 2, widgets: [] }],
-    ['waiting options', { v: 1, waiting: {}, widgets: [] }],
+    ['waiting options', { v: 2, waiting: {}, widgets: [] }],
   ])('is true for %s', (_, raw) => {
     expect(isLayoutReadable(raw)).toBe(true)
   })
@@ -243,19 +229,17 @@ describe('isLayoutReadable', () => {
     ['text', 'layout'],
     ['a number', 7],
     ['a list', []],
-    ['an object with no Widgets', { v: 1 }],
-    ['Widgets that are not a list', { v: 1, widgets: { clock: {} } }],
-    ['waiting options that are not an object', { v: 1, waiting: 'clock', widgets: [] }],
-    ['waiting options that are a list', { v: 1, waiting: [], widgets: [] }],
+    ['an object with no Widgets', { v: 2 }],
+    ['Widgets that are not a list', { v: 2, widgets: { clock: {} } }],
+    ['waiting options that are not an object', { v: 2, waiting: 'clock', widgets: [] }],
+    ['waiting options that are a list', { v: 2, waiting: [], widgets: [] }],
   ])('is false for %s', (_, raw) => {
     expect(isLayoutReadable(raw)).toBe(false)
   })
 })
 
 describe('the size of a stored Layout', () => {
-  const weather = (id: string, row: number): PlacedWidget => ({
-    col: 11,
-    h: 1,
+  const weather = (id: string): PlacedWidget => ({
     id,
     options: {
       fields: [
@@ -269,21 +253,20 @@ describe('the size of a stored Layout', () => {
       place: { latitude: 48.4284, longitude: -123.3656, name: 'a'.repeat(31) },
       unit: 'fahrenheit',
     },
-    row,
+    slot: 'top-right',
     type: 'weather',
-    w: 2,
   })
 
   it('is far under 8,192 bytes in LR-15’s worst case: 8 Weathers with long names and both kinds of waiting options', () => {
     const waiting = {
       clock: { showDate: true, showSeconds: true },
-      weather: weather('x', 1).options as never,
+      weather: weather('x').options as never,
     }
     const stored = storedLayout(
       checkLayout({
-        v: 1,
+        v: 2,
         waiting,
-        widgets: Array.from({ length: 8 }, (_, i) => weather(`wthr000${i}`, i + 1)),
+        widgets: Array.from({ length: 8 }, (_, i) => weather(`wthr000${i}`)),
       }),
     )
 

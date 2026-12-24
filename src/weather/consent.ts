@@ -32,3 +32,21 @@ export async function locationConsented(): Promise<boolean> {
     return false
   }
 }
+
+/** Takes back Firefox's agreement to send location information. */
+export async function revokeLocation(): Promise<boolean> {
+  return browser.permissions.remove({ data_collection: ['locationInfo'] } as Parameters<
+    typeof browser.permissions.remove
+  >[0])
+}
+
+/** Watches this device's Firefox agreement to send location information. */
+export function watchLocationConsent(onChange: (consented: boolean) => void): () => void {
+  const update = () => void locationConsented().then(onChange)
+  browser.permissions.onAdded.addListener(update)
+  browser.permissions.onRemoved.addListener(update)
+  return () => {
+    browser.permissions.onAdded.removeListener(update)
+    browser.permissions.onRemoved.removeListener(update)
+  }
+}

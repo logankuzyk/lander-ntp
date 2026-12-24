@@ -194,10 +194,13 @@ describe('settingsItem, versions', () => {
     expect(await settingsItem.read()).toEqual({ newer: true, value: DEFAULT_SETTINGS })
   })
 
-  it('treats a `v` it cannot read as newer', async () => {
-    await fakeBrowser.storage.sync.set({ settings: { ...WITHOUT_VERSION, v: 'two' } })
+  it('draws known settings read-only when their `v` is unreadable', async () => {
+    const stored = { ...WITHOUT_VERSION, v: 'two' }
+    await fakeBrowser.storage.sync.set({ settings: stored })
 
-    expect((await settingsItem.read()).newer).toBe(true)
+    expect(await settingsItem.read()).toEqual({ newer: true, value: stored })
+    await expect(settingsItem.setValue(DEFAULT_SETTINGS)).rejects.toBeInstanceOf(NewerVersionError)
+    expect(await storedSettings()).toEqual(stored)
   })
 
   it('never saves over a newer version, and leaves it as it is', async () => {

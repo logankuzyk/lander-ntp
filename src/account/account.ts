@@ -254,14 +254,18 @@ class AccountClient {
 
   async #refresh(): Promise<void> {
     const stored = await accountItem.getValue()
+    if (!stored) {
+      this.#setState(signedOut())
+      return
+    }
     if (!(await signInConsented())) {
-      if (stored?.token) {
+      if (stored.token) {
         await accountItem.setValue({ email: stored.email, staleToken: stored.token })
       }
       this.#setState({ notice: 'paused-no-consent', status: 'signed-out' })
       return
     }
-    if (!stored?.token) {
+    if (!stored.token) {
       this.#setState(signedOut())
       return
     }

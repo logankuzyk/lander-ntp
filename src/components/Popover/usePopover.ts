@@ -1,4 +1,4 @@
-import { useEffect, useRef } from 'preact/hooks'
+import { useEffect, useLayoutEffect, useRef } from 'preact/hooks'
 
 type PopoverOptions = {
   /**
@@ -22,24 +22,29 @@ export function usePopover(
   onClose: () => void,
   { keepFocus = false, returnTo }: PopoverOptions = {},
 ) {
-  const container = useRef<HTMLElement>(null)
+  const container = useRef<HTMLDivElement>(null)
   const close = useRef<HTMLButtonElement>(null)
   // Read when the popover closes, so it is the latest.
   const returning = useRef(returnTo)
   returning.current = returnTo
 
+  const opener = useRef<Element | null>(null)
   useEffect(() => {
-    const opener = document.activeElement
-    const dialog = container.current
+    opener.current = document.activeElement
     if (!keepFocus) close.current?.focus()
+    // Only as it appears: `keepFocus` is a fact about the popover, not a setting.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [])
+
+  // A layout effect, as its cleanup runs while the popover is still on the page.
+  useLayoutEffect(() => {
+    const dialog = container.current
     return () => {
       const focused = document.activeElement
       const stillHere = !focused || focused === document.body || dialog?.contains(focused)
-      const target = returning.current ? returning.current() : opener
+      const target = returning.current ? returning.current() : opener.current
       if (stillHere && target instanceof HTMLElement) target.focus()
     }
-    // Only as it appears and goes: `keepFocus` is a fact about the popover, not a setting.
-    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [])
 
   useEffect(() => {
@@ -52,8 +57,14 @@ export function usePopover(
     // On press rather than click, so a drag that starts inside (selecting text, say) and ends
     // outside doesn't close it.
     const onPointerDown = (event: PointerEvent) => {
+      if (event.button !== 0) return
       const target = event.target
-      if (!(target instanceof Element) || container.current?.contains(target)) return
+      if (
+        !(target instanceof Element) ||
+        container.current?.contains(target) ||
+        target.closest('.callout, .welcome')
+      )
+        return
       // Toggles close the popover themselves; closing it here too would open it again.
       if (target.closest('[data-popover-toggle]')) return
       onClose()

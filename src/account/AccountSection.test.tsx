@@ -32,6 +32,12 @@ const signedIn: AccountState = {
 }
 
 describe('AccountSection', () => {
+  beforeEach(() => {
+    vi.useFakeTimers({ toFake: ['Date'] })
+    vi.setSystemTime(new Date('2026-11-07T00:00:00.000Z'))
+  })
+  afterEach(() => vi.useRealTimers())
+
   it('lists devices and identifies this device', () => {
     render(<AccountSection stateOverride={signedIn} />)
 

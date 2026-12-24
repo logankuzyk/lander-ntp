@@ -1,41 +1,51 @@
-import { fireEvent } from 'storybook/test'
+import { waitFor } from 'storybook/test'
 
-import { COLS, ROWS } from '@/layout/geometry'
+/** How many looks in a row, 50 ms apart, a Widget is in the same place before it is taken hold of. */
+const STILL_LOOKS = 6
 
-import { startEditing } from './startEditing'
-
-// A mouse with its button down: the page ends a press whose mouse moves with no button down.
-const MOUSE = { button: 0, buttons: 1, isPrimary: true, pointerId: 1, pointerType: 'mouse' }
+type Point = readonly [x: number, y: number]
 
 /**
- * For a story's `play`: presses Edit, then picks a Widget up as a person would and moves it by
- * `cols` columns and `rows` rows, and holds it there, with the pointer still down, so the story
- * is the drag in progress. Nothing is dropped, so nothing is saved. Leaving the story lets go.
- *
- * It sends the pointer events a mouse would, to the Widget's box, from its middle. Waits for the
- * Widget, as the page draws its Grid a beat after the first paint.
+ * For a story's `play`, after `startEditing`: presses a Widget and moves it to a point of the
+ * window, given as fractions of its width and height, and holds it there, so that the story is
+ * shown with the Widget in the air. Nothing is let go, so nothing is saved.
  */
-export async function holdDrag(
-  canvasElement: HTMLElement,
-  widget: string,
-  by: { cols: number; rows: number },
-) {
-  const canvas = await startEditing(canvasElement)
-  const box = await canvas.findByRole('group', { name: widget })
-  const grid = canvasElement.querySelector('.grid')
-  if (!grid) throw new Error('no Grid')
-  const gridBox = grid.getBoundingClientRect()
-  const cell = { height: gridBox.height / ROWS, width: gridBox.width / COLS }
-  const at = box.getBoundingClientRect()
-  const start = { x: at.left + at.width / 2, y: at.top + at.height / 2 }
-
-  fireEvent.pointerDown(box, { ...MOUSE, clientX: start.x, clientY: start.y })
-  // A first small step makes it a drag (a press that wobbles is not one); then to the place.
-  fireEvent.pointerMove(box, { ...MOUSE, clientX: start.x + 8, clientY: start.y })
-  fireEvent.pointerMove(box, {
-    ...MOUSE,
-    clientX: start.x + by.cols * cell.width,
-    clientY: start.y + by.rows * cell.height,
-  })
-  return canvas
+export async function holdDrag(widget: HTMLElement, to: Point) {
+  // The Widgets are put in place once they have been measured, and move once more when a reading or
+  // a font arrives: taken hold of before then, a Widget would be held by another part of it.
+  const boxNow = () => JSON.stringify(widget.getBoundingClientRect())
+  let last = ''
+  let still = 0
+  await waitFor(
+    () => {
+      const now = boxNow()
+      still = now === last ? still + 1 : 0
+      last = now
+      if (still < STILL_LOOKS || widget.getBoundingClientRect().width === 0) {
+        throw new Error('not in place yet')
+      }
+    },
+    { interval: 50, timeout: 5_000 },
+  )
+  const { height, left, top, width } = widget.getBoundingClientRect()
+  const from: Point = [left + width / 2, top + height / 2]
+  const point = (type: string, [clientX, clientY]: Point) =>
+    widget.dispatchEvent(
+      new PointerEvent(type, {
+        bubbles: true,
+        button: 0,
+        buttons: 1,
+        cancelable: true,
+        clientX,
+        clientY,
+        isPrimary: true,
+        pointerId: 1,
+        pointerType: 'mouse',
+      }),
+    )
+  point('pointerdown', from)
+  point('pointermove', [from[0] + 8, from[1]])
+  // The areas are drawn at the first move, and the one aimed at with the next.
+  await new Promise((resolve) => requestAnimationFrame(resolve))
+  point('pointermove', [window.innerWidth * to[0], window.innerHeight * to[1]])
 }

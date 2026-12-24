@@ -3,7 +3,7 @@ import { fn } from 'storybook/test'
 
 import { EditModeProvider } from '@/components/EditMode/useEditMode'
 import { PhotoCredit } from '@/components/PhotoCredit/PhotoCredit'
-import { deriveLayout } from '@/layout/derive'
+import { deriveLayout } from '@/layout/slots'
 import { DEFAULT_SETTINGS } from '@/settings/schema'
 import { STORY_PHOTOS } from '@/test/fixtures'
 
@@ -19,10 +19,21 @@ const [PHOTO] = STORY_PHOTOS
  * brings its own, as `App` does. The credit is the longest the story photos have, as the bar is
  * tightest when it is long.
  */
-const withBottomBar: Decorator = (Story) => (
+const withBottomBar: Decorator = (Story, context) => (
   <EditModeProvider>
-    {PHOTO && <PhotoCredit photo={{ ...PHOTO, printUrl: 'https://logankuzyk.com/prints/coast' }} />}
-    <Story />
+    {context.name === 'OnColour' ? (
+      <main class="app" data-ink="dark">
+        <div class="background background--colour" style={{ backgroundColor: '#f2e8cf' }} />
+        <Story />
+      </main>
+    ) : (
+      <>
+        {PHOTO && (
+          <PhotoCredit photo={{ ...PHOTO, printUrl: 'https://logankuzyk.com/prints/coast' }} />
+        )}
+        <Story />
+      </>
+    )}
   </EditModeProvider>
 )
 
@@ -40,7 +51,7 @@ const meta = {
   },
   component: Controls,
   decorators: [withBottomBar, withPage],
-  title: 'BottomBar',
+  title: 'Controls',
 } satisfies Meta<typeof Controls>
 export default meta
 
@@ -52,10 +63,15 @@ export const Browsing: Story = {}
 /**
  * Editing, after pressing Edit: Add joins Done, which is pressed; the rest stay put. It shows
  * the bar alone: on a narrow window the page also lifts the photo credit above the buttons while
- * editing (it follows the Grid's edit mode), which only the page's own stories (`AddMenu`) show.
+ * editing (it follows the page's edit mode), which only the page's own stories (`AddMenu`) show.
  */
 export const Editing: Story = {
   play: async ({ canvasElement }) => {
     await startEditing(canvasElement)
   },
+}
+
+/** The Bottom bar uses the page's dark ink over a light solid background. */
+export const OnColour: Story = {
+  args: { onNext: undefined, onToggleInfo: undefined },
 }

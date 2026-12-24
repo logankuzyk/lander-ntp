@@ -5,22 +5,34 @@ import { syncedShapes } from '@/sync/shapes'
 
 import { DEFAULT_SETTINGS, type Settings } from './schema'
 
-/** Check the current shape while retaining unknown keys and filling optional blocks. */
+/**
+ * The shape the page reads. Fonts stay loose: fontStack falls back for one it doesn't know,
+ * as happens when another device is on a newer version. Loose at the top for the same reason:
+ * a block that device added is kept, so saving from here doesn't take it away.
+ */
+const SettingsSchema = v.omit(syncedShapes.settings.schema, ['v'])
+
+/**
+ * Settings in any other shape get the defaults: those stored by 0.1.1, which kept a flat
+ * `frequency` and favourite sites, and any a newer version has changed. Nothing is migrated;
+ * a block added since is filled in with its defaults. Settings with no `v`, as 0.2.x stored
+ * them, are version 1; a `v` that is there is kept, so a newer version's stays on what is drawn
+ * (and is never written over: see the guard below).
+ */
 const current = (value: unknown): Settings => {
-  const parsed = v.safeParse(syncedShapes.settings.schema, value)
+  const parsed = v.safeParse(SettingsSchema, value)
   if (!parsed.success) return DEFAULT_SETTINGS
-  const output = parsed.output as Settings
-  // A newer settings item can still contain a shape this page understands. Keep those known
-  // values for display while defineGuardedItem marks the item read-only from its stored `v`.
-  // Reject malformed versions here just as the shared shape check does.
-  if (output.v !== undefined && !Number.isSafeInteger(output.v)) return DEFAULT_SETTINGS
   return {
-    ...output,
-    v: (output.v ?? 1) as 1,
-    weather: output.weather ?? DEFAULT_SETTINGS.weather,
-  }
+    v: 1,
+    ...parsed.output,
+    // Settings stored by 0.2.x predate the weather widget: they keep everything else and get
+    // its defaults.
+    weather: parsed.output.weather ?? DEFAULT_SETTINGS.weather,
+  } as Settings
 }
 
+// No WXT version or migrations: the version is `v`, in the value, where every device sees it.
+// A save never goes over settings that a newer version wrote.
 const guarded = defineGuardedItem<Settings>({
   check: current,
   fallback: DEFAULT_SETTINGS,
@@ -33,9 +45,9 @@ export const settingsItem = {
   fallback: DEFAULT_SETTINGS,
   getValue: async (): Promise<Settings> => (await guarded.read()).value,
   key: guarded.key,
-  /** The settings and whether a newer version wrote them, which makes them read-only. */
+  /** The settings, and whether a newer version wrote them, which makes them read-only. */
   read: guarded.read,
-  /** Throws a NewerVersionError, writing nothing, when the stored settings are newer. */
+  /** Throws a `NewerVersionError`, writing nothing, when the stored settings are newer. */
   setValue: (value: Settings): Promise<void> => guarded.write(value),
   watch: (callback: (value: Settings | null, newer?: boolean) => void): (() => void) =>
     guarded.watch((read) => (read ? callback(read.value, read.newer) : callback(null))),

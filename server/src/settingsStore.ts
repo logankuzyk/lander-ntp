@@ -59,7 +59,7 @@ export class SettingsStore {
       const existing = this.db
         .prepare('SELECT v, value FROM settings_item WHERE user_id = ? AND item = ?')
         .get(userId, item) as { v: number; value: string } | undefined
-      if (existing && version < existing.v) {
+      if (existing && (version < existing.v || existing.v > syncedShapes[item].version)) {
         this.db.exec('ROLLBACK')
         return 'older_version'
       }

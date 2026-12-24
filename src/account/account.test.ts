@@ -1,5 +1,7 @@
 import { browser } from 'wxt/browser'
 
+import { SYNC_LAYOUT } from '@/sync/shapes/fixtures'
+
 import { account } from './account'
 import config from './config'
 
@@ -24,6 +26,19 @@ describe('account', () => {
     vi.unstubAllEnvs()
     vi.restoreAllMocks()
   })
+
+  it.each(['chrome', 'edge', 'firefox'])(
+    'shows no notice without a stored account on %s, even without consent',
+    async (browserName) => {
+      vi.stubEnv('BROWSER', browserName)
+      vi.spyOn(browser.permissions, 'contains').mockResolvedValue(false as never)
+
+      await account.initialize()
+
+      expect(account.state).toEqual({ notice: 'none', status: 'signed-out' })
+      expect(fetch).not.toHaveBeenCalled()
+    },
+  )
 
   it('asks for consent inside Send code before making the request', async () => {
     const order: string[] = []
@@ -56,18 +71,17 @@ describe('account', () => {
     expect(account.state).toMatchObject({ notice: 'paused-no-consent' })
   })
 
-  it('does not send a code when Chrome host access is refused', async () => {
-    vi.stubEnv('BROWSER', 'chrome')
-    vi.spyOn(browser.permissions, 'request').mockResolvedValue(false as never)
-    const fetcher = vi.fn()
-    vi.stubGlobal('fetch', fetcher)
+  it.each(['chrome', 'edge'])(
+    'sends a code without requesting permissions on %s',
+    async (browserName) => {
+      vi.stubEnv('BROWSER', browserName)
+      const request = vi.spyOn(browser.permissions, 'request').mockResolvedValue(false as never)
 
-    await expect(account.sendCode('person@example.com')).resolves.toMatchObject({
-      error: 'consent-refused',
-      ok: false,
-    })
-    expect(fetcher).not.toHaveBeenCalled()
-  })
+      await expect(account.sendCode('person@example.com')).resolves.toMatchObject({ ok: true })
+      expect(request).not.toHaveBeenCalled()
+      expect(fetch).toHaveBeenCalledTimes(1)
+    },
+  )
 
   it('requests a code, verifies it, and then reports the signed-in account', async () => {
     const fetcher = vi
@@ -110,26 +124,28 @@ describe('account', () => {
     })
   })
 
-  it('pushes a Layout to the account endpoint using the browser item key', async () => {
-    const layout = { v: 1, widgets: [] }
-    const fetcher = vi
-      .fn<typeof fetch>()
-      .mockResolvedValueOnce(
-        response(200, { token: 'token-a', user: { email: 'person@example.com' } }),
-      )
-      .mockResolvedValueOnce(response(200, { email: 'person@example.com', pending: false }))
-      .mockResolvedValueOnce(response(200, { changed: true, rev: 1 }))
-    vi.stubGlobal('fetch', fetcher)
-    await account.verify('person@example.com', '123456')
+  it.each([{ v: 1, widgets: [] }, SYNC_LAYOUT])(
+    'pushes Layout v$v to the account endpoint using the browser item key',
+    async (layout) => {
+      const fetcher = vi
+        .fn<typeof fetch>()
+        .mockResolvedValueOnce(
+          response(200, { token: 'token-a', user: { email: 'person@example.com' } }),
+        )
+        .mockResolvedValueOnce(response(200, { email: 'person@example.com', pending: false }))
+        .mockResolvedValueOnce(response(200, { changed: true, rev: 1 }))
+      vi.stubGlobal('fetch', fetcher)
+      await account.verify('person@example.com', '123456')
 
-    await expect(account.pushSyncItem('layout', layout)).resolves.toMatchObject({ ok: true })
+      await expect(account.pushSyncItem('layout', layout)).resolves.toMatchObject({ ok: true })
 
-    expect(fetcher.mock.calls[2]?.[0]).toBe(`${config.serverUrl}/v1/sync/layout`)
-    expect(fetcher.mock.calls[2]?.[1]).toMatchObject({
-      body: JSON.stringify({ value: layout }),
-      method: 'PUT',
-    })
-  })
+      expect(fetcher.mock.calls[2]?.[0]).toBe(`${config.serverUrl}/v1/sync/layout`)
+      expect(fetcher.mock.calls[2]?.[1]).toMatchObject({
+        body: JSON.stringify({ value: layout }),
+        method: 'PUT',
+      })
+    },
+  )
 
   it('refuses an unreadable Layout before uploading it', async () => {
     const fetcher = vi
@@ -490,6 +506,7 @@ describe('account', () => {
   })
 
   it('does not make account requests after consent is withdrawn', async () => {
+    await browser.storage.local.set({ account: { email: 'person@example.com', token: 'token' } })
     vi.spyOn(browser.permissions, 'contains').mockResolvedValue(false as never)
     const fetcher = vi.fn()
     vi.stubGlobal('fetch', fetcher)

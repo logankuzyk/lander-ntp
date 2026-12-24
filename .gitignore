@@ -32,3 +32,6 @@ npm-debug.log*
 .DS_Store
 .idea/
 *.swp
+
+# npm cache dir that tools create in the project
+.npm/

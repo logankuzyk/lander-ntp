@@ -1,6 +1,7 @@
 import { describe, expect, it, vi } from 'vitest'
 import { storage } from 'wxt/utils/storage'
 
+import { MARKS } from './callouts'
 import { recordInstall } from './install'
 import { onboardingItem, pendingItem } from './storage'
 
@@ -20,7 +21,7 @@ describe('recordInstall', () => {
 
     // Kept back until the welcome is answered (see pendingItem), then synced.
     expect(await pendingItem.getValue()).toEqual({
-      dismissed: ['first', 'second'],
+      dismissed: ['first', 'second', ...MARKS],
       welcomed: false,
     })
   })
@@ -57,10 +58,10 @@ describe('recordInstall', () => {
     expect(await storage.getItem('sync:onboarding')).toEqual(newer)
   })
 
-  it('does not read onboarding from a newer version', async () => {
+  it('reads known onboarding fields from a newer version', async () => {
     await storage.setItem('sync:onboarding', { dismissed: [], v: 2, welcomed: true })
 
-    expect(await onboardingItem.getValue()).toBeNull()
+    expect(await onboardingItem.getValue()).toMatchObject({ dismissed: [], welcomed: true })
   })
 
   it('ignores the browser itself updating', async () => {

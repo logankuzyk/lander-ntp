@@ -1,25 +1,30 @@
 import { describe, expect, it } from 'vitest'
 
 import { NEWS, type PageTourStop, TOUR } from './callouts'
+import { COPY } from './copy'
 
 describe('the tour', () => {
-  it('goes from Edit to Done on the page, then Photos and the font in the settings panel', () => {
-    expect(TOUR.map(({ id }) => id)).toEqual([
-      'tour-edit',
-      'tour-move',
-      'tour-options',
-      'tour-setup',
-      'tour-add',
-      'tour-done',
-      'tour-photos',
-      'tour-general',
-    ])
+  it('goes from Edit to Add on the page, then Background in the settings panel', () => {
+    expect(TOUR.map(({ id }) => id)).toEqual(['tour-edit', 'tour-add', 'tour-photos'])
   })
 
-  it('has a stop in the panel for Photos and one for the font, and none for the Clock or the Weather', () => {
+  it('mentions the free Widgets in Add and the Background in the existing Photos stop', () => {
+    expect(TOUR.map(({ id }) => id)).toEqual(['tour-edit', 'tour-add', 'tour-photos'])
+    const add = TOUR.find(({ id }) => id === 'tour-add')
+    const background = TOUR.find(({ id }) => id === 'tour-photos')
+    expect(add?.body).toBe(COPY['tour-add.body'])
+    expect(background).toMatchObject({
+      id: 'tour-photos',
+      section: 'photos',
+      title: COPY['tour-photos.title'],
+    })
+    expect(background?.body).toBe(COPY['tour-photos.body'])
+  })
+
+  it('has a stop in the panel for Background alone, and none for the Clock or the Weather', () => {
     expect(
       TOUR.filter(({ section }) => section !== undefined).map(({ section }) => section),
-    ).toEqual(['photos', 'general'])
+    ).toEqual(['photos'])
   })
 
   it('has a stop on the page only where it points at something', () => {
@@ -28,10 +33,10 @@ describe('the tour', () => {
     }
   })
 
-  it('opens the Add menu on the Add stop alone, and is in edit mode from the second stop to Done', () => {
+  it('opens the Add menu on the Add stop alone, and is in edit mode from the second stop', () => {
     const pageStops = TOUR.filter((stop): stop is PageTourStop => stop.section === undefined)
     expect(pageStops.filter(({ show }) => show.adding).map(({ id }) => id)).toEqual(['tour-add'])
-    expect(pageStops.map(({ show }) => show.editing)).toEqual([false, true, true, true, true, true])
+    expect(pageStops.map(({ show }) => show.editing)).toEqual([false, true])
   })
 
   it('says nothing of options that are on the widgets now', () => {
@@ -40,18 +45,28 @@ describe('the tour', () => {
     }
   })
 
-  it('says in one sentence how to move and resize from the keyboard, as the page does it', () => {
-    const move = TOUR.find(({ id }) => id === 'tour-move')
-    // Enter picks a widget up and puts it down, the arrows move it and Shift with them resizes it
-    // (Grid.keys.test.tsx); the pointer way comes first, in the sentence before.
-    expect(move?.body).toMatch(/Drag a widget to move it/)
-    expect(move?.body).toMatch(/keyboard.*Enter.*arrow keys.*Shift.*Enter/)
-    expect(move?.body.split(/(?<=\.)\s/)).toHaveLength(2)
-  })
-
-  it('says nothing about arrow keys, Enter or Shift anywhere else', () => {
-    for (const { body, id } of TOUR) {
-      if (id !== 'tour-move') expect(body).not.toMatch(/arrow|Enter|Shift/i)
+  it('keeps keyboard shortcuts out of the new-install tour and update walk', () => {
+    const textForStop = ({ body, title, ...stop }: (typeof TOUR)[number]) => [
+      title,
+      body,
+      'readOnlyBody' in stop ? stop.readOnlyBody : undefined,
+      'unlessSetup' in stop ? stop.unlessSetup : undefined,
+    ]
+    const onboardingText = [
+      ...TOUR.flatMap(textForStop),
+      ...NEWS.flatMap(({ body, title, ...note }) => [
+        'actionLabel' in note ? note.actionLabel : undefined,
+        title,
+        body,
+        ...('walk' in note ? (note.walk ?? []).flatMap(textForStop) : []),
+      ]),
+    ]
+    for (const text of onboardingText) {
+      if (text !== undefined) {
+        expect(text).not.toMatch(
+          /keyboard|\bE\b|\bEnter\b|\barrow keys?\b|\bShift\b|\bEscape\b|\bTab\b/,
+        )
+      }
     }
   })
 })
@@ -72,24 +87,38 @@ describe('the news', () => {
   describe('the update note about the Layout', () => {
     const note = NEWS.find(({ id }) => id === 'layout')
 
-    it('is the one entry, at the Edit button', () => {
+    it('is the only one, at the Edit button', () => {
       expect(NEWS.map(({ id }) => id)).toEqual(['layout'])
       expect(note?.target).toBe('edit')
       expect(note?.section).toBeUndefined()
     })
 
-    it('has a "Show me" that goes into edit mode, and no other way to act', () => {
-      expect(note).toMatchObject({ showMe: 'edit' })
+    it('has a "Show me" that starts its walk', () => {
+      expect(note).toMatchObject({ actionLabel: COPY['news.show-me'], walk: expect.any(Array) })
     })
 
-    it('says the page can be edited and where the Clock and Weather options went', () => {
-      expect(note?.title).toBe('You can edit your page now')
-      expect(note?.body).toMatch(/edit mode/i)
-      expect(note?.body).toMatch(/Clock and Weather options are on the widgets/)
+    it('walks through edit mode, photo details, the new Widgets, the heart and Background', () => {
+      if (!note || note.target === undefined) throw new Error('layout note is not a page callout')
+      expect(note.actionLabel).toBe(COPY['news.show-me'])
+      expect(note.walk?.map(({ id, target }) => [id, target])).toEqual([
+        ['tour-edit', 'edit'],
+        ['news-photo-details', 'photo-details'],
+        ['news-widgets-add', 'menu-item'],
+        ['news-photo-heart', 'photo-heart'],
+        ['news-background', undefined],
+      ])
+      expect(note.walk?.map((stop) => ('show' in stop ? stop.show : stop.section))).toEqual([
+        { adding: false, editing: false },
+        { adding: false, editing: false, info: true },
+        { adding: true, editing: true },
+        { adding: false, editing: false, info: true },
+        'photos',
+      ])
     })
 
-    it('says Add brings widgets back, for a page with the Clock and the Weather both off', () => {
-      expect(note?.body).toMatch(/Add brings back any you had off/)
+    it('has its title and body from the copy', () => {
+      expect(note?.title).toBe(COPY['news-layout.title'])
+      expect(note?.body).toBe(COPY['news-layout.body'])
     })
 
     it('is shown to anyone with it: not held back by the settings', () => {

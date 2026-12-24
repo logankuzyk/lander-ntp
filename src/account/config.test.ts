@@ -9,7 +9,7 @@ describe('account server address', () => {
     vi.resetModules()
     const config = await import('./config')
 
-    expect(config.default.serverUrl).toBe('https://api.lander-ntp.com')
+    expect(config.default.serverUrl).toBe('https://lander.logankuzyk.com')
   })
 
   it('removes a trailing slash from the configured server address', async () => {

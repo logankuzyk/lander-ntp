@@ -1,6 +1,8 @@
 import { DatabaseSync } from 'node:sqlite'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 
+import { SYNC_LAYOUT } from '@/sync/shapes/fixtures.js'
+
 import { createApp } from './app.js'
 import { createConsoleMailer } from './auth.js'
 import type { ServerConfig } from './config.js'
@@ -754,7 +756,7 @@ describe('createApp', () => {
 
     expect((await request(null, '/v1/sync')).status).toBe(401)
     const saved = await request(firstToken, '/v1/sync/layout', {
-      body: JSON.stringify({ value: { v: 1, widgets: [{ type: 'future-widget' }] } }),
+      body: JSON.stringify({ value: SYNC_LAYOUT }),
       headers: { 'content-type': 'application/json' },
       method: 'PUT',
     })
@@ -766,7 +768,7 @@ describe('createApp', () => {
     expect(firstSnapshot.headers.get('cache-control')).toBe('no-store')
     expect(firstSnapshot.headers.get('etag')).toBe('"1"')
     expect(await firstSnapshot.json()).toMatchObject({
-      items: { layout: { v: 1, value: { v: 1, widgets: [{ type: 'future-widget' }] } } },
+      items: { layout: { v: 2, value: SYNC_LAYOUT } },
       rev: 1,
     })
     const notModified = await request(firstToken, '/v1/sync', {
@@ -963,32 +965,36 @@ describe('createApp', () => {
     expect(await response.json()).toEqual({ error: 'unavailable' })
   })
 
-  it('answers extension preflight requests and adds CORS headers to plain responses', async () => {
-    const app = await makeApp()
-    const preflight = await app.request('/health', {
-      headers: {
-        'Access-Control-Request-Headers': 'authorization,content-type',
-        'Access-Control-Request-Method': 'GET',
-        Origin: 'chrome-extension://example',
-      },
-      method: 'OPTIONS',
-    })
+  it.each(['GET', 'PUT', 'DELETE'])(
+    'answers %s extension preflights and adds CORS headers to responses',
+    async (method) => {
+      const app = await makeApp()
+      const preflight = await app.request('/health', {
+        headers: {
+          'Access-Control-Request-Headers': 'authorization,content-type,if-none-match',
+          'Access-Control-Request-Method': method,
+          Origin: 'chrome-extension://example',
+        },
+        method: 'OPTIONS',
+      })
 
-    expect(preflight.status).toBe(204)
-    expect(preflight.headers.get('access-control-allow-origin')).toBe('*')
-    expect(preflight.headers.get('access-control-allow-credentials')).toBeNull()
-    expect(preflight.headers.get('access-control-allow-headers')).toContain('authorization')
-    expect(preflight.headers.get('access-control-allow-headers')).toContain('if-none-match')
-    expect(preflight.headers.get('access-control-allow-methods')).toBe(
-      'GET,POST,PUT,DELETE,OPTIONS',
-    )
-    expect(preflight.headers.get('access-control-max-age')).toBe('600')
-    expect(preflight.headers.get('access-control-expose-headers')).toContain('set-auth-token')
-    expect(preflight.headers.get('access-control-expose-headers')).toContain('etag')
+      expect(preflight.status).toBe(204)
+      expect(preflight.headers.get('access-control-allow-origin')).toBe('*')
+      expect(preflight.headers.get('access-control-allow-credentials')).toBeNull()
+      expect(preflight.headers.get('access-control-allow-headers')).toContain('authorization')
+      expect(preflight.headers.get('access-control-allow-headers')).toContain('content-type')
+      expect(preflight.headers.get('access-control-allow-headers')).toContain('if-none-match')
+      expect(preflight.headers.get('access-control-allow-methods')).toBe(
+        'GET,POST,PUT,DELETE,OPTIONS',
+      )
+      expect(preflight.headers.get('access-control-max-age')).toBe('600')
+      expect(preflight.headers.get('access-control-expose-headers')).toContain('set-auth-token')
+      expect(preflight.headers.get('access-control-expose-headers')).toContain('etag')
 
-    const response = await app.request('/health')
-    expect(response.headers.get('access-control-allow-origin')).toBe('*')
-  })
+      const response = await app.request('/v1/sync', { method })
+      expect(response.headers.get('access-control-allow-origin')).toBe('*')
+    },
+  )
 
   it('refuses a request body larger than 16 KiB with a JSON error', async () => {
     const app = await makeApp()

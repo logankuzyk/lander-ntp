@@ -3,13 +3,15 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { browser } from 'wxt/browser'
 
 import { App } from '@/entrypoints/newtab/App'
+import { COPY } from '@/onboarding/copy'
+import { MANIFEST_CACHE_SHAPE, manifestCache } from '@/photos/storage'
 
 import { STORY_PHOTOS } from './fixtures'
 import { device } from './permissions'
 import {
   PAGE_SEEDS,
+  type PageSeed,
   seedPage,
-  weatherBoxRect,
   type WeatherBoxSize,
   weatherSetupSeed,
   weatherStateSeed,
@@ -45,12 +47,72 @@ afterEach(() => {
   document.documentElement.removeAttribute('style')
 })
 
+/** Each box on the page as [type, Slot, size], in the order of the document. */
+const boxes = (container: ParentNode) =>
+  [...container.querySelectorAll<HTMLElement>('.widget-box')].map((box) => [
+    box.dataset.widget,
+    box.dataset.slot,
+    box.dataset.size,
+  ])
+
+const SIZE = { largest: 'L', smallest: 'S', starting: 'M' } as const
+
 describe('the page stories', () => {
+  it.each([
+    ['everyWidgetOnPhoto', undefined, false],
+    ['everyWidgetOnDarkColour', '#1d3557', false],
+    ['everyWidgetOnLightColour', '#f2e8cf', false],
+    ['everyWidgetEditingOnLightColour', '#f2e8cf', true],
+    ['everyWidgetAtTheLimit', undefined, false],
+  ] as const)(
+    'seed the %s page with every Widget and Weather reading without requests',
+    async (name, colour, editing) => {
+      const seed = (PAGE_SEEDS as Record<string, PageSeed>)[name]
+      expect(seed).toBeDefined()
+      await seedPage(seed)
+      const { container } = render(<App />)
+      if (editing) fireEvent.click(await screen.findByRole('button', { name: 'Edit' }))
+
+      const expectedCount = name === 'everyWidgetAtTheLimit' ? 8 : 6
+      await waitFor(() =>
+        expect(container.querySelectorAll('.widget-box')).toHaveLength(expectedCount),
+      )
+      expect(
+        [...container.querySelectorAll<HTMLElement>('.widget-box')].map(
+          (box) => box.dataset.widget,
+        ),
+      ).toEqual(
+        expect.arrayContaining([
+          'clock',
+          'date',
+          'analog-clock',
+          'bookmarks',
+          'weather',
+          'quick-dial',
+        ]),
+      )
+      expect((await screen.findByRole('region', { name: 'Weather' })).textContent).toContain('13°')
+      if (colour)
+        expect(container.querySelector('.background')?.getAttribute('style')).toContain(colour)
+      expect(container.querySelector('.slots--editing') !== null).toBe(editing)
+      expect(fetchSpy).not.toHaveBeenCalled()
+    },
+  )
+
+  it('seeds the current manifest cache shape so the page does not revalidate', async () => {
+    await seedPage()
+
+    expect((await manifestCache.getValue())?.shape).toBe(MANIFEST_CACHE_SHAPE)
+    expect(fetchSpy).not.toHaveBeenCalled()
+  })
+
   it('give a new install the welcome over the photo', async () => {
     await seedPage(PAGE_SEEDS.newInstall)
     render(<App />)
 
-    expect(await screen.findByRole('dialog', { name: 'Welcome to Lander' })).toBeTruthy()
+    expect(
+      await screen.findByRole('dialog', { name: `${COPY['welcome.heading-prefix']}Lander` }),
+    ).toBeTruthy()
     await expectFirstStoryPhoto()
     expect(fetchSpy).not.toHaveBeenCalled()
   })
@@ -78,26 +140,50 @@ describe('the page stories', () => {
     expect(screen.queryByRole('note')).toBeNull()
     expect(fetchSpy).not.toHaveBeenCalled()
   })
+
+  it.each([
+    ['dark', PAGE_SEEDS.colourDark, '#1d3557', 'light'],
+    ['mid', PAGE_SEEDS.colourMid, '#a8dadc', 'dark'],
+    ['light', PAGE_SEEDS.colourLight, '#f2e8cf', 'dark'],
+  ] as const)(
+    'draw the %s colour story from storage in Edit mode without requests',
+    async (_name, seed, colour, ink) => {
+      await seedPage(seed)
+      const { container } = render(<App />)
+      fireEvent.click(await screen.findByRole('button', { name: 'Edit' }))
+      await waitFor(() => expect(container.querySelector('.background')).not.toBeNull())
+
+      expect(container.querySelector('.background')?.getAttribute('style')).toContain(colour)
+      expect(container.querySelector('.slots--editing')).not.toBeNull()
+      expect(container.querySelector('time')).not.toBeNull()
+      expect(container.querySelector('[data-widget="weather"]')).not.toBeNull()
+      expect(container.querySelector('.app')?.getAttribute('data-ink')).toBe(ink)
+      expect(fetchSpy).not.toHaveBeenCalled()
+    },
+  )
+
+  it('keeps the Settings panel dark in the colour story', async () => {
+    await seedPage(PAGE_SEEDS.colourWithSettingsOpen)
+    render(<App />)
+    fireEvent.click(await screen.findByRole('button', { name: 'Settings' }))
+
+    expect(await screen.findByRole('dialog', { name: 'Settings' })).toBeTruthy()
+    expect(fetchSpy).not.toHaveBeenCalled()
+  })
 })
 
 describe('the tour stories’ seeds', () => {
-  /** Each Widget on the page as [type, column, row], the test DOM drawing them at once. */
-  const widgets = (container: ParentNode) =>
-    [...container.querySelectorAll<HTMLElement>('.widget-box')].map((box) => [
-      box.dataset.widget,
-      box.style.gridColumn,
-      box.style.gridRow,
-    ])
-
   it('give a new install the Clock and a Weather for Victoria, and no setup button', async () => {
     await seedPage(PAGE_SEEDS.tourClockAndWeather)
     const { container } = render(<App />)
 
-    expect(await screen.findByRole('dialog', { name: 'Welcome to Lander' })).toBeTruthy()
+    expect(
+      await screen.findByRole('dialog', { name: `${COPY['welcome.heading-prefix']}Lander` }),
+    ).toBeTruthy()
     expect((await screen.findByRole('region', { name: 'Weather' })).textContent).toContain('13°')
-    expect(widgets(container)).toEqual([
-      ['weather', '11 / span 2', '1 / span 2'],
-      ['clock', '5 / span 4', '4 / span 2'],
+    expect(boxes(container)).toEqual([
+      ['weather', 'top-right', 'M'],
+      ['clock', 'middle-centre', 'M'],
     ])
     expect(fetchSpy).not.toHaveBeenCalled()
   })
@@ -106,75 +192,71 @@ describe('the tour stories’ seeds', () => {
     await seedPage(PAGE_SEEDS.tourWeatherWaiting)
     const { container } = render(<App />)
 
-    expect(await screen.findByRole('dialog', { name: 'Welcome to Lander' })).toBeTruthy()
+    expect(
+      await screen.findByRole('dialog', { name: `${COPY['welcome.heading-prefix']}Lander` }),
+    ).toBeTruthy()
     await waitFor(() =>
       expect(container.querySelector('[data-callout-target="setup"]')).not.toBeNull(),
     )
-    expect(widgets(container)).toEqual([['weather', '11 / span 2', '1 / span 2']])
+    expect(boxes(container)).toEqual([['weather', 'top-right', 'M']])
     expect(fetchSpy).not.toHaveBeenCalled()
   })
 
-  it('give a new install an empty Grid when the Clock and the Weather are off', async () => {
-    await seedPage(PAGE_SEEDS.tourEmptyGrid)
+  it('give a new install an empty page when the Clock and the Weather are off', async () => {
+    await seedPage(PAGE_SEEDS.tourEmptyPage)
     const { container } = render(<App />)
 
-    expect(await screen.findByRole('dialog', { name: 'Welcome to Lander' })).toBeTruthy()
-    await waitFor(() => expect(container.querySelector('.grid')).not.toBeNull())
-    expect(widgets(container)).toEqual([])
+    expect(
+      await screen.findByRole('dialog', { name: `${COPY['welcome.heading-prefix']}Lander` }),
+    ).toBeTruthy()
+    await waitFor(() => expect(container.querySelector('.slots')).not.toBeNull())
+    expect(boxes(container)).toEqual([])
   })
 })
 
-/** Each box on the page as [type, column, row]: where CSS grid is told to put it. */
-const boxes = (container: ParentNode) =>
-  [...container.querySelectorAll<HTMLElement>('.widget-box')].map((box) => [
-    box.dataset.widget,
-    box.style.gridColumn,
-    box.style.gridRow,
-  ])
-
-describe('the Grid stories', () => {
+describe('the Slots stories', () => {
   it('give a new install the Clock in the middle, and nothing else', async () => {
-    await seedPage(PAGE_SEEDS.gridNewInstall)
+    await seedPage(PAGE_SEEDS.slotsNewInstall)
     const { container } = render(<App />)
 
-    await waitFor(() => expect(container.querySelector('.grid')).not.toBeNull())
-    expect(boxes(container)).toEqual([['clock', '5 / span 4', '4 / span 2']])
+    await waitFor(() => expect(container.querySelector('.slots')).not.toBeNull())
+    expect(boxes(container)).toEqual([['clock', 'middle-centre', 'M']])
     expect(screen.queryByRole('dialog')).toBeNull()
     expect(fetchSpy).not.toHaveBeenCalled()
   })
 
   it('give an updated user the Weather in the top right corner and the Clock where it was', async () => {
-    await seedPage(PAGE_SEEDS.gridUpdatedClockAndWeather)
+    await seedPage(PAGE_SEEDS.slotsUpdatedClockAndWeather)
     const { container } = render(<App />)
 
     const weather = await screen.findByRole('region', { name: 'Weather' })
     expect(weather.textContent).toContain('13°')
     expect(boxes(container)).toEqual([
-      ['weather', '11 / span 2', '1 / span 2'],
-      ['clock', '5 / span 4', '4 / span 2'],
+      ['weather', 'top-right', 'M'],
+      ['clock', 'middle-centre', 'M'],
     ])
     expect(fetchSpy).not.toHaveBeenCalled()
   })
 
-  it('give the Clock with seconds six columns, from column 4', async () => {
-    await seedPage(PAGE_SEEDS.gridClockWithSeconds)
+  it('give the Clock with seconds, in the middle', async () => {
+    await seedPage(PAGE_SEEDS.slotsClockWithSeconds)
     const { container } = render(<App />)
 
-    await waitFor(() => expect(container.querySelector('.grid')).not.toBeNull())
-    expect(boxes(container)).toEqual([['clock', '4 / span 6', '4 / span 2']])
+    await waitFor(() => expect(container.querySelector('.slots')).not.toBeNull())
+    expect(boxes(container)).toEqual([['clock', 'middle-centre', 'M']])
     expect(container.querySelector('.clock__time')?.textContent).toMatch(/^\d{1,2}:\d{2}:\d{2}$/)
   })
 
-  it('give an empty Grid when the Clock and the Weather are off', async () => {
-    await seedPage(PAGE_SEEDS.gridEmpty)
+  it('give an empty page when the Clock and the Weather are off', async () => {
+    await seedPage(PAGE_SEEDS.slotsEmpty)
     const { container } = render(<App />)
 
-    await waitFor(() => expect(container.querySelector('.grid')).not.toBeNull())
+    await waitFor(() => expect(container.querySelector('.slots')).not.toBeNull())
     expect(boxes(container)).toEqual([])
   })
 
   it('give eight Widgets from a stored Layout, each Weather with its reading', async () => {
-    await seedPage(PAGE_SEEDS.gridEightWidgets)
+    await seedPage(PAGE_SEEDS.slotsEightWidgets)
     const { container } = render(<App />)
 
     await waitFor(() => expect(screen.getAllByRole('region', { name: 'Weather' })).toHaveLength(4))
@@ -184,7 +266,7 @@ describe('the Grid stories', () => {
   })
 
   it('give nine Widgets from a stored Layout over the Widget limit, every one drawn', async () => {
-    await seedPage(PAGE_SEEDS.gridNineWidgets)
+    await seedPage(PAGE_SEEDS.slotsNineWidgets)
     const { container } = render(<App />)
 
     await waitFor(() => expect(screen.getAllByRole('region', { name: 'Weather' })).toHaveLength(5))
@@ -193,47 +275,53 @@ describe('the Grid stories', () => {
     expect(fetchSpy).not.toHaveBeenCalled()
   })
 
-  it('give the resize stories a Clock with room all round it, and the Weather in the corner', async () => {
-    await seedPage(PAGE_SEEDS.gridResizeRoom)
+  it('give the full column’s Widgets in their Slots, from the top down', async () => {
+    await seedPage(PAGE_SEEDS.slotsFullColumn)
     const { container } = render(<App />)
 
     await screen.findByRole('region', { name: 'Weather' })
     expect(boxes(container)).toEqual([
-      ['weather', '11 / span 2', '1 / span 2'],
-      ['clock', '3 / span 4', '3 / span 2'],
+      ['weather', 'top-centre', 'M'],
+      ['clock', 'middle-centre', 'M'],
+      ['clock', 'middle-centre', 'M'],
+      ['analog-clock', 'bottom-centre', 'M'],
     ])
     expect(fetchSpy).not.toHaveBeenCalled()
   })
 
-  it('give the resize stories a Clock and a Weather one column apart, in the same rows', async () => {
-    await seedPage(PAGE_SEEDS.gridResizeBeside)
+  it('give a Layout stored in cells the Slots its Widgets were in, and store nothing', async () => {
+    await seedPage(PAGE_SEEDS.slotsFromCells)
     const { container } = render(<App />)
 
     await screen.findByRole('region', { name: 'Weather' })
     expect(boxes(container)).toEqual([
-      ['clock', '3 / span 4', '4 / span 2'],
-      ['weather', '8 / span 2', '4 / span 2'],
+      ['weather', 'top-right', 'M'],
+      ['analog-clock', 'middle-left', 'M'],
+      ['clock', 'middle-centre', 'M'],
+      ['date', 'bottom-left', 'M'],
     ])
-    expect(fetchSpy).not.toHaveBeenCalled()
+    expect((await browser.storage.sync.get('layout')).layout).toEqual(
+      PAGE_SEEDS.slotsFromCells.rawLayout,
+    )
   })
 })
 
-describe('the Grid editing stories', () => {
+describe('the Slots editing stories', () => {
   /** What each story's play does: wait for the page, then press Edit. */
   const startEditing = async () => {
-    // The Edit button is there at once; the Grid waits for the stored settings and Layout.
-    await waitFor(() => expect(document.querySelector('.grid')).not.toBeNull())
+    // The Edit button is there at once; the Slots wait for the stored settings and Layout.
+    await waitFor(() => expect(document.querySelector('.slots')).not.toBeNull())
     fireEvent.click(await screen.findByRole('button', { name: 'Edit' }))
   }
 
-  it('give two Widgets, each in a frame with its name, under the dots', async () => {
-    await seedPage(PAGE_SEEDS.gridUpdatedClockAndWeather)
+  it('give two Widgets, each in a frame with its name', async () => {
+    await seedPage(PAGE_SEEDS.slotsUpdatedClockAndWeather)
     const { container } = render(<App />)
 
     await startEditing()
 
     expect(screen.getByRole('button', { name: 'Done' }).getAttribute('aria-pressed')).toBe('true')
-    expect(container.querySelector('.grid--editing .grid__dots')).not.toBeNull()
+    expect(container.querySelector('.slots--editing')).not.toBeNull()
     expect(
       (await screen.findAllByRole('group')).map((frame) => frame.getAttribute('aria-label')),
     ).toEqual(['Weather, Victoria', 'Clock'])
@@ -241,7 +329,7 @@ describe('the Grid editing stories', () => {
   })
 
   it('give two Weathers frames that say which place each is for', async () => {
-    await seedPage(PAGE_SEEDS.gridTwoWeathers)
+    await seedPage(PAGE_SEEDS.slotsTwoWeathers)
     render(<App />)
 
     await startEditing()
@@ -257,18 +345,18 @@ describe('the Grid editing stories', () => {
     expect(fetchSpy).not.toHaveBeenCalled()
   })
 
-  it('give the dots alone when there is no Widget', async () => {
-    await seedPage(PAGE_SEEDS.gridEmpty)
+  it('give no frame when there is no Widget', async () => {
+    await seedPage(PAGE_SEEDS.slotsEmpty)
     const { container } = render(<App />)
 
     await startEditing()
 
-    expect(container.querySelector('.grid--editing .grid__dots')).not.toBeNull()
+    expect(container.querySelector('.slots--editing')).not.toBeNull()
     expect(screen.queryByRole('group')).toBeNull()
   })
 
   it('can put focus on the first frame, which is a tab stop', async () => {
-    await seedPage(PAGE_SEEDS.gridUpdatedClockAndWeather)
+    await seedPage(PAGE_SEEDS.slotsUpdatedClockAndWeather)
     render(<App />)
     await startEditing()
 
@@ -291,8 +379,7 @@ describe('the Weather setup stories', () => {
 
       const button = await screen.findByRole('button', { name: 'Weather, Choose a place' })
       expect(button.textContent).toBe('WeatherChoose a place')
-      const { col, h, row, w } = weatherBoxRect(size)
-      expect(boxes(container)).toEqual([['weather', `${col} / span ${w}`, `${row} / span ${h}`]])
+      expect(boxes(container)).toEqual([['weather', 'top-right', SIZE[size]]])
       expect(container.querySelector('.widget-box')?.children).toHaveLength(1)
       expect(screen.queryByRole('dialog')).toBeNull()
       expect(fetchSpy).not.toHaveBeenCalled()
@@ -336,8 +423,7 @@ describe('the Weather setup stories for the browser’s permissions', () => {
         name: 'Weather, Allow sending your place',
       })
       expect(button.textContent).toBe('WeatherAllow sending your place')
-      const { col, h, row, w } = weatherBoxRect(size)
-      expect(boxes(container)).toEqual([['weather', `${col} / span ${w}`, `${row} / span ${h}`]])
+      expect(boxes(container)).toEqual([['weather', 'top-right', SIZE[size]]])
       expect(stories(container)).toHaveLength(1)
       expect(contains).toHaveBeenCalled()
       expect(request).not.toHaveBeenCalled()
@@ -354,8 +440,7 @@ describe('the Weather setup stories for the browser’s permissions', () => {
 
       const button = await screen.findByRole('button', { name: 'Weather, Allow location' })
       expect(button.textContent).toBe('WeatherAllow location')
-      const { col, h, row, w } = weatherBoxRect(size)
-      expect(boxes(container)).toEqual([['weather', `${col} / span ${w}`, `${row} / span ${h}`]])
+      expect(boxes(container)).toEqual([['weather', 'top-right', SIZE[size]]])
       expect(stories(container)).toHaveLength(1)
       expect(here.getCurrentPosition).not.toHaveBeenCalled()
       expect(fetchSpy).not.toHaveBeenCalled()
@@ -368,18 +453,6 @@ describe('the Weather state stories', () => {
   const SIZES: WeatherBoxSize[] = ['smallest', 'starting', 'largest']
   const panel = () => document.querySelector('.widget-state')
 
-  it('put the Weather in the top right corner at each of its sizes, the largest bigger than the smallest', () => {
-    const smallest = weatherBoxRect('smallest')
-    const starting = weatherBoxRect('starting')
-    const largest = weatherBoxRect('largest')
-    for (const rect of [smallest, starting, largest]) {
-      expect(rect.row).toBe(1)
-      expect(rect.col + rect.w).toBe(13)
-    }
-    expect(starting.w).toBeGreaterThanOrEqual(smallest.w)
-    expect(largest.w * largest.h).toBeGreaterThan(smallest.w * smallest.h)
-  })
-
   it.each(SIZES)(
     'give a Weather that is switched off the off panel at %s, asking nothing',
     async (size) => {
@@ -388,8 +461,7 @@ describe('the Weather state stories', () => {
 
       await waitFor(() => expect(panel()?.getAttribute('data-state')).toBe('off'))
       expect(panel()?.textContent).toBe('WeatherSwitched off for now')
-      const { col, h, row, w } = weatherBoxRect(size)
-      expect(boxes(container)).toEqual([['weather', `${col} / span ${w}`, `${row} / span ${h}`]])
+      expect(boxes(container)).toEqual([['weather', 'top-right', SIZE[size]]])
       expect(fetchSpy).not.toHaveBeenCalled()
     },
   )
@@ -403,8 +475,7 @@ describe('the Weather state stories', () => {
 
       await waitFor(() => expect(panel()?.getAttribute('data-state')).toBe('failed'))
       expect(panel()?.textContent).toBe("WeatherCan't reach the forecast")
-      const { col, h, row, w } = weatherBoxRect(size)
-      expect(boxes(container)).toEqual([['weather', `${col} / span ${w}`, `${row} / span ${h}`]])
+      expect(boxes(container)).toEqual([['weather', 'top-right', SIZE[size]]])
     },
   )
 
@@ -421,8 +492,7 @@ describe('the Weather state stories', () => {
         expect(panel()).toBeNull()
         await waitFor(() => expect(panel()?.getAttribute('data-state')).toBe('loading'))
         expect(panel()?.textContent).toBe('WeatherLoading')
-        const { col, h, row, w } = weatherBoxRect(size)
-        expect(boxes(container)).toEqual([['weather', `${col} / span ${w}`, `${row} / span ${h}`]])
+        expect(boxes(container)).toEqual([['weather', 'top-right', SIZE[size]]])
       } finally {
         // Let the request end, so it is not left under way for the next test of this place.
         release({ ok: false })

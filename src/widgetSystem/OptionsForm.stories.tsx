@@ -1,7 +1,7 @@
 import type { Meta, StoryObj } from '@storybook/preact-vite'
 import { fn } from 'storybook/test'
 
-import { deriveLayout } from '@/layout/derive'
+import { deriveLayout } from '@/layout/slots'
 import type { Settings } from '@/settings/schema'
 import { settingsItem } from '@/settings/storage'
 import { useStorageItem } from '@/settings/useStorageItem'
@@ -41,7 +41,6 @@ const SETTINGS: Settings = {
 
 /** The weather with no place chosen yet: what a Weather that was just added looks like. */
 const NO_PLACE: Settings = { ...SETTINGS, weather: { ...SETTINGS.weather, place: null } }
-
 /** Puts these settings in the (fake) browser storage before the story is drawn. */
 const stored = (settings: Settings) => async () => {
   await settingsItem.setValue(settings)

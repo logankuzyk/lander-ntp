@@ -5,8 +5,9 @@ import { createApp } from '../server/src/app.js'
 import type { ServerConfig } from '../server/src/config.js'
 import type { ObjectStore } from '../server/src/objectStore.js'
 import { exampleLayout } from '../src/layout/fixtures.js'
-import type { StoredLayout } from '../src/layout/types.js'
+import type { StoredLayout } from '../src/layout/slots/types.js'
 import { planFirstSignIn } from '../src/sync/planning.js'
+import { SYNC_LAYOUT } from '../src/sync/shapes/fixtures.js'
 
 type SyncItem = { v: number; value: unknown }
 
@@ -141,8 +142,8 @@ describe('two devices against the server app', () => {
     await first.signIn(email)
     await second.signIn(email)
 
-    const storedLayoutValue = layoutValue()
-    const saved = { layout: { v: 1, value: storedLayoutValue } }
+    const storedLayoutValue = SYNC_LAYOUT
+    const saved = { layout: { v: 2, value: storedLayoutValue } }
     first.browserStorage.set('layout', saved.layout)
     expect((await first.put('layout', storedLayoutValue)).status).toBe(200)
     const snapshot = (await (await second.get('/v1/sync')).json()) as {
@@ -154,7 +155,7 @@ describe('two devices against the server app', () => {
 
     expect(second.browserStorage.get('layout')).toEqual(saved.layout)
     expect(first.browserStorage).not.toBe(second.browserStorage)
-    expect(snapshot.items.layout).toEqual({ v: 1, value: storedLayoutValue })
+    expect(snapshot.items.layout).toEqual({ v: 2, value: storedLayoutValue })
 
     const unchanged = await second.put('layout', storedLayoutValue)
     expect(await unchanged.json()).toEqual({ changed: false, rev: 1 })
@@ -164,20 +165,20 @@ describe('two devices against the server app', () => {
     const latest = (await (await first.get('/v1/sync')).json()) as {
       items: Record<string, SyncItem>
     }
-    expect(latest.items.layout).toEqual({ v: 1, value: later })
+    expect(latest.items.layout).toEqual({ v: 2, value: later })
   })
 
   it.each([
     { local: {}, remote: {}, result: 'nothing', when: 'neither side is arranged' },
     {
-      local: { layout: { v: 1, value: layoutValue() } },
+      local: { layout: layoutValue() },
       remote: {},
       result: 'upload',
       when: 'only this browser has a Layout',
     },
     {
       local: {},
-      remote: { layout: { v: 1, value: layoutValue() } },
+      remote: { layout: layoutValue() },
       result: 'download',
       when: 'only the account has a Layout',
     },
@@ -230,16 +231,16 @@ describe('two devices against the server app', () => {
     await second.signIn('person@example.com')
     const clockLayout = layoutValue()
     const weatherLayout = layoutValue('weather')
-    first.browserStorage.set('layout', { v: 1, value: clockLayout })
-    second.browserStorage.set('layout', { v: 1, value: weatherLayout })
+    first.browserStorage.set('layout', { v: 2, value: clockLayout })
+    second.browserStorage.set('layout', { v: 2, value: weatherLayout })
 
     expect(
       (await request(app, '/v1/account', first.account?.token, { method: 'DELETE' })).status,
     ).toBe(204)
     expect((await first.get('/v1/sync')).status).toBe(401)
     expect((await second.get('/v1/sync')).status).toBe(401)
-    expect(first.browserStorage.get('layout')).toEqual({ v: 1, value: clockLayout })
-    expect(second.browserStorage.get('layout')).toEqual({ v: 1, value: weatherLayout })
+    expect(first.browserStorage.get('layout')).toEqual({ v: 2, value: clockLayout })
+    expect(second.browserStorage.get('layout')).toEqual({ v: 2, value: weatherLayout })
   })
 
   it('keeps a device local page while the server is down and resumes sync when it returns', async () => {
@@ -247,7 +248,7 @@ describe('two devices against the server app', () => {
     let serverIsUp = true
     const device = makeDevice(app, mail, 'returning', () => serverIsUp)
     await device.signIn('person@example.com')
-    const layout = { v: 1, value: layoutValue() }
+    const layout = { v: 2, value: layoutValue() }
     device.browserStorage.set('layout', layout)
 
     serverIsUp = false
@@ -259,7 +260,7 @@ describe('two devices against the server app', () => {
     const snapshot = (await (await device.get('/v1/sync')).json()) as {
       items: Record<string, SyncItem>
     }
-    expect(snapshot.items.layout).toEqual({ v: 1, value: layout.value })
+    expect(snapshot.items.layout).toEqual({ v: 2, value: layout.value })
   })
 
   it('refuses oversized and lower-version Layout writes and admits the reviewer sign-in', async () => {
@@ -268,9 +269,8 @@ describe('two devices against the server app', () => {
     await device.signIn('reviewer@example.com')
 
     expect((await device.put('layout', layoutValue())).status).toBe(200)
-    const newerLayout = { ...layoutValue(), v: 2 as const }
-    expect((await device.put('layout', newerLayout)).status).toBe(200)
-    expect((await device.put('layout', layoutValue())).status).toBe(409)
+    const newerLayout = layoutValue()
+    expect((await device.put('layout', { v: 1, widgets: [] })).status).toBe(409)
     let payloadLength = 0
     let boundaryValue = { ...newerLayout, padding: 'x'.repeat(payloadLength) }
     while (new TextEncoder().encode(`layout${JSON.stringify(boundaryValue)}`).length < 8192) {
@@ -283,6 +283,9 @@ describe('two devices against the server app', () => {
       (await device.put('layout', { ...newerLayout, padding: 'x'.repeat(payloadLength + 1) }))
         .status,
     ).toBe(413)
+    const futureLayout = { ...layoutValue(), v: 3 }
+    expect((await device.put('layout', futureLayout)).status).toBe(200)
+    expect((await device.put('layout', layoutValue())).status).toBe(409)
     expect((await device.get('/v1/me')).status).toBe(200)
   })
 })
@@ -297,9 +300,11 @@ function settingsValue() {
     weather: {
       enabled: false,
       fields: [
-        { id: 'temperature', shown: true },
+        { id: 'location', shown: false },
         { id: 'condition', shown: true },
-        { id: 'wind', shown: true },
+        { id: 'feelsLike', shown: false },
+        { id: 'highLow', shown: true },
+        { id: 'sun', shown: false },
       ],
       followDevice: false,
       place: null,

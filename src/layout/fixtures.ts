@@ -1,11 +1,11 @@
-import type { KnownWidget, Layout, LayoutWidget, PlacedWidget, StoredLayout } from './types'
+import type { KnownWidget, Layout, LayoutWidget, PlacedWidget, StoredLayout } from './slots'
 
 /**
  * The example in LR-15: an updated user who had the Clock on and Weather on for Victoria, as
  * stored. It is 480 of the 8,192 bytes one synced item may hold.
  */
 export const EXAMPLE_LAYOUT_JSON =
-  '{"v":1,"widgets":[{"id":"k3f9x2ma","type":"clock","col":5,"row":4,"w":4,"h":2,"options":{"showDate":false,"showSeconds":false}},{"id":"p8d1q7zt","type":"weather","col":11,"row":1,"w":2,"h":1,"options":{"fields":[{"id":"highLow","shown":true},{"id":"location","shown":false},{"id":"sun","shown":false},{"id":"condition","shown":false},{"id":"feelsLike","shown":false}],"followDevice":false,"place":{"latitude":48.43,"longitude":-123.37,"name":"Victoria"},"unit":"celsius"}}]}'
+  '{"v":2,"widgets":[{"id":"k3f9x2ma","type":"clock","options":{"showDate":false,"showSeconds":false},"slot":"middle-centre"},{"id":"p8d1q7zt","type":"weather","options":{"fields":[{"id":"highLow","shown":true},{"id":"location","shown":false},{"id":"sun","shown":false},{"id":"condition","shown":false},{"id":"feelsLike","shown":false}],"followDevice":false,"place":{"latitude":48.43,"longitude":-123.37,"name":"Victoria"},"unit":"celsius"},"slot":"top-right"}]}'
 
 export const exampleLayout = (): StoredLayout => JSON.parse(EXAMPLE_LAYOUT_JSON) as StoredLayout
 

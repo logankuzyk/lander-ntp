@@ -3,6 +3,7 @@ import type { ComponentChildren } from 'preact'
 import { fn } from 'storybook/test'
 
 import { App } from '@/entrypoints/newtab/App'
+import { COPY } from '@/onboarding/copy'
 import type { CalloutTarget } from '@/onboarding/target'
 import { PAGE_SEEDS, seedPage } from '@/test/seed'
 
@@ -12,10 +13,10 @@ import { Callout } from './Callout'
 // no request made) and the callout is drawn beside it: nothing in `NEWS` points at the page yet,
 // so the story brings its own, with words that say what the story shows and are not the words
 // the tour and the news will use. They fill the window; the toolbar's Viewport menu has the two
-// windows the Grid is judged at (1440 by 900, 1366 by 768) and a phone's, 390 by 800.
+// windows the page is judged at (1440 by 900, 1366 by 768) and a phone's, 390 by 800.
 const meta = {
   component: App,
-  title: 'Callout',
+  title: 'Onboarding copy/Callout',
 } satisfies Meta<typeof App>
 export default meta
 
@@ -48,7 +49,7 @@ function BesidePage({ body, children, target, title }: BesidePageProps) {
       <App />
       {children}
       <Callout
-        action={{ label: 'Got it', onClick: fn() }}
+        action={{ label: COPY['news.got-it'], onClick: fn() }}
         body={body}
         onDismiss={fn()}
         target={target}
@@ -64,7 +65,7 @@ function BesidePage({ body, children, target, title }: BesidePageProps) {
  */
 export const BesideEdit: Story = {
   beforeEach: async () => {
-    await seedPage(PAGE_SEEDS.gridUpdatedClockAndWeather)
+    await seedPage(PAGE_SEEDS.slotsUpdatedClockAndWeather)
     return sendNothing()
   },
   render: () => (
@@ -83,7 +84,7 @@ export const BesideEdit: Story = {
  */
 export const BesideWidget: Story = {
   beforeEach: async () => {
-    await seedPage(PAGE_SEEDS.gridUpdatedClockAndWeather)
+    await seedPage(PAGE_SEEDS.slotsUpdatedClockAndWeather)
     return sendNothing()
   },
   render: () => (
@@ -103,7 +104,7 @@ export const BesideWidget: Story = {
  */
 export const BesideAddItem: Story = {
   beforeEach: async () => {
-    await seedPage(PAGE_SEEDS.gridUpdatedClockAndWeather)
+    await seedPage(PAGE_SEEDS.slotsUpdatedClockAndWeather)
     return sendNothing()
   },
   render: () => (

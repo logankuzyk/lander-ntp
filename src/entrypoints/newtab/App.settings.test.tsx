@@ -8,10 +8,9 @@ import { asV023 } from '@/test/compat/compat'
 
 import { App } from './App'
 
-// The Clock and the Weather are set up on their widgets now. The settings panel keeps the photo
-// and the font, and points to Edit for the rest; it must write nothing of theirs, because
-// devices still on v0.2.3 read `clock.enabled`, `showDate`, `showSeconds` and `weather` from the
-// same synced settings.
+// The settings list the Widgets of the Layout, and a change to one is the Layout's. Nothing of the
+// Clock's or the Weather's may be written to the settings, because devices still on v0.2.3 read
+// `clock.enabled`, `showDate`, `showSeconds` and `weather` from the same synced settings.
 
 /** A Clock that is off and a Weather that is set up, which no write here may touch. */
 const SETTINGS: Settings = {
@@ -39,7 +38,7 @@ afterEach(() => {
 async function openSettings(settings: Settings = SETTINGS) {
   await settingsItem.setValue(settings)
   const view = render(<App />)
-  await waitFor(() => expect(view.container.querySelector('.grid')).not.toBeNull())
+  await waitFor(() => expect(view.container.querySelector('.slots')).not.toBeNull())
   fireEvent.click(screen.getByRole('button', { name: 'Settings' }))
   return within(await screen.findByRole('dialog', { name: 'Settings' }))
 }
@@ -47,45 +46,18 @@ async function openSettings(settings: Settings = SETTINGS) {
 const synced = () => fakeBrowser.storage.sync.get(null)
 
 describe('App, with the settings panel open', () => {
-  it('has Photos, Account and General sections, whatever the Clock and the Weather are set to', async () => {
+  it('has Background, Widgets, General and Permissions sections, whatever the Clock and Weather are set to', async () => {
     const panel = await openSettings()
 
     expect(panel.getAllByRole('tab').map((tab) => tab.textContent)).toEqual([
-      'Photos',
-      'Account',
+      'Background',
+      'Widgets',
       'General',
+      'Permissions',
+      'Account',
     ])
     expect(panel.queryByLabelText('Show weather')).toBeNull()
     expect(panel.queryByLabelText('Show clock')).toBeNull()
-  })
-
-  it('points to Edit in General, and the Edit button closes the panel and enters edit mode', async () => {
-    const panel = await openSettings()
-    fireEvent.click(panel.getByRole('tab', { name: 'General' }))
-    expect(panel.getByText('Clock and Weather options are on the widgets now.')).toBeTruthy()
-    // The Bottom bar's button, which the panel's shares its name with.
-    const toggle = document.querySelector<HTMLElement>('[data-edit-toggle]')
-    expect(toggle?.getAttribute('aria-pressed')).toBe('false')
-
-    fireEvent.click(panel.getByRole('button', { name: 'Edit' }))
-
-    await waitFor(() => expect(screen.queryByRole('dialog', { name: 'Settings' })).toBeNull())
-    const done = screen.getByRole('button', { name: 'Done' })
-    expect(done.getAttribute('aria-pressed')).toBe('true')
-    // Focus is on the button that now reads Done, not dropped on the page.
-    expect(document.activeElement).toBe(done)
-    expect(screen.getByText('Editing widgets. Tab moves between widgets.')).toBeTruthy()
-  })
-
-  it('writes nothing when the Edit button is used', async () => {
-    const panel = await openSettings()
-    const before = await synced()
-    fireEvent.click(panel.getByRole('tab', { name: 'General' }))
-
-    fireEvent.click(panel.getByRole('button', { name: 'Edit' }))
-    await waitFor(() => expect(screen.queryByRole('dialog', { name: 'Settings' })).toBeNull())
-
-    expect(await synced()).toEqual(before)
   })
 
   it.each([
@@ -126,11 +98,73 @@ describe('App, with the settings panel open', () => {
       // Byte for byte, in key order: v0.2.3 devices still read these blocks.
       expect(JSON.stringify(clock)).toBe(JSON.stringify(SETTINGS.clock))
       expect(JSON.stringify(weather)).toBe(JSON.stringify(SETTINGS.weather))
-      // And nothing of the Layout: the panel has no part in it.
+      // And nothing of the Layout: these settings have no part in it.
       expect(stored).not.toHaveProperty('layout')
       expect((await asV023(stored)).fellBack).toBe(false)
     },
   )
+
+  it('changes the Widget on the page from the list, writing sync:layout and nothing else', async () => {
+    const panel = await openSettings({
+      ...SETTINGS,
+      clock: { enabled: true, hour12: false, showDate: false, showSeconds: false },
+    })
+    fireEvent.click(panel.getByRole('tab', { name: 'Widgets' }))
+    fireEvent.click(panel.getByRole('button', { name: /^Clock/ }))
+    const set = vi.spyOn(fakeBrowser.storage.sync, 'set')
+    expect(document.querySelector('.clock__date')).toBeNull()
+
+    fireEvent.click(panel.getByRole('switch', { name: 'Show date' }))
+
+    await waitFor(() => expect(document.querySelector('.clock__date')).not.toBeNull())
+    await waitFor(() => expect(set).toHaveBeenCalledOnce())
+    expect(Object.keys(set.mock.calls[0]![0] as object)).toEqual(['layout'])
+    expect(panel.getByRole('button', { name: /^Clock.*With the date/ })).toBeTruthy()
+    set.mockRestore()
+  })
+
+  describe('taking a Widget off the page from the list', () => {
+    const openList = async () => {
+      const panel = await openSettings({
+        ...SETTINGS,
+        clock: { enabled: true, hour12: false, showDate: false, showSeconds: false },
+      })
+      fireEvent.click(panel.getByRole('tab', { name: 'Widgets' }))
+      return panel
+    }
+    const onPage = () =>
+      [...document.querySelectorAll<HTMLElement>('.widget-box')].map(
+        ({ dataset }) => dataset.widget,
+      )
+
+    it('goes on to the next row, and Undo brings it back to its own, with the settings open', async () => {
+      const panel = await openList()
+      expect(onPage()).toEqual(['weather', 'clock'])
+      fireEvent.click(panel.getByRole('button', { name: /^Weather/ }))
+      fireEvent.click(panel.getByRole('button', { name: 'Remove' }))
+
+      await waitFor(() => expect(onPage()).toEqual(['clock']))
+      expect(document.activeElement).toBe(panel.getByRole('button', { name: /^Clock/ }))
+      const undo = screen.getByRole('button', { name: 'Undo' })
+      fireEvent.pointerDown(undo)
+      undo.focus()
+      fireEvent.click(undo)
+
+      await waitFor(() => expect(onPage()).toEqual(['weather', 'clock']))
+      expect(screen.getByRole('dialog', { name: 'Settings' })).toBeTruthy()
+      await waitFor(() =>
+        expect(document.activeElement).toBe(panel.getByRole('button', { name: /^Weather/ })),
+      )
+    })
+
+    it('goes to Add after the last one', async () => {
+      const panel = await openList()
+      fireEvent.click(panel.getByRole('button', { name: /^Clock/ }))
+      fireEvent.click(panel.getByRole('button', { name: 'Remove' }))
+      await waitFor(() => expect(onPage()).toEqual(['weather']))
+      expect(document.activeElement).toBe(panel.getByRole('button', { name: 'Add a widget' }))
+    })
+  })
 
   it('saves once for one change', async () => {
     const panel = await openSettings()

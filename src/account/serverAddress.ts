@@ -1,4 +1,4 @@
-export const PRODUCTION_SERVER_URL = 'https://api.lander-ntp.com'
+export const PRODUCTION_SERVER_URL = 'https://lander.logankuzyk.com'
 
 export type ServerMode = 'development' | 'production'
 
@@ -18,10 +18,4 @@ export const accountServerUrl = (
   }
 
   return serverUrl
-}
-
-/** The extension needs host access to the origin that serves account requests. */
-export const accountHostPermission = (serverUrl: string): string => {
-  const url = new URL(serverUrl)
-  return `${url.origin}/*`
 }

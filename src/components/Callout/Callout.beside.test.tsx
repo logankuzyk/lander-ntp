@@ -2,7 +2,8 @@ import { act, fireEvent, render, screen, waitFor, within } from '@testing-librar
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
 import { EditModeProvider, useEditMode } from '@/components/EditMode/useEditMode'
-import type { Layout } from '@/layout/types'
+import type { Layout } from '@/layout/slots'
+import { COPY } from '@/onboarding/copy'
 import { placeBeside } from '@/onboarding/placeBeside'
 import type { CalloutTarget } from '@/onboarding/target'
 
@@ -73,11 +74,11 @@ class FakeResizeObserver {
 }
 
 // Two Layouts: all the callout asks is whether it is the same one as before.
-const LAYOUT_A: Layout = { extra: {}, widgets: [] }
-const LAYOUT_B: Layout = { extra: {}, widgets: [] }
+const LAYOUT_A: Layout = { extra: {}, readOnly: false, widgets: [] }
+const LAYOUT_B: Layout = { extra: {}, readOnly: false, widgets: [] }
 
 const props = {
-  action: { label: 'Next', onClick: vi.fn() },
+  action: { label: COPY['tour.next'], onClick: vi.fn() },
   body: 'Press this to change the page.',
   onDismiss: vi.fn(),
   title: 'Edit',
@@ -140,8 +141,8 @@ describe('a callout beside its target', () => {
     draw('edit')
 
     expect(placed().textContent).toContain('Press this to change the page.')
-    fireEvent.click(screen.getByRole('button', { name: 'Next' }))
-    fireEvent.click(screen.getByRole('button', { name: 'Dismiss' }))
+    fireEvent.click(screen.getByRole('button', { name: COPY['tour.next'] }))
+    fireEvent.click(screen.getByRole('button', { name: COPY['callout.dismiss'] }))
   })
 
   describe('when its target is not there', () => {
@@ -151,7 +152,7 @@ describe('a callout beside its target', () => {
       draw('edit')
 
       expect(note()).toBeNull()
-      expect(screen.queryByRole('button', { name: 'Dismiss' })).toBeNull()
+      expect(screen.queryByRole('button', { name: COPY['callout.dismiss'] })).toBeNull()
       expect(counted).not.toHaveBeenCalled()
     })
 
@@ -199,6 +200,20 @@ describe('a callout beside its target', () => {
       })
 
       expect(note()).toBeNull()
+    })
+
+    it('goes with the target when the page it is on scrolls', () => {
+      const target = addTarget('widget:clock', [600, 200, 800, 400])
+      draw('widget:clock')
+      const before = Number.parseFloat(note()!.style.top)
+
+      drawAt(target, [600, 160, 800, 360])
+      act(() => {
+        // What scrolls is something in the page, and a scroll is not heard above it.
+        document.body.dispatchEvent(new Event('scroll'))
+      })
+
+      expect(Number.parseFloat(note()!.style.top)).toBe(before - 40)
     })
 
     it('goes when the target is made invisible but still takes room', () => {
@@ -270,7 +285,7 @@ describe('a callout beside its target', () => {
       const { unmount } = draw('widget:clock')
       expect(disconnected.length).toBeGreaterThan(0)
 
-      unmount()
+      act(() => unmount())
 
       // Each resize listener it added, it took away; every observer is let go.
       const resizes = added.filter(([type]) => type === 'resize')
@@ -659,7 +674,7 @@ describe('a callout beside its target', () => {
         within(placed())
           .getAllByRole('button')
           .map((button) => button.getAttribute('aria-label') ?? button.textContent),
-      ).toEqual(['Dismiss', 'Next'])
+      ).toEqual([COPY['callout.dismiss'], COPY['tour.next']])
       expect(placed().querySelector('[tabindex]')).toBeNull()
     })
 
@@ -682,5 +697,41 @@ describe('a callout with no target', () => {
     expect(placed().classList.contains('callout--beside')).toBe(false)
     expect(placed().style.left).toBe('')
     expect(counted).not.toHaveBeenCalled()
+  })
+
+  it('calls onEscape, preventing default and stopping propagation, only for Escape', () => {
+    const onEscape = vi.fn()
+    const parentKeyDown = vi.fn()
+    const { container } = render(<Callout {...props} class="callout--tour" onEscape={onEscape} />)
+    container.addEventListener('keydown', parentKeyDown)
+
+    const action = screen.getByRole('button', { name: COPY['tour.next'] })
+    const dismiss = screen.getByRole('button', { name: COPY['callout.dismiss'] })
+
+    const other = new KeyboardEvent('keydown', { bubbles: true, cancelable: true, key: 'a' })
+    fireEvent(action, other)
+    expect(onEscape).not.toHaveBeenCalled()
+    expect(other.defaultPrevented).toBe(false)
+    expect(parentKeyDown).toHaveBeenCalledTimes(1)
+
+    const actionEsc = new KeyboardEvent('keydown', {
+      bubbles: true,
+      cancelable: true,
+      key: 'Escape',
+    })
+    fireEvent(action, actionEsc)
+    expect(onEscape).toHaveBeenCalledTimes(1)
+    expect(actionEsc.defaultPrevented).toBe(true)
+    expect(parentKeyDown).toHaveBeenCalledTimes(1)
+
+    const dismissEsc = new KeyboardEvent('keydown', {
+      bubbles: true,
+      cancelable: true,
+      key: 'Escape',
+    })
+    fireEvent(dismiss, dismissEsc)
+    expect(onEscape).toHaveBeenCalledTimes(2)
+    expect(dismissEsc.defaultPrevented).toBe(true)
+    expect(parentKeyDown).toHaveBeenCalledTimes(1)
   })
 })

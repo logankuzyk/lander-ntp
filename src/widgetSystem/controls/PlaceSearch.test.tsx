@@ -86,6 +86,24 @@ describe('PlaceSearch', () => {
     expect(String(vi.mocked(fetch).mock.calls[0]?.[0])).toContain('name=Vic')
   })
 
+  it('sends only one request while the typed search idles', async () => {
+    await searched()
+    await wait(PAUSE)
+    await wait(PAUSE)
+
+    expect(fetch).toHaveBeenCalledTimes(1)
+  })
+
+  it('keeps the highlighted suggestion through idling so Enter selects it', async () => {
+    const { box, onSelect } = await searched()
+    fireEvent.keyDown(box, { key: 'ArrowDown' })
+    await wait(PAUSE)
+    await wait(PAUSE)
+    fireEvent.keyDown(box, { key: 'Enter' })
+
+    expect(onSelect).toHaveBeenCalledWith(VICTORIA)
+  })
+
   it('puts each suggestion in the box as the arrow keys reach it, and the typed text between', async () => {
     const { box } = await searched()
 

@@ -1,8 +1,6 @@
 import { act, fireEvent, render, screen, within } from '@testing-library/preact'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 
-import { EXAMPLE_SIZES } from '@/test/fixtures'
-
 import type { PageValues, WidgetDefinition } from './definition'
 import type { Need } from './needs'
 import { OptionsForm } from './OptionsForm'
@@ -29,7 +27,6 @@ const example = (
       needs: ['agreed'],
     },
   ],
-  sizes: EXAMPLE_SIZES,
   type: 'example',
   View: () => null,
 })
