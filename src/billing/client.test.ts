@@ -68,6 +68,7 @@ it.each(
   })
   expect(billing.state.capabilities?.paid).toBe(signedIn && paid)
   expect(billing.state.preview).toBe(signedIn && preview)
+  expect(billing.state.signedIn).toBe(signedIn)
   expect(server.requests).toEqual([])
 })
 

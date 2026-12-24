@@ -200,7 +200,7 @@ describe('App, signed in', () => {
         ...before,
         onboarding: {
           ...PAGE_SEEDS.optionsWeatherBeside.onboarding,
-          dismissed: ['layout', 'accounts', 'sign-in-invite'],
+          dismissed: [...PAGE_SEEDS.optionsWeatherBeside.onboarding.dismissed, 'sign-in-invite'],
         },
       }),
     )

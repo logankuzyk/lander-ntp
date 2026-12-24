@@ -59,8 +59,8 @@ it('provides every state without storage or network, and uses every suggested wo
     view.unmount()
   }
   for (const key of Object.keys(words) as (keyof typeof words)[]) {
-    // Those of the Account section, the Add menu and Your photos have tests of their own.
-    if (/^(plan|delete|device|limit|photos)\./.test(key)) continue
+    // Those of the Account section, the Add menu, Your photos and the news have their own tests.
+    if (/^(plan|delete|device|limit|photos|news)\./.test(key)) continue
     expect(seen, `unused words: ${key}`).toContain(billingWords(key))
     expect(billingWords(key)).not.toMatch(/\{|\}|undefined/)
   }

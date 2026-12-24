@@ -1,3 +1,4 @@
+import { billingWords } from '@/billing/copy'
 import type { SectionId } from '@/components/SettingsPanel/SettingsPanel'
 import type { Settings } from '@/settings/schema'
 
@@ -10,6 +11,11 @@ type CalloutBase = {
   body: string
   /** Stored once dismissed, so never reuse one. */
   id: string
+  /**
+   * Only for someone signed in who has no plan, while Lander Plus is on offer to them. For anyone
+   * else it is as if it were not there: it holds nothing back, and is not recorded as seen.
+   */
+  offered?: true
   /** False once there is nothing left to point out, such as a widget already switched on. */
   relevant?: (settings: Settings) => boolean
   /** Only for someone who is signed out. Anyone signed in is passed over, to the next one. */
@@ -38,8 +44,8 @@ export type SettingsStop = CalloutBase & {
 export type PageCallout = CalloutBase & {
   /** Label for starting a walk attached to this note, or for the section it opens. */
   actionLabel?: string
-  /** The settings section its action opens, as it dismisses the note. */
-  opens?: SectionId
+  /** The settings section its action opens, or the upgrade dialog, as it dismisses the note. */
+  opens?: 'upgrade' | SectionId
   section?: undefined
   /** For a one-step note, "Show me" goes into edit mode as it dismisses the note. */
   showMe?: 'edit'
@@ -168,8 +174,8 @@ const NEWS_WALK: readonly TourStop[] = [
 
 /**
  * Shown once, one a page load and in this order, to people who had the extension before the
- * feature arrived. A new install never sees these (`recordInstall` records them as seen): the
- * tour covers the same ground. To announce a feature, add an entry here (and a stop in TOUR if it
+ * feature arrived. A new install never sees these (`recordInstall` records them as seen), as the
+ * tour covers the same ground, apart from one that is `offered`, which it does not cover. To announce a feature, add an entry here (and a stop in TOUR if it
  * earns one).
  *
  * `layout` is the one note for 0.3.0, the update that put the page on a Layout. It sits at the Edit
@@ -181,6 +187,8 @@ const NEWS_WALK: readonly TourStop[] = [
  * there. Do not reuse `weather` as an id.
  *
  * `accounts` sits at the Settings button, as Account is inside it, and has no stop in the tour.
+ *
+ * `lander-plus` sits there too, and waits for the day Lander Plus is on offer (`offered`).
  */
 export const NEWS: readonly CalloutInfo[] = [
   {
@@ -199,6 +207,15 @@ export const NEWS: readonly CalloutInfo[] = [
     signedOut: true,
     target: 'settings',
     title: COPY['news-accounts.title'],
+  },
+  {
+    actionLabel: billingWords('news.action'),
+    body: billingWords('news.body'),
+    id: 'lander-plus',
+    offered: true,
+    opens: 'upgrade',
+    target: 'settings',
+    title: billingWords('news.title'),
   },
 ]
 

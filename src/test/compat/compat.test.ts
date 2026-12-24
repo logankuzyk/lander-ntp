@@ -1529,6 +1529,16 @@ const PHASE_2_WRITES: PhaseTwoWrite[] = [
     },
   },
   {
+    name: 'dismiss or act on the note about Lander Plus (one id gained)',
+    onboardingOnly: true,
+    seenIds: ['lander-plus'],
+    write: async () => {
+      const note = NEWS.find(({ offered }) => offered)
+      if (!note) throw new Error('the news has the note about Lander Plus')
+      await changeOnboarding((record) => dismissNews(record, note.id))()
+    },
+  },
+  {
     name: 'Sign in from the welcome (welcomed and sign-in-invite gained in one write)',
     onboardingOnly: true,
     seenIds: ['sign-in-invite'],

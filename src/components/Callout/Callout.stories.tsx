@@ -2,9 +2,11 @@ import type { Meta, StoryObj } from '@storybook/preact-vite'
 import type { ComponentChildren } from 'preact'
 import { fn } from 'storybook/test'
 
+import { AccountContext } from '@/account/account'
 import { App } from '@/entrypoints/newtab/App'
 import { COPY } from '@/onboarding/copy'
 import type { CalloutTarget } from '@/onboarding/target'
+import { BillingTestProvider } from '@/test/renderWithBilling'
 import { PAGE_SEEDS, seedPage } from '@/test/seed'
 
 import { Callout } from './Callout'
@@ -127,5 +129,26 @@ export const BesideAddItem: Story = {
         </button>
       </div>
     </BesidePage>
+  ),
+}
+
+/**
+ * The note about Lander Plus, at the Settings button: the real `NEWS` entry, as someone signed in
+ * without a plan has it once it is on offer. "See Lander Plus" opens the upgrade dialog. The words
+ * are suggestions for the owner (src/billing/words.ts).
+ */
+export const PlusNews: Story = {
+  beforeEach: async () => {
+    await seedPage(PAGE_SEEDS.plusNews)
+    return sendNothing()
+  },
+  render: () => (
+    <AccountContext.Provider
+      value={{ devices: [], email: 'person@example.com', notice: 'none', status: 'signed-in' }}
+    >
+      <BillingTestProvider offer signedIn>
+        <App />
+      </BillingTestProvider>
+    </AccountContext.Provider>
   ),
 }

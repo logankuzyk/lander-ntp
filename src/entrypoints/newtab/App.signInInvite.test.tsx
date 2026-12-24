@@ -330,8 +330,7 @@ describe('the sign-in invite after a change', () => {
     })
     await waitFor(async () =>
       expect((await onboardingItem.getValue())?.dismissed).toEqual([
-        'layout',
-        'accounts',
+        ...PAGE_SEEDS.settledInstall.onboarding.dismissed,
         'sign-in-invite',
       ]),
     )

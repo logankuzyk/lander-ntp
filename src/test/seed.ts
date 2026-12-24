@@ -4,7 +4,8 @@ import type { Background } from '@/backdrop/storage'
 import { backgroundItem } from '@/backdrop/storage'
 import { checkLayout, type Slot } from '@/layout/slots'
 import { layoutItem } from '@/layout/storage'
-import { MARKS, NEWS } from '@/onboarding/callouts'
+import { NEWS } from '@/onboarding/callouts'
+import { seenOnInstall } from '@/onboarding/install'
 import { signInInviteItem } from '@/onboarding/signInInvite'
 import type { Onboarding } from '@/onboarding/storage'
 import { onboardingItem, pendingItem } from '@/onboarding/storage'
@@ -125,9 +126,10 @@ export async function seedPage({
   if (account) await browser.storage.local.set({ account: { email: account, token: 'story' } })
 }
 
-/** What an install that has seen all the news has dismissed, as `recordInstall` writes it. */
+/** What someone who has seen all the news has dismissed. */
 const SEEN_NEWS = NEWS.map(({ id }) => id)
-const SEEN_ON_INSTALL = [...SEEN_NEWS, ...MARKS]
+/** What a new install has dismissed, as `recordInstall` writes it. */
+const SEEN_ON_INSTALL = seenOnInstall()
 
 /** Weather on for Victoria in degrees Celsius, as an update from 0.2.x leaves the settings. */
 const WEATHER_SETTINGS: Settings = {
@@ -463,6 +465,8 @@ export const PAGE_SEEDS = {
     settings: WEATHER_SETTINGS,
     weather: makeWeather({ temperature: 13.4 }),
   },
+  /** Someone who has seen all the news but that of Lander Plus. */
+  plusNews: { onboarding: { dismissed: ['layout', 'accounts', 'sign-in-invite'], welcomed: true } },
   /** Someone using it day to day, with the settings as they come. */
   settledInstall: { onboarding: { dismissed: SEEN_NEWS, welcomed: true } },
   /** A new install that skipped the welcome and then made its first change. */

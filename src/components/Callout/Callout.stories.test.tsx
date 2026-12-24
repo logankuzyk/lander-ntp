@@ -11,6 +11,7 @@ const POINTS_AT: Record<StoryName, string> = {
   BesideAddItem: '[data-callout-target="menu:clock"]',
   BesideEdit: '[data-callout-target="edit"]',
   BesideWidget: '[data-callout-target="widget:weather"]',
+  PlusNews: '[data-callout-target="settings"]',
 }
 
 const fetchSpy = vi.fn()

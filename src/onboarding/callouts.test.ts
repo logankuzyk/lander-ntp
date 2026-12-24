@@ -1,6 +1,8 @@
 import { describe, expect, it } from 'vitest'
 
-import { NEWS, type PageTourStop, TOUR } from './callouts'
+import { billingWords } from '@/billing/copy'
+
+import { MARKS, NEWS, type PageTourStop, TOUR } from './callouts'
 import { COPY } from './copy'
 
 describe('the tour', () => {
@@ -81,7 +83,8 @@ describe('the news', () => {
   it('has no entry that opens a settings section the panel no longer has', () => {
     for (const callout of NEWS) {
       if (callout.section !== undefined) expect(['photos', 'general']).toContain(callout.section)
-      if ('opens' in callout) expect(['photos', 'general', 'account']).toContain(callout.opens)
+      if ('opens' in callout)
+        expect(['photos', 'general', 'account', 'upgrade']).toContain(callout.opens)
     }
   })
 
@@ -89,7 +92,7 @@ describe('the news', () => {
     const note = NEWS.find(({ id }) => id === 'layout')
 
     it('is the first one, at the Edit button', () => {
-      expect(NEWS.map(({ id }) => id)).toEqual(['layout', 'accounts'])
+      expect(NEWS.map(({ id }) => id)).toEqual(['layout', 'accounts', 'lander-plus'])
       expect(note?.target).toBe('edit')
       expect(note?.section).toBeUndefined()
     })
@@ -147,6 +150,25 @@ describe('the news', () => {
     it('has no stop in the tour', () => {
       expect(TOUR.map(({ section }) => section)).not.toContain('account')
       expect(TOUR.map(({ target }) => target)).not.toContain('settings')
+    })
+  })
+
+  describe('the note about Lander Plus', () => {
+    it('is at the Settings button, for someone it is on offer to, and opens the dialog', () => {
+      expect(NEWS.find(({ id }) => id === 'lander-plus')).toEqual({
+        actionLabel: 'See Lander Plus',
+        body: billingWords('news.body'),
+        id: 'lander-plus',
+        offered: true,
+        opens: 'upgrade',
+        target: 'settings',
+        title: billingWords('news.title'),
+      })
+    })
+
+    it('is the only one of the offer, with no New mark', () => {
+      expect(NEWS.filter(({ offered }) => offered)).toHaveLength(1)
+      expect(MARKS).not.toContain('lander-plus')
     })
   })
 })

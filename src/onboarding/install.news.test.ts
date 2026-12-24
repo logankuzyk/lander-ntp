@@ -1,20 +1,21 @@
 import { describe, expect, it } from 'vitest'
 
-import { MARKS, NEWS } from './callouts'
+import { MARKS } from './callouts'
 import { recordInstall } from './install'
 import { onboardingItem, pendingItem } from './storage'
 
-// With the news as it ships (install.test.ts brings its own): every update note is seen by a new install.
+// With the news as it ships (install.test.ts brings its own): every update note is seen by a new
+// install, but the one about Lander Plus, which is kept for the day it is on offer to them.
 describe('recordInstall, with the news that ships', () => {
   it('has a new install record the update note as seen: the welcome tour covers it', async () => {
     await recordInstall('install')
 
     expect(await pendingItem.getValue()).toEqual({
-      dismissed: [...NEWS.map(({ id }) => id), ...MARKS],
+      dismissed: ['layout', 'accounts', ...MARKS],
       welcomed: false,
     })
     expect(await onboardingItem.getValue()).toEqual({
-      dismissed: [...NEWS.map(({ id }) => id), ...MARKS],
+      dismissed: ['layout', 'accounts', ...MARKS],
       welcomed: false,
     })
   })

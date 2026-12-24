@@ -3,7 +3,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { browser } from 'wxt/browser'
 import { fakeBrowser } from 'wxt/testing/fake-browser'
 
-import { MARKS, NEWS } from '@/onboarding/callouts'
+import { MARKS } from '@/onboarding/callouts'
 import { COPY } from '@/onboarding/copy'
 import { onboardingItem } from '@/onboarding/storage'
 import { DEFAULT_SETTINGS } from '@/settings/schema'
@@ -18,7 +18,7 @@ import { App } from './App'
 
 /** The seeds a tour starts from: a new install, which is the Clock alone. */
 const NEW_INSTALL = PAGE_SEEDS.newInstall
-const SEEN_ON_INSTALL = [...NEWS.map(({ id }) => id), ...MARKS]
+const SEEN_ON_INSTALL = ['layout', 'accounts', ...MARKS]
 
 /** A window whose reduced-motion setting is `reduced`: the page's other media queries are off. */
 const motion = (reduced: boolean) =>
