@@ -11,9 +11,11 @@ import type { ServerConfig } from './config.js'
 import { Devices } from './devices.js'
 import { Entitlements } from './entitlements.js'
 import { errorKind } from './errors.js'
+import type { ImageProcessor } from './images.js'
 import { MailLimits } from './mailLimits.js'
 import type { ObjectStore } from './objectStore.js'
 import { servePages } from './pages/pages.js'
+import { Photos } from './photos.js'
 import { Portal } from './portal.js'
 import { giveToReviewer, isReviewer, reviewerKind, takeBackFromReviewers } from './reviewers.js'
 import { readMark, SettingsStore } from './settingsStore.js'
@@ -37,6 +39,8 @@ export type AppDependencies = {
   getClientAddress: (context: Context) => string | undefined
   mailer: Mailer
   objectStore: ObjectStore
+  /** Left out when own photos are off. */
+  photos?: { images: ImageProcessor; store: ObjectStore }
   /** Left out when Stripe is not configured. */
   stripe?: StripeGateway
   /** Where the work for each night is registered. */
@@ -74,6 +78,18 @@ export async function createApp(dependencies: AppDependencies) {
   const app = new Hono<{ Variables: { email: string; sessionId: string; userId: string } }>()
   const settings = new SettingsStore(db, dependencies.clock)
   const { billing, serverUrl } = dependencies.config
+  const photos = new Photos({
+    ...dependencies.photos,
+    clock: dependencies.clock,
+    db,
+    entitlements,
+    totalBytes: dependencies.config.photos?.totalBytes,
+  })
+  if (photos.isOn) {
+    dependencies.sweeps?.register('photos', async (signal) => {
+      await photos.removeFiles(signal)
+    })
+  }
   const checkouts = new Checkouts({
     billing,
     clock: dependencies.clock,
@@ -298,7 +314,7 @@ export async function createApp(dependencies: AppDependencies) {
   app.delete('/v1/account', async (context) => {
     const { clock } = dependencies
     const result = await endAccount(
-      { clock, db, entitlements, subscriptions },
+      { clock, db, entitlements, photos, subscriptions },
       context.get('userId'),
     )
     if (result === 'billing_unavailable') return context.json({ error: result }, 503)

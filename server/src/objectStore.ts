@@ -10,7 +10,8 @@ export type ObjectStore = {
   delete: (key: string) => Promise<void>
   get: (key: string) => Promise<Uint8Array | undefined>
   list: (prefix?: string) => Promise<StoredObject[]>
-  put: (key: string, value: Uint8Array, signal?: AbortSignal) => Promise<void>
+  /** A directory keeps no content type. */
+  put: (key: string, value: Uint8Array, signal?: AbortSignal, contentType?: string) => Promise<void>
 }
 
 function safePath(root: string, key: string): string {
@@ -99,43 +100,48 @@ export function createR2ObjectStore(
   )}`
   const objectUrl = (key: string) =>
     `${endpoint}/${key.split('/').map(encodeURIComponent).join('/')}`
-  const fetchWithTimeout = async (url: string, init?: RequestInit) => {
+  /** The time limit is for all of it, until `read` has what it wants of the answer. */
+  const request = async <T>(
+    url: string,
+    init: RequestInit,
+    read: (response: Response) => Promise<T>,
+  ): Promise<T> => {
     const timeout = new AbortController()
     const timer = setTimeout(
       () => timeout.abort(new Error('Object store request timed out')),
       requestTimeoutMs,
     )
-    const signal = init?.signal ? AbortSignal.any([init.signal, timeout.signal]) : timeout.signal
+    const signal = init.signal ? AbortSignal.any([init.signal, timeout.signal]) : timeout.signal
     try {
-      return await client.fetch(url, { ...init, signal })
+      return await read(await client.fetch(url, { ...init, signal }))
     } finally {
       clearTimeout(timer)
     }
   }
-  const request = async (url: string, init?: RequestInit) => {
-    const response = await fetchWithTimeout(url, init)
+  const refuseFailure = async (response: Response) => {
     if (!response.ok) throw refused(response)
-    return response
   }
 
   return {
     delete: async (key) => {
-      await request(objectUrl(key), { method: 'DELETE' })
+      await request(objectUrl(key), { method: 'DELETE' }, refuseFailure)
     },
-    get: async (key) => {
-      const response = await fetchWithTimeout(objectUrl(key))
-      if (response.status === 404) return undefined
-      if (!response.ok) throw refused(response)
-      return new Uint8Array(await response.arrayBuffer())
-    },
+    get: (key) =>
+      request(objectUrl(key), {}, async (response) => {
+        if (response.status === 404) return undefined
+        await refuseFailure(response)
+        return new Uint8Array(await response.arrayBuffer())
+      }),
     list: async (prefix = '') => {
       const objects: StoredObject[] = []
       let token: string | undefined
       do {
         const query = new URLSearchParams({ 'list-type': '2', prefix })
         if (token) query.set('continuation-token', token)
-        const response = await request(`${endpoint}?${query}`)
-        const xml = await response.text()
+        const xml = await request(`${endpoint}?${query}`, {}, async (response) => {
+          await refuseFailure(response)
+          return response.text()
+        })
         objects.push(
           ...[...xml.matchAll(/<Contents>([\s\S]*?)<\/Contents>/g)].map(([, contents]) => {
             const key = contents?.match(/<Key>([\s\S]*?)<\/Key>/)?.[1]
@@ -155,12 +161,18 @@ export function createR2ObjectStore(
       } while (token)
       return objects
     },
-    put: async (key, value, signal) => {
-      await request(objectUrl(key), {
-        body: value.slice().buffer as ArrayBuffer,
-        method: 'PUT',
-        signal,
-      })
+    put: async (key, value, signal, contentType) => {
+      await request(
+        objectUrl(key),
+        {
+          // A copy, as `value` may be a part of a larger buffer. `slice` of a Buffer makes none.
+          body: new Uint8Array(value).buffer,
+          ...(contentType ? { headers: { 'content-type': contentType } } : {}),
+          method: 'PUT',
+          signal,
+        },
+        refuseFailure,
+      )
     },
   }
 }

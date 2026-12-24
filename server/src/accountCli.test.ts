@@ -1,4 +1,4 @@
-import { mkdtempSync, rmSync } from 'node:fs'
+import { mkdirSync, mkdtempSync, readdirSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { fileURLToPath } from 'node:url'
@@ -10,6 +10,9 @@ import { runAccountCommand } from './accountCli.js'
 import { openDatabase } from './database.js'
 import { Devices } from './devices.js'
 import { Entitlements } from './entitlements.js'
+import { FakeImageProcessor } from './images.js'
+import { createDirectoryObjectStore } from './objectStore.js'
+import { Photos } from './photos.js'
 import { SettingsStore } from './settingsStore.js'
 import { FakeStripeGateway, StripeFailure } from './stripeGateway.js'
 
@@ -88,6 +91,7 @@ beforeEach(() => {
   vi.stubEnv('AUTH_SECRET', 'a'.repeat(32))
   vi.stubEnv('DATABASE_PATH', databasePath)
   vi.stubEnv('OBJECT_STORE_DIR', join(directory, 'objects'))
+  vi.stubEnv('PHOTOS_DIR', join(directory, 'photos'))
   withDatabase((db) => {
     db.exec(`
       CREATE TABLE user (
@@ -251,8 +255,101 @@ describe('account CLI', () => {
     }
   })
 
+  describe('for photos', () => {
+    const photosDirectory = () => join(directory, 'photos')
+    /** What the server would answer to an upload, by an account that has not paid. */
+    async function refusal() {
+      const db = openDatabase(databasePath)
+      try {
+        const entitlements = new Entitlements(db)
+        const store = createDirectoryObjectStore(photosDirectory())
+        const photos = new Photos({ db, entitlements, images: new FakeImageProcessor(), store })
+        return await photos.add('u1', new Uint8Array())
+      } finally {
+        db.close()
+      }
+    }
+
+    function addPhotos(...ids: string[]) {
+      mkdirSync(photosDirectory())
+      withDatabase((db) => {
+        new Photos({ db, entitlements: new Entitlements(db) })
+        for (const id of ids) {
+          db.prepare(
+            `INSERT INTO own_photo (id, user_id, bytes, width, height, created_at)
+             VALUES (?, 'u1', 1000, 2560, 1600, '2027-01-01T00:00:00.000Z')`,
+          ).run(id)
+          for (const end of ['webp', 'thumbnail.webp']) {
+            writeFileSync(join(photosDirectory(), `${id}.${end}`), '')
+          }
+        }
+      })
+    }
+
+    it('deletes them all, stops the account from adding, and lets it again', async () => {
+      addPhotos('own-1', 'own-2')
+      expect(await run('delete-photos', EMAIL)).toBe(
+        'Photos deleted: 2. The account may add no more',
+      )
+      expect(readdirSync(photosDirectory())).toEqual([])
+      expect(await show('export-account')).toMatchObject({ photos: [] })
+      expect(await refusal()).toBe('blocked')
+      expect(await run('delete-photos', EMAIL)).toMatch(/^Photos deleted: 0/)
+
+      expect(await run('allow-photos', EMAIL)).toBe('The account may add photos again')
+      expect(await refusal()).toBe('not_paid')
+      expect(await run('allow-photos', EMAIL)).toMatch(/^Nothing changed/)
+    })
+
+    it('says that files are left, and takes them the next time', async () => {
+      addPhotos('own-1')
+      // A directory cannot be deleted as a file is.
+      const stuck = join(photosDirectory(), 'own-1.webp')
+      rmSync(stuck)
+      mkdirSync(stuck)
+      vi.spyOn(console, 'error').mockImplementation(() => undefined)
+      expect(await run('delete-photos', EMAIL)).toMatch(
+        /^Photos deleted: 1.*\nThe files of 1 deleted photos could not be deleted yet/,
+      )
+      rmSync(stuck, { recursive: true })
+      expect(await run('delete-photos', EMAIL)).toBe(
+        'Photos deleted: 0. The account may add no more',
+      )
+    })
+
+    it('says that files are left when own photos are off', async () => {
+      addPhotos('own-1')
+      vi.stubEnv('NODE_ENV', 'production')
+      vi.stubEnv('RESEND_API_KEY', 'made-up')
+      vi.stubEnv('MAIL_FROM', 'made-up@example.com')
+      vi.stubEnv('MAIL_REPLY_TO', 'made-up@example.com')
+      expect(await run('delete-photos', EMAIL)).toContain('own photos are off')
+    })
+
+    it('exports what they are, and not what is in them', async () => {
+      addPhotos('own-1')
+      expect((await show('export-account')).photos).toEqual([
+        {
+          bytes: 1000,
+          created: '2027-01-01T00:00:00.000Z',
+          height: 1600,
+          id: 'own-1',
+          width: 2560,
+        },
+      ])
+    })
+
+    it('go with the account', async () => {
+      addPhotos('own-1')
+      expect(await run('delete-account', EMAIL)).toBe('Account deleted')
+      expect(readdirSync(photosDirectory())).toEqual([])
+    })
+  })
+
   it.each([
+    'allow-photos',
     'delete-account',
+    'delete-photos',
     'export-account',
     'grant-complimentary',
     'mark-preview',

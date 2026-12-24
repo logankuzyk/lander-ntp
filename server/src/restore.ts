@@ -4,6 +4,9 @@ import { restoreDump, type RestoreResult } from './backups.js'
 import { loadBackupConfig } from './config.js'
 import { createDirectoryObjectStore, createR2ObjectStore } from './objectStore.js'
 
+/** A whole dump comes in one answer, over whatever line there is. */
+const downloadTimeoutMs = 10 * 60 * 1000
+
 export function describeRestore(result: RestoreResult): string[] {
   const { deletedAccounts, integrity, key, leftovers } = result
   return [
@@ -28,7 +31,7 @@ export async function runRestore(args: string[]): Promise<void> {
   }
   const config = loadBackupConfig()
   const objectStore = config.r2
-    ? createR2ObjectStore(config.r2)
+    ? createR2ObjectStore(config.r2, downloadTimeoutMs)
     : createDirectoryObjectStore(config.objectStoreDirectory ?? 'data/objects')
   const result = await restoreDump(key, {
     liveDatabasePath: config.databasePath,

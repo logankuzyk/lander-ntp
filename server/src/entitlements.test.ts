@@ -6,6 +6,8 @@ import { SYNC_LAYOUT } from '@/sync/shapes/fixtures.js'
 
 import { createApp } from './app.js'
 import { Entitlements, type SubscriptionChange } from './entitlements.js'
+import { FakeImageProcessor } from './images.js'
+import { Photos } from './photos.js'
 
 const EMAIL = 'person@example.com'
 const origin = 'chrome-extension://ocglhjclnhfbgbccffinhioaangigioa'
@@ -22,6 +24,13 @@ type Snapshot = {
   preview: boolean
   rev: number
   tag: string
+}
+
+const objectStore = {
+  delete: async () => undefined,
+  get: async () => undefined,
+  list: async () => [],
+  put: async () => undefined,
 }
 
 async function makeServer() {
@@ -49,12 +58,8 @@ async function makeServer() {
         mail.push(text)
       },
     },
-    objectStore: {
-      delete: async () => undefined,
-      get: async () => undefined,
-      list: async () => [],
-      put: async () => undefined,
-    },
+    objectStore,
+    photos: { images: new FakeImageProcessor(), store: objectStore },
   })
   const entitlements = new Entitlements(db, clock)
 
@@ -405,6 +410,17 @@ describe('whose rows they are', () => {
     entitlements.record(change(), { closed: true, version: 0 })
     entitlements.grantComplimentary(account.id)
     entitlements.markPreview(account.id)
+    const photos = new Photos({
+      db,
+      entitlements,
+      images: new FakeImageProcessor(),
+      store: objectStore,
+      totalBytes: 10_000,
+    })
+    expect(await photos.add(account.id, new Uint8Array())).toMatchObject({ width: 2560 })
+    photos.block(account.id)
+    // The files of a photo deleted before, which the store has not deleted yet.
+    db.exec("INSERT INTO own_photo_file VALUES ('own-1', 1, 0)")
     const tables = (
       db
         .prepare(

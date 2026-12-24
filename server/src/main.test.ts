@@ -9,8 +9,11 @@ import { describe, expect, it, vi } from 'vitest'
 
 import { createApp } from './app.js'
 import { fakePrices, type ServerConfig } from './config.js'
+import { createProcessProcessor } from './imageProcess.js'
 import { startServer } from './main.js'
 import { Sweeps } from './sweeps.js'
+
+vi.mock('./imageProcess.js', { spy: true })
 
 describe('startServer shutdown', () => {
   it.each(['SIGTERM', 'SIGINT'] as const)(
@@ -183,6 +186,61 @@ describe('startServer', () => {
       expect(warn.mock.calls[0]?.[0]).toMatch(/deleted accounts/)
     } finally {
       warn.mockRestore()
+      rmSync(directory, { force: true, recursive: true })
+    }
+  })
+
+  it.each([
+    ['production', undefined, true],
+    ['production', 1, false],
+    ['development', undefined, false],
+  ] as const)('says that own photos are off: in %s, with a total of %s: %s', async (...given) => {
+    const [nodeEnv, totalBytes, isSaid] = given
+    const directory = mkdtempSync(join(tmpdir(), 'lander-start-'))
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => undefined)
+    const info = vi.spyOn(console, 'info').mockImplementation(() => undefined)
+    const sweeps = new Sweeps({ now: () => new Date() })
+    const register = vi.spyOn(sweeps, 'register')
+    try {
+      const server = await startServer({
+        config: {
+          authSecret: 'a'.repeat(32),
+          databasePath: ':memory:',
+          mailFrom: 'sign-in@example.com',
+          mailReplyTo: 'privacy@example.com',
+          nodeEnv,
+          ...(totalBytes ? { photos: { directory, totalBytes } } : {}),
+          port: 0,
+          resendApiKey: 'made-up',
+          serverUrl: 'http://localhost:3000',
+          trustAnyExtensionOrigin: false,
+          trustedExtensionIds: [],
+        },
+        db: new DatabaseSync(':memory:'),
+        objectStore: {
+          delete: async () => undefined,
+          get: async () => undefined,
+          list: async () => [{ key: 'dumps/lander-29990101T031700Z.db.gz' }],
+          put: async () => undefined,
+        },
+        sweeps,
+      })
+      await once(server, 'listening')
+      const converting = vi.mocked(createProcessProcessor).mock.lastCall?.[0]?.signal
+      expect(converting?.aborted).toBe(totalBytes ? false : undefined)
+      const closed = once(server, 'close')
+      process.emit('SIGTERM')
+      // At once, and not when the last request has ended.
+      expect(converting?.aborted).toBe(totalBytes ? true : undefined)
+      await closed
+      expect(warn.mock.calls.some(([line]) => String(line).includes('Own photos are off'))).toBe(
+        isSaid,
+      )
+      expect(register.mock.calls.map(([name]) => name)).toEqual(totalBytes ? ['photos'] : [])
+    } finally {
+      warn.mockRestore()
+      info.mockRestore()
+      vi.mocked(createProcessProcessor).mockClear()
       rmSync(directory, { force: true, recursive: true })
     }
   })

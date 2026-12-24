@@ -77,4 +77,71 @@ describe('R2 object store', () => {
     expect(aborted).toBe(true)
     expect(requestSignal.value?.aborted).toBe(true)
   })
+
+  it.each(['get', 'list'] as const)(
+    'gives up on a body that stalls, at a %s',
+    async (method) => {
+      vi.stubGlobal('fetch', async ({ signal }: Request) => {
+        // As fetch does: the answer is there, and its body ends with the signal.
+        const body = new ReadableStream({
+          start: (controller) => {
+            controller.enqueue(new Uint8Array([1]))
+            signal.addEventListener('abort', () => controller.error(signal.reason))
+          },
+        })
+        return new Response(body)
+      })
+      const store = createR2ObjectStore(
+        {
+          accessKeyId: 'fake-access-key',
+          accountId: 'fake-account',
+          bucket: 'fake-bucket',
+          secretAccessKey: 'fake-secret-key',
+        },
+        10,
+      )
+      await expect(store[method]('own-1.webp')).rejects.toThrow('timed out')
+    },
+    1000,
+  )
+
+  it('sends the content type of an object that has one', async () => {
+    const sent: Request[] = []
+    vi.stubGlobal('fetch', async (input: Request) => {
+      sent.push(input)
+      return new Response(null)
+    })
+    const store = createR2ObjectStore({
+      accessKeyId: 'fake-access-key',
+      accountId: 'fake-account',
+      bucket: 'fake-bucket',
+      secretAccessKey: 'fake-secret-key',
+    })
+    await store.put('own-1.webp', new Uint8Array([1]), undefined, 'image/webp')
+    await store.put('deleted-ids.json', new Uint8Array([1]))
+    expect(
+      sent.map(({ headers, url }) => [new URL(url).pathname, headers.get('content-type')]),
+    ).toEqual([
+      ['/fake-bucket/own-1.webp', 'image/webp'],
+      ['/fake-bucket/deleted-ids.json', null],
+    ])
+  })
+
+  it('sends only its own part of a larger buffer', async () => {
+    const sent: Uint8Array[] = []
+    vi.stubGlobal('fetch', async (input: Request) => {
+      sent.push(new Uint8Array(await input.arrayBuffer()))
+      return new Response(null)
+    })
+    const store = createR2ObjectStore({
+      accessKeyId: 'fake-access-key',
+      accountId: 'fake-account',
+      bucket: 'fake-bucket',
+      secretAccessKey: 'fake-secret-key',
+    })
+    const both = Buffer.from([1, 2, 3, 4, 5])
+    await store.put('one.webp', both.subarray(0, 2))
+    await store.put('two.webp', both.subarray(2))
+    expect(sent).toEqual([new Uint8Array([1, 2]), new Uint8Array([3, 4, 5])])
+  })
 })

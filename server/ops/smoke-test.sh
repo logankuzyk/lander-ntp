@@ -27,8 +27,44 @@ fail() {
   exit 1
 }
 
+check_health() {
+  local port
+  port=$(docker port "$name" 3000/tcp)
+  [[ $(curl --fail --silent --show-error "http://$port/health") == '{"ok":true}' ]] ||
+    fail '/health did not answer from outside the container'
+}
+
+# Converts a real picture, in a process of its own, as the user that the server runs as.
+photo="$(dirname "${BASH_SOURCE[0]}")/../../.storybook/public/story-photos/mountain.webp"
+check_photo() {
+  local output
+  output=$(docker exec --interactive "$name" npm run --silent photo-check <"$photo") ||
+    fail 'a picture was not converted'
+  [[ $output == *'"thumbnailBytes":'* ]] || fail "a picture was not converted: $output"
+}
+
+# Converts it again and kills that process, as the kernel does when the memory is full: once it has
+# made itself the first to be ended. The brackets keep the script from finding itself.
+kill_conversion() {
+  docker exec --interactive "$name" sh -c '
+    cat >/tmp/photo
+    node dist/photoCheck.js </tmp/photo >/tmp/said 2>&1 &
+    check=$!
+    while grep -q photoCheck "/proc/$check/cmdline" 2>/dev/null; do
+      for file in $(grep -l "photo[W]orker" /proc/[0-9]*/cmdline 2>/dev/null); do
+        directory=${file%/cmdline}
+        if [ "$(cat "$directory/oom_score_adj" 2>/dev/null)" = 1000 ]; then
+          kill -9 "${directory#/proc/}" 2>/dev/null
+        fi
+      done
+    done
+    wait "$check"
+    cat /tmp/said
+  ' <"$photo"
+}
+
 start() {
-  local state port
+  local state
   docker run --detach --name "$name" --publish 127.0.0.1::3000 --volume "$volume:/data" \
     "${env[@]}" "$image" >/dev/null
   for _ in $(seq 60); do
@@ -40,9 +76,7 @@ start() {
     esac
   done
   [[ $state == 'running healthy' ]] || fail 'the HEALTHCHECK never passed'
-  port=$(docker port "$name" 3000/tcp)
-  [[ $(curl --fail --silent --show-error "http://$port/health") == '{"ok":true}' ]] ||
-    fail '/health did not answer from outside the container'
+  check_health
 }
 
 # The server has to shut down on SIGTERM rather than be killed.
@@ -63,8 +97,22 @@ for _ in $(seq 30); do
   sleep 1
 done
 
+check_photo
+# It may end before it is found, so this has a few tries.
+for _ in $(seq 20); do
+  output=$(kill_conversion) || true
+  [[ $output == *'"ended":"SIGKILL"'*'Refused: too_heavy'* ]] && break
+done
+[[ $output == *'"ended":"SIGKILL"'*'Refused: too_heavy'* ]] ||
+  fail "a conversion that is killed was not refused: $output"
+check_health
+check_photo
+if docker exec "$name" test -e node_modules/vitest; then
+  fail "better-auth's optional peers are in the image"
+fi
+
 docker exec "$name" npm run restore -- latest --to /data/restored.sqlite
-for command in export-account show-entitlement delete-account; do
+for command in export-account show-entitlement delete-account delete-photos; do
   output=$(docker exec "$name" npm run "$command" -- nobody@example.com 2>&1) &&
     fail "$command accepted an account that does not exist"
   [[ $output == *'Account not found'* ]] || fail "$command did not run: $output"

@@ -3,6 +3,7 @@ import type { DatabaseSync } from 'node:sqlite'
 import { parseUserAgent } from './devices.js'
 import { Entitlements } from './entitlements.js'
 import { exportIcons } from './icons.js'
+import { Photos } from './photos.js'
 import { isReviewer, type ReviewerSettings } from './reviewers.js'
 
 export const inactiveAccountAgeMs = 365 * 24 * 60 * 60 * 1000
@@ -26,14 +27,16 @@ export function exportAccount(db: DatabaseSync, email: string) {
     updatedAt: string
     userAgent: string | null
   }[]
+  const entitlements = new Entitlements(db)
   return {
-    ...new Entitlements(db).forExport(user.id),
+    ...entitlements.forExport(user.id),
     devices: sessions.map((session) => ({
       ...parseUserAgent(session.userAgent),
       createdAt: session.createdAt,
       id: session.id,
       lastUsedAt: session.updatedAt,
     })),
+    photos: new Photos({ db, entitlements }).forExport(user.id),
     settings: {
       ...Object.fromEntries(
         items.map(({ item, v, value }) => [item, { v, value: JSON.parse(value) as unknown }]),

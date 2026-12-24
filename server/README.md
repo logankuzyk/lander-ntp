@@ -29,7 +29,7 @@ development values, so do not copy it as it is.
   on the same volume as the database, and the VPS itself is backed up for one day.
 - Optional: `HEARTBEAT_URL`, `TRUSTED_EXTENSION_IDS`, and [the reviewers'](#the-reviewers-accounts)
   `REVIEWER_EMAIL` with `REVIEWER_CODE`, and `REVIEWER_PAID_EMAIL`.
-- To sell Lander Plus: the names under [Selling](#selling).
+- To sell Lander Plus: the names under [Selling](#selling), and those of [own photos](#own-photos).
 - Right by default in production: `SERVER_URL` (the server's own address,
   `https://lander.logankuzyk.com`) and `TRUST_PROXY_HEADER` (the header that holds the client
   address, `cf-connecting-ip`).
@@ -325,6 +325,11 @@ subscription on record that is not closed there, one that is unpaid or not paid 
 deletes the account. Nothing is refunded. An account with no such subscription is deleted without
 asking Stripe.
 
+Its [own photos](#own-photos) go with its rows, in the same step, and their files right after. When R2
+fails, or does not answer within five seconds, the person still has their answer and the account is
+gone: nobody can open the files any more, and the sweep of each night deletes them once R2 answers.
+The log then says `Files of deleted photos are left for the next sweep`, with how many.
+
 | Answer                    | When                                                                                        |
 | ------------------------- | ------------------------------------------------------------------------------------------- |
 | 204                       | Deleted                                                                                     |
@@ -354,6 +359,84 @@ A Lapse signs nobody out. Devices over the limit stay until they are signed out 
 60 days, and a new one waits until there are fewer than three. After a change that raises the limit,
 `Devices.reconcile` lets in the devices that wait, oldest first, as many as fit;
 `grant-complimentary` does this too, and so does each of Stripe's events.
+
+### Own photos
+
+An own photo is one that a person uploaded, shown only to them (see [CONTEXT.md](../CONTEXT.md)).
+`Photos` in [src/photos.ts](src/photos.ts) keeps them. No route uses it yet.
+
+| Name                                                     | Is                                                                                                                                                                                    |
+| -------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `PHOTOS_R2_BUCKET`                                       | A second R2 bucket, never that of the dumps. Make it private, with no public address and no lifecycle rule. **Without it own photos are off in production**, as the log says at start |
+| `PHOTOS_R2_ACCESS_KEY_ID`, `PHOTOS_R2_SECRET_ACCESS_KEY` | A key of its own, with Object Read & Write for that bucket only. Set all three together, or none. The account is `R2_ACCOUNT_ID`                                                      |
+| `PHOTOS_TOTAL_GB`                                        | How much all accounts together may keep, 10 by default. A GB is 1,000,000,000 bytes, as R2 counts                                                                                     |
+| `PHOTOS_DIR`                                             | In development only, the directory that takes the bucket's place: `data/photos` by default                                                                                            |
+
+An account may have 100. Only one with Lander Plus adds any; after a Lapse it can still see, move and
+delete those it has. A picture may be a JPEG, PNG, WebP or AVIF of 25 MB at most, and of as many
+megapixels as `megapixelLimits` in [src/sharpImages.ts](src/sharpImages.ts) has for its format: 60 for
+each now, with one of its own for a progressive JPEG.
+What it is goes by its bytes, never by its name, and no other format reaches a decoder. HEIC is
+refused with a reason of its own. A moving picture becomes its first frame. Nobody looks at the
+pictures, and nothing scans them.
+
+What is kept, and where:
+
+- In the bucket, two WebP files: `<id>.webp`, 2560 pixels wide and 3840 tall at most, and
+  `<id>.thumbnail.webp`, 600 wide. They are upright, in sRGB and without any metadata, so without the
+  place where the photo was taken. **The original is not kept.**
+- In the database, `own_photo`: the id, the account, the size, the point to keep in view and the date.
+  `own_photo_block` has the accounts that may add none.
+- In `own_photo_file`, the ids of photos that have files and no row: an upload under way, or a deleted
+  photo whose files are still to go. It does not say whose they were, and they count in the total.
+
+A photo is in the database only after both its files are in the bucket, and its row goes before they
+do. So a failure at any step leaves files without a photo, which nobody can open, and never the other
+way round. A sweep each night deletes those that are due; an upload's are due after an hour.
+
+**There is no second backup of the photos.** The dumps have only the rows. A file that is deleted from
+the bucket is gone for good.
+
+#### The process of a conversion
+
+Each picture is converted in a process of its own, which `createProcessProcessor` in
+[src/imageProcess.ts](src/imageProcess.ts) starts and which ends with it. It gets the picture through a
+pipe, and nothing of the server's environment. One runs at a time, two more pictures may wait, and the
+next is refused as `busy`. libvips has one thread and no cache.
+
+The process tells the kernel to end it first when the container's memory is full. When it is killed,
+crashes, takes over 60 seconds or gives no sensible answer, the picture is refused as `too_heavy` and
+the server goes on. The log then says `A conversion process gave no answer`, and in `ended` how it
+ended: `SIGKILL` is most often the memory. At a shutdown it is killed at once and the picture is
+refused as `busy`, and it also ends when the server is gone in any other way.
+
+This is the most memory it takes, on an Apple silicon Mac, in MB. About 45 of it is Node's own.
+
+| Picture                                       | 60 megapixels | 24 megapixels |
+| --------------------------------------------- | ------------- | ------------- |
+| JPEG                                          | 121           | 103           |
+| JPEG, turned by its EXIF                      | 213           | 182           |
+| JPEG, progressive and turned                  | 556           | 294           |
+| PNG, 8-bit, turned                            | 147           | 131           |
+| PNG, 16-bit with alpha                        | 272           | 181           |
+| PNG, 16-bit with alpha, turned                | 407           | 330           |
+| PNG, 16-bit with alpha, interlaced and turned | 815           | 485           |
+| WebP, turned                                  | 530           | 382           |
+| WebP, lossless with alpha, turned             | 754           | 476           |
+| AVIF, 8-bit 4:2:0                             | 1,162         | 515           |
+| AVIF, 8-bit 4:4:4, turned                     | 1,393         | 622           |
+| AVIF, 12-bit 4:4:4 with alpha, turned         | 2,233         | 961           |
+
+**The worst of them do not fit in the container's 512 MB**, of which the server itself takes about 130
+and pictures that wait up to 50, so they are refused as `too_heavy`. What fits is about 330 in the
+table: 60 megapixels for a JPEG that is not progressive, 24 for one that is, and 8 for an 8-bit AVIF. A
+12-bit AVIF took 471 at 8 megapixels. For all of them to fit, the container needs 3 GB.
+
+To see what one picture takes, and that sharp works in the container:
+
+```bash
+docker compose exec -T server npm run --silent photo-check < picture.jpg
+```
 
 ### Deploy
 
@@ -398,10 +481,10 @@ successful dump.
 
 ## What runs each night
 
-| At        | What                                                                                                                                                                         |
-| --------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| 03:17 UTC | Accounts that are [no longer used](#accounts-that-are-no-longer-used) and icons that no Layout names are removed, and then the database is [dumped](#nightly-database-dumps) |
-| 08:41 UTC | The sweeps, one after another: the [reconcile with Stripe](#the-reconcile-with-stripe), when Stripe is configured                                                            |
+| At        | What                                                                                                                                                                                     |
+| --------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| 03:17 UTC | Accounts that are [no longer used](#accounts-that-are-no-longer-used) and icons that no Layout names are removed, and then the database is [dumped](#nightly-database-dumps)             |
+| 08:41 UTC | The sweeps, one after another: the files of deleted [own photos](#own-photos), when those are on, and the [reconcile with Stripe](#the-reconcile-with-stripe), when Stripe is configured |
 
 A sweep that fails is logged with `"source":"sweeps"`, its name and the kind of error, and the others
 go on. One that a restart interrupts is done the next night. A new one is registered with `Sweeps` in
@@ -412,7 +495,8 @@ go on. One that a restart interrupts is done the next night. A new one is regist
 An account that no device has used for 12 months is deleted before the dump, and [a reviewer's](#the-reviewers-accounts) never.
 One that is paid for, by a complimentary plan too, or that has a subscription still open at Stripe is
 left alone. This job never asks Stripe, so it does the same without it. Once the reconcile
-has recorded that the subscription is closed, the account goes on a later night.
+has recorded that the subscription is closed, the account goes on a later night. The files of its own
+photos go with the sweeps, some hours later.
 
 ## Restore a database
 
@@ -459,6 +543,11 @@ A restore takes everyone's page back to the dump's. Each device reads its accoun
 and takes the older page, unless it has a change of its own that was not sent yet. What was changed
 since the dump is lost, on the devices too.
 
+A restored database cannot bring a deleted [own photo](#own-photos) back, as the dumps never had the
+pictures. Its row does come back when the dump is from before the deletion: the photo is listed, and
+does not open, until the person deletes it again. The log says `A photo has no file`. A photo that was
+added after the dump is lost: its files are still in the bucket, and nothing knows whose they are.
+
 The separate `deleted-ids.json` object is kept outside the database so deletion records survive
 restoring an older dump. Entries contain only a random user id and its deletion time and are
 pruned after 30 days. The restore needs none of Stripe's settings: those accounts' subscriptions were
@@ -474,7 +563,8 @@ docker compose exec server npm run delete-account -- person@example.com
 ```
 
 The export prints every synced item, the icons with their pictures included, a reduced device list,
-the entitlement, the preview mark and the Stripe subscription ids. It does not include IP addresses,
+the entitlement, the preview mark, the Stripe subscription ids, and the ids, sizes and dates of the own
+photos, without the pictures. It does not include IP addresses,
 authentication tokens or the note on a complimentary plan. Add `--silent` after `npm run` to save only the export to a
 file. Deletion has Stripe [cancel what is still open](#deleting-an-account), removes the account and
 publishes its id to `deleted-ids.json` for restored backups. When a subscription cannot be cancelled it
@@ -493,3 +583,14 @@ docker compose exec server npm run show-entitlement -- person@example.com
 
 The note may be left out. Each says so when nothing changed. A revoked plan is a Lapse from that
 moment. The account's devices hear of a change at their next sync read, with no restart.
+
+These delete all of an account's [own photos](#own-photos) for good and stop it from adding more, and
+let it add again:
+
+```bash
+docker compose exec server npm run delete-photos -- person@example.com
+docker compose exec server npm run allow-photos -- person@example.com
+```
+
+The first asks for no confirmation. The rest of the account stays as it is, and so does what it pays.
+When files could not be deleted it says of how many photos: the server tries again each night.

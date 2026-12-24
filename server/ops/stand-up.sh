@@ -307,6 +307,9 @@ Leave these out until Lander Plus goes on sale (Selling, in server/README.md):
   STRIPE_SECRET_KEY, STRIPE_PRICE_MONTHLY, STRIPE_PRICE_YEARLY, STRIPE_WEBHOOK_SECRET
   SELLING_ENABLED
   STRIPE_MODE, CHECKOUT_TAX_MODE, FAKE_STRIPE (these three stay out: their defaults are right)
+  PHOTOS_R2_BUCKET, PHOTOS_R2_ACCESS_KEY_ID, PHOTOS_R2_SECRET_ACCESS_KEY (a second private bucket with
+    a key of its own, for own photos; all three; see Own photos, in server/README.md)
+  PHOTOS_TOTAL_GB (stays out: 10 is right), PHOTOS_DIR (stays out: for development only)
 Leave these out, as compose.yaml sets them:
   NODE_ENV, PORT, DATABASE_PATH, OBJECT_STORE_DIR
 ENVVARS
