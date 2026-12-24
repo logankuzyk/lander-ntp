@@ -408,9 +408,9 @@ export class AccountClient {
   }
 
   async #revokeGivenUp(): Promise<void> {
-    const tokens = await this.#givenUp.getValue()
-    if (tokens.length === 0 || !(await signInConsented())) return
-    for (const token of tokens) {
+    for (const token of await this.#givenUp.getValue()) {
+      // Asked each time, as it may be taken back while one is under way.
+      if (!(await signInConsented())) return
       const result = await this.#request('/api/auth/sign-out', {
         body: json({}),
         method: 'POST',
