@@ -1827,7 +1827,7 @@ describe('versions', () => {
     expect(server.items.settings?.value).toEqual(DIM_OFF)
     expect(sync.status).toMatchObject({ lastSyncedAt: expect.any(Number), needsChoice: false })
     const local = await fakeBrowser.storage.local.get(null)
-    expect(Object.keys(local).sort()).toEqual(['account', 'sync', 'sync-choice'])
+    expect(Object.keys(local).sort()).toEqual(['account', 'entitlement', 'sync', 'sync-choice'])
     expect(local.sync).toMatchObject({ known: contents({ layout: newer, settings: DIM_OFF }) })
     expect((local.sync as SyncRecord).refused.layout).toBeUndefined()
   })
