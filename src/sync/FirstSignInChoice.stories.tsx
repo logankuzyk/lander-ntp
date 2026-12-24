@@ -32,9 +32,9 @@ const focused = (name: string): Story => ({
   },
 })
 
-export const UseYourAccountsFocused: Story = focused("Use your account's page")
+export const UseSyncedLayoutFocused: Story = focused('Use synced layout')
 
-export const KeepThisBrowsersFocused: Story = focused("Keep this browser's")
+export const UseLocalLayoutFocused: Story = focused('Use local layout')
 
 /** Beside the settings, as it is just after signing in, with an email that has to break. */
 export const LongEmail: Story = {
