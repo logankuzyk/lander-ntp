@@ -28,6 +28,12 @@ afterEach(() => {
   for (const db of databases.splice(0)) db.close()
 })
 
+const reviewers = {
+  reviewerCode: '482931',
+  reviewerEmail: 'reviewer@example.test',
+  reviewerPaidEmail: 'reviewer-paid@example.test',
+}
+
 describe('account deletion', () => {
   it('records deletion and cascades all account data, and repeats as a no-op', () => {
     const db = makeDatabase()
@@ -70,7 +76,7 @@ describe('account deletion', () => {
     expect(deleteAccount(db, 'u1', now, mayDelete(true))).toBe(true)
   })
 
-  it('removes accounts unused for over twelve months and exempts the reviewer', () => {
+  it('removes accounts unused for over twelve months and exempts both reviewers', () => {
     const db = makeDatabase()
     db.exec('ALTER TABLE session ADD COLUMN updatedAt TEXT')
     const elevenMonthsAgo = new Date(now)
@@ -82,20 +88,19 @@ describe('account deletion', () => {
     db.prepare('INSERT INTO settings_account VALUES (?, ?)').run('recent', stamp(elevenMonthsAgo))
     db.prepare('INSERT INTO user (id, email) VALUES (?, ?)').run('stale', 'stale@example.test')
     db.prepare('INSERT INTO settings_account VALUES (?, ?)').run('stale', stamp(thirteenMonthsAgo))
-    db.prepare('INSERT INTO user (id, email) VALUES (?, ?)').run(
-      'reviewer',
-      'reviewer@example.test',
-    )
-    db.prepare('INSERT INTO settings_account VALUES (?, ?)').run(
-      'reviewer',
-      stamp(thirteenMonthsAgo),
-    )
+    for (const id of ['reviewer', 'reviewer-paid']) {
+      db.prepare('INSERT INTO user (id, email) VALUES (?, ?)').run(id, `${id}@example.test`)
+      db.prepare('INSERT INTO settings_account VALUES (?, ?)').run(id, stamp(thirteenMonthsAgo))
+    }
 
-    expect(deleteInactiveAccounts(db, now, 'reviewer@example.test')).toBe(1)
+    expect(deleteInactiveAccounts(db, now, reviewers)).toBe(1)
     expect(db.prepare('SELECT id FROM user ORDER BY id').all()).toEqual([
       { id: 'recent' },
       { id: 'reviewer' },
+      { id: 'reviewer-paid' },
     ])
+    // Without the settings they are accounts like any other.
+    expect(deleteInactiveAccounts(db, now)).toBe(2)
   })
 
   it('keeps unused accounts that are paid for or have an open subscription', () => {
@@ -218,7 +223,7 @@ describe('account deletion', () => {
       now.getTime() - 13 * 30 * 24 * 60 * 60 * 1000,
     )
 
-    expect(deleteInactiveAccounts(db, now, 'reviewer@example.test')).toBe(1)
+    expect(deleteInactiveAccounts(db, now, reviewers)).toBe(1)
     expect(db.prepare('SELECT id FROM user').all()).toEqual([{ id: 'reviewer' }])
   })
 

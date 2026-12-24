@@ -35,6 +35,9 @@ export class CrossedError extends Error {
   override readonly name = 'CrossedError'
 }
 
+/** Whether the reviewer settings do it, and not the owner by hand. */
+type Giver = { bySetting?: boolean }
+
 const stateRank = { active: 0, ended: 2, none: 3, past_due: 1 } as const
 
 /** What each account has paid for or been given, and the count of its changes. */
@@ -93,6 +96,16 @@ export class Entitlements {
           `)
         },
       },
+      {
+        id: 5,
+        up: (database) => {
+          // The rows there are were all given by hand.
+          database.exec(`
+            ALTER TABLE entitlement_grant ADD COLUMN by_setting INTEGER NOT NULL DEFAULT 0;
+            ALTER TABLE account_flag ADD COLUMN by_setting INTEGER NOT NULL DEFAULT 0;
+          `)
+        },
+      },
     ])
   }
 
@@ -128,18 +141,36 @@ export class Entitlements {
     }
   }
 
-  /** Each write below returns whether it changed anything. */
-  grantComplimentary(accountId: string, note?: string): boolean {
+  /** The accounts that have a plan or a preview mark that the reviewer settings gave. */
+  givenBySetting(): { accountId: string; email: string }[] {
+    return this.db
+      .prepare(
+        `SELECT id AS accountId, email FROM user WHERE id IN (
+           SELECT user_id FROM entitlement_grant WHERE by_setting = 1 AND revoked_at IS NULL
+           UNION SELECT user_id FROM account_flag WHERE by_setting = 1
+         ) ORDER BY id`,
+      )
+      .all() as { accountId: string; email: string }[]
+  }
+
+  /**
+   * Each write below returns whether it changed anything. What the owner gives by hand takes the
+   * place of what the settings gave, and never the other way round.
+   */
+  grantComplimentary(accountId: string, note?: string, { bySetting = false }: Giver = {}): boolean {
     return this.write(
       accountId,
       () =>
         this.db
           .prepare(
-            `INSERT INTO entitlement_grant (user_id, kind, note, created_at)
-             VALUES (?, 'complimentary', ?, ?)
-             ON CONFLICT(user_id, kind) WHERE revoked_at IS NULL DO NOTHING`,
+            `INSERT INTO entitlement_grant (user_id, kind, note, created_at, by_setting)
+             VALUES (?, 'complimentary', ?, ?, ?)
+             ON CONFLICT(user_id, kind) WHERE revoked_at IS NULL DO UPDATE SET
+               note = excluded.note,
+               by_setting = 0
+             WHERE by_setting = 1 AND excluded.by_setting = 0`,
           )
-          .run(accountId, note ?? null, this.clock.now().toISOString()).changes,
+          .run(accountId, note ?? null, this.clock.now().toISOString(), Number(bySetting)).changes,
     )
   }
 
@@ -151,16 +182,17 @@ export class Entitlements {
     )
   }
 
-  markPreview(accountId: string): boolean {
+  markPreview(accountId: string, { bySetting = false }: Giver = {}): boolean {
     return this.write(
       accountId,
       () =>
         this.db
           .prepare(
-            `INSERT INTO account_flag (user_id, flag) VALUES (?, 'preview')
-             ON CONFLICT(user_id, flag) DO NOTHING`,
+            `INSERT INTO account_flag (user_id, flag, by_setting) VALUES (?, 'preview', ?)
+             ON CONFLICT(user_id, flag) DO UPDATE SET by_setting = 0
+             WHERE by_setting = 1 AND excluded.by_setting = 0`,
           )
-          .run(accountId).changes,
+          .run(accountId, Number(bySetting)).changes,
     )
   }
 
@@ -279,16 +311,18 @@ export class Entitlements {
     return account?.rev ?? 0
   }
 
-  revokeComplimentary(accountId: string): boolean {
+  /** By the settings, only a plan that they gave. */
+  revokeComplimentary(accountId: string, { bySetting = false }: Giver = {}): boolean {
     return this.write(
       accountId,
       () =>
         this.db
           .prepare(
             `UPDATE entitlement_grant SET revoked_at = ?
-             WHERE user_id = ? AND kind = 'complimentary' AND revoked_at IS NULL`,
+             WHERE user_id = ? AND kind = 'complimentary' AND revoked_at IS NULL
+               AND by_setting >= ?`,
           )
-          .run(this.clock.now().toISOString(), accountId).changes,
+          .run(this.clock.now().toISOString(), accountId, Number(bySetting)).changes,
     )
   }
 
@@ -300,13 +334,16 @@ export class Entitlements {
     return subscriptions.map(({ id }) => id)
   }
 
-  unmarkPreview(accountId: string): boolean {
+  /** By the settings, only a mark that they gave. */
+  unmarkPreview(accountId: string, { bySetting = false }: Giver = {}): boolean {
     return this.write(
       accountId,
       () =>
         this.db
-          .prepare("DELETE FROM account_flag WHERE user_id = ? AND flag = 'preview'")
-          .run(accountId).changes,
+          .prepare(
+            "DELETE FROM account_flag WHERE user_id = ? AND flag = 'preview' AND by_setting >= ?",
+          )
+          .run(accountId, Number(bySetting)).changes,
     )
   }
 

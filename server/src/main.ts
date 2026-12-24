@@ -91,7 +91,7 @@ export async function startServer(options: StartServerOptions = {}) {
         }
       : {}),
     objectStore,
-    reviewerEmail: config.reviewerEmail,
+    reviewers: config,
   })
   const sweeps = options.sweeps ?? new Sweeps(clock)
   const app = await createApp({

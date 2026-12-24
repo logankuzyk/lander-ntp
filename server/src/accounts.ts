@@ -3,6 +3,7 @@ import type { DatabaseSync } from 'node:sqlite'
 import { parseUserAgent } from './devices.js'
 import { Entitlements } from './entitlements.js'
 import { exportIcons } from './icons.js'
+import { isReviewer, type ReviewerSettings } from './reviewers.js'
 
 export const inactiveAccountAgeMs = 365 * 24 * 60 * 60 * 1000
 
@@ -97,7 +98,7 @@ export function deleteAccount(
 export function deleteInactiveAccounts(
   db: DatabaseSync,
   now: Date,
-  reviewerEmail?: string,
+  reviewers: ReviewerSettings = {},
   onDeleteError?: (userId: string, error: unknown) => void,
 ): number {
   const settingsTable = db
@@ -107,22 +108,23 @@ export function deleteInactiveAccounts(
   const cutoff = now.getTime() - inactiveAccountAgeMs
   const users = db
     .prepare(
-      `SELECT user.id, user.createdAt, settings_account.user_id AS settingsUserId,
+      `SELECT user.id, user.email, user.createdAt, settings_account.user_id AS settingsUserId,
               settings_account.last_used_at AS lastUsedAt, MAX(session.updatedAt) AS lastSessionUse
        FROM user
        LEFT JOIN settings_account ON settings_account.user_id = user.id
        LEFT JOIN session ON session.userId = user.id
-       WHERE (? IS NULL OR lower(user.email) != ?)
        GROUP BY user.id`,
     )
-    .all(reviewerEmail ?? null, reviewerEmail ?? null) as {
+    .all() as {
     createdAt: string
+    email: string
     id: string
     lastSessionUse: string | null
     lastUsedAt: number | null
     settingsUserId: string | null
   }[]
   const accounts = users.filter((user) => {
+    if (isReviewer(reviewers, user.email)) return false
     const lastUsedAt =
       user.settingsUserId !== null
         ? user.lastUsedAt

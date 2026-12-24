@@ -69,6 +69,7 @@ describe('loadConfig', () => {
       RESEND_API_KEY: 'test-only-mail-key',
       REVIEWER_CODE: '482931',
       REVIEWER_EMAIL: 'Reviewer@Example.com',
+      REVIEWER_PAID_EMAIL: ' Reviewer-Paid@Example.com ',
       TRUST_PROXY_HEADER: 'cf-connecting-ip',
     })
 
@@ -77,6 +78,7 @@ describe('loadConfig', () => {
     expect(config.mailReplyTo).toBe('privacy@example.com')
     expect(config.reviewerCode).toBe('482931')
     expect(config.reviewerEmail).toBe('reviewer@example.com')
+    expect(config.reviewerPaidEmail).toBe('reviewer-paid@example.com')
     expect(config.trustProxyHeader).toBe('cf-connecting-ip')
     expect(loadConfig({ AUTH_SECRET: 'a'.repeat(32) })).toMatchObject({
       mailFrom: undefined,
@@ -84,6 +86,7 @@ describe('loadConfig', () => {
       resendApiKey: undefined,
       reviewerCode: undefined,
       reviewerEmail: undefined,
+      reviewerPaidEmail: undefined,
       trustProxyHeader: undefined,
     })
   })
@@ -95,6 +98,22 @@ describe('loadConfig', () => {
     expect(() =>
       loadConfig({ AUTH_SECRET: 'a'.repeat(32), REVIEWER_EMAIL: 'reviewer@example.com' }),
     ).toThrow(/REVIEWER_EMAIL and REVIEWER_CODE/)
+  })
+
+  it('needs the other reviewer settings for the paid reviewer, and another address', () => {
+    const load = (reviewer: Record<string, string>) => () =>
+      loadConfig({ AUTH_SECRET: 'a'.repeat(32), ...reviewer })
+    const alone = load({ REVIEWER_PAID_EMAIL: 'paid@example.com' })
+    expect(alone).toThrow('REVIEWER_PAID_EMAIL needs REVIEWER_EMAIL and REVIEWER_CODE')
+    expect(alone).not.toThrow('paid@example.com')
+
+    const same = load({
+      REVIEWER_CODE: '482931',
+      REVIEWER_EMAIL: 'same@example.com',
+      REVIEWER_PAID_EMAIL: 'Same@Example.com',
+    })
+    expect(same).toThrow('REVIEWER_PAID_EMAIL must be another address than REVIEWER_EMAIL')
+    expect(same).not.toThrow(/same@example|482931/i)
   })
 
   it('includes the store ID and parses additional trusted extension IDs', () => {
@@ -169,6 +188,7 @@ describe('loadConfig', () => {
       'R2_ACCOUNT_ID',
       'REVIEWER_CODE',
       'REVIEWER_EMAIL',
+      'REVIEWER_PAID_EMAIL',
       'SERVER_URL',
       'TRUST_ANY_EXTENSION_ORIGIN',
       'TRUST_PROXY_HEADER',

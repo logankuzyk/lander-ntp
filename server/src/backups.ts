@@ -23,6 +23,7 @@ import { deleteInactiveAccounts } from './accounts.js'
 import { errorKind } from './errors.js'
 import { sweepIcons } from './icons.js'
 import type { ObjectStore } from './objectStore.js'
+import type { ReviewerSettings } from './reviewers.js'
 
 const gzipAsync = promisify(gzip)
 const gunzipAsync = promisify(gunzip)
@@ -41,7 +42,8 @@ export type BackupDependencies = {
   heartbeatTimeoutMs?: number
   logger?: Pick<Console, 'error' | 'info'>
   objectStore: ObjectStore
-  reviewerEmail?: string
+  /** Their accounts are never deleted for being unused. */
+  reviewers?: ReviewerSettings
 }
 
 function escapeSqlString(value: string): string {
@@ -153,7 +155,7 @@ export class Backups {
     const now = clock.now()
     let temporaryDirectory: string | undefined
     try {
-      deleteInactiveAccounts(db, now, this.dependencies.reviewerEmail, (userId, error) => {
+      deleteInactiveAccounts(db, now, this.dependencies.reviewers, (userId, error) => {
         logger.error('Inactive account deletion failed', userId, errorKind(error))
       })
       try {

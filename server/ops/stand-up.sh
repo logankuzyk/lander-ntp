@@ -297,6 +297,7 @@ Names for .env. Write the values on the VPS only:
   R2_ACCOUNT_ID, R2_BUCKET, R2_ACCESS_KEY_ID, R2_SECRET_ACCESS_KEY (all four, required before launch)
   HEARTBEAT_URL (the heartbeat monitor's address)
   REVIEWER_EMAIL and REVIEWER_CODE (for the stores' reviewers; six digits; set together)
+  REVIEWER_PAID_EMAIL (another address, for a reviewer who has Lander Plus; same code; needs the two above)
   TRUSTED_EXTENSION_IDS (the ID of an unpacked Chrome build you test with; later the Edge store ID)
 Leave these out, as production has the right defaults:
   SERVER_URL=https://$LANDER_HOSTNAME
