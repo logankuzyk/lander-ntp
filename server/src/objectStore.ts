@@ -157,7 +157,9 @@ export function createR2ObjectStore(
     },
     put: async (key, value, signal) => {
       await request(objectUrl(key), {
-        body: value.slice().buffer as ArrayBuffer,
+        // A copy: a small Buffer is a view of memory that Node shares with other data, and its own
+        // `slice` copies nothing.
+        body: new Uint8Array(value).buffer,
         method: 'PUT',
         signal,
       })
