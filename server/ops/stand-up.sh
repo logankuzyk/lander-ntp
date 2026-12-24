@@ -263,6 +263,8 @@ server {
     # An own photo is uploaded whole. A location of its own needs the lines of the one below again.
     location = /v1/photos {
         client_max_body_size 25m;
+        # On to the server as it comes: it refuses most uploads before their picture has arrived.
+        proxy_request_buffering off;
 
         resolver 127.0.0.11 valid=30s;
         set $lander http://lander-server:3000;

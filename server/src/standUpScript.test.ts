@@ -344,6 +344,7 @@ describe('server stand-up guide', () => {
     }
     expect(lines('location / {').length).toBeGreaterThan(5)
     expect(lines('location = /v1/photos {')).toEqual(expect.arrayContaining(lines('location / {')))
+    expect(lines('location = /v1/photos {').join()).toContain('proxy_request_buffering off;')
     expect(vhost.match(/client_max_body_size \w+;/g)).toEqual([
       'client_max_body_size 16k;',
       'client_max_body_size 25m;',
