@@ -108,7 +108,7 @@ describe('the Widgets section', () => {
     ])
   })
 
-  it('opens one row at a time to its options and its size', () => {
+  it('opens one row at a time to its options', () => {
     draw(
       layoutOf(
         { id: 'a', slot: 'top-left', type: 'clock' },
@@ -120,32 +120,25 @@ describe('the Widgets section', () => {
     fireEvent.click(row(/^Clock/))
     expect(row(/^Clock/).getAttribute('aria-expanded')).toBe('true')
     expect(screen.getByRole('switch', { name: 'Show seconds' })).toBeTruthy()
-    expect(screen.getByRole('combobox', { name: 'Size' }).textContent).toContain('Medium')
+    expect(screen.queryByRole('combobox', { name: 'Size' })).toBeNull()
 
     fireEvent.click(row(/^Date/))
     expect(row(/^Clock/).getAttribute('aria-expanded')).toBe('false')
     expect(screen.queryByRole('switch', { name: 'Show seconds' })).toBeNull()
-    expect(screen.getByRole('combobox', { name: 'Size' }).textContent).toContain('Large')
+    expect(screen.queryByRole('combobox', { name: 'Size' })).toBeNull()
 
     fireEvent.click(row(/^Date/))
     expect(screen.queryByRole('combobox')).toBeNull()
   })
 
-  it('saves each change at once, on top of the last, and the row says what it is now', async () => {
-    // The page has not drawn the first change when the second is made.
+  it('saves an option immediately', async () => {
     const { commit } = draw(layoutOf({ id: 'a', slot: 'top-left', type: 'clock' }), {
       saves: false,
     })
     fireEvent.click(row(/^Clock/))
     fireEvent.click(screen.getByRole('switch', { name: 'Show seconds' }))
-    fireEvent.click(screen.getByRole('combobox', { name: 'Size' }))
-    fireEvent.click(screen.getByRole('option', { name: 'Small' }))
-    await waitFor(() => expect(commit).toHaveBeenCalledTimes(2))
+    await waitFor(() => expect(commit).toHaveBeenCalledTimes(1))
     expect(placed(commit.mock.calls[0]![0], 'a')).toMatchObject({ options: { showSeconds: true } })
-    expect(placed(commit.mock.calls[1]![0], 'a')).toMatchObject({
-      options: { showSeconds: true },
-      size: 'S',
-    })
   })
 
   it('keeps the row open, and its focus, when a change renames it', () => {
@@ -172,11 +165,11 @@ describe('the Widgets section', () => {
     const { commit } = draw(layoutOf({ id: 'a', slot: 'top-left', type: 'clock' }), {
       canChange: false,
     })
-    expect(screen.getByText('Update Lander to change this.')).toBeTruthy()
+    expect(screen.getByText('Update Lander to change the widgets below.')).toBeTruthy()
     fireEvent.click(row(/^Clock/))
     const seconds = screen.getByRole<HTMLInputElement>('switch', { name: 'Show seconds' })
     expect(seconds.disabled).toBe(true)
-    expect(screen.getByRole<HTMLButtonElement>('combobox', { name: 'Size' }).disabled).toBe(true)
+    expect(screen.queryByRole('combobox', { name: 'Size' })).toBeNull()
     fireEvent.click(seconds)
     expect(commit).not.toHaveBeenCalled()
   })

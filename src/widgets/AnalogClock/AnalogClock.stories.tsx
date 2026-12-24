@@ -1,5 +1,7 @@
 import type { Meta, StoryObj } from '@storybook/preact-vite'
 
+import { LARGE_SIZE, SMALL_SIZE } from '@/settings/widgetSize'
+
 import { withBox } from '../../../.storybook/withBox'
 import { withPage } from '../../../.storybook/withPage'
 import { AnalogClock } from './AnalogClock'
@@ -22,15 +24,15 @@ type Story = StoryObj<typeof meta>
 export const Starting: Story = {}
 
 /** The smallest Analog clock may be. */
-export const Smallest: Story = { parameters: { box: { ...BOX, size: 'S' } } }
+export const Smallest: Story = { parameters: { box: { ...BOX, size: SMALL_SIZE } } }
 
 /** The largest Analog clock may be. */
-export const Largest: Story = { parameters: { box: { ...BOX, size: 'L' } } }
+export const Largest: Story = { parameters: { box: { ...BOX, size: LARGE_SIZE } } }
 
 /** The crowded combination at the smallest size. */
 export const EverythingOn: Story = {
   args: { face: 'numerals', showDate: true, showSeconds: true },
-  parameters: { box: { ...BOX, size: 'S' } },
+  parameters: { box: { ...BOX, size: SMALL_SIZE } },
 }
 
 /** The seconds-hand tick has no animation under reduced motion. */

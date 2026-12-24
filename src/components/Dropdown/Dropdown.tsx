@@ -11,6 +11,7 @@ type DropdownProps = {
   children: (close: () => void) => ComponentChildren
   /** For a field that holds chips rather than a line of text. */
   chips?: boolean
+  describedBy?: string
   /** Shows the value but does not open. */
   disabled?: boolean
   /** Id of the visible label, which names the field and its menu. */
@@ -32,6 +33,7 @@ type DropdownProps = {
 export function Dropdown({
   children,
   chips = false,
+  describedBy,
   disabled = false,
   labelId,
   onOpen,
@@ -153,6 +155,7 @@ export function Dropdown({
     <div class="dropdown">
       <button
         aria-controls={open ? menuId : undefined}
+        aria-describedby={describedBy}
         aria-expanded={open}
         aria-haspopup={popup}
         aria-labelledby={labelId}

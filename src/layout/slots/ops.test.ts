@@ -3,7 +3,7 @@ import { describe, expect, it } from 'vitest'
 import { clockDefinition } from '@/widgets/Clock/definition'
 
 import { syncBytes } from '../fixtures'
-import { add, checkLayout, move, remove, restore, setOptions, setSize, storedLayout } from './index'
+import { add, checkLayout, move, remove, restore, setOptions, storedLayout } from './index'
 import type { LayoutWidget, Slot } from './types'
 
 const room = () => true
@@ -97,21 +97,6 @@ describe('Slot operations', () => {
     })
   })
 
-  it('stores Small and Large sizes and leaves Medium out', () => {
-    const layout = checkLayout({
-      v: 2,
-      widgets: [{ id: 'clock000', options: {}, slot: 'middle-centre', type: 'clock' }],
-    })
-    const small = setSize({ layout }, 'clock000', 'S')
-    expect(small.ok && storedLayout(small.layout).widgets[0]).toHaveProperty('size', 'S')
-    if (!small.ok) return
-    const large = setSize({ layout: small.layout }, 'clock000', 'L')
-    expect(large.ok && storedLayout(large.layout).widgets[0]).toHaveProperty('size', 'L')
-    if (!large.ok) return
-    const medium = setSize({ layout: large.layout }, 'clock000', 'M')
-    expect(medium.ok && storedLayout(medium.layout).widgets[0]).not.toHaveProperty('size')
-  })
-
   it('leaves the Layout unchanged when the removed Widget id has reappeared', () => {
     const widget = { id: 'clock000', options: {}, slot: 'middle-centre' as const, type: 'clock' }
     const source = checkLayout({ v: 2, widgets: [widget] })
@@ -188,7 +173,6 @@ describe('Slot operations', () => {
       move({ layout }, 'other000', 'top-right', 0, room),
       removed,
       restore({ layout }, restoreToken, room),
-      setSize({ layout }, 'clock000', 'L'),
       setOptions({ layout }, 'clock000', { showDate: true }),
     ]
     for (const result of cases) {
@@ -215,7 +199,6 @@ describe('Slot operations', () => {
     })
     expect(remove({ layout }, 'clock000')).toEqual({ ok: false, reason: 'read only' })
     expect(restore({ layout }, token, room)).toEqual({ ok: false, reason: 'read only' })
-    expect(setSize({ layout }, 'clock000', 'L')).toEqual({ ok: false, reason: 'read only' })
     expect(setOptions({ layout }, 'clock000', { showDate: true })).toEqual({
       ok: false,
       reason: 'read only',
@@ -350,4 +333,29 @@ describe('Slot operations', () => {
     })
     expect(syncBytes('layout', storedLayout(layout))).toBeLessThanOrEqual(8192 - 1024)
   })
+})
+
+it('keeps the legacy Size through a move and Undo', () => {
+  const layout = checkLayout({
+    v: 2,
+    widgets: [{ id: 'clock000', options: {}, size: 'L', slot: 'top-left', type: 'clock' }],
+  })
+  const moved = move({ layout }, 'clock000', 'bottom-left', 0, room)
+  if (!moved.ok) throw new Error('move failed')
+  expect(storedLayout(moved.layout).widgets[0]?.size).toBe('L')
+  const taken = remove({ layout: moved.layout }, 'clock000')
+  if (!taken.ok) throw new Error('remove failed')
+  const undone = restore({ layout: taken.layout }, taken.removed, room)
+  expect(undone.ok && storedLayout(undone.layout).widgets[0]?.size).toBe('L')
+})
+
+it('keeps other Widgets’ legacy sizes on Add', () => {
+  const layout = checkLayout({
+    v: 2,
+    widgets: [{ id: 'clock000', options: {}, size: 'S', slot: 'top-left', type: 'clock' }],
+  })
+  const added = add({ layout }, 'date', room)
+  expect(added.ok && storedLayout(added.layout).widgets).toContainEqual(
+    expect.objectContaining({ id: 'clock000', size: 'S' }),
+  )
 })

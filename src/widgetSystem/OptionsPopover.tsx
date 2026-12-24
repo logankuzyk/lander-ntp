@@ -4,11 +4,11 @@ import { READ_ONLY_UPDATE_NOTE } from '@/components/EditMode/copy'
 import { CloseIcon } from '@/components/Popover/CloseIcon'
 import { usePopover } from '@/components/Popover/usePopover'
 
-import type { PageValueName, PageValues, WidgetSize } from './definition'
+import type { PageValueName, PageValues } from './definition'
 import { focusBox } from './focusBox'
+import { OptionsForm } from './OptionsForm'
 import { placeBeside } from './placeBeside'
 import type { AnyWidgetDefinition } from './registry'
-import { WidgetForm } from './WidgetForm'
 
 type OptionsPopoverProps = {
   /** The Widget's box on the page, which the popover sits beside and gives focus back to. */
@@ -27,7 +27,6 @@ type OptionsPopoverProps = {
   onChange: (options: Record<string, unknown>) => Promise<unknown> | void
   onClose: () => void
   onPageValueChange: <N extends PageValueName>(name: N, value: PageValues[N]) => void
-  onSizeChange?: (size: WidgetSize) => void
   /** What is stored for the Widget. */
   options: unknown
   page: PageValues
@@ -35,13 +34,12 @@ type OptionsPopoverProps = {
   pageValuesDisabled?: boolean
   /** Shows the reason the Widget's options cannot be changed. */
   readOnly?: boolean
-  size?: WidgetSize
 }
 
 /**
  * A Widget's options, in a non-modal dialog beside its box, so that the Widget stays in view
  * while it changes (see `placeBeside`). One column; it scrolls inside only when the window is
- * too short to hold it. It is the form (`WidgetForm`) and nothing else: whoever draws it saves
+ * too short to hold it. It is the form (`OptionsForm`) and nothing else: whoever draws it saves
  * the changes, as they are made.
  *
  * Focus goes to the first option on opening and back to the Widget on closing. Escape, the ×
@@ -58,12 +56,10 @@ export function OptionsPopover({
   onChange,
   onClose,
   onPageValueChange,
-  onSizeChange,
   options,
   page,
   pageValuesDisabled = disabled,
   readOnly = false,
-  size,
 }: OptionsPopoverProps) {
   const title = `${name} options`
   // Focus goes back to the Widget's setup button if it is still there (it opened this, or there
@@ -148,17 +144,15 @@ export function OptionsPopover({
         {readOnly && (
           <p class="settings__note options-popover__readonly">{READ_ONLY_UPDATE_NOTE}</p>
         )}
-        <WidgetForm
+        <OptionsForm
           definition={definition}
           disabled={disabled}
           focusOption={focusOption ?? definition.options[0]?.id}
           onChange={onChange}
           onPageValueChange={onPageValueChange}
-          onSizeChange={onSizeChange}
           options={options}
           page={page}
           pageValuesDisabled={pageValuesDisabled}
-          size={size}
         />
       </div>
     </div>

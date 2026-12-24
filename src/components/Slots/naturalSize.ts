@@ -6,8 +6,6 @@ type Size = { height: number; width: number }
 const clockDigits = (slot: Slot) =>
   Math.min(144, Math.max(64, window.innerWidth * 0.16)) * (slot === 'middle-centre' ? 1 : 0.5)
 
-export const SCALE = { L: 1.33, M: 1, S: 0.75 } as const
-
 /**
  * The Date as it was measured, with the longest words its options allow in English and in the widest
  * of the fonts (Geist Mono).
@@ -44,19 +42,30 @@ function mediumSize({ options, slot, type }: PlacedWidget): Size {
     case 'date':
       return dateSize(options)
     case 'quick-dial':
-      // As wide as its setup button, which a new one has.
       return { height: slot.endsWith('-centre') ? 84 : 65, width: 140 }
     default:
       return { height: 176, width: 208 }
   }
 }
 
+// Setup buttons use fixed type at every Size. Allow for the widest label in Geist Mono,
+// including Firefox's "Allow sending your place". Round up from the measured border box.
+const setupWidths = new Map([
+  ['bookmarks', 245],
+  ['quick-dial', 144],
+  ['weather', 237],
+])
+
 /**
  * How big a Widget is likely to be, in pixels, before it has been drawn: what the Add menu asks a
  * Slot for. A little generous, so that adding one does not make the page shrink.
  */
-export function naturalSize(placed: PlacedWidget): Size {
+export function naturalSize(placed: PlacedWidget, scale = 1): Size {
   const { height, width } = mediumSize(placed)
-  const scale = SCALE[placed.size ?? 'M']
-  return { height: height * scale, width: width * scale }
+
+  const setupWidth = setupWidths.get(placed.type)
+  return {
+    height: Math.max(height * scale, setupWidth ? 66 : 0),
+    width: Math.max(width * scale, setupWidth ?? 0),
+  }
 }
