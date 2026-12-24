@@ -23,6 +23,7 @@ export const words = {
   // On the pricing page and in the terms.
   'plan.price': 'Lander Plus is {monthlyPrice} or {yearlyPrice}, plus applicable tax.',
   'plan.currency': 'The payment page shows the price in your local currency.',
+  'plan.renews': 'It renews by itself, each month or each year, until you cancel.',
   'plan.noTrial': 'There is no free trial.',
   'seller.who':
     "Logan Kuzyk makes Lander. Link, which is Stripe's, sells Lander Plus and is the seller of record.",
@@ -68,7 +69,7 @@ export const words = {
   'terms.cancel.heading': 'Cancelling',
   'terms.end.heading': 'When a plan ends',
   'terms.end.kept':
-    'Nothing you made is taken away. Your photos keep showing and your widgets stay, but you cannot add more.',
+    'Nothing you made is taken away: your photos keep showing and your widgets stay. You cannot add photos, or widgets beyond the free {freeWidgets}.',
   'terms.end.devices': 'Your devices stay signed in.',
   'terms.end.calendar':
     'Your Google Calendar connection pauses, and is kept for {calendarDays} days.',
