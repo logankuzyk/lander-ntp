@@ -14,12 +14,14 @@ import { errorKind } from './errors.js'
 import { pingHeartbeat } from './heartbeat.js'
 import { createDirectoryObjectStore, createR2ObjectStore, type ObjectStore } from './objectStore.js'
 import { createStripeGateway } from './stripeGateway.js'
+import { Sweeps } from './sweeps.js'
 
 export type StartServerOptions = {
   config?: ServerConfig
   db?: DatabaseSync
   objectStore?: ObjectStore
   shutdownTimeoutMs?: number
+  sweeps?: Sweeps
 }
 
 function makeObjectStore(config: ServerConfig): ObjectStore {
@@ -91,6 +93,7 @@ export async function startServer(options: StartServerOptions = {}) {
     objectStore,
     reviewerEmail: config.reviewerEmail,
   })
+  const sweeps = options.sweeps ?? new Sweeps(clock)
   const app = await createApp({
     clock,
     config,
@@ -99,11 +102,13 @@ export async function startServer(options: StartServerOptions = {}) {
     mailer: createServerMailer(config),
     objectStore,
     stripe: createStripeGateway(config.billing),
+    sweeps,
   })
   let stopBackupSchedule: () => void = () => undefined
   if (config.nodeEnv !== 'test') {
     const maintenance = startBackupMaintenance(backups, clock)
     stopBackupSchedule = maintenance.stop
+    sweeps.start()
   }
   const server = serve({ fetch: app.fetch, port: config.port }) as HttpServer
 
@@ -112,17 +117,29 @@ export async function startServer(options: StartServerOptions = {}) {
     if (shuttingDown) return
     shuttingDown = true
 
-    const shutdownTimer = setTimeout(
-      () => server.closeAllConnections(),
-      options.shutdownTimeoutMs ?? 10_000,
-    )
-    shutdownTimer.unref()
-    server.close(() => {
+    let isServerClosed = false
+    let haveSweepsEnded = false
+    const finish = () => {
+      if (!isServerClosed || !haveSweepsEnded) return
       clearTimeout(shutdownTimer)
       process.removeListener('SIGTERM', shutdown)
       process.removeListener('SIGINT', shutdown)
       if (db.isOpen) db.close()
       stopBackupSchedule()
+    }
+    const endSweeps = () => {
+      haveSweepsEnded = true
+      finish()
+    }
+    const shutdownTimer = setTimeout(() => {
+      server.closeAllConnections()
+      endSweeps()
+    }, options.shutdownTimeoutMs ?? 10_000)
+    shutdownTimer.unref()
+    void sweeps.stop().then(endSweeps)
+    server.close(() => {
+      isServerClosed = true
+      finish()
     })
     server.closeIdleConnections()
   }

@@ -210,7 +210,8 @@ The events:
 | `customer.deleted`              | The customer was deleted at Stripe, which ends what they had      |
 
 An event only says which subscription to ask Stripe about. `StripeEvents` in
-[src/stripeEvents.ts](src/stripeEvents.ts) records it as it is then, so the order they come in does not
+[src/stripeEvents.ts](src/stripeEvents.ts) has `Subscriptions` in
+[src/subscriptions.ts](src/subscriptions.ts) record it as it is then, so the order they come in does not
 matter. The subscription's `accountId` metadata, which Checkout sets, says whose it is; one without
 it is left alone, unless it is on record. The ids of handled events are in the table `stripe_event` for 30 days.
 
@@ -228,7 +229,8 @@ partial refund, the refund of an earlier period, and a dispute that is open or w
 | 503 `billing_unavailable` | The key, the prices or the webhook secret is not set                                      |
 
 Lines in the log with `"source":"stripe"` and `"level":"error"` are for the owner to act on. They have
-the event's id, by which Stripe's dashboard finds it:
+the event's id, by which Stripe's dashboard finds it. Those of the [reconcile](#the-reconcile-with-stripe)
+have the type `reconcile` and the subscription's id instead, and come again each night until it is put right:
 
 - `An account pays for more than one`: cancel and refund one of the two that it names.
 - `Asking Stripe to cancel, as the account was deleted`: refund what was paid.
@@ -239,6 +241,24 @@ the event's id, by which Stripe's dashboard finds it:
 - `The subscription is on record for another account`: its metadata was changed. Nothing was recorded.
 - `Failed`: with the kind of failure. `UNKNOWN_PRICE` is a plan still going, of a price that is in
   neither setting.
+- `The list of new subscriptions failed`: only the reconcile says this, with the kind of failure.
+
+### The reconcile with Stripe
+
+Every night, and whenever the owner asks, the server asks Stripe afresh about each subscription on
+record that is not closed there, and records the answer as it does after an event. It then goes
+through the subscriptions made at Stripe in the last 35 days, and records those that name an account of
+ours and are not on record. So it makes good an event that was missed, a payment made while the
+webhook was down, a refund whose cancelling failed, and a database that was restored. It leaves a
+second between subscriptions. When nothing changed it writes nothing that a device would hear of.
+
+```bash
+docker compose exec server npm run reconcile-stripe
+docker compose exec server npm run reconcile-stripe -- person@example.com
+```
+
+The second is for one account. It prints how many were checked, how many of them changed and how many
+failed, and exits with 1 when any failed. It can run while the server does.
 
 ### The device limit
 
@@ -296,6 +316,17 @@ to store dumps in Cloudflare R2. Without those values, the server uses `OBJECT_S
 defaults to `data/objects` for local runs. Set `HEARTBEAT_URL` to ping an external monitor after a
 successful dump.
 
+## What runs each night
+
+| At        | What                                                                                                                                    |
+| --------- | --------------------------------------------------------------------------------------------------------------------------------------- |
+| 03:17 UTC | Accounts that are no longer used and icons that no Layout names are removed, and then the database is [dumped](#nightly-database-dumps) |
+| 08:41 UTC | The sweeps, one after another: the [reconcile with Stripe](#the-reconcile-with-stripe), when Stripe is configured                       |
+
+A sweep that fails is logged with `"source":"sweeps"`, its name and the kind of error, and the others
+go on. One that a restart interrupts is done the next night. A new one is registered with `Sweeps` in
+[src/sweeps.ts](src/sweeps.ts), and must be safe to do twice.
+
 ## Restore a database
 
 The commands below are for the compose setup. In a checkout, stop the server and run
@@ -334,6 +365,8 @@ The commands below are for the compose setup. In a checkout, stop the server and
 
 5. Start the server with `docker compose up -d` and check that `docker compose ps` shows it
    healthy, which means `/health` answers.
+6. If Lander Plus is sold, run `docker compose exec server npm run reconcile-stripe`: the dump has the
+   subscriptions as they were then. Run it again if it says that any failed.
 
 A restore takes everyone's page back to the dump's. Each device reads its account in full afterwards
 and takes the older page, unless it has a change of its own that was not sent yet. What was changed

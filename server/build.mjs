@@ -6,7 +6,13 @@ const external = ['@hono/node-server', 'aws4fetch', 'better-auth', 'hono', 'stri
 await build({
   alias: { '@': resolve('../src') },
   bundle: true,
-  entryPoints: ['src/main.ts', 'src/restore.ts', 'src/accountCli.ts', 'src/billingCheck.ts'],
+  entryPoints: [
+    'src/main.ts',
+    'src/restore.ts',
+    'src/accountCli.ts',
+    'src/billingCheck.ts',
+    'src/reconcileStripe.ts',
+  ],
   external,
   format: 'esm',
   nodePaths: [resolve('node_modules')],

@@ -508,3 +508,23 @@ it('answers /v1/me to a device that waits for a place', async () => {
   })
   expect((await waiting.request('/v1/sync')).status).toBe(403)
 })
+
+describe('a database from before the reconcile', () => {
+  it('keeps its subscriptions, all of them to be asked about', () => {
+    const db = new DatabaseSync(':memory:')
+    databases.push(db)
+    db.exec('CREATE TABLE user (id TEXT PRIMARY KEY)')
+    new Entitlements(db)
+    db.exec(`
+      ALTER TABLE subscription DROP COLUMN closed;
+      ALTER TABLE subscription DROP COLUMN version;
+      DELETE FROM server_migrations WHERE id = 4;
+      INSERT INTO user VALUES ('u1');
+      INSERT INTO subscription (id, user_id, customer_id, status, plan, ended_at, updated_at)
+        VALUES ('sub_1', 'u1', 'cus_1', 'ended', 'monthly', '${iso(1)}', '${iso(1)}');
+    `)
+    const entitlements = new Entitlements(db)
+    expect(entitlements.view('u1')).toMatchObject({ endedAt: iso(1), state: 'ended' })
+    expect(entitlements.openSubscriptions()).toEqual(['sub_1'])
+  })
+})

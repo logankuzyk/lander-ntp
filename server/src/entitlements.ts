@@ -30,6 +30,11 @@ type SubscriptionRow = {
   status: SubscriptionChange['status']
 }
 
+/** Another process has recorded something of the subscription since it was read. */
+export class CrossedError extends Error {
+  override readonly name = 'CrossedError'
+}
+
 const stateRank = { active: 0, ended: 2, none: 3, past_due: 1 } as const
 
 /** What each account has paid for or been given, and the count of its changes. */
@@ -75,6 +80,16 @@ export class Entitlements {
               user_id TEXT PRIMARY KEY REFERENCES user(id) ON DELETE CASCADE,
               rev INTEGER NOT NULL
             );
+          `)
+        },
+      },
+      {
+        id: 4,
+        up: (database) => {
+          // Of the rows there are it is not known whether they are closed, so they are asked about.
+          database.exec(`
+            ALTER TABLE subscription ADD COLUMN closed INTEGER NOT NULL DEFAULT 0;
+            ALTER TABLE subscription ADD COLUMN version INTEGER NOT NULL DEFAULT 0;
           `)
         },
       },
@@ -134,6 +149,16 @@ export class Entitlements {
     )
   }
 
+  /** The subscriptions, of one account or of all, that can still change at Stripe. */
+  openSubscriptions(accountId?: string): string[] {
+    const subscriptions = this.db
+      .prepare(
+        'SELECT id FROM subscription WHERE closed = 0 AND user_id = COALESCE(?, user_id) ORDER BY id',
+      )
+      .all(accountId ?? null) as { id: string }[]
+    return subscriptions.map(({ id }) => id)
+  }
+
   /** The subscriptions the account pays for now. More than one is one too many. */
   paidSubscriptions(accountId: string): string[] {
     const subscriptions = this.db
@@ -146,17 +171,25 @@ export class Entitlements {
     return subscriptions.map(({ id }) => id)
   }
 
-  /** Throws when there is no such account, and when the subscription is another's: it never moves. */
-  record(change: SubscriptionChange): boolean {
+  /**
+   * Throws when there is no such account, and when the subscription is another's: it never moves.
+   * `asked` is for what Stripe answered: whether it is closed there, and the `version` on record
+   * before it was asked, 0 for none. When that is no longer the version it throws `CrossedError`.
+   * Neither is part of the entitlement, so neither raises `rev`.
+   */
+  record(change: SubscriptionChange, asked?: { closed: boolean; version: number }): boolean {
     const { accountId, customerId, plan, status, subscriptionId } = change
     return this.write(accountId, () => {
       const existing = this.db
-        .prepare('SELECT user_id FROM subscription WHERE id = ?')
-        .get(subscriptionId) as { user_id: string } | undefined
+        .prepare('SELECT user_id, version FROM subscription WHERE id = ?')
+        .get(subscriptionId) as { user_id: string; version: number } | undefined
+      if (asked && (existing?.version ?? 0) !== asked.version) {
+        throw new CrossedError('The subscription was recorded meanwhile')
+      }
       if (existing && existing.user_id !== accountId) {
         throw new Error('The subscription is of another account')
       }
-      return this.db
+      const { changes } = this.db
         .prepare(
           `INSERT INTO subscription (id, user_id, customer_id, status, plan, period_end,
              cancels_at, ended_at, refunded_at, updated_at)
@@ -185,24 +218,40 @@ export class Entitlements {
           change.endedAt?.toISOString() ?? null,
           change.refundedAt?.toISOString() ?? null,
           this.clock.now().toISOString(),
-        ).changes
+        )
+      // Also when nothing changed: an answer that was asked for before this one is still the older.
+      this.db
+        .prepare(
+          'UPDATE subscription SET version = version + 1, closed = COALESCE(?, closed) WHERE id = ?',
+        )
+        .run(asked ? Number(asked.closed) : null, subscriptionId)
+      return changes
     })
   }
 
-  /** What is on record of a subscription, whatever its account. */
-  recorded(
-    subscriptionId: string,
-  ): Pick<SubscriptionChange, 'accountId' | 'endedAt' | 'plan' | 'refundedAt'> | undefined {
+  /** What is on record of a subscription, whatever its account. Each `record` raises `version`. */
+  recorded(subscriptionId: string):
+    | (Pick<SubscriptionChange, 'accountId' | 'endedAt' | 'plan' | 'refundedAt'> & {
+        version: number
+      })
+    | undefined {
     const row = this.db
-      .prepare('SELECT user_id, plan, ended_at, refunded_at FROM subscription WHERE id = ?')
+      .prepare(
+        'SELECT user_id, plan, ended_at, refunded_at, version FROM subscription WHERE id = ?',
+      )
       .get(subscriptionId) as
-      (Pick<SubscriptionRow, 'ended_at' | 'plan' | 'refunded_at'> & { user_id: string }) | undefined
+      | (Pick<SubscriptionRow, 'ended_at' | 'plan' | 'refunded_at'> & {
+          user_id: string
+          version: number
+        })
+      | undefined
     return (
       row && {
         accountId: row.user_id,
         endedAt: row.ended_at === null ? null : new Date(row.ended_at),
         plan: row.plan,
         refundedAt: row.refunded_at === null ? null : new Date(row.refunded_at),
+        version: row.version,
       }
     )
   }
