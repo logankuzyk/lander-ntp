@@ -1,0 +1,19 @@
+# Only server/Dockerfile reads this. It needs what is named here and nothing else.
+*
+!server/build.mjs
+!server/package.json
+!server/package-lock.json
+!server/src
+!src/photos/rotation.ts
+!src/settings/weatherFields.ts
+!src/sync/shapes
+
+# Never sent, even from inside a folder named above. Later rules win.
+**/.env*
+**/*.json
+**/*.dmg
+**/.git
+**/node_modules
+**/*.test.ts
+!server/package.json
+!server/package-lock.json

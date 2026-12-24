@@ -1,0 +1,64 @@
+name: Server image
+
+# Builds the server image and smoke tests it. Only a push to main (latest) or to the phase 4
+# branch (phase-4) publishes it, along with sha-<short>, and only after that same image passes.
+on:
+  pull_request:
+    paths:
+      - server/**
+      - src/sync/shapes/**
+      # What src/sync/shapes imports. Keep in step with server/Dockerfile and .dockerignore.
+      - src/photos/rotation.ts
+      - src/settings/weatherFields.ts
+      - .dockerignore
+      - .github/workflows/server-image.yml
+  push:
+    branches: [main, phase/4-accounts-and-sync]
+
+concurrency:
+  group: server-image-${{ github.workflow }}-${{ github.ref }}
+  # A push is left to finish, so its image is not lost half way.
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+permissions:
+  contents: read
+
+jobs:
+  check:
+    name: Build and smoke test
+    if: github.event_name == 'pull_request'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - run: docker build --platform linux/amd64 --file server/Dockerfile --tag lander-server:ci .
+      - run: server/ops/smoke-test.sh lander-server:ci
+
+  publish:
+    name: Build, smoke test and push
+    if: github.event_name == 'push'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      packages: write
+    steps:
+      - uses: actions/checkout@v7
+      - run: docker build --platform linux/amd64 --file server/Dockerfile --tag lander-server:ci .
+      - run: server/ops/smoke-test.sh lander-server:ci
+      - name: Push to ghcr.io
+        env:
+          GH_TOKEN: ${{ github.token }}
+          IMAGE: ghcr.io/logankuzyk/lander-ntp-server
+        run: |
+          case "$GITHUB_REF" in
+            refs/heads/main) tag=latest ;;
+            refs/heads/phase/4-accounts-and-sync) tag=phase-4 ;;
+            *)
+              echo "::error::There is no image tag for $GITHUB_REF."
+              exit 1
+              ;;
+          esac
+          echo "$GH_TOKEN" | docker login ghcr.io --username "$GITHUB_ACTOR" --password-stdin
+          for name in "sha-${GITHUB_SHA:0:7}" "$tag"; do
+            docker tag lander-server:ci "$IMAGE:$name"
+            docker push "$IMAGE:$name"
+          done
