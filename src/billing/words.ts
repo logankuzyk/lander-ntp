@@ -49,6 +49,47 @@ export const words = {
   'limit.lapsed':
     'Your plan ended, so adding stops at {freeWidgets} widgets. Remove some to add another.',
 
+  // Your photos, in the Background section of the settings.
+  'photos.title': 'Your photos',
+  'photos.offer':
+    'With Lander Plus you can add up to {photos} photos of your own as backgrounds. Only you can see them.',
+  'photos.add': 'Add photos',
+  'photos.count': '{count} of {photos}',
+  'photos.kinds': 'JPEG, PNG, WebP or AVIF, up to {photoMegabytes} MB each. Only you can see them.',
+  'photos.full': 'You have {photos} photos, which is the limit. Delete some to add more.',
+  'photos.lapsed':
+    'Adding photos needs Lander Plus. The photos you have are kept, and you can delete them.',
+  'photos.loading': 'Loading your photos…',
+  'photos.unread': 'Couldn’t load your photos. Check your connection and try again.',
+  'photos.photo': 'Your photo {number} of {total}',
+  'photos.delete': 'Delete your photo {number} of {total}',
+  'photos.uploading': 'Adding {name} ({number} of {total})…',
+  'photos.added': 'Photos added: {count}.',
+  'photos.failed': 'Not added:',
+  'photos.clear': 'Clear this list',
+  'photos.deleted': 'Photo deleted.',
+  'photos.undo': 'Undo',
+  'photos.deleteFailed':
+    'Couldn’t delete the photo, so it is still here. Check your connection and try again.',
+  // Why a photo was not added, after its file name.
+  'photos.error.blocked': 'This account can’t add photos. Write to {supportEmail}.',
+  'photos.error.broken': 'This file is damaged and can’t be read.',
+  'photos.error.busy': 'The server is busy. Try again in a minute.',
+  'photos.error.heic': 'HEIC photos can’t be added. Export it as JPEG and add that.',
+  'photos.error.network': 'The connection was lost. Check it and add the photo again.',
+  'photos.error.not-paid': 'Adding photos needs Lander Plus.',
+  'photos.error.storage-full':
+    'Lander has no room for more photos right now. Try again another day.',
+  'photos.error.too-heavy':
+    'This photo takes too much memory to process. Export a smaller JPEG and add that.',
+  'photos.error.too-large': 'This file is larger than {photoMegabytes} MB.',
+  'photos.error.too-many-photos': 'You already have {photos} photos. Delete some first.',
+  'photos.error.too-many-pixels':
+    'This photo has too many pixels. Export it at a smaller size and add that.',
+  'photos.error.too-many-tries': 'Too many photos at once. Try again in an hour.',
+  'photos.error.unavailable': 'Photos can’t be added right now. Try again later.',
+  'photos.error.unsupported-format': 'This isn’t a JPEG, PNG, WebP or AVIF photo.',
+
   // In the Account section. {date} is in the person's own language.
   'plan.free': 'Free',
   'plan.monthly': 'Lander Plus, paid monthly',

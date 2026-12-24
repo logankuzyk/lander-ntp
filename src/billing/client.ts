@@ -2,6 +2,7 @@ import { browser } from 'wxt/browser'
 import { storage } from 'wxt/utils/storage'
 
 import type { AccountClient } from '@/account/account'
+import { sameSession } from '@/account/session'
 import { manifestCache } from '@/photos/storage'
 import type { ItemStorage } from '@/storage/guard'
 
@@ -9,7 +10,7 @@ import { getPaidSwitch } from './offer'
 import { capabilities, type Capabilities } from './shared/capabilities'
 import { type Entitlement, NO_ENTITLEMENT } from './shared/entitlement'
 import type { PlanId } from './shared/plans'
-import { createBillingStorage, isRecord, sameSession } from './storage'
+import { createBillingStorage, isRecord } from './storage'
 
 export type BillingError =
   | 'already-subscribed'

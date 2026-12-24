@@ -2268,6 +2268,49 @@ button.chip:hover {
   opacity: 0;
 }
 
+/* Your photos (in settings): the gallery's tiles, which here are only looked at. */
+
+.own-photos {
+  overflow-wrap: anywhere;
+}
+
+.own-photos > .settings__button,
+.own-photos__clear {
+  align-self: start;
+}
+
+.own-photos .gallery__photo {
+  cursor: default;
+}
+
+.own-photos .gallery__photo:hover img {
+  opacity: 0.85;
+  transform: none;
+}
+
+/* Always there: it is the one thing to do with the photo. */
+.own-photos__delete {
+  opacity: 1;
+}
+
+.own-photos__progress {
+  display: grid;
+  gap: 0.25rem;
+}
+
+/* It takes no room until there is something to say. */
+.own-photos__progress:empty {
+  margin-top: calc(-1 * var(--popover-gap));
+}
+
+.own-photos__progress ul {
+  display: grid;
+  gap: 0.25rem;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
 @media (prefers-reduced-motion: reduce) {
   .gallery__photo img {
     transition: opacity 150ms;

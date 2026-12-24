@@ -2,6 +2,8 @@ import * as v from 'valibot'
 
 import { capabilities } from '@/billing/shared/capabilities'
 import { type Entitlement, NO_ENTITLEMENT } from '@/billing/shared/entitlement'
+import { PAID, PHOTO_MAX_BYTES } from '@/billing/shared/plans'
+import type { OwnPhoto } from '@/photos/own/storage'
 import { contentHash } from '@/sync/edits'
 import {
   content,
@@ -33,6 +35,23 @@ type Memory = {
 
 /** The server's own limits, in server/src/icons.ts. */
 const ICON_LIMIT = 32
+/** Why the server took no photo, with its status, in server/src/photoRoutes.ts. */
+export const PHOTO_REFUSALS = {
+  blocked: 403,
+  broken: 422,
+  busy: 503,
+  heic: 415,
+  not_paid: 402,
+  photos_unavailable: 503,
+  rate_limited: 429,
+  storage_full: 507,
+  too_heavy: 422,
+  too_large: 413,
+  too_many_photos: 409,
+  too_many_pixels: 422,
+  unsupported_format: 415,
+} as const
+
 const UNNAMED_MS = 7 * 24 * 60 * 60 * 1000
 
 export type ServerRequest = {
@@ -41,6 +60,7 @@ export type ServerRequest = {
   method: string
   /** Without the server's address, e.g. `/v1/sync/layout`. */
   path: string
+  query: URLSearchParams
 }
 
 const json = (body: unknown, status = 200) =>
@@ -69,17 +89,36 @@ export function fakeAccountServer({ email = 'person@example.com' } = {}) {
       replaced: new Set(),
     })
   const requests: ServerRequest[] = []
+  const photos: OwnPhoto[] = []
+  let photoRev = 0
+  const photoTag = () => `"${server.history}.photos${photoRev}"`
   const server = {
+    /** Adds a photo as another device would. */
+    addPhoto: (id = `own-${photos.length + 1}-${photoRev}`, upload?: string): OwnPhoto => {
+      const photo = {
+        bytes: 1000,
+        created: new Date(server.now()).toISOString(),
+        focus: { x: 50, y: 50 },
+        height: 1600,
+        id,
+        ...(upload ? { upload } : {}),
+        width: 2560,
+      }
+      photos.push(photo)
+      photoRev += 1
+      return photo
+    },
     answer: undefined as
       | ((request: ServerRequest) => Promise<Response | undefined> | Response | undefined)
       | undefined,
     billingAvailable: true,
     fetch: async (input: RequestInfo | URL, init: RequestInit = {}): Promise<Response> => {
       const request: ServerRequest = {
-        body: typeof init.body === 'string' ? JSON.parse(init.body) : undefined,
+        body: typeof init.body === 'string' ? JSON.parse(init.body) : init.body,
         headers: new Headers(init.headers),
         method: init.method ?? 'GET',
         path: new URL(String(input)).pathname,
+        query: new URL(String(input)).searchParams,
       }
       requests.push(request)
       const answered = await Promise.race([
@@ -90,6 +129,8 @@ export function fakeAccountServer({ email = 'person@example.com' } = {}) {
       response.headers.set('date', new Date(server.now()).toUTCString())
       return response
     },
+    /** Whether the server has the routes of own photos. */
+    hasPhotos: true,
     /** Changes when the server starts over a restored dump. */
     history: 'one',
     /** The icons by name, e.g. `icon:abcdefgh`. */
@@ -101,6 +142,9 @@ export function fakeAccountServer({ email = 'person@example.com' } = {}) {
     of: (method: string, path: string) =>
       requests.filter((request) => request.method === method && request.path.startsWith(path)),
     pending: false,
+    photos,
+    /** What becomes of the pictures sent: added, or refused with this. */
+    photosRefusedWith: undefined as keyof typeof PHOTO_REFUSALS | undefined,
     /** Stores an item as another device would. */
     put: (name: string, value: unknown) => {
       items[name] = { v: (value as { v?: number }).v ?? 1, value }
@@ -149,7 +193,8 @@ export function fakeAccountServer({ email = 'person@example.com' } = {}) {
     }
   }
 
-  const respond = async ({ body, headers, method, path }: ServerRequest): Promise<Response> => {
+  const respond = async (request: ServerRequest): Promise<Response> => {
+    const { body, headers, method, path } = request
     if (path === '/api/auth/email-otp/send-verification-otp') return json({ success: true })
     if (path === '/api/auth/sign-in/email-otp') return json({ token: 'token', user: { email } })
     if (path === '/api/auth/sign-out') return json({ success: true })
@@ -179,6 +224,8 @@ export function fakeAccountServer({ email = 'person@example.com' } = {}) {
           : 'https://billing.stripe.com/session',
       })
     }
+    if (server.hasPhotos && /^\/v1\/photos(\/|$)/.test(path)) return photosAnswer(request)
+    if (path.startsWith('/v1/photos')) return json({ error: 'not_found' }, 404)
     if (path === '/v1/sync') {
       return headers.get('if-none-match') === `"${tag()}"`
         ? new Response(null, { status: 304 })
@@ -199,6 +246,50 @@ export function fakeAccountServer({ email = 'person@example.com' } = {}) {
     if (iconIdOf(name) !== undefined) return putIcon(name, body as SentValue)
     if (!(name in syncedShapes)) return json({ error: 'unknown_item' }, 404)
     return put(name as SyncedItemKey, body as SentValue)
+  }
+
+  /** As server/src/photoRoutes.ts answers. */
+  const photosAnswer = ({ body, headers, method, path, query }: ServerRequest): Response => {
+    const refuse = (error: keyof typeof PHOTO_REFUSALS) => json({ error }, PHOTO_REFUSALS[error])
+    if (server.pending) return json({ error: 'device_limit' }, 403)
+    const [id, part] = path.split('/').slice(3)
+    if (id === undefined) {
+      if (method === 'PUT') {
+        if (server.photosRefusedWith === 'blocked') return refuse('blocked')
+        if (!capabilities(entitlement, new Date(server.now())).canUpload) return refuse('not_paid')
+        if (photos.length >= PAID.photos) return refuse('too_many_photos')
+        if ((body as Blob).size > PHOTO_MAX_BYTES) return refuse('too_large')
+        if (server.photosRefusedWith) return refuse(server.photosRefusedWith)
+        return json(server.addPhoto(undefined, query.get('upload') ?? undefined), 201)
+      }
+      const etag = photoTag()
+      return headers.get('if-none-match') === etag
+        ? new Response(null, { headers: { etag }, status: 304 })
+        : new Response(JSON.stringify({ limit: PAID.photos, photos }), {
+            headers: { 'content-type': 'application/json', etag },
+          })
+    }
+    const at = photos.findIndex((photo) => photo.id === id)
+    const photo = photos[at]
+    if (part === 'focus' && method === 'PUT') {
+      const { x, y } = (body ?? {}) as { x?: unknown; y?: unknown }
+      const isIn = (value: unknown): value is number =>
+        typeof value === 'number' && value >= 0 && value <= 100
+      if (!isIn(x) || !isIn(y)) return json({ error: 'invalid' }, 422)
+      if (!photo) return json({ error: 'not_found' }, 404)
+      photo.focus = { x, y }
+      photoRev += 1
+      return json({ focus: { x, y } })
+    }
+    if (!photo) return json({ error: 'not_found' }, 404)
+    if (method === 'DELETE') {
+      photos.splice(at, 1)
+      photoRev += 1
+      return new Response(null, { status: 204 })
+    }
+    return new Response(new Uint8Array(part === 'thumbnail' ? 100 : 900), {
+      headers: { 'content-type': 'image/webp' },
+    })
   }
 
   /** As `Icons.add` decides. */

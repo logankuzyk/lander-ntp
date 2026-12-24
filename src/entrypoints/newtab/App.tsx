@@ -31,6 +31,7 @@ import { useInvite } from '@/onboarding/useInvite'
 import { useNews } from '@/onboarding/useNews'
 import { recordSeen } from '@/onboarding/useSeen'
 import { preloadNext } from '@/photos/image'
+import { useOneUndo } from '@/photos/own/useOneUndo'
 import { usePhotoCatalog } from '@/photos/usePhotoCatalog'
 import { usePhotoRotation } from '@/photos/usePhotoRotation'
 import { usePruneIcons } from '@/quickDial/usePruneIcons'
@@ -104,6 +105,7 @@ export function App() {
     readOnly: layoutReadOnly,
     saveFailures,
   })
+  const undoNotice = useOneUndo(removal.notice)
   usePruneReadings(layout, {
     loaded: settingsLoaded && layoutLoaded,
     readOnly: layoutReadOnly || settingsReadOnly,
@@ -205,7 +207,7 @@ export function App() {
     popover === null &&
     !touring &&
     !needsChoice &&
-    removal.notice === null
+    undoNotice === null
   const dismiss = (id: string) => {
     if (onboarding) setOnboarding(dismissNews(onboarding, id))
   }
@@ -442,14 +444,14 @@ export function App() {
               }}
             />
           )}
-          {/* One notice, one live region: a refused save outranks a Widget that can be put back. */}
+          {/* One notice, one live region: a refused save outranks an Undo. */}
           <Notice
-            {...(saveFailed || removal.notice === null
+            {...(saveFailed || undoNotice === null
               ? {
                   message: saveFailed ? "Couldn't save that. Try again in a minute." : null,
                   onDismiss: () => setSaveFailed(false),
                 }
-              : removal.notice)}
+              : undoNotice)}
           />
           <Controls
             busy={photoLoading}

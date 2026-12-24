@@ -1,4 +1,4 @@
-import { FREE, PAID, PLANS, REFUND_DAYS } from './shared/plans'
+import { FREE, PAID, PHOTO_MAX_BYTES, PLANS, REFUND_DAYS } from './shared/plans'
 import { words } from './words'
 
 const names: Record<string, number | string> = {
@@ -6,6 +6,7 @@ const names: Record<string, number | string> = {
   freeWidgets: FREE.widgets,
   monthlyPrice: PLANS.monthly.price,
   paidDevices: PAID.devices,
+  photoMegabytes: PHOTO_MAX_BYTES / 1024 / 1024,
   photos: PAID.photos,
   refundDays: REFUND_DAYS,
   supportEmail: 'support@logankuzyk.com',

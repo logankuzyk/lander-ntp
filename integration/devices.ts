@@ -9,6 +9,7 @@ import { afterEach, beforeEach, expect, vi } from 'vitest'
 import { createApp } from '../server/src/app.js'
 import { fakePrices, type ServerConfig } from '../server/src/config.js'
 import { Entitlements } from '../server/src/entitlements.js'
+import { FakeImageProcessor } from '../server/src/images.js'
 import type { ObjectStore } from '../server/src/objectStore.js'
 import { FakeStripeGateway } from '../server/src/stripeGateway.js'
 import { AccountClient } from '../src/account/account.js'
@@ -17,6 +18,7 @@ import { type Background, createBackgroundItem } from '../src/backdrop/storage.j
 import { checkLayout } from '../src/layout/slots/index.js'
 import { createLayoutItem } from '../src/layout/storage.js'
 import { createOnboardingItem, type Onboarding } from '../src/onboarding/storage.js'
+import { OwnPhotosClient } from '../src/photos/own/client.js'
 import { createIcons } from '../src/quickDial/iconStorage.js'
 import { createUnusedIcons } from '../src/quickDial/unusedIcons.js'
 import type { Settings } from '../src/settings/schema.js'
@@ -53,7 +55,9 @@ export const pass = (minutes: number) => {
   ahead += minutes * 60_000
 }
 
-export async function makeServer(options: { billing?: boolean; reviewer?: boolean } = {}) {
+type ServerOptions = { billing?: boolean; photos?: boolean; reviewer?: boolean }
+
+export async function makeServer(options: ServerOptions = {}) {
   const db = new DatabaseSync(':memory:')
   databases.push(db)
   const mail: string[] = []
@@ -72,6 +76,7 @@ export async function makeServer(options: { billing?: boolean; reviewer?: boolea
       : {}),
     databasePath: ':memory:',
     nodeEnv: 'test',
+    ...(options.photos ? { photos: { directory: 'none', totalBytes: 1_000_000 } } : {}),
     port: 3000,
     serverUrl: 'http://localhost:3000',
     trustAnyExtensionOrigin: false,
@@ -85,6 +90,15 @@ export async function makeServer(options: { billing?: boolean; reviewer?: boolea
     list: async () => [],
     put: async () => undefined,
   }
+  /** The files of own photos, by their key in the bucket. */
+  const photoFiles = new Map<string, Uint8Array>()
+  const photoStore: ObjectStore = {
+    delete: async (key) => void photoFiles.delete(key),
+    get: async (key) => photoFiles.get(key),
+    list: async () => [...photoFiles.keys()].map((key) => ({ key })),
+    put: async (key, value) => void photoFiles.set(key, value),
+  }
+  const images = new FakeImageProcessor()
   const stripe = new FakeStripeGateway()
   const app = await createApp({
     ...(options.billing ? { stripe } : {}),
@@ -98,6 +112,7 @@ export async function makeServer(options: { billing?: boolean; reviewer?: boolea
       },
     },
     objectStore,
+    ...(options.photos ? { photos: { images, store: photoStore } } : {}),
   })
   const listener = serve({ fetch: app.fetch, hostname: '127.0.0.1', port: 0 })
   listeners.push(listener)
@@ -106,10 +121,19 @@ export async function makeServer(options: { billing?: boolean; reviewer?: boolea
   return {
     accountId: (email = EMAIL) =>
       (db.prepare('SELECT id FROM user WHERE email = ?').get(email) as { id: string }).id,
+    /** Has the account add no more photos, as the owner does. */
+    blockPhotos: (email = EMAIL) =>
+      db
+        .prepare(
+          "INSERT INTO own_photo_block (user_id, created_at) SELECT id, '' FROM user WHERE email = ?",
+        )
+        .run(email),
     entitlements: new Entitlements(db, { now: () => new Date(now()) }),
+    images,
     inFlight: 0,
     isUp: true,
     mail,
+    photoFiles,
     requests: [] as Request[],
     stripe,
     url,
@@ -126,7 +150,8 @@ export function makeDevice(server: Server, area?: FakeArea) {
   const clientIp = `10.0.${addresses >> 8}.${addresses & 255}`
   const requests: Request[] = []
   const send = async (input: RequestInfo | URL, init: RequestInit = {}): Promise<Response> => {
-    const request = { method: init.method ?? 'GET', path: new URL(String(input)).pathname }
+    const { pathname, search } = new URL(String(input))
+    const request = { method: init.method ?? 'GET', path: pathname }
     requests.push(request)
     if (!server.isUp) throw new TypeError('Failed to fetch')
     server.requests.push(request)
@@ -135,7 +160,7 @@ export function makeDevice(server: Server, area?: FakeArea) {
     headers.set('x-test-client-ip', clientIp)
     server.inFlight += 1
     try {
-      const response = await fetch(`${server.url}${request.path}`, { ...init, headers })
+      const response = await fetch(`${server.url}${pathname}${search}`, { ...init, headers })
       if (request.method === 'PUT' && device.losesAnswer) {
         device.losesAnswer = false
         await response.arrayBuffer()
@@ -208,6 +233,13 @@ export function makeDevice(server: Server, area?: FakeArea) {
     open: () => {
       if (!device.isOpen) device.stopSync = sync.start()
       device.isOpen = true
+    },
+    /** A tab with the settings open on the account's own photos. */
+    openPhotos: () => {
+      const photos = new OwnPhotosClient({ account, retryMs: [1, 1, 1], storage })
+      const stops = [photos.start(), photos.watch()]
+      devices.push({ stop: () => stops.forEach((stop) => stop()) })
+      return photos
     },
     /** The page as this browser has it stored. */
     page: async () => {
