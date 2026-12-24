@@ -236,7 +236,10 @@ describe('startServer', () => {
       expect(warn.mock.calls.some(([line]) => String(line).includes('Own photos are off'))).toBe(
         isSaid,
       )
-      expect(register.mock.calls.map(([name]) => name)).toEqual(totalBytes ? ['photos'] : [])
+      expect(register.mock.calls.map(([name]) => name)).toEqual([
+        ...(totalBytes ? ['photos'] : []),
+        'google',
+      ])
     } finally {
       warn.mockRestore()
       info.mockRestore()

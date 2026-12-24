@@ -11,11 +11,14 @@ import { Backups, restoreLeftovers } from './backups.js'
 import { loadConfig, type ServerConfig } from './config.js'
 import { openDatabase } from './database.js'
 import { errorKind } from './errors.js'
+import { createGoogleGateway } from './googleGateway.js'
+import { callbackPath } from './googleRoutes.js'
 import { pingHeartbeat } from './heartbeat.js'
 import { createProcessProcessor } from './imageProcess.js'
 import { oneAtATime } from './images.js'
 import { createDirectoryObjectStore, createR2ObjectStore, type ObjectStore } from './objectStore.js'
 import { createPhotoStore } from './photos.js'
+import { Seal } from './seal.js'
 import { createStripeGateway } from './stripeGateway.js'
 import { Sweeps } from './sweeps.js'
 
@@ -107,6 +110,14 @@ export async function startServer(options: StartServerOptions = {}) {
     config,
     db,
     getClientAddress: (context) => getConnInfo(context).remote.address,
+    ...(config.google
+      ? {
+          google: {
+            gateway: createGoogleGateway(config.google, `${config.serverUrl}${callbackPath}`),
+            seal: new Seal(config.google.tokenKeys),
+          },
+        }
+      : {}),
     mailer: createServerMailer(config),
     objectStore,
     ...(photoStore
