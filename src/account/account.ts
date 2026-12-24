@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'preact/hooks'
 import { storage } from 'wxt/utils/storage'
 
+import { createBillingStorage } from '@/billing/storage'
 import type { ItemStorage } from '@/storage/guard'
 import { createSyncState } from '@/sync/state'
 
@@ -58,6 +59,7 @@ export class AccountClient {
   get state(): AccountState {
     return this.#state
   }
+  #billing
   #fetch: typeof globalThis.fetch
   #initialized = false
   #item
@@ -71,6 +73,7 @@ export class AccountClient {
     fetch = (...args) => globalThis.fetch(...args),
     storage: store = storage,
   }: AccountClientOptions = {}) {
+    this.#billing = createBillingStorage(store)
     this.#fetch = fetch
     this.#item = store.defineItem<StoredAccount | null>('local:account', { fallback: null })
     this.#syncState = createSyncState(store)
@@ -83,6 +86,7 @@ export class AccountClient {
     if (result.ok) {
       // The account first: with no one signed in, a sync still running writes no more of its state.
       await this.#item.setValue(null)
+      await this.#billing.clear()
       await this.#syncState.clear()
       this.#setState(signedOut())
     }
@@ -121,11 +125,13 @@ export class AccountClient {
     if (stored && !(await signInConsented())) {
       if (stored.token) {
         await this.#item.setValue({ email: stored.email, staleToken: stored.token })
+        await this.#billing.clear()
       }
       this.#setState({ notice: 'paused-no-consent', status: 'signed-out' })
       return
     }
     if (!stored?.token) {
+      await this.#billing.clear()
       // The sync client may have met the 401, before anyone looked at the Account section.
       if (this.#state.notice !== 'signed-out-elsewhere') this.#setState(signedOut())
       return
@@ -133,7 +139,10 @@ export class AccountClient {
     const state = await this.#load(stored.token, stored.email, signal)
     if (signal?.aborted) return
     // Signed out while it loaded: that answer is about nobody.
-    if (state && (await this.#item.getValue())?.token === stored.token) this.#setState(state)
+    if (state && (await this.#item.getValue())?.token === stored.token) {
+      if (state.status === 'pending-device') await this.#billing.clear()
+      this.#setState(state)
+    }
   }
 
   async removeDevice(id: string): Promise<AccountResult> {
@@ -150,6 +159,7 @@ export class AccountClient {
       this.#state.devices?.some((device) => device.id === id && device.current)
     ) {
       await this.#item.setValue(null)
+      await this.#billing.clear()
       this.#setState(signedOut())
     } else if (result.ok && this.#state.status === 'signed-in' && this.#state.devices) {
       this.#setState({
@@ -184,6 +194,7 @@ export class AccountClient {
       if (stored?.token === token) {
         const { email, staleToken } = stored
         await this.#item.setValue(staleToken ? { email, staleToken } : null)
+        await this.#billing.clear()
         this.#setState(signedOutElsewhere())
       }
     }
@@ -222,6 +233,7 @@ export class AccountClient {
   async signOut(): Promise<AccountResult> {
     const stored = await this.#item.getValue()
     if (!stored?.token) {
+      await this.#billing.clear()
       this.#setState(signedOut())
       return { ok: true, value: undefined }
     }
@@ -229,6 +241,7 @@ export class AccountClient {
     if (!guard.ok) return guard
     // Out of use before the server is asked, so every tab stops syncing at once.
     await this.#item.setValue({ email: stored.email, staleToken: stored.token })
+    await this.#billing.clear()
     this.#setState(signedOut())
     const result = await this.#revoke(stored.token, stored.staleToken)
     if (!result.ok && result.error === 'signed-out') this.#setState(signedOutElsewhere())
@@ -264,6 +277,9 @@ export class AccountClient {
       this.#setState(signedOutElsewhere())
       return { error: 'signed-out', ok: false }
     }
+    const before = await this.#item.getValue()
+    if (before?.email !== signedInEmail || state.status === 'pending-device')
+      await this.#billing.clear()
     await this.#syncState.startFor(signedInEmail)
     const staleToken = (await this.#item.getValue())?.staleToken
     await this.#item.setValue({
@@ -296,6 +312,7 @@ export class AccountClient {
     const stored = await this.#item.getValue()
     if (stored?.token) {
       await this.#item.setValue({ email: stored.email, staleToken: stored.token })
+      await this.#billing.clear()
     }
     this.#setState({ notice: 'paused-no-consent', status: 'signed-out' })
     return { error: 'consent-refused', ok: false }
