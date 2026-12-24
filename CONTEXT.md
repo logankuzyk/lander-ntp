@@ -82,3 +82,27 @@ _Avoid_: Badge
 **Run**:
 One active Walk or update callout flow, made up of ordered stops.
 _Avoid_: Session
+
+**Lander Plus**:
+The paid plan, billed monthly or yearly.
+_Avoid_: Pro, premium, paid tier (on the page)
+
+**Entitlement**:
+What the server says an account has paid for: its state, its plan and the dates that go with them. It belongs to the account, not to the email or customer Stripe holds.
+_Avoid_: Licence, subscription (which is Stripe's record)
+
+**Lapse**:
+When a paid plan has ended. What the user made is kept and adding stops. It begins when Stripe stops retrying a failed payment, when a cancelled plan's paid period ends, or at a full refund or a lost card dispute.
+_Avoid_: Expiry, downgrade
+
+**Offer**:
+Whether the page may show Lander Plus for sale. Closing it hides every way to buy and takes nothing from accounts that have paid.
+_Avoid_: Paid flag
+
+**Preview account**:
+An account the server marks to see the Offer while it is closed for everyone else.
+_Avoid_: Test account, beta user
+
+**Complimentary plan**:
+Lander Plus given to an account without payment.
+_Avoid_: Free plan

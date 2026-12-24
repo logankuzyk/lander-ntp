@@ -45,19 +45,26 @@ export default defineConfig([
     },
   },
   {
-    files: ['src/sync/shapes/**/*.{ts,tsx}'],
+    files: ['src/billing/shared/**/*.{ts,tsx}', 'src/sync/shapes/**/*.{ts,tsx}'],
     rules: {
       'no-restricted-imports': [
         'error',
         {
           paths: [
-            { message: 'Shared stored shapes must stay independent of WXT.', name: 'wxt' },
-            { message: 'Shared stored shapes must stay independent of Preact.', name: 'preact' },
+            {
+              message: 'Modules shared with the server must stay independent of WXT.',
+              name: 'wxt',
+            },
+            {
+              message: 'Modules shared with the server must stay independent of Preact.',
+              name: 'preact',
+            },
           ],
           patterns: [
             {
               group: ['wxt/*', 'preact/*', '@/*'],
-              message: 'Shared stored shapes may only import pure modules by relative path.',
+              message:
+                'Modules shared with the server may only import pure modules by relative path.',
             },
           ],
         },
