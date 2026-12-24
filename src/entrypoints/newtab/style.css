@@ -658,6 +658,8 @@ body {
 
 .background__full {
   opacity: 0;
+  /* An own photo, when the point to keep in view is moved. */
+  transition: object-position 300ms var(--photo-ease);
 }
 
 .background__full.is-loaded {
@@ -677,6 +679,10 @@ body {
   .background__layer--cover.is-visible,
   .background__full.is-loaded {
     animation: none;
+  }
+
+  .background__full {
+    transition: none;
   }
 }
 
@@ -1080,6 +1086,50 @@ body {
   text-decoration: underline;
   text-decoration-thickness: 1px;
   text-underline-offset: 0.2em;
+}
+
+/* The whole photo, however tall, and a ring at the point that is kept in view. */
+.choose-view {
+  display: grid;
+  justify-items: center;
+  gap: var(--popover-gap);
+  margin-top: var(--popover-gap);
+}
+
+.choose-view > p {
+  justify-self: start;
+}
+
+.choose-view__photo {
+  position: relative;
+  display: block;
+  width: min(100%, min(11rem, 30vh) * var(--ratio));
+  aspect-ratio: var(--ratio);
+  padding: 0;
+  border: 0;
+  border-radius: 0.375rem;
+  background: rgb(255 255 255 / 8%);
+  cursor: crosshair;
+}
+
+.choose-view__photo img {
+  display: block;
+  width: 100%;
+  height: 100%;
+  border-radius: inherit;
+}
+
+.choose-view__point {
+  position: absolute;
+  width: 1.25rem;
+  height: 1.25rem;
+  border: 2px solid #fff;
+  border-radius: 50%;
+  box-shadow:
+    0 0 0 1px rgb(0 0 0 / 60%),
+    inset 0 0 0 1px rgb(0 0 0 / 60%);
+  transform: translate(-50%, -50%);
+  pointer-events: none;
 }
 
 /* Settings */
@@ -2288,9 +2338,15 @@ button.chip:hover {
   transform: none;
 }
 
-/* Always there: it is the one thing to do with the photo. */
+/* Always there: in the section above the gallery it is the one thing to do with the photo. */
 .own-photos__delete {
   opacity: 1;
+}
+
+/* Beside the heart, which has the corner. */
+.gallery .own-photos__delete {
+  right: auto;
+  left: 0.25rem;
 }
 
 .own-photos__progress {

@@ -71,6 +71,25 @@ export const words = {
   'photos.undo': 'Undo',
   'photos.deleteFailed':
     'Couldn’t delete the photo, so it is still here. Check your connection and try again.',
+  // Which photos cycle, in the settings, once there is an own photo.
+  'photos.cycle': 'Cycle through',
+  'photos.cycle.lander': 'Lander’s photos',
+  'photos.cycle.own': 'My photos',
+  'photos.cycle.both': 'Both',
+  'photos.favouritesGone':
+    'None of your favourites can be shown right now, so your own photos are cycled.',
+  // The gallery's filter for them.
+  'photos.mine': 'Mine',
+  // In the details of an own photo.
+  'photos.yours': 'Your photo',
+  'photos.deleteThis': 'Delete',
+  'photos.view': 'Choose what stays in view',
+  'photos.view.how':
+    'Click the part of the photo to keep in view, or move the point with the arrow keys.',
+  'photos.view.point': 'Point to keep in view',
+  'photos.view.at': '{x}% from the left, {y}% from the top',
+  'photos.view.failed':
+    'Couldn’t save that, so the photo is back where it was. Check your connection and try again.',
   // Why a photo was not added, after its file name.
   'photos.error.blocked': 'This account can’t add photos. Write to {supportEmail}.',
   'photos.error.broken': 'This file is damaged and can’t be read.',

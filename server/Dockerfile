@@ -13,6 +13,7 @@ COPY server/src ./src
 COPY src/billing/shared ../src/billing/shared
 COPY src/sync/shapes ../src/sync/shapes
 COPY src/photos/rotation.ts ../src/photos/rotation.ts
+COPY src/photos/own/id.ts ../src/photos/own/id.ts
 COPY src/settings/weatherFields.ts ../src/settings/weatherFields.ts
 RUN npm run build
 # Those of sharp for other systems, which npm installs as well.

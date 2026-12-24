@@ -1,4 +1,4 @@
-import type { Photo } from './schema'
+import type { Photo, ShownPhoto } from './schema'
 
 /** The background always covers the viewport. */
 export const SIZES = '100vw'
@@ -7,10 +7,11 @@ export const buildSrcSet = (sizes: Photo['sizes']): string =>
   sizes.map(({ url, width }) => `${url} ${width}w`).join(', ')
 
 /** Smallest rendition, shown blurred while the full image loads. */
-export const thumbnailUrl = (photo: Photo): string => photo.sizes[0]?.url ?? ''
+export const thumbnailUrl = (photo: ShownPhoto): string => photo.sizes[0]?.url ?? ''
 
 /** Largest rendition, the `src` fallback for browsers that ignore `srcset`. */
-export const largestUrl = (photo: Photo): string => photo.sizes[photo.sizes.length - 1]?.url ?? ''
+export const largestUrl = (photo: ShownPhoto): string =>
+  photo.sizes[photo.sizes.length - 1]?.url ?? ''
 
 /** Keep the photo's focal point in frame when `object-fit: cover` crops it. */
 export const objectPosition = ({ focalX, focalY }: Pick<Photo, 'focalX' | 'focalY'>): string =>

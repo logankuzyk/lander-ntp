@@ -6,6 +6,7 @@ import { fakeBrowser } from 'wxt/testing/fake-browser'
 
 import { account } from '@/account/account'
 import { favouritesItem } from '@/backdrop/favourites'
+import { includeOwnPhotos, PHOTO_CHOICES } from '@/backdrop/photoChoice'
 import { backgroundItem, DEFAULT_BACKGROUND } from '@/backdrop/storage'
 import { useBackground } from '@/backdrop/useBackground'
 import { useFavourites } from '@/backdrop/useFavourites'
@@ -854,7 +855,7 @@ const PHASE_3_WRITES = [
       const before = await fakeBrowser.storage.sync.get(null)
       const { result } = renderHook(() => usePhotoRotation(SEED.photos))
       await waitFor(() => expect(result.current.photo?.id).toBe('a'))
-      await act(async () => result.current.select('b'))
+      await act(async () => void (await result.current.select('b')))
       await waitFor(async () => expect((await photoState.getValue())?.currentId).toBe('b'))
       return { after: await fakeBrowser.storage.sync.get(null), before }
     },
@@ -1191,6 +1192,39 @@ const PHASE_2_WRITES: PhaseTwoWrite[] = [
     changes: { photos: { ...SEED.photos, tags: ['city', 'coast'] } },
     name: 'filter photos by tag',
     write: changeSettings((s) => ({ ...s, photos: { ...s.photos, tags: ['city', 'coast'] } })),
+  },
+  ...PHOTO_CHOICES.map((photos) => ({
+    name: `cycle ${photos} photos (one field of sync:background)`,
+    write: async () => {
+      const before = { colour: '#123456', favouritesOnly: false, future: 1, kind: 'photo', v: 1 }
+      await fakeBrowser.storage.sync.set({ background: before })
+      await backgroundItem.setValue({ ...(await backgroundItem.getValue()), photos })
+      const { background, settings } = await fakeBrowser.storage.sync.get(null)
+      expect(background).toEqual({ ...before, photos })
+      expect(settings).toEqual(SEED)
+      // 0.3.0 saves all it has read, so the choice is still there after a change on that device.
+      expect(readBackground030(background)).toEqual(background)
+    },
+  })),
+  {
+    name: 'the first own photo joins what cycles',
+    write: async () => {
+      await includeOwnPhotos(backgroundItem)
+      const { background, settings } = await fakeBrowser.storage.sync.get(null)
+      expect(background).toEqual({ ...DEFAULT_BACKGROUND, photos: 'both' })
+      expect(settings).toEqual(SEED)
+    },
+  },
+  {
+    changes: { photos: { ...SEED.photos, mode: 'pinned', pinnedId: 'own-1' } },
+    name: 'keep an own photo on screen, and mark it as a favourite',
+    write: async () => {
+      await changeSettings((s) => ({
+        ...s,
+        photos: { ...s.photos, mode: 'pinned', pinnedId: 'own-1' },
+      }))()
+      await favouritesItem.setValue({ ids: ['own-1', 'a'], v: 1 })
+    },
   },
   {
     changes: { dim: true },

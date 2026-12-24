@@ -21,6 +21,13 @@ export function createPhotoCache(name: string) {
     clear: () => orNothing(async () => void (await caches()?.delete(name))),
     get: (id: string): Promise<Blob | undefined> =>
       orNothing(async () => (await (await opened())?.match(addressOf(id)))?.blob()),
+    /** The ids of the photos with a file here. */
+    ids: async (): Promise<string[]> =>
+      (await orNothing(async () =>
+        ((await (await opened())?.keys()) ?? []).map(({ url }) =>
+          decodeURIComponent(new URL(url).pathname.slice(1)),
+        ),
+      )) ?? [],
     keep: (id: string, file: Blob) =>
       orNothing(async () => {
         await (await caches()?.open(name))?.put(addressOf(id), new Response(file))
@@ -43,8 +50,11 @@ export type PhotoCache = ReturnType<typeof createPhotoCache>
 
 export const thumbnailCache = createPhotoCache('own-photo-thumbnails')
 
+/** Whole photos, for the page: `OwnPhotosClient.keepPhotos` says which. */
+export const wholePhotoCache = createPhotoCache('own-photos')
+
 /** Every cache with files of own photos: all of them go at a sign-out. A new one is named here. */
-const photoCaches: readonly PhotoCache[] = [thumbnailCache]
+const photoCaches: readonly PhotoCache[] = [thumbnailCache, wholePhotoCache]
 
 export async function clearPhotoCaches(): Promise<void> {
   await Promise.all(photoCaches.map((cache) => cache.clear()))

@@ -2,6 +2,7 @@ import type { Meta, StoryObj } from '@storybook/preact-vite'
 
 import { favouritesItem } from '@/backdrop/favourites'
 import { STORY_PHOTOS } from '@/test/fixtures'
+import { makeOwnPhotos, OwnPhotosTestProvider } from '@/test/ownPhotos'
 
 import { withPage } from '../../../.storybook/withPage'
 import { Gallery } from './Gallery'
@@ -42,3 +43,18 @@ export const WithHearts: Story = {
 export const FavouritesChip: Story = WithHearts
 
 export const NoFavourites: Story = {}
+
+/** The person's own photos, each with a button to delete it. */
+export const Mine: Story = {
+  args: { currentId: 'own-1', mineFirst: true },
+  beforeEach: async () => {
+    await favouritesItem.setValue({ ids: ['own-0'], v: 1 })
+  },
+  decorators: [
+    (Story) => (
+      <OwnPhotosTestProvider value={{ photos: makeOwnPhotos(5) }}>
+        <Story />
+      </OwnPhotosTestProvider>
+    ),
+  ],
+}

@@ -10,6 +10,7 @@ import {
   nextPhoto,
   photoForSettings,
   photoForVisit,
+  type PhotoIds,
   type PhotoSettings,
   type PhotoState,
   shouldAdvance,
@@ -257,5 +258,130 @@ describe('photoForSettings', () => {
   it('moves on when the pool no longer has the photo', () => {
     const next = photoForSettings(cycling(), state({ currentId: 'a' }), ids, T0, false)
     expect(ids.pool).toContain(next.currentId)
+  })
+})
+
+describe('own photos in the bag', () => {
+  const lander = ['a', 'b', 'c', 'd']
+  const own = ['own-1', 'own-2']
+  const both = [...lander, ...own]
+  /** Shows this many photos, one after another. */
+  const draws = (count: number, from: PhotoState | null, ids: string[], random: () => number) => {
+    const shown: string[] = []
+    let now = from
+    for (let draw = 0; draw < count; draw += 1) {
+      now = nextPhoto(now, ids, T0, random)
+      shown.push(now.currentId!)
+    }
+    return { now, shown }
+  }
+
+  it('gives every photo of both the same chance', () => {
+    const { shown } = draws(6 * 200, null, both, seededRandom(1))
+    for (const id of both) expect(shown.filter((other) => other === id)).toHaveLength(200)
+    // And not always at the same place in a round.
+    const places = new Set(
+      Array.from({ length: 200 }, (_, at) => shown.slice(at * 6, at * 6 + 6).indexOf('own-1')),
+    )
+    expect(places.size).toBe(6)
+  })
+
+  it('has a photo that is new to a round come at any place in what is left of it', () => {
+    const random = seededRandom(2)
+    const places = new Map<number, number>()
+    for (let round = 0; round < 600; round += 1) {
+      const { now } = draws(1, null, lander, random)
+      const { shown } = draws(4, now, [...lander, 'own-1'], random)
+      expect(new Set([now?.currentId, ...shown]).size).toBe(5)
+      const at = shown.indexOf('own-1')
+      places.set(at, (places.get(at) ?? 0) + 1)
+    }
+    expect([...places.keys()].sort()).toEqual([0, 1, 2, 3])
+    for (const count of places.values()) expect(count).toBeGreaterThan(100)
+  })
+
+  it('deals the bag again when Lander’s photos join own ones', () => {
+    const { now } = draws(1, null, ['own-1', 'own-2', 'own-3'], seededRandom(3))
+    const next = nextPhoto(now, [...lander, 'own-1', 'own-2', 'own-3'], T0, seededRandom(3))
+    expect(next.bag).toHaveLength(6)
+  })
+
+  it('writes nothing about own photos without any', () => {
+    expect(nextPhoto(null, lander, T0, seededRandom(1))).not.toHaveProperty('dealt')
+  })
+
+  it('passes over one that is not ready, which keeps its turn', () => {
+    const state = { bag: ['own-1', 'a', 'b'], currentId: 'c', shownAt: T0 }
+    const ready = new Set(lander)
+    const isReady = (id: string) => ready.has(id)
+    const next = nextPhoto(state, both, T0, () => 0.99, { isReady, standIn: lander })
+    expect(next).toMatchObject({ bag: ['own-1', 'b', 'own-2'], currentId: 'a' })
+    ready.add('own-1')
+    expect(nextPhoto(next, both, T0, () => 0.99, { isReady }).currentId).toBe('own-1')
+  })
+
+  it('shows those that are ready again before it shows a stand-in', () => {
+    const state = {
+      bag: ['own-3'],
+      currentId: 'own-1',
+      dealt: { mixed: false, own: ['own-1', 'own-2', 'own-3'] },
+      shownAt: T0,
+    }
+    const ids = ['own-1', 'own-2', 'own-3']
+    const draw = (ready: string[]) =>
+      nextPhoto(state, ids, T0, Math.random, {
+        isReady: (id) => ready.includes(id),
+        standIn: lander,
+      })
+    expect(draw(['own-1', 'own-2'])).toMatchObject({ bag: ['own-3'], currentId: 'own-2' })
+    expect(draw(['own-1']).currentId).toBe('own-1')
+    const none = draw([])
+    expect(none.bag).toEqual(['own-3'])
+    expect(lander).toContain(none.currentId)
+  })
+
+  const mine = (ready: string[], pool = own): PhotoIds => ({
+    all: both,
+    held: pool,
+    isReady: (id) => !id.startsWith('own-') || ready.includes(id),
+    pool,
+    standIn: lander,
+  })
+  const settings = (over: Partial<PhotoSettings> = {}): PhotoSettings => ({
+    frequency: 'daily',
+    mode: 'cycle',
+    pinnedId: null,
+    tags: [],
+    ...over,
+  })
+
+  it('keeps a stand-in until an own photo is ready, with the bag dealt for it', () => {
+    const state = { bag: ['b'], currentId: 'a', shownAt: T0 }
+    for (const visit of [true, false]) {
+      const kept = photoForSettings(settings(), state, mine([]), T0, visit)
+      expect(kept.currentId).toBe('a')
+      expect([...kept.bag].sort()).toEqual(own)
+      // Nothing more to change.
+      expect(photoForSettings(settings(), kept, mine([]), T0, visit)).toBe(kept)
+      expect(photoForSettings(settings(), kept, mine(['own-2']), T0, visit).currentId).toBe('own-2')
+    }
+  })
+
+  it('skips a held photo that is not here, and goes back to it once it is', () => {
+    const held = settings({ mode: 'pinned', pinnedId: 'own-1' })
+    const state = { bag: ['b'], currentId: 'a', shownAt: T0 }
+    expect(photoForSettings(held, state, mine([]), T0, true)).toBe(state)
+    expect(photoForSettings(held, state, mine(['own-1']), T0, false).currentId).toBe('own-1')
+    // One that was deleted, and was showing.
+    const gone = { ...mine(['own-2']), all: [...lander, 'own-2'], held: lander }
+    const next = photoForSettings(held, { ...state, currentId: 'own-1' }, gone, T0, false)
+    expect(lander).toContain(next.currentId)
+  })
+
+  it('keeps one picked by hand while it is here', () => {
+    const picked = { bag: ['b'], currentId: 'own-1', pickedByUser: true as const, shownAt: T0 }
+    const ids = mine(['own-1'], lander)
+    expect(photoForSettings(settings(), picked, ids, T0, true)).toBe(picked)
+    expect(photoForSettings(settings(), picked, mine([], lander), T0, true).currentId).toBe('b')
   })
 })

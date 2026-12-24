@@ -201,6 +201,37 @@ describe('Background', () => {
       expect(onLoadingChange).toHaveBeenLastCalledWith(false)
     })
 
+    it('moves the photo that shows when its point to keep in view does', () => {
+      const { container, rerender } = render(<Background photo={makePhoto('own-1')} />)
+      fireEvent.load(fulls(container)[0] as HTMLImageElement)
+      const before = fulls(container)[0]
+
+      rerender(<Background photo={makePhoto('own-1', { focalX: 10, focalY: 90 })} />)
+
+      expect(fulls(container)).toEqual([before])
+      expect(before?.style.objectPosition).toBe('10% 90%')
+      expect(before?.classList.contains('is-loaded')).toBe(true)
+    })
+
+    it('says when it has moved on from every other photo, and which could not be drawn', () => {
+      const onSettled = vi.fn()
+      const onUnreadable = vi.fn()
+      const props = { onSettled, onUnreadable }
+      const { container, rerender } = render(<Background {...props} photo={makePhoto('a')} />)
+      act(() => void vi.runAllTimers())
+      onSettled.mockClear()
+      const next = makePhoto('b')
+      rerender(<Background {...props} photo={next} />)
+      act(() => void vi.runAllTimers())
+      expect(onSettled).not.toHaveBeenCalled()
+      fireEvent.error(fulls(container)[1] as HTMLImageElement)
+      expect(onUnreadable).toHaveBeenCalledExactlyOnceWith(next)
+      fireEvent.load(fulls(container)[1] as HTMLImageElement)
+      act(() => void vi.runAllTimers())
+      expect(layers(container)).toHaveLength(1)
+      expect(onSettled).toHaveBeenCalled()
+    })
+
     it('ignores a re-render that keeps the same photo', () => {
       const { container, rerender } = render(<Background photo={makePhoto('a')} />)
 

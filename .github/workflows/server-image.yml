@@ -11,6 +11,7 @@ on:
       - src/sync/shapes/**
       # What src/sync/shapes imports. Keep in step with server/Dockerfile and .dockerignore.
       - src/photos/rotation.ts
+      - src/photos/own/id.ts
       - src/settings/weatherFields.ts
       - .dockerignore
       - .github/workflows/server-image.yml
