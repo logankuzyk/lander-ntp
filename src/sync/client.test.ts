@@ -459,6 +459,13 @@ describe('reading', () => {
       expect(await sync.syncNow()).toBe('failed')
     })
 
+    it('says so as well after the clock was moved back', async () => {
+      const { sync } = await syncedTab()
+      vi.setSystemTime(Date.now() - 60 * MINUTE)
+      down()
+      expect(await sync.syncNow()).toBe('failed')
+    })
+
     it('does not make the passes after it read early', async () => {
       const { comeBack, sync } = await syncedTab()
       await sync.syncNow()

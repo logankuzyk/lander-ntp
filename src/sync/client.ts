@@ -140,6 +140,8 @@ export class SyncClient {
     return this.#status
   }
   #account: AccountClient
+  /** How many passes have ended with both sides the same. */
+  #agreed = 0
   /** Whether the next pass was asked for by the person, and when one last was. */
   #asked = false
   #askedAt = -Infinity
@@ -244,10 +246,10 @@ export class SyncClient {
     if (since >= 0 && since < SYNC_NOW_EVERY_MS) return 'too-soon'
     this.#askedAt = askedAt
     this.#asked = true
+    const agreed = this.#agreed
     await this.#run({ read: true })
     await this.#showStatus()
-    const { lastSyncedAt } = this.#status
-    return lastSyncedAt !== null && lastSyncedAt >= askedAt ? 'synced' : 'failed'
+    return this.#agreed > agreed ? 'synced' : 'failed'
   }
 
   /**
@@ -909,6 +911,7 @@ export class SyncClient {
       if (pulls || pushed.pulls) this.#clearRetry()
       if ((pulls || pushed.pulls || pushed.sent) && (await this.#hasAgreed(pass))) {
         await this.#save(pass, { lastSyncedAt: this.#now() })
+        this.#agreed += 1
       }
     } finally {
       this.#setStatus({ syncing: false })

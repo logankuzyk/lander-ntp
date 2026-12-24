@@ -1,4 +1,4 @@
-import { fireEvent, render, screen } from '@testing-library/preact'
+import { act, fireEvent, render, screen } from '@testing-library/preact'
 import { describe, expect, it, vi } from 'vitest'
 
 import { Dialog } from './Dialog'
@@ -33,6 +33,17 @@ describe('Dialog', () => {
     expect(onEscape).toHaveBeenCalledOnce()
     expect(behind).not.toHaveBeenCalled()
     document.removeEventListener('keydown', behind)
+  })
+
+  it('answers once, and is still open, when the browser closes it without asking', () => {
+    const onEscape = vi.fn()
+    render(<Dialog children={null} label="A question" onEscape={onEscape} />)
+
+    fireEvent(dialog(), new Event('cancel'))
+    act(() => dialog().close())
+
+    expect(onEscape).toHaveBeenCalledOnce()
+    expect(screen.getByRole<HTMLDialogElement>('dialog').open).toBe(true)
   })
 
   it('does not count being taken away as an answer', () => {
