@@ -44,7 +44,7 @@ async function openMenu() {
 describe('the Add menu stories', () => {
   it('shows new marks until the menu has been opened, then stores them in one onboarding record', async () => {
     await seed('Open')
-    await onboardingItem.setValue({ dismissed: [], welcomed: true })
+    await onboardingItem.setRemoteValue({ dismissed: [], welcomed: true })
     const write = vi.spyOn(onboardingItem, 'setValue')
     render(<App />)
 

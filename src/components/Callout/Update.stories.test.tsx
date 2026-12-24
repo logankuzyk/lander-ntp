@@ -151,7 +151,7 @@ describe('the phase three update stories', () => {
 
   it('a colour background skips the two stops about a photo', async () => {
     await seedPage(PAGE_SEEDS.colourDark)
-    await onboardingItem.setValue({ dismissed: [], welcomed: true })
+    await onboardingItem.setRemoteValue({ dismissed: [], welcomed: true })
     render(<App />)
     fireEvent.click(await screen.findByRole('button', { name: COPY['news.show-me'] }))
     await waitFor(() => expect(title()).toBe(COPY['tour-edit.title']))

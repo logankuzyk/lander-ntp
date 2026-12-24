@@ -37,6 +37,17 @@ export function createOnboardingItem(store: ItemStorage = storage) {
     check: current,
     fallback: null,
     key: 'sync:onboarding',
+    serialize: (value, raw) => {
+      const before = current(raw)
+      return before && value
+        ? {
+            ...before,
+            ...value,
+            dismissed: [...new Set([...before.dismissed, ...value.dismissed])],
+            welcomed: before.welcomed || value.welcomed,
+          }
+        : value
+    },
     storage: store,
     version: syncedShapes.onboarding.version,
   })

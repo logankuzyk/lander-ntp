@@ -41,7 +41,15 @@ const newInstall = async () => {
 }
 
 /** The welcome: "Show me around" starts the tour, Skip does not. */
-export const Welcome: Story = { beforeEach: newInstall }
+export const Welcome: Story = {
+  beforeEach: newInstall,
+  globals: { viewport: { value: 'laptop1440' } },
+}
+
+export const WelcomePhone: Story = {
+  beforeEach: newInstall,
+  globals: { viewport: { value: 'phone390' } },
+}
 
 /**
  * Stop 1 of 3: beside the Edit button, with the page not yet in edit mode. In Chrome, as here, it

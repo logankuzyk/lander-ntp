@@ -6,23 +6,25 @@ import { useLeave } from '@/onboarding/useLeave'
 
 type WelcomeProps =
   | {
+      /** The warning shown when a stray press would end the new-install tour. */
+      tourLeave: { onLeave: () => void; onStay: () => void }
+    }
+  | {
+      onSignIn: () => void
       /** Closed without the tour: Skip or Escape. */
       onSkip: () => void
       onTour: () => void
     }
-  | {
-      /** The warning shown when a stray press would end the new-install tour. */
-      tourLeave: { onLeave: () => void; onStay: () => void }
-    }
 
 /**
- * Greets a new install, in the middle of the page, and offers a tour of the settings. It fades
+ * Greets a new install, in the middle of the page, and offers a tour or signing in. It fades
  * in, and out again before the answer is acted on.
  */
 export function Welcome(props: WelcomeProps) {
   const tourLeave = 'tourLeave' in props ? props.tourLeave : undefined
   const onSkip = 'onSkip' in props ? props.onSkip : undefined
   const onTour = 'onTour' in props ? props.onTour : undefined
+  const onSignIn = 'onSignIn' in props ? props.onSignIn : undefined
   const dialog = useRef<HTMLDialogElement>(null)
   const { leave, leaving } = useLeave()
   const stay = useRef(tourLeave?.onStay)
@@ -76,6 +78,9 @@ export function Welcome(props: WelcomeProps) {
             </button>
             <button class="callout__action" onClick={() => onTour && leave(onTour)} type="button">
               {COPY['welcome.tour']}
+            </button>
+            <button class="welcome__skip" onClick={() => onSignIn && leave(onSignIn)} type="button">
+              {COPY['sign-in']}
             </button>
           </div>
         </>

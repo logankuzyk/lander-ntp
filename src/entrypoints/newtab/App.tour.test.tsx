@@ -102,6 +102,7 @@ async function startTour(
     ).toBeNull(),
   )
   await screen.findByRole('note')
+  await waitFor(async () => expect((await onboardingItem.getValue())?.welcomed).toBe(true))
   return view
 }
 

@@ -5,6 +5,7 @@ import { backgroundItem } from '@/backdrop/storage'
 import { checkLayout, type Slot } from '@/layout/slots'
 import { layoutItem } from '@/layout/storage'
 import { MARKS, NEWS } from '@/onboarding/callouts'
+import { signInInviteItem } from '@/onboarding/signInInvite'
 import type { Onboarding } from '@/onboarding/storage'
 import { onboardingItem, pendingItem } from '@/onboarding/storage'
 import { MANIFEST_CACHE_SHAPE, manifestCache, photoState } from '@/photos/storage'
@@ -24,6 +25,8 @@ export type PageSeed = {
   background?: Background
   /** Uploaded icons by id, which a Quick dial shows without asking its site for one. */
   icons?: Record<string, string>
+  /** A change made on this device, waiting for the sign-in offer. */
+  invitePending?: boolean
   /** What `sync:layout` holds. Without it the page works the Layout out from `settings`. */
   layout?: unknown
   /** The photo manifest's say over the weather: `{ enabled: false }` switches it off. */
@@ -66,6 +69,7 @@ export async function seedPage({
   account,
   background,
   icons = {},
+  invitePending,
   layout,
   manifestWeather,
   moreWeather = [],
@@ -115,8 +119,9 @@ export async function seedPage({
       fetchedAt: Date.now(),
     })
   }
-  if (onboarding) await onboardingItem.setValue(onboarding)
+  if (onboarding) await onboardingItem.setRemoteValue(onboarding)
   if (pending) await pendingItem.setValue(pending)
+  if (invitePending) await signInInviteItem.setValue(true)
   if (account) await browser.storage.local.set({ account: { email: account, token: 'story' } })
 }
 
@@ -460,6 +465,12 @@ export const PAGE_SEEDS = {
   },
   /** Someone using it day to day, with the settings as they come. */
   settledInstall: { onboarding: { dismissed: SEEN_NEWS, welcomed: true } },
+  /** A new install that skipped the welcome and then made its first change. */
+  signInInvite: {
+    invitePending: true,
+    onboarding: { dismissed: SEEN_ON_INSTALL, welcomed: true },
+    settings: { ...DEFAULT_SETTINGS, font: 'geist' },
+  },
   /** A Clock with seconds, which is wider. */
   slotsClockWithSeconds: {
     onboarding: { dismissed: SEEN_NEWS, welcomed: true },

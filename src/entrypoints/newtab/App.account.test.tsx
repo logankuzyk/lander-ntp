@@ -195,7 +195,15 @@ describe('App, signed in', () => {
     const { container } = render(<App />)
     await waitFor(() => expect(container.querySelectorAll('.widget-box')).toHaveLength(2))
     await waitFor(() => expect(fetch).toHaveBeenCalled())
-    expect(await fakeBrowser.storage.sync.get(null)).toEqual(before)
+    await waitFor(async () =>
+      expect(await fakeBrowser.storage.sync.get(null)).toEqual({
+        ...before,
+        onboarding: {
+          ...PAGE_SEEDS.optionsWeatherBeside.onboarding,
+          dismissed: ['layout', 'accounts', 'sign-in-invite'],
+        },
+      }),
+    )
     expect(screen.queryByRole('status', { name: /save/ })).toBeNull()
 
     press('Settings')

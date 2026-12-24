@@ -1,5 +1,6 @@
-import { useCallback, useEffect, useLayoutEffect, useState } from 'preact/hooks'
+import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'preact/hooks'
 
+import { useSignedIn } from '@/account/useSignedIn'
 import { readableInk } from '@/backdrop/readableInk'
 import { displayKind } from '@/backdrop/storage'
 import { useBackground } from '@/backdrop/useBackground'
@@ -7,6 +8,7 @@ import { AddMenuControlProvider } from '@/components/AddMenu/useAddMenuControl'
 import { Background } from '@/components/Background/Background'
 import { Callout } from '@/components/Callout/Callout'
 import { PageNews } from '@/components/Callout/PageNews'
+import { PageSignInInvite } from '@/components/Callout/PageSignInInvite'
 import { PageTour } from '@/components/Callout/PageTour'
 import { Controls } from '@/components/Controls/Controls'
 import { EditModeProvider } from '@/components/EditMode/useEditMode'
@@ -19,11 +21,13 @@ import { useSlotRoom } from '@/components/Slots/useSlotRoom'
 import { Welcome } from '@/components/Welcome/Welcome'
 import { useLayout } from '@/layout/useLayout'
 import { answerWelcome } from '@/onboarding/answerWelcome'
-import type { SettingsStop } from '@/onboarding/callouts'
+import { NEWS, type SettingsStop } from '@/onboarding/callouts'
 import { dismissNews } from '@/onboarding/dismissNews'
+import { signInInviteItem, watchInviteChanges } from '@/onboarding/signInInvite'
 import { onboardingItem } from '@/onboarding/storage'
 import { SETTINGS_TOUR } from '@/onboarding/tour'
 import { useNews } from '@/onboarding/useNews'
+import { recordSeen } from '@/onboarding/useSeen'
 import { preloadNext } from '@/photos/image'
 import { usePhotoCatalog } from '@/photos/usePhotoCatalog'
 import { usePhotoRotation } from '@/photos/usePhotoRotation'
@@ -60,12 +64,13 @@ export function App() {
   // Whether to say so, and how many have failed: each failure starts the 8 seconds over.
   const [saveFailed, setSaveFailed] = useState(false)
   const [saveFailures, setSaveFailures] = useState(0)
+  const saveRejected = useCallback(() => {
+    setSaveFailed(true)
+    setSaveFailures((count) => count + 1)
+  }, [])
   // From either item: the next save that goes through, whichever it is, clears the line.
   const saveOutcome = {
-    onRejected: () => {
-      setSaveFailed(true)
-      setSaveFailures((count) => count + 1)
-    },
+    onRejected: saveRejected,
     onSaved: () => setSaveFailed(false),
   }
   // Read-only when a newer version of the page wrote the settings: nothing here saves over them.
@@ -103,6 +108,12 @@ export function App() {
   })
   usePruneIcons(settingsLoaded && layoutLoaded)
   const [onboarding, setOnboarding] = useStorageItem(onboardingItem, saveOutcome)
+  const [invitePending] = useStorageItem(signInInviteItem)
+  const signedIn = useSignedIn()
+  useEffect(watchInviteChanges, [])
+  useEffect(() => {
+    if (signedIn && onboarding) void recordSeen(['accounts', 'sign-in-invite']).catch(saveRejected)
+  }, [onboarding, saveRejected, signedIn])
   const [popover, setPopover] = useState<Popover>(null)
   const [entry, setEntry] = useState<SettingsEntry>(FROM_GEAR)
   const [photoLoading, setPhotoLoading] = useState(false)
@@ -167,6 +178,23 @@ export function App() {
       : null,
     settingsLoaded ? settings : null,
   )
+  const hadNews = useRef(false)
+  if (news) hadNews.current = true
+  const inviteReady =
+    invitePending &&
+    signedIn === false &&
+    onboarding?.welcomed === true &&
+    !onboarding.dismissed.includes('sign-in-invite') &&
+    !hadNews.current &&
+    !NEWS.some((note) => !onboarding.dismissed.includes(note.id)) &&
+    settingsLoaded &&
+    layoutLoaded &&
+    !settingsReadOnly &&
+    !layoutReadOnly &&
+    popover === null &&
+    !touring &&
+    !needsChoice &&
+    removal.notice === null
   const dismiss = (id: string) => {
     if (onboarding) setOnboarding(dismissNews(onboarding, id))
   }
@@ -333,6 +361,12 @@ export function App() {
             page={pageValues(settings)}
             pageValuesDisabled={!settingsLoaded || settingsReadOnly}
           >
+            <PageSignInInvite
+              dismiss={dismiss}
+              layout={layout}
+              openSettings={() => openSettings({ section: 'account', tour: false })}
+              ready={inviteReady}
+            />
             <RemovalProvider value={removal.controls}>
               {settingsLoaded && layoutLoaded && (
                 <Slots
@@ -384,6 +418,10 @@ export function App() {
           )}
           {onboarding && !onboarding.welcomed && !needsChoice && (
             <Welcome
+              onSignIn={() => {
+                setOnboarding(dismissNews(answerWelcome(onboarding), 'sign-in-invite'))
+                openSettings({ section: 'account', tour: false })
+              }}
               onSkip={() => setOnboarding(answerWelcome(onboarding))}
               onTour={() => {
                 setOnboarding(answerWelcome(onboarding))
