@@ -1502,7 +1502,7 @@ describe('stopping', () => {
     )
     await vi.advanceTimersByTimeAsync(MINUTE)
     await tab.comeBack()
-    expect(gets().length).toBeGreaterThan(1)
+    expect(gets()).toHaveLength(1)
     await tab.account.signOut()
     await settle()
 
