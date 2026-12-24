@@ -6,6 +6,7 @@
 !server/src
 !src/billing/shared
 !src/photos/rotation.ts
+!src/photos/own/id.ts
 !src/settings/weatherFields.ts
 !src/sync/shapes
 
