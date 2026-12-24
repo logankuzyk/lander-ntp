@@ -351,4 +351,82 @@ describe('loadConfig', () => {
       }
     })
   })
+
+  describe('for own photos', () => {
+    const base = { AUTH_SECRET: 'a'.repeat(32) }
+    // Made up.
+    const backups = {
+      R2_ACCESS_KEY_ID: 'made-up-key-1',
+      R2_ACCOUNT_ID: 'made-up-account',
+      R2_BUCKET: 'made-up-backups',
+      R2_SECRET_ACCESS_KEY: 'made-up-secret-1',
+    }
+    const photos = {
+      PHOTOS_R2_ACCESS_KEY_ID: 'made-up-key-2',
+      PHOTOS_R2_BUCKET: 'made-up-photos',
+      PHOTOS_R2_SECRET_ACCESS_KEY: 'made-up-secret-2',
+    }
+    const names = [...Object.keys(photos), 'PHOTOS_DIR', 'PHOTOS_TOTAL_GB']
+
+    it('keeps them in a directory in development, and stops at 10 GB', () => {
+      expect(loadConfig(base).photos).toEqual({
+        directory: expect.stringMatching(/\/server\/data\/photos$/),
+        totalBytes: 10_000_000_000,
+      })
+      expect(
+        loadConfig({ ...base, PHOTOS_DIR: '/tmp/made-up', PHOTOS_TOTAL_GB: '2.5' }).photos,
+      ).toEqual({ directory: '/tmp/made-up', totalBytes: 2_500_000_000 })
+    })
+
+    it('is off in production without the bucket, whatever the directory', () => {
+      const blank = Object.fromEntries(Object.keys(photos).map((name) => [name, '']))
+      for (const more of [{}, blank, backups, { PHOTOS_DIR: '/data/photos' }]) {
+        expect(loadConfig({ ...production, ...more }).photos).toBeUndefined()
+      }
+    })
+
+    it('has a bucket and a key of its own, of the same R2 account', () => {
+      const { photos: read, r2 } = loadConfig({ ...production, ...backups, ...photos })
+      expect(read).toEqual({
+        r2: {
+          accessKeyId: 'made-up-key-2',
+          accountId: 'made-up-account',
+          bucket: 'made-up-photos',
+          secretAccessKey: 'made-up-secret-2',
+        },
+        totalBytes: 10_000_000_000,
+      })
+      expect(r2?.bucket).toBe('made-up-backups')
+    })
+
+    it.each<[string, Record<string, string>, RegExp]>([
+      ['no bucket', { PHOTOS_R2_BUCKET: '' }, /set together/],
+      ['no key', { PHOTOS_R2_ACCESS_KEY_ID: '' }, /set together/],
+      ['no secret', { PHOTOS_R2_SECRET_ACCESS_KEY: ' ' }, /set together/],
+      ['the bucket of the backups', { PHOTOS_R2_BUCKET: 'made-up-backups' }, /must be others/],
+      ['the key of the backups', { PHOTOS_R2_ACCESS_KEY_ID: 'made-up-key-1' }, /must be others/],
+      ['a total that is no number', { PHOTOS_TOTAL_GB: 'made-up' }, /PHOTOS_TOTAL_GB/],
+      ['a total below nothing', { PHOTOS_TOTAL_GB: '-1' }, /PHOTOS_TOTAL_GB/],
+    ])('refuses %s, and does not repeat what is set', (_name, over, message) => {
+      const load = () => loadConfig({ ...production, ...backups, ...photos, ...over })
+      expect(load).toThrow(message)
+      expect(load).not.toThrow(/made-up/)
+    })
+
+    it('refuses the bucket with no account, and the directory of the backups', () => {
+      expect(() => loadConfig({ ...base, ...photos })).toThrow(/need R2_ACCOUNT_ID/)
+      expect(() =>
+        loadConfig({ ...base, OBJECT_STORE_DIR: 'data/x', PHOTOS_DIR: './data/x/' }),
+      ).toThrow(/PHOTOS_DIR must not be/)
+    })
+
+    it('is in the example and in the README', () => {
+      const example = readFileSync(new URL('../.env.example', import.meta.url), 'utf8')
+      const readme = readFileSync(new URL('../README.md', import.meta.url), 'utf8')
+      for (const name of names) {
+        expect(example).toMatch(new RegExp(`^${name}=`, 'm'))
+        expect(readme).toContain(`\`${name}\``)
+      }
+    })
+  })
 })

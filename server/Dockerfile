@@ -15,10 +15,14 @@ COPY src/sync/shapes ../src/sync/shapes
 COPY src/photos/rotation.ts ../src/photos/rotation.ts
 COPY src/settings/weatherFields.ts ../src/settings/weatherFields.ts
 RUN npm run build
+# Those of sharp for other systems, which npm installs as well.
+RUN rm -rf node_modules/@img/*musl* node_modules/@img/*wasm*
 
 FROM base AS runtime
 # Omitting optional too keeps out better-auth's optional peers, which are dev dependencies here.
 RUN npm ci --omit=dev --omit=optional --no-audit --no-fund && npm cache clean --force
+# Sharp's binaries are optional dependencies too. The build has them, for this platform and as locked.
+COPY --from=build /app/server/node_modules/@img ./node_modules/@img
 COPY --from=build /app/server/dist ./dist
 
 LABEL org.opencontainers.image.source="https://github.com/logankuzyk/lander-ntp"

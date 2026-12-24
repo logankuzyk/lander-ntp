@@ -1,7 +1,7 @@
 import { build } from 'esbuild'
 import { resolve } from 'node:path'
 
-const external = ['@hono/node-server', 'aws4fetch', 'better-auth', 'hono', 'stripe']
+const external = ['@hono/node-server', 'aws4fetch', 'better-auth', 'hono', 'sharp', 'stripe']
 
 await build({
   alias: { '@': resolve('../src') },
@@ -11,6 +11,7 @@ await build({
     'src/restore.ts',
     'src/accountCli.ts',
     'src/billingCheck.ts',
+    'src/photoCheck.ts',
     'src/reconcileStripe.ts',
   ],
   external,

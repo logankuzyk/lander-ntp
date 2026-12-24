@@ -7,14 +7,17 @@
     "node": ">=24"
   },
   "scripts": {
+    "allow-photos": "npm run build:if-source && node dist/accountCli.js allow-photos",
     "billing-check": "npm run build:if-source && node dist/billingCheck.js",
     "build": "node build.mjs",
     "build:if-source": "if [ -f build.mjs ]; then npm run build; fi",
     "delete-account": "npm run build:if-source && node dist/accountCli.js delete-account",
+    "delete-photos": "npm run build:if-source && node dist/accountCli.js delete-photos",
     "export-account": "npm run build:if-source && node dist/accountCli.js export-account",
     "grant-complimentary": "npm run build:if-source && node dist/accountCli.js grant-complimentary",
     "lint": "eslint .",
     "mark-preview": "npm run build:if-source && node dist/accountCli.js mark-preview",
+    "photo-check": "npm run --silent build:if-source && node dist/photoCheck.js",
     "reconcile-stripe": "npm run build:if-source && node dist/reconcileStripe.js",
     "restore": "npm run build:if-source && node dist/restore.js",
     "revoke-complimentary": "npm run build:if-source && node dist/accountCli.js revoke-complimentary",
@@ -28,6 +31,7 @@
     "aws4fetch": "^1.0.20",
     "better-auth": "1.7.7",
     "hono": "^4.11.4",
+    "sharp": "0.35.6",
     "stripe": "23.4.0",
     "valibot": "^1.2.0"
   },

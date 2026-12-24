@@ -12,7 +12,10 @@ import { loadConfig, type ServerConfig } from './config.js'
 import { openDatabase } from './database.js'
 import { errorKind } from './errors.js'
 import { pingHeartbeat } from './heartbeat.js'
+import { oneAtATime } from './images.js'
 import { createDirectoryObjectStore, createR2ObjectStore, type ObjectStore } from './objectStore.js'
+import { createPhotoStore } from './photos.js'
+import { createSharpProcessor } from './sharpImages.js'
 import { createStripeGateway } from './stripeGateway.js'
 import { Sweeps } from './sweeps.js'
 
@@ -94,6 +97,10 @@ export async function startServer(options: StartServerOptions = {}) {
     reviewers: config,
   })
   const sweeps = options.sweeps ?? new Sweeps(clock)
+  const photoStore = createPhotoStore(config.photos)
+  if (!photoStore && config.nodeEnv === 'production') {
+    console.warn('Own photos are off, as PHOTOS_R2_BUCKET is not set')
+  }
   const app = await createApp({
     clock,
     config,
@@ -101,6 +108,9 @@ export async function startServer(options: StartServerOptions = {}) {
     getClientAddress: (context) => getConnInfo(context).remote.address,
     mailer: createServerMailer(config),
     objectStore,
+    ...(photoStore
+      ? { photos: { images: oneAtATime(await createSharpProcessor()), store: photoStore } }
+      : {}),
     stripe: createStripeGateway(config.billing),
     sweeps,
   })

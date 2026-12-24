@@ -10,7 +10,8 @@ export type ObjectStore = {
   delete: (key: string) => Promise<void>
   get: (key: string) => Promise<Uint8Array | undefined>
   list: (prefix?: string) => Promise<StoredObject[]>
-  put: (key: string, value: Uint8Array, signal?: AbortSignal) => Promise<void>
+  /** A directory keeps no content type. */
+  put: (key: string, value: Uint8Array, signal?: AbortSignal, contentType?: string) => Promise<void>
 }
 
 function safePath(root: string, key: string): string {
@@ -155,9 +156,10 @@ export function createR2ObjectStore(
       } while (token)
       return objects
     },
-    put: async (key, value, signal) => {
+    put: async (key, value, signal, contentType) => {
       await request(objectUrl(key), {
         body: value.slice().buffer as ArrayBuffer,
+        ...(contentType ? { headers: { 'content-type': contentType } } : {}),
         method: 'PUT',
         signal,
       })

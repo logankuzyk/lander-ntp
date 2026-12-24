@@ -8,11 +8,14 @@ import { openDatabase } from './database.js'
 import { Devices } from './devices.js'
 import { Entitlements } from './entitlements.js'
 import { createDirectoryObjectStore, createR2ObjectStore } from './objectStore.js'
+import { createPhotoStore, Photos } from './photos.js'
 import { createStripeGateway, type StripeGateway } from './stripeGateway.js'
 import { Subscriptions } from './subscriptions.js'
 
 const commands = [
+  'allow-photos',
   'delete-account',
+  'delete-photos',
   'export-account',
   'grant-complimentary',
   'mark-preview',
@@ -37,7 +40,15 @@ export async function runAccountCommand(args: string[], gateway?: StripeGateway)
     if (!user) throw new Error('Account not found')
     const entitlements = new Entitlements(db)
     const devices = new Devices(db, (id) => entitlements.capabilities(id).devices)
+    const photos = new Photos({ db, entitlements, store: createPhotoStore(config.photos) })
     switch (command) {
+      case 'allow-photos':
+        console.info(
+          photos.unblock(user.id)
+            ? 'The account may add photos again'
+            : 'Nothing changed: the account was not stopped from adding photos',
+        )
+        break
       case 'delete-account': {
         const objectStore = config.r2
           ? createR2ObjectStore(config.r2)
@@ -49,7 +60,7 @@ export async function runAccountCommand(args: string[], gateway?: StripeGateway)
           prices && stripe
             ? new Subscriptions({ clock, db, devices, entitlements, prices, stripe })
             : undefined
-        const result = await endAccount({ clock, db, entitlements, subscriptions }, user.id)
+        const result = await endAccount({ clock, db, entitlements, photos, subscriptions }, user.id)
         if (result === 'billing_unavailable') {
           throw new Error(
             'Nothing was deleted: the account has a subscription that is not cancelled at Stripe. ' +
@@ -58,6 +69,20 @@ export async function runAccountCommand(args: string[], gateway?: StripeGateway)
         }
         await publishDeletedIds(db, objectStore, new Date())
         console.info('Account deleted')
+        break
+      }
+      case 'delete-photos': {
+        // First, so that no upload under way comes after the deletion.
+        photos.block(user.id)
+        const { deleted, waiting } = await photos.purge(user.id)
+        console.info(`Photos deleted: ${deleted}. The account may add no more`)
+        if (waiting > 0) {
+          console.info(
+            photos.isOn
+              ? `The files of ${waiting} deleted photos could not be deleted yet. The server tries again each night, and so does this command`
+              : `The files of ${waiting} deleted photos are left, as own photos are off: PHOTOS_R2_BUCKET is not set`,
+          )
+        }
         break
       }
       case 'export-account':

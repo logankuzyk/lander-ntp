@@ -63,6 +63,14 @@ _Avoid_: Cap, quota
 The page behind the Widgets: either the photo currently shown or a colour chosen in Background settings.
 _Avoid_: Wallpaper
 
+**Lander photo**:
+One from the photo list on logankuzyk.com.
+_Avoid_: Site photo, stock photo
+
+**Own photo**:
+A photo the person uploaded to their account, shown only to them.
+_Avoid_: Custom photo, upload, wallpaper
+
 **Favourite**:
 A photo marked to be included in the Favourites photo pool. Its id is kept even when the photo is temporarily absent from the current photo list.
 _Avoid_: Saved photo

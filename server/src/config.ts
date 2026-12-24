@@ -33,6 +33,19 @@ const environmentSchema = v.object({
     v.pipe(v.string(), v.trim(), v.minLength(1, 'OBJECT_STORE_DIR must not be empty')),
     'data/objects',
   ),
+  PHOTOS_DIR: v.optional(
+    v.pipe(v.string(), v.trim(), v.minLength(1, 'PHOTOS_DIR must not be empty')),
+    'data/photos',
+  ),
+  PHOTOS_R2_ACCESS_KEY_ID: v.optional(v.pipe(v.string(), v.trim())),
+  PHOTOS_R2_BUCKET: v.optional(v.pipe(v.string(), v.trim())),
+  PHOTOS_R2_SECRET_ACCESS_KEY: v.optional(v.pipe(v.string(), v.trim())),
+  PHOTOS_TOTAL_GB: v.pipe(
+    v.optional(v.string(), ''),
+    v.trim(),
+    v.transform((value) => value || '10'),
+    v.regex(/^\d+(\.\d+)?$/, 'PHOTOS_TOTAL_GB must be a number'),
+  ),
   PORT: v.optional(v.pipe(v.string(), v.regex(/^\d+$/, 'PORT must contain digits only')), '3000'),
   R2_ACCESS_KEY_ID: v.optional(v.pipe(v.string(), v.trim())),
   R2_ACCOUNT_ID: v.optional(v.pipe(v.string(), v.trim())),
@@ -112,6 +125,11 @@ export type BillingConfig = {
   webhookSecret?: string
 }
 
+/** Where the files of own photos are, and how much all accounts together may keep there. */
+export type PhotosConfig = ({ directory: string } | { r2: NonNullable<ServerConfig['r2']> }) & {
+  totalBytes: number
+}
+
 export type ServerConfig = {
   authSecret: string
   /** Left out, the server sells nothing. */
@@ -122,6 +140,8 @@ export type ServerConfig = {
   mailReplyTo?: string
   nodeEnv: 'development' | 'production' | 'test'
   objectStoreDirectory?: string
+  /** Left out, own photos are off. */
+  photos?: PhotosConfig
   port: number
   r2?: { accessKeyId: string; accountId: string; bucket: string; secretAccessKey: string }
   resendApiKey?: string
@@ -241,6 +261,37 @@ function readBilling(values: v.InferOutput<typeof environmentSchema>): BillingCo
   }
 }
 
+function readPhotos(values: v.InferOutput<typeof environmentSchema>): PhotosConfig | undefined {
+  const {
+    PHOTOS_R2_ACCESS_KEY_ID: accessKeyId,
+    PHOTOS_R2_BUCKET: bucket,
+    PHOTOS_R2_SECRET_ACCESS_KEY: secretAccessKey,
+    R2_ACCOUNT_ID: accountId,
+  } = values
+  // As R2 counts them.
+  const totalBytes = Number(values.PHOTOS_TOTAL_GB) * 1e9
+  if (!accessKeyId && !bucket && !secretAccessKey) {
+    // On the server's own disk they would have no second copy, and could fill it.
+    if (values.NODE_ENV === 'production') return undefined
+    const [directory, backups] = [values.PHOTOS_DIR, values.OBJECT_STORE_DIR].map((path) =>
+      resolve(dirname(fileURLToPath(import.meta.url)), '..', path),
+    )
+    if (directory === backups) throw new Error('PHOTOS_DIR must not be OBJECT_STORE_DIR')
+    return { directory: directory!, totalBytes }
+  }
+  if (!accessKeyId || !bucket || !secretAccessKey || !accountId) {
+    throw new Error(
+      'PHOTOS_R2_BUCKET, PHOTOS_R2_ACCESS_KEY_ID and PHOTOS_R2_SECRET_ACCESS_KEY must be set together, and need R2_ACCOUNT_ID',
+    )
+  }
+  if (bucket === values.R2_BUCKET || accessKeyId === values.R2_ACCESS_KEY_ID) {
+    throw new Error(
+      'PHOTOS_R2_BUCKET and PHOTOS_R2_ACCESS_KEY_ID must be others than the R2_BUCKET and R2_ACCESS_KEY_ID of the backups',
+    )
+  }
+  return { r2: { accessKeyId, accountId, bucket, secretAccessKey }, totalBytes }
+}
+
 export function loadConfig(
   environment: Record<string, string | undefined> = process.env,
 ): ServerConfig {
@@ -321,6 +372,7 @@ export function loadConfig(
       '..',
       values.OBJECT_STORE_DIR,
     ),
+    photos: readPhotos(values),
     port,
     resendApiKey: values.RESEND_API_KEY,
     reviewerCode: values.REVIEWER_CODE,

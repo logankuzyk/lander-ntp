@@ -187,6 +187,56 @@ describe('startServer', () => {
     }
   })
 
+  it.each([
+    ['production', undefined, true],
+    ['production', 1, false],
+    ['development', undefined, false],
+  ] as const)('says that own photos are off: in %s, with a total of %s: %s', async (...given) => {
+    const [nodeEnv, totalBytes, isSaid] = given
+    const directory = mkdtempSync(join(tmpdir(), 'lander-start-'))
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => undefined)
+    const info = vi.spyOn(console, 'info').mockImplementation(() => undefined)
+    const sweeps = new Sweeps({ now: () => new Date() })
+    const register = vi.spyOn(sweeps, 'register')
+    try {
+      const server = await startServer({
+        config: {
+          authSecret: 'a'.repeat(32),
+          databasePath: ':memory:',
+          mailFrom: 'sign-in@example.com',
+          mailReplyTo: 'privacy@example.com',
+          nodeEnv,
+          ...(totalBytes ? { photos: { directory, totalBytes } } : {}),
+          port: 0,
+          resendApiKey: 'made-up',
+          serverUrl: 'http://localhost:3000',
+          trustAnyExtensionOrigin: false,
+          trustedExtensionIds: [],
+        },
+        db: new DatabaseSync(':memory:'),
+        objectStore: {
+          delete: async () => undefined,
+          get: async () => undefined,
+          list: async () => [{ key: 'dumps/lander-29990101T031700Z.db.gz' }],
+          put: async () => undefined,
+        },
+        sweeps,
+      })
+      await once(server, 'listening')
+      const closed = once(server, 'close')
+      process.emit('SIGTERM')
+      await closed
+      expect(warn.mock.calls.some(([line]) => String(line).includes('Own photos are off'))).toBe(
+        isSaid,
+      )
+      expect(register.mock.calls.map(([name]) => name)).toEqual(totalBytes ? ['photos'] : [])
+    } finally {
+      warn.mockRestore()
+      info.mockRestore()
+      rmSync(directory, { force: true, recursive: true })
+    }
+  })
+
   it('sells through the Stripe that its settings name', async () => {
     const db = new DatabaseSync(':memory:')
     const reviewer = { reviewerCode: '123456', reviewerEmail: 'reviewer@example.com' }

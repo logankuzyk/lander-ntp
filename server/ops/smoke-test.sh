@@ -63,8 +63,17 @@ for _ in $(seq 30); do
   sleep 1
 done
 
+# Sharp has to load and convert in the image, as the user that the server runs as.
+photo="$(dirname "${BASH_SOURCE[0]}")/../../.storybook/public/story-photos/mountain.webp"
+output=$(docker exec --interactive "$name" npm run --silent photo-check <"$photo") ||
+  fail 'a picture was not converted'
+[[ $output == *'"thumbnailBytes":'* ]] || fail "a picture was not converted: $output"
+if docker exec "$name" test -e node_modules/vitest; then
+  fail "better-auth's optional peers are in the image"
+fi
+
 docker exec "$name" npm run restore -- latest --to /data/restored.sqlite
-for command in export-account show-entitlement delete-account; do
+for command in export-account show-entitlement delete-account delete-photos; do
   output=$(docker exec "$name" npm run "$command" -- nobody@example.com 2>&1) &&
     fail "$command accepted an account that does not exist"
   [[ $output == *'Account not found'* ]] || fail "$command did not run: $output"

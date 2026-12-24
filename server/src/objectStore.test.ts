@@ -77,4 +77,26 @@ describe('R2 object store', () => {
     expect(aborted).toBe(true)
     expect(requestSignal.value?.aborted).toBe(true)
   })
+
+  it('sends the content type of an object that has one', async () => {
+    const sent: Request[] = []
+    vi.stubGlobal('fetch', async (input: Request) => {
+      sent.push(input)
+      return new Response(null)
+    })
+    const store = createR2ObjectStore({
+      accessKeyId: 'fake-access-key',
+      accountId: 'fake-account',
+      bucket: 'fake-bucket',
+      secretAccessKey: 'fake-secret-key',
+    })
+    await store.put('own-1.webp', new Uint8Array([1]), undefined, 'image/webp')
+    await store.put('deleted-ids.json', new Uint8Array([1]))
+    expect(
+      sent.map(({ headers, url }) => [new URL(url).pathname, headers.get('content-type')]),
+    ).toEqual([
+      ['/fake-bucket/own-1.webp', 'image/webp'],
+      ['/fake-bucket/deleted-ids.json', null],
+    ])
+  })
 })

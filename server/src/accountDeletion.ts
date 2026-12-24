@@ -3,6 +3,7 @@ import type { DatabaseSync } from 'node:sqlite'
 import { deleteAccount } from './accounts.js'
 import type { Entitlements } from './entitlements.js'
 import { errorKind } from './errors.js'
+import type { Photos } from './photos.js'
 import { log, type Subscriptions } from './subscriptions.js'
 
 const cause = { type: 'delete_account' }
@@ -11,6 +12,7 @@ type Dependencies = {
   clock: { now: () => Date }
   db: DatabaseSync
   entitlements: Entitlements
+  photos?: Pick<Photos, 'removeFiles'>
   /** Left out when Stripe is not configured. */
   subscriptions?: Pick<Subscriptions, 'cancel'>
 }
@@ -19,9 +21,12 @@ type Dependencies = {
  * Has Stripe cancel what the account could still be charged for, and then deletes it. This is the
  * way for everyone who asks for a deletion. After `billing_unavailable` nothing was deleted, and
  * asking again carries on. `gone` is an account that was not there, or no longer.
+ *
+ * Its photos go with its rows, and their files right after. When the store of the files fails, or
+ * does not answer for a few seconds, the account is deleted all the same and the files go at night.
  */
 export async function endAccount(
-  { clock, db, entitlements, subscriptions }: Dependencies,
+  { clock, db, entitlements, photos, subscriptions }: Dependencies,
   accountId: string,
 ): Promise<'billing_unavailable' | 'deleted' | 'gone'> {
   // Nothing is recorded of these: an account that stays hears of it as of any other cancelling.
@@ -42,7 +47,10 @@ export async function endAccount(
       cancelled.add(id)
     }
     // One that was recorded while Stripe was asked is cancelled too.
-    if (deleteAccount(db, accountId, clock.now(), () => left().length === 0)) return 'deleted'
+    if (deleteAccount(db, accountId, clock.now(), () => left().length === 0)) {
+      await photos?.removeFiles()
+      return 'deleted'
+    }
   } while (left().length > 0)
   return 'gone'
 }
