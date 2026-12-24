@@ -51,6 +51,8 @@ export function createIcons(store: ItemStorage = storage) {
     }
     const remove = () => queue.save(null)
     return {
+      /** Remove an icon that was pulled from an account, until `signal`. */
+      dropRemoteValue: (signal?: AbortSignal) => guarded.remove(() => !signal?.aborted),
       fallback: guarded.fallback,
       getValue: async () => (await guarded.read()).value,
       key: guarded.key,

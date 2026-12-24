@@ -227,6 +227,24 @@ describe('an icon pulled from the account', () => {
     expect(await icons.read('abcdefgh')).toEqual(ICON)
   })
 
+  it('is not dropped once cancelled, even while what is stored is being read', async () => {
+    await fakeBrowser.storage.sync.set({ 'icon:abcdefgh': ICON })
+    const controller = new AbortController()
+    const get = fakeBrowser.storage.sync.get.bind(fakeBrowser.storage.sync) as (
+      keys: unknown,
+    ) => Promise<Record<string, unknown>>
+    vi.spyOn(fakeBrowser.storage.sync, 'get').mockImplementation(async (keys) => {
+      if (JSON.stringify(keys).includes('icon:abcdefgh')) controller.abort()
+      return get(keys)
+    })
+    await icons.drop('abcdefgh', controller.signal).catch(() => {})
+    vi.restoreAllMocks()
+    expect(controller.signal.aborted).toBe(true)
+    expect(await icons.ids()).toEqual(['abcdefgh'])
+    await icons.drop('abcdefgh')
+    expect(await icons.ids()).toEqual([])
+  })
+
   it('is not stored when it is no icon', async () => {
     expect(await icons.write('abcdefgh', { data: 'https://example.com/a.png', v: 1 })).toBe(
       'refused',
