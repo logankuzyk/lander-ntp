@@ -1,11 +1,13 @@
 name: Server image
 
-# Builds the server image and smoke tests it. Only a push to main (latest) or to the phase 4
-# branch (phase-4) publishes it, along with sha-<short>, and only after that same image passes.
+# Builds the server image and smoke tests it. Only a push to main (latest), to the phase 4 branch
+# (phase-4) or to the phase 5 branch (phase-5) publishes it, along with sha-<short>, and only after
+# that same image passes.
 on:
   pull_request:
     paths:
       - server/**
+      - src/billing/shared/**
       - src/sync/shapes/**
       # What src/sync/shapes imports. Keep in step with server/Dockerfile and .dockerignore.
       - src/photos/rotation.ts
@@ -13,7 +15,7 @@ on:
       - .dockerignore
       - .github/workflows/server-image.yml
   push:
-    branches: [main, phase/4-accounts-and-sync]
+    branches: [main, phase/4-accounts-and-sync, phase/5-paid-tier]
 
 concurrency:
   group: server-image-${{ github.workflow }}-${{ github.ref }}
@@ -52,6 +54,7 @@ jobs:
           case "$GITHUB_REF" in
             refs/heads/main) tag=latest ;;
             refs/heads/phase/4-accounts-and-sync) tag=phase-4 ;;
+            refs/heads/phase/5-paid-tier) tag=phase-5 ;;
             *)
               echo "::error::There is no image tag for $GITHUB_REF."
               exit 1

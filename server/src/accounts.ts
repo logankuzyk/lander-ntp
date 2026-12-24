@@ -1,6 +1,7 @@
 import type { DatabaseSync } from 'node:sqlite'
 
 import { parseUserAgent } from './devices.js'
+import { Entitlements } from './entitlements.js'
 
 export const inactiveAccountAgeMs = 365 * 24 * 60 * 60 * 1000
 
@@ -24,6 +25,7 @@ export function exportAccount(db: DatabaseSync, email: string) {
     userAgent: string | null
   }[]
   return {
+    ...new Entitlements(db).forExport(user.id),
     devices: sessions.map((session) => ({
       ...parseUserAgent(session.userAgent),
       createdAt: session.createdAt,

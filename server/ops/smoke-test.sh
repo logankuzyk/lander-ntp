@@ -64,7 +64,7 @@ for _ in $(seq 30); do
 done
 
 docker exec "$name" npm run restore -- latest --to /data/restored.sqlite
-for command in export-account delete-account; do
+for command in export-account show-entitlement delete-account; do
   output=$(docker exec "$name" npm run "$command" -- nobody@example.com 2>&1) &&
     fail "$command accepted an account that does not exist"
   [[ $output == *'Account not found'* ]] || fail "$command did not run: $output"
