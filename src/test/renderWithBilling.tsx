@@ -9,6 +9,7 @@ export type BillingFixture = {
   entitlement?: Entitlement | null
   /** The cached Offer switch, independent of the account's preview mark. */
   offer?: boolean
+  overrides?: Partial<Billing>
   preview?: boolean
   signedIn?: boolean
 }
@@ -18,6 +19,7 @@ export function BillingTestProvider({
   children,
   entitlement = NO_ENTITLEMENT,
   offer = false,
+  overrides,
   preview = false,
   signedIn = false,
 }: BillingFixture & { children: ComponentChildren }) {
@@ -35,6 +37,7 @@ export function BillingTestProvider({
     preview: signedIn && preview,
     refresh: async () => (signedIn ? { ok: true } : { error: 'signed-out', ok: false }),
     startCheckout: async () => ({ error: signedIn ? 'unavailable' : 'signed-out', ok: false }),
+    ...overrides,
   }
   return <BillingContext.Provider value={value}>{children}</BillingContext.Provider>
 }

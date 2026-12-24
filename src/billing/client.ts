@@ -129,7 +129,7 @@ export class BillingClient {
 
   async #back() {
     await this.#look()
-    if (this.#state.checkout.waiting) await this.refresh()
+    if (this.#pendingValue) await this.refresh()
   }
 
   #canPoll() {
@@ -176,7 +176,7 @@ export class BillingClient {
     else this.#schedulePoll()
     this.#state = {
       capabilities: allows,
-      checkout: { waiting },
+      checkout: { waiting: waiting && pendingCheckout.kind === 'checkout' },
       entitlement,
       offer: {
         manage: entitlement?.plan === 'monthly' || entitlement?.plan === 'yearly',

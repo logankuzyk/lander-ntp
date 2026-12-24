@@ -1,0 +1,8 @@
+export const ERROR_COPY: Record<string, string> = {
+  'consent-refused': 'Lander needs your OK to send your email and settings.',
+  'http-error': 'Couldn’t complete that request. Try again.',
+  'network-error': 'Couldn’t connect. Check your connection and try again.',
+  'signed-out': 'You’ve been signed out. Request a new code to sign in.',
+  'too-many-tries': 'Too many tries. Wait a little while, then try again.',
+  'wrong-code': 'That code is wrong or has expired. Check it and try again.',
+}

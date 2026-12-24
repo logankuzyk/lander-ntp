@@ -18,6 +18,7 @@ import { PhotoInfo } from '@/components/PhotoInfo/PhotoInfo'
 import { type SectionId, SettingsPanel } from '@/components/SettingsPanel/SettingsPanel'
 import { Slots } from '@/components/Slots/Slots'
 import { useSlotRoom } from '@/components/Slots/useSlotRoom'
+import { UpgradeDialog } from '@/components/UpgradeDialog/UpgradeDialog'
 import { Welcome } from '@/components/Welcome/Welcome'
 import { useLayout } from '@/layout/useLayout'
 import { answerWelcome } from '@/onboarding/answerWelcome'
@@ -427,6 +428,7 @@ export function App() {
               }}
             />
           )}
+          <UpgradeDialog />
           {onboarding && !onboarding.welcomed && !needsChoice && (
             <Welcome
               onSignIn={() => {
