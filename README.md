@@ -17,6 +17,8 @@ Each Widget is Small, Medium or Large, which scales its type and icons. New Widg
 
 Bookmarks shows a folder from this device's browser bookmarks. Choosing a folder requests the optional bookmarks permission; the selected folder is part of the synced Layout, but permission is per device.
 
+An optional account keeps your Layout, background, favourites and settings the same in up to three browsers. It is signed in to with a code sent by email.
+
 Built with [WXT](https://wxt.dev) and Preact for Chrome, Firefox and Edge.
 
 ## Keyboard editing
@@ -88,4 +90,4 @@ Each key is optional. A replacement address must be https, answer the same query
 
 ## Privacy
 
-Lander collects no personal data. The optional Weather Widget sends the place you pick to [Open-Meteo](https://open-meteo.com/), whose data (CC BY 4.0) it shows; icons are from [Lucide](https://lucide.dev) (ISC). See [PRIVACY.md](PRIVACY.md) for more information.
+Without an account, Lander stores nothing about you. An optional account stores your email address, settings and Layout to sync them. The Weather Widget asks [Open-Meteo](https://open-meteo.com/) for your chosen place's forecast, and shows its data (CC BY 4.0); icons are from [Lucide](https://lucide.dev) (ISC). See [PRIVACY.md](PRIVACY.md) for more information.

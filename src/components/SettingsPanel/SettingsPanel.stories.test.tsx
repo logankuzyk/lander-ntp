@@ -1,7 +1,6 @@
 import { fireEvent, render, screen, waitFor, within } from '@testing-library/preact'
 import { describe, expect, it } from 'vitest'
 
-import { ACCOUNT_DATA_DISCLOSURE } from '@/account/copy'
 import { onboardingItem } from '@/onboarding/storage'
 import { BOOKMARKS_PERMISSION_REFUSAL_TEXT } from '@/widgets/Bookmarks/definition'
 
@@ -39,8 +38,6 @@ describe('settings panel stories', () => {
     ['PhotoHeld', 'Background'],
     ['General', 'General'],
     ['AccountSignedOut', 'Account'],
-    ['AccountCodeSent', 'Account'],
-    ['AccountWrongCode', 'Account'],
     ['AccountSignedIn', 'Account'],
     ['AccountTwoDevices', 'Account'],
     ['AccountThreeDevices', 'Account'],
@@ -50,7 +47,6 @@ describe('settings panel stories', () => {
     ['AccountNeverSynced', 'Account'],
     ['AccountSignedOutElsewhere', 'Account'],
     ['AccountPaused', 'Account'],
-    ['AccountConsentRefused', 'Account'],
     ['PermissionsGranted', 'Permissions'],
     ['PermissionsNoneGranted', 'Permissions'],
     ['PermissionsLocationBlocked', 'Permissions'],
@@ -91,20 +87,10 @@ describe('settings panel stories', () => {
     expect(screen.queryByRole('tab', { name: /clock|weather/i })).toBeNull()
   })
 
-  it('says what Lander stores, directly above Send code, in AccountSignedOut', () => {
+  it('offers signing in, and has no form, in AccountSignedOut', () => {
     renderStory('AccountSignedOut')
-    const sentence = screen.getByText(ACCOUNT_DATA_DISCLOSURE, { exact: false })
-    expect(sentence.nextElementSibling).toBe(screen.getByRole('button', { name: 'Send code' }))
-  })
-
-  it('shows the code field in AccountCodeSent', () => {
-    renderStory('AccountCodeSent')
-    expect(screen.getByLabelText('Code')).toBeTruthy()
-  })
-
-  it('shows the wrong-code message in AccountWrongCode', () => {
-    renderStory('AccountWrongCode')
-    expect(screen.getByRole('alert').textContent).toContain('wrong or has expired')
+    expect(screen.getByRole('button', { name: 'Sign in' })).toBeTruthy()
+    expect(screen.queryByRole('textbox')).toBeNull()
   })
 
   it('shows the signed-in account in AccountSignedIn', () => {

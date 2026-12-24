@@ -15,11 +15,11 @@ describe('the styles of a callout beside its target', () => {
   it('moves by script and not by animation: no transition on its place', () => {
     expect(rule('.callout--beside')).not.toMatch(/transition|animation/)
     // The callout's own transition is the fade, on opacity alone.
-    expect(css).toMatch(/\.welcome,\s*\.callout\s*\{[^}]*transition:\s*opacity/)
+    expect(css).toMatch(/\.dialog,\s*\.callout\s*\{[^}]*transition:\s*opacity/)
   })
 
   it('has the fade-in turned off when the browser reports reduced motion', () => {
-    const start = css.indexOf('@media (prefers-reduced-motion: reduce) {\n  .welcome,\n  .callout')
+    const start = css.indexOf('@media (prefers-reduced-motion: reduce) {\n  .dialog,\n  .callout')
     expect(start).toBeGreaterThan(-1)
     const block = css.slice(start, css.indexOf('\n}\n', start))
     expect(block).toMatch(/animation:\s*none/)

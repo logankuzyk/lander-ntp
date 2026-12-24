@@ -49,13 +49,13 @@ it('goes from checkout to the paid plan through the real account routes', async 
               startCheckout: billing.startCheckout,
             },
           },
-          h(UpgradeDialog, {}),
+          h(UpgradeDialog, { blocked: false, onSignIn: () => {} }),
         ),
       )
     }
     render(h(Page, {}))
     act(() => openUpgrade('account'))
-    const pay = screen.getByRole('button', { name: 'Continue to Stripe' })
+    const pay = await screen.findByRole('button', { name: 'Continue to Stripe' })
     fireEvent.click(pay)
     fireEvent.click(pay)
     await screen.findByText('Stripe’s page is open in another tab.')

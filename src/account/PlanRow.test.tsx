@@ -1,4 +1,4 @@
-import { act, fireEvent, render, screen } from '@testing-library/preact'
+import { act, fireEvent, render, screen, within } from '@testing-library/preact'
 import { fakeBrowser } from 'wxt/testing/fake-browser'
 
 import type { Billing } from '@/billing/context'
@@ -162,7 +162,7 @@ describe('in the account section', () => {
   const section = (entitlement: Entitlement | null, offer = true) =>
     renderWithBilling(
       <AccountContext.Provider value={signedIn as never}>
-        <AccountSection deleteOpenInitially />
+        <AccountSection deleteOpenInitially onSignIn={() => {}} />
       </AccountContext.Provider>,
       { entitlement, offer, signedIn: true },
     )
@@ -173,7 +173,13 @@ describe('in the account section', () => {
       ok: false,
     })
     section(plan())
-    await press('Confirm delete account')
+    const dialog = screen.getByRole('dialog')
+    fireEvent.input(within(dialog).getByRole('textbox'), {
+      target: { value: 'person@example.com' },
+    })
+    await act(async () => {
+      fireEvent.click(within(dialog).getByRole('button', { name: 'Delete account' }))
+    })
     expect(screen.getByRole('alert').textContent).toBe(
       'Your account was not deleted, because your subscription could not be cancelled. Try again later, or write to support@logankuzyk.com.',
     )

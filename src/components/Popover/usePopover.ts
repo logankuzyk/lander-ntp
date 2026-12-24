@@ -62,7 +62,7 @@ export function usePopover(
       if (
         !(target instanceof Element) ||
         container.current?.contains(target) ||
-        target.closest('.callout, .welcome')
+        target.closest('.callout, .dialog')
       )
         return
       // Toggles close the popover themselves; closing it here too would open it again.

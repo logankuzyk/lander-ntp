@@ -1,6 +1,7 @@
 import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/preact'
 import { fakeBrowser } from 'wxt/testing/fake-browser'
 
+import { account } from '@/account/account'
 import { type Entitlement, NO_ENTITLEMENT } from '@/billing/shared/entitlement'
 import { eventsKey } from '@/google/chosen'
 import { makeConnection } from '@/google/fake'
@@ -49,6 +50,8 @@ beforeEach(async () => {
   vi.stubEnv('BROWSER', 'chrome')
   vi.stubGlobal('fetch', vi.fn().mockRejectedValue(new TypeError('Failed to fetch')))
   await seedPage({ ...PAGE_SEEDS.addMenuOpen, layout })
+  // The page's one account client still has who the last test signed in.
+  await account.refresh()
 })
 // The stand-in for the network stays: the page is still there when this runs.
 afterEach(() => void vi.unstubAllEnvs())
@@ -81,17 +84,21 @@ it('takes them away when this browser signs out', async () => {
   await waitFor(async () => expect((await store.get('calendarEvents')).calendarEvents).toBeFalsy())
 })
 
-it('opens the settings at Account to sign in, from the page and from the settings', async () => {
+it('opens signing in from the page and from the settings', async () => {
   render(<App />)
+  const giveUp = async () => {
+    const field = await screen.findByRole('textbox', { name: 'Email' })
+    fireEvent.click(within(field.closest('dialog')!).getByRole('button', { name: 'Close' }))
+    fireEvent.click(await screen.findByRole('button', { name: 'Cancel sign-in' }))
+    await waitFor(() => expect(document.querySelector('dialog')).toBeNull())
+  }
   fireEvent.click(await setup('Sign in to Lander'))
-  const isAtAccount = () =>
-    screen.getByRole('tab', { name: 'Account' }).getAttribute('aria-selected') === 'true'
-  expect(isAtAccount()).toBe(true)
+  await giveUp()
 
-  fireEvent.click(screen.getByRole('tab', { name: 'Widgets' }))
-  expect(isAtAccount()).toBe(false)
+  fireEvent.click(screen.getByRole('button', { name: 'Settings' }))
   const panel = within(screen.getByRole('dialog', { name: 'Settings' }))
+  fireEvent.click(panel.getByRole('tab', { name: 'Widgets' }))
   fireEvent.click(panel.getByRole('button', { name: /^Google Calendar/ }))
   fireEvent.click(await panel.findByRole('button', { name: 'Sign in to Lander' }))
-  await waitFor(() => expect(isAtAccount()).toBe(true))
+  await giveUp()
 })

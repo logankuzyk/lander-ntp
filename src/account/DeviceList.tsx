@@ -1,9 +1,12 @@
+import type { Device } from './account'
+
+/** The browsers an account is signed in on, each with a way to sign it out. */
 export function DeviceList({
   devices,
   hideCurrent = false,
   onSignOut,
 }: {
-  devices: import('./account').Device[]
+  devices: Device[]
   hideCurrent?: boolean
   onSignOut: (id: string) => void
 }) {

@@ -1,7 +1,7 @@
 import { setMaxListeners } from 'node:events'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 
-import { ERROR_COPY } from '../src/account/errors.js'
+import { ERROR_COPY } from '../src/account/copy.js'
 import { billingWords } from '../src/billing/copy.js'
 import type { PlanId } from '../src/billing/shared/plans.js'
 import { type ChosenCalendar, eventsKey } from '../src/google/chosen.js'

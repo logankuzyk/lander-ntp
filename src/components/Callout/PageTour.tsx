@@ -20,10 +20,20 @@ import { Callout } from './Callout'
  */
 export const MISSING_MS = 1_500
 
+/** What is on the page and is not for editing it: the photo's credit and the other buttons. */
+const NOT_EDITING = '.credit, .controls > .control:not([data-edit-toggle])'
+
+const widgetIds = ({ widgets }: Layout) =>
+  widgets.flatMap((widget) => (widget.kind === 'malformed' ? [] : [widget.placed.id]))
+
 type PageTourProps = {
+  /** How many stops come after the settings panel's, for the count. */
+  after?: number
   /** Whether a stray press asks before ending it: the new install's tour, and not an update's walk. */
   asks?: boolean
   closeInfo?: () => void
+  /** Counts the Layout changes made on this page, to tell an added Widget from one that arrives. */
+  edits?: { current: number }
   /** The Layout, for placing a note again when it moves a widget. */
   layout: Layout
   /** The run is over, without the settings panel's stops: dismissed, or ended by hand. */
@@ -44,15 +54,17 @@ type PageTourProps = {
  *
  * It puts back what it did: edit mode (if it was the tour that went into it) and the Add menu
  * are left when the tour ends or is dismissed, and on Next from the last stop. Leaving edit mode
- * by hand ends the run, and so does opening the settings (the page, which draws this, stops
+ * by hand goes on to the settings (it ends an update's walk), and so does opening the settings (the page, which draws this, stops
  * drawing it). A stop whose target is not on the page after `MISSING_MS` is skipped, not waited
  * for.
  *
  * Drawn inside the edit mode provider and the Add menu's, as `PageNews` is.
  */
 export function PageTour({
+  after = 0,
   asks = true,
   closeInfo,
+  edits,
   layout,
   onEnd,
   onFinish,
@@ -69,13 +81,16 @@ export function PageTour({
   // Whether it was the tour that put the page in edit mode, and whether it has been seen on.
   const entered = useRef(false)
   const sawEditing = useRef(false)
+  // The Widgets there were, to tell when the person has added one at the stop that says so.
+  const widgets = useRef(widgetIds(layout))
+  const edited = useRef(edits?.current)
 
   // The latest of everything the callbacks below use; they run later than the render they are in.
   const latest = useRef({ closeInfo, editing, enter, leave, menu, onEnd, onFinish, openInfo, plan })
   latest.current = { closeInfo, editing, enter, leave, menu, onEnd, onFinish, openInfo, plan }
 
   useLayoutEffect(() => {
-    const next = planTour(pageFacts(canChange), stops)
+    const next = planTour(pageFacts(canChange), stops, after)
     setPlan(next)
     if (next.page.length === 0) latest.current.onFinish(next)
     // Once: a tour does not change its stops as the page does.
@@ -114,9 +129,10 @@ export function PageTour({
     else now.closeInfo?.()
   }
 
-  const go = (to: number) => {
+  const go = (next: number, { added = false } = {}) => {
     const { onFinish: finish, plan: current } = latest.current
     if (!current) return
+    const to = current.page[next]?.afterAdding && !added ? next + 1 : next
     const stop = current.page[to]
     if (!stop) {
       // Next from the last page stop leaves edit mode, as pressing Done would.
@@ -158,7 +174,8 @@ export function PageTour({
   )
 
   // Edit mode changing under the tour, by hand: on the Edit stop that is the person doing what it
-  // says (go on); on any stop after it, leaving edit mode is the end of the run.
+  // says (go on). On a stop after it, leaving edit mode goes on to what comes after editing in a new
+  // install's tour, whose words say to press Done, and is the end of an update's walk.
   useEffect(() => {
     const stop = plan?.page[index]
     if (!stop) return
@@ -167,6 +184,7 @@ export function PageTour({
     if (stop.show.adding && editing) latest.current.menu?.setOpen(true, { quiet: true })
     if (stop.show.editing) {
       if (editing) sawEditing.current = true
+      else if (sawEditing.current && asks) go(plan!.page.length)
       else if (sawEditing.current) latest.current.onEnd()
     } else if (editing && !entered.current) {
       go(index + 1)
@@ -174,6 +192,18 @@ export function PageTour({
     // `go` is from the latest render by way of `latest`.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [editing, index, plan])
+
+  useEffect(() => {
+    const had = widgets.current
+    widgets.current = widgetIds(layout)
+    const isOwn = edits?.current !== edited.current
+    edited.current = edits?.current
+    const added = isOwn && widgets.current.some((id) => !had.includes(id))
+    if (added && plan?.page[index]?.show.adding && plan.page[index + 1]?.afterAdding) {
+      go(index + 1, { added })
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [layout])
 
   const stop = plan?.page[index]
   useEffect(() => {
@@ -189,7 +219,11 @@ export function PageTour({
   }, [asking])
   useStrayPress(
     asks && !!stop,
-    () => {
+    (pressed) => {
+      // Setting up the new Widget is the point of it. What is not part of that still asks.
+      if (stop?.afterAdding) return !pressed?.closest(NOT_EDITING)
+      // Done is not a way out of the tour: it goes on.
+      if (stop?.show.editing && pressed?.closest('[data-edit-toggle]')) return true
       const target = stop ? findTarget(stop.target) : null
       return target?.closest('.add-menu') ?? target
     },
@@ -226,7 +260,7 @@ export function PageTour({
 
   const dismiss = () => {
     // Focus was on the note's button, which is about to go: to the Edit button, not the page.
-    if (document.activeElement?.closest('.callout, .welcome')) {
+    if (document.activeElement?.closest('.callout, .dialog')) {
       document.querySelector<HTMLElement>('[data-edit-toggle]')?.focus()
     }
     latest.current.onEnd()

@@ -20,14 +20,17 @@ type PageNewsProps = {
   openInfo?: () => void
   openSettings?: (
     section: SettingsStop['section'],
-    tour: { before: number; stops: readonly SettingsStop[]; total: number } | false,
+    tour: { before: number; stops: readonly SettingsStop[]; total: number },
   ) => void
+  /** Where it is in a run of notes, for one that ends a tour. */
+  progress?: string
+  signIn?: () => void
 }
 
 /**
  * News about a thing on the page, drawn beside it. "Show me" starts its walk or, for a one-step
- * note, enters edit mode (`showMe`) or opens a settings section or the upgrade dialog (`opens`) as
- * it dismisses the note. It is drawn inside the edit mode provider, which is why `App` itself cannot draw it.
+ * note, enters edit mode (`showMe`) or opens signing in (`opens`) as it dismisses the
+ * note. It is drawn inside the edit mode provider, which is why `App` itself cannot draw it.
  */
 export function PageNews({
   closeInfo,
@@ -37,6 +40,8 @@ export function PageNews({
   onWalkChange,
   openInfo,
   openSettings,
+  progress,
+  signIn,
 }: PageNewsProps) {
   const { enter } = useEditMode()
   const [walking, setWalking] = useState(false)
@@ -95,11 +100,10 @@ export function PageNews({
         ? {
             label: news.actionLabel ?? COPY['news.show-me'],
             onClick: () => {
-              // Before either opens: it gives focus back to what had it when it closes.
               focusTarget()
               finish()
               if (news.opens === 'upgrade') openUpgrade('account')
-              else if (news.opens !== undefined) openSettings?.(news.opens, false)
+              else signIn?.()
             },
           }
         : { label: COPY['news.got-it'], onClick: () => finish() }
@@ -113,6 +117,8 @@ export function PageNews({
         focusTarget()
         finish()
       }}
+      progress={progress}
+      takesFocus={progress !== undefined}
       target={news.target}
       title={news.title}
     />

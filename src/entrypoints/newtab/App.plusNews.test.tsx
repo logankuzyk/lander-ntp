@@ -201,7 +201,8 @@ describe('the note about Lander Plus', () => {
     expect(screen.queryByRole('dialog', { name: 'Settings' })).toBeNull()
     await waitFor(async () => expect(await dismissed()).toEqual([...SEEN, 'lander-plus']))
     expect(note()).toBeNull()
-    fireEvent.keyDown(dialog, { key: 'Escape' })
+    // What the browser does with Escape in a dialog.
+    fireEvent(dialog, new Event('cancel', { cancelable: true }))
     await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull())
     expect(document.activeElement).toBe(gear())
     expect(set.mock.calls.map(([items]) => Object.keys(items))).toEqual([['onboarding']])
@@ -309,7 +310,7 @@ describe('the note about Lander Plus and the rest of the onboarding', () => {
       await recordInstall(reason)
       const { unmount } = await drawPage()
       if (reason === 'install')
-        fireEvent.click(screen.getByRole('button', { name: COPY['welcome.skip'] }))
+        fireEvent.click(screen.getByRole('button', { name: COPY['welcome.close'] }))
       else pressIn(screen.getByRole('note'), COPY['callout.dismiss'])
       await settle()
       expect(await dismissed()).not.toContain('lander-plus')

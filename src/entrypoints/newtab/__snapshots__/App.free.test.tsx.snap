@@ -4,12 +4,14 @@ exports[`is as it was for a free account, with the Offer closed 1`] = `
 {
   "after": [
     [
+      "/v1/me",
       "/v1/sync",
     ],
     [],
   ],
   "before": [
     [
+      "/v1/me",
       "/v1/sync",
     ],
     [],

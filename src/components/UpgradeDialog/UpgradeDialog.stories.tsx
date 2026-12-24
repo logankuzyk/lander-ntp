@@ -67,7 +67,7 @@ function UpgradeStory({ scene }: { scene: Scene }) {
         <button class="settings__button" onClick={() => openUpgrade('account')} type="button">
           {billingWords('upgrade')}
         </button>
-        <UpgradeDialog />
+        <UpgradeDialog blocked={false} onSignIn={() => {}} />
       </BillingTestProvider>
     </AccountContext.Provider>
   )

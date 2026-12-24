@@ -150,10 +150,7 @@ describe.each(PATHS)('%s', (path) => {
     const links = [...(await read(path)).matchAll(/href="([^"]*)"/g)].map((match) => match[1] ?? '')
     expect(links.length).toBeGreaterThan(0)
     // The policy's address is the one the extension links to.
-    const extension = readFileSync(
-      new URL('../../../src/account/SignInForm.tsx', import.meta.url),
-      'utf8',
-    )
+    const extension = readFileSync(new URL('../../../src/account/copy.ts', import.meta.url), 'utf8')
     const policy = extension.match(/POLICY_URL = '([^']+)'/)?.[1]
     for (const link of links) {
       if (link.startsWith('/')) expect((await app.request(link)).status, link).toBe(200)

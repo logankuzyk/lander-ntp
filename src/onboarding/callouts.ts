@@ -42,10 +42,10 @@ export type SettingsStop = CalloutBase & {
  * ones behind it back (like one that is `available`), so that they keep their order.
  */
 export type PageCallout = CalloutBase & {
-  /** Label for starting a walk attached to this note, or for the section it opens. */
+  /** Label for starting a walk attached to this note, or for what it opens. */
   actionLabel?: string
-  /** The settings section its action opens, or the upgrade dialog, as it dismisses the note. */
-  opens?: 'upgrade' | SectionId
+  /** What its action opens, as it dismisses the note. */
+  opens?: 'sign-in' | 'upgrade'
   section?: undefined
   /** For a one-step note, "Show me" goes into edit mode as it dismisses the note. */
   showMe?: 'edit'
@@ -72,6 +72,11 @@ export type PageState = {
  * the Layout changes.
  */
 export type PageTourStop = CalloutBase & {
+  /**
+   * Comes only when a Widget was added at the stop before it, whose number it shares. The page is
+   * the person's while it is up: they may set the Widget up, and Done goes on.
+   */
+  afterAdding?: true
   /**
    * Tells the person to change something on the page, so it is left out when the Layout cannot be
    * changed (a newer version of the page wrote it): the tour does not instruct what the page will
@@ -115,8 +120,9 @@ const EDIT_STOP: PageTourStop = {
 
 /**
  * The tour a new install is offered after the welcome, in order: edit mode and the Add menu on
- * the page, then the settings panel's Background (its own stop, drawn inside it). Three stops
- * (LR-187); `planTour` picks the ones a page has. The update note has a walk of its own, which starts
+ * the page, with a stop at Done for someone who adds a Widget, then the settings panel's
+ * Background (its own stop, drawn inside it). Someone signed out is offered signing in after that
+ * (`PageSignInInvite`). `planTour` picks the stops a page has. The update note has a walk of its own, which starts
  * at the same Edit stop. The words are the owner's.
  */
 export const TOUR: readonly TourStop[] = [
@@ -129,6 +135,15 @@ export const TOUR: readonly TourStop[] = [
     target: 'menu-item',
     title: COPY['tour-add.title'],
     unlessSetup: COPY['tour-add.setup'],
+  },
+  {
+    afterAdding: true,
+    body: COPY['tour-done.body'],
+    changes: true,
+    id: 'tour-done',
+    show: { adding: false, editing: true },
+    target: 'edit',
+    title: COPY['tour-done.title'],
   },
   {
     body: COPY['tour-photos.body'],
@@ -189,6 +204,7 @@ const NEWS_WALK: readonly TourStop[] = [
  * `accounts` sits at the Settings button, as Account is inside it, and has no stop in the tour.
  *
  * `lander-plus` sits there too, and waits for the day Lander Plus is on offer (`offered`).
+ * `accounts` sits at the Settings button, as Account is inside it, and has no stop in `TOUR`: the tour ends with the invite.
  */
 export const NEWS: readonly CalloutInfo[] = [
   {
@@ -200,10 +216,10 @@ export const NEWS: readonly CalloutInfo[] = [
     walk: NEWS_WALK,
   },
   {
-    actionLabel: COPY['news.show-me'],
+    actionLabel: COPY['sign-in'],
     body: COPY['news-accounts.body'],
     id: 'accounts',
-    opens: 'account',
+    opens: 'sign-in',
     signedOut: true,
     target: 'settings',
     title: COPY['news-accounts.title'],

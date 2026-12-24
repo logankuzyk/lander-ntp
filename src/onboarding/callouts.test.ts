@@ -7,11 +7,11 @@ import { COPY } from './copy'
 
 describe('the tour', () => {
   it('goes from Edit to Add on the page, then Background in the settings panel', () => {
-    expect(TOUR.map(({ id }) => id)).toEqual(['tour-edit', 'tour-add', 'tour-photos'])
+    expect(TOUR.map(({ id }) => id)).toEqual(['tour-edit', 'tour-add', 'tour-done', 'tour-photos'])
   })
 
   it('mentions the free Widgets in Add and the Background in the existing Photos stop', () => {
-    expect(TOUR.map(({ id }) => id)).toEqual(['tour-edit', 'tour-add', 'tour-photos'])
+    expect(TOUR.map(({ id }) => id)).toEqual(['tour-edit', 'tour-add', 'tour-done', 'tour-photos'])
     const add = TOUR.find(({ id }) => id === 'tour-add')
     const background = TOUR.find(({ id }) => id === 'tour-photos')
     expect(add?.body).toBe(COPY['tour-add.body'])
@@ -38,7 +38,7 @@ describe('the tour', () => {
   it('opens the Add menu on the Add stop alone, and is in edit mode from the second stop', () => {
     const pageStops = TOUR.filter((stop): stop is PageTourStop => stop.section === undefined)
     expect(pageStops.filter(({ show }) => show.adding).map(({ id }) => id)).toEqual(['tour-add'])
-    expect(pageStops.map(({ show }) => show.editing)).toEqual([false, true])
+    expect(pageStops.map(({ show }) => show.editing)).toEqual([false, true, true])
   })
 
   it('says nothing of options that are on the widgets now', () => {
@@ -83,8 +83,7 @@ describe('the news', () => {
   it('has no entry that opens a settings section the panel no longer has', () => {
     for (const callout of NEWS) {
       if (callout.section !== undefined) expect(['photos', 'general']).toContain(callout.section)
-      if ('opens' in callout)
-        expect(['photos', 'general', 'account', 'upgrade']).toContain(callout.opens)
+      if ('opens' in callout) expect(['sign-in', 'upgrade']).toContain(callout.opens)
     }
   })
 
@@ -135,12 +134,12 @@ describe('the news', () => {
   describe('the update note about accounts', () => {
     const note = NEWS.find(({ id }) => id === 'accounts')
 
-    it('is at the Settings button, for someone signed out, and opens Account', () => {
+    it('is at the Settings button, for someone signed out, and opens signing in', () => {
       expect(note).toEqual({
-        actionLabel: COPY['news.show-me'],
+        actionLabel: COPY['sign-in'],
         body: COPY['news-accounts.body'],
         id: 'accounts',
-        opens: 'account',
+        opens: 'sign-in',
         signedOut: true,
         target: 'settings',
         title: COPY['news-accounts.title'],

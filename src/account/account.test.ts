@@ -603,6 +603,91 @@ describe('account', () => {
     })
   })
 
+  describe('a sign-in that is given up', () => {
+    const EMAIL = 'person@example.com'
+    /** Answers as the server does, gives up at one of the steps, and keeps the revoked tokens. */
+    const signInUntil = async (step: 'answer' | 'load' | 'start' | 'store', isUp = true) => {
+      const giveUp = new AbortController()
+      const revoked: (string | null)[] = []
+      vi.stubGlobal('fetch', async (url: string, init: RequestInit) => {
+        const path = new URL(url).pathname
+        if (path === '/api/auth/sign-out') {
+          if (!isUp) throw new TypeError('offline')
+          revoked.push(new Headers(init.headers).get('authorization'))
+          return response(200, { success: true })
+        }
+        if (path === '/v1/me') {
+          if (step === 'load') giveUp.abort()
+          return response(200, { email: EMAIL, pending: false })
+        }
+        if (step === 'answer') giveUp.abort()
+        return response(200, { token: 'given-up', user: { email: EMAIL } })
+      })
+      const set = browser.storage.local.set.bind(browser.storage.local)
+      const get = browser.storage.local.get.bind(browser.storage.local)
+      vi.spyOn(browser.storage.local, 'set').mockImplementation(async (items: object) => {
+        if (step === 'store' && JSON.stringify(items).includes('"token":"given-up"')) giveUp.abort()
+        await set(items)
+      })
+      let loaded = false
+      vi.spyOn(browser.storage.local, 'get').mockImplementation((async (keys: never) => {
+        if (step === 'start' && loaded) giveUp.abort()
+        return get(keys)
+      }) as never)
+      const real = fetch
+      vi.stubGlobal('fetch', async (url: string, init: RequestInit) => {
+        const answer = await real(url, init)
+        if (url.endsWith('/v1/me')) loaded = true
+        return answer
+      })
+      const result = await account.verify(EMAIL, '123456', giveUp.signal)
+      expect(giveUp.signal.aborted).toBe(true)
+      expect(result.ok).toBe(false)
+      return revoked
+    }
+    const stored = async (key: string) => (await browser.storage.local.get(key))[key]
+
+    it.each(['answer', 'load', 'start', 'store'] as const)(
+      'leaves nobody signed in, and ends the session, when it is at the %s',
+      async (step) => {
+        expect(await signInUntil(step)).toEqual(['Bearer given-up'])
+        expect(account.state.status).toBe('signed-out')
+        expect(await account.session()).toBeNull()
+        expect((await stored('account')) ?? null).toBeNull()
+        expect(await stored('given-up-sessions')).toEqual([])
+      },
+    )
+
+    it('is ended later when the server cannot be reached, as is an older sign-out', async () => {
+      await browser.storage.local.set({ account: { email: EMAIL, staleToken: 'older' } })
+      await signInUntil('answer', false)
+      expect(await stored('account')).toEqual({ email: EMAIL, staleToken: 'older' })
+      expect(await stored('given-up-sessions')).toEqual(['given-up'])
+
+      const revoked: (string | null)[] = []
+      vi.stubGlobal('fetch', async (_url: string, init: RequestInit) => {
+        revoked.push(new Headers(init.headers).get('authorization'))
+        return response(200, { success: true })
+      })
+      await account.revokeStale()
+      expect(revoked).toEqual(['Bearer older', 'Bearer given-up'])
+      expect((await stored('account')) ?? null).toBeNull()
+      expect(await stored('given-up-sessions')).toEqual([])
+    })
+
+    it('sends no more of them once consent is taken back', async () => {
+      await browser.storage.local.set({ 'given-up-sessions': ['one', 'two'] })
+      const fetcher = vi.fn(async () => {
+        vi.mocked(browser.permissions.contains).mockResolvedValue(false as never)
+        return response(200, { success: true })
+      })
+      vi.stubGlobal('fetch', fetcher)
+      await account.revokeStale()
+      expect(fetcher).toHaveBeenCalledOnce()
+      expect(await stored('given-up-sessions')).toEqual(['two'])
+    })
+  })
+
   describe('a token the server has not revoked', () => {
     const stored = async () => (await browser.storage.local.get('account')).account
     const answer = (reply: () => Promise<Response>) => {

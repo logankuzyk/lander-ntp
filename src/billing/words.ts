@@ -14,6 +14,7 @@ export const words = {
   'benefit.widgets': 'As many widgets as your page has room for',
   'benefit.devices': 'You can also use {paidDevices} devices in place of {freeDevices}.',
   signIn: 'Sign in first. The plan belongs to your Lander account.',
+  'signIn.button': 'Sign in',
   checking: 'Checking your plan…',
   retry: 'Try again',
   choose: 'Choose a plan',

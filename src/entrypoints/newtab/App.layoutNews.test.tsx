@@ -240,7 +240,7 @@ describe('App, with the update note about the Layout', () => {
     expect(await onboardingItem.getValue()).toEqual({ dismissed: installIds, welcomed: false })
     render(<App />)
 
-    fireEvent.click(await screen.findByRole('button', { name: COPY['welcome.skip'] }))
+    fireEvent.click(await screen.findByRole('button', { name: COPY['welcome.close'] }))
 
     await waitFor(() =>
       expect(
