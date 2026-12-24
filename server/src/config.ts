@@ -57,6 +57,17 @@ const backupEnvironmentSchema = v.object({
   R2_SECRET_ACCESS_KEY: v.optional(v.pipe(v.string(), v.trim())),
 })
 
+// Valibot's own messages repeat the value, which can be an email address or a key. The ones written
+// above start with the variable's name and do not.
+function describeIssues(issues: v.BaseIssue<unknown>[]): string {
+  return issues
+    .map((issue) => {
+      const name = v.getDotPath(issue) ?? 'A value'
+      return issue.message.startsWith(name) ? issue.message : `${name} is not valid`
+    })
+    .join('; ')
+}
+
 const productionServerUrl = 'https://lander.logankuzyk.com'
 const chromeStoreExtensionId = 'ocglhjclnhfbgbccffinhioaangigioa'
 
@@ -90,7 +101,7 @@ export function loadBackupConfig(
 ): BackupConfig {
   const result = v.safeParse(backupEnvironmentSchema, environment)
   if (!result.success) {
-    const message = result.issues.map((issue) => issue.message).join('; ')
+    const message = describeIssues(result.issues)
     throw new Error(`Invalid backup configuration: ${message}`)
   }
   const values = result.output
@@ -152,7 +163,7 @@ export function loadConfig(
 
   const result = v.safeParse(environmentSchema, environment)
   if (!result.success) {
-    const message = result.issues.map((issue) => issue.message).join('; ')
+    const message = describeIssues(result.issues)
     throw new Error(`Invalid server configuration: ${message}`)
   }
 

@@ -45,7 +45,7 @@ header counts under the edge proxy's own address.
 
 The server logs one line for each request, with its route, status and duration. No line holds an
 address, an email, a code or a token: from Better Auth's messages and unexpected errors it keeps
-only the fixed words and the kind of error. The codes that a development server prints instead of
+only the fixed words and the kind of error, such as `TypeError ECONNREFUSED`. The codes that a development server prints instead of
 mailing them are the one exception. The edge proxy keeps no logs for this host.
 
 ### Routes
@@ -115,7 +115,17 @@ The commands below are for the compose setup. In a checkout, stop the server and
 
 4. To replace the live database, pass its exact path and add `--replace`. The restore refuses while
    the server has the database open, removes the log an unclean stop left behind, and checks the
-   database again once it is in place. If anything fails, the old database stays as it was.
+   database again once it is in place. If that fails, the old database stays as it was.
+
+   The restore can tell that the server has the database open even when the file is damaged. It
+   cannot tell when the file is empty: it then asks for `--server-stopped`, which you add once
+   `docker compose ps` shows the server is not running. Nor does it see another tool, such as a
+   `sqlite3` shell, that has the file open and is idle, so close those too.
+
+   When it says that the new database is in place but a copy could not be removed, the restore
+   worked. The copy, `lander.sqlite.old-<id>`, may hold deleted accounts: remove it. An interrupted
+   restore can leave one too. The server names it in its log at each start, and the next restore
+   that works removes it.
 
    ```bash
    docker compose run --rm server npm run restore -- latest --to /data/lander.sqlite --replace

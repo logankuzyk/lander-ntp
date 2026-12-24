@@ -158,4 +158,28 @@ describe('loadConfig', () => {
       /SERVER_URL/,
     )
   })
+
+  it('names a wrong variable in the error, and never its value', () => {
+    const names = [
+      'AUTH_SECRET',
+      'HEARTBEAT_URL',
+      'NODE_ENV',
+      'PORT',
+      'R2_ACCOUNT_ID',
+      'REVIEWER_CODE',
+      'REVIEWER_EMAIL',
+      'SERVER_URL',
+      'TRUST_ANY_EXTENSION_ORIGIN',
+      'TRUST_PROXY_HEADER',
+    ]
+    for (const name of names) {
+      const value = 'leaked @value'
+      const load = () => loadConfig({ AUTH_SECRET: 'a'.repeat(32), [name]: value })
+      expect(load).toThrow(name)
+      expect(load).not.toThrow(value)
+    }
+    for (const name of ['MAIL_FROM', 'MAIL_REPLY_TO', 'RESEND_API_KEY']) {
+      expect(() => loadConfig({ AUTH_SECRET: 'a'.repeat(32), [name]: '' })).toThrow(name)
+    }
+  })
 })

@@ -33,7 +33,7 @@ const answers: Record<number, string[]> = {
   8: ['y'],
   9: ['', 'y'],
   10: ['y'],
-  11: ['y'],
+  11: ['y', 'y'],
   12: [],
   13: ['y', '', 'y', dumpKey, 'y', 'y', 'y', 'y', ''],
   14: ['tester@example.com', '', '', '', 'y'],
@@ -55,21 +55,21 @@ const fakeTools: Record<string, string> = {
   curl: `case "$*" in
   *ghcr.io/token*) printf '{"token":"anonymous"}' ;;
   *ghcr.io/v2*) if bad image; then printf 401; else printf 200; fi ;;
-  *OPTIONS*) if bad preflight; then printf 'HTTP/2 403 \\r\\n'; else printf 'HTTP/2 204 \\r\\naccess-control-allow-origin: *\\r\\naccess-control-allow-methods: GET,POST,PUT,DELETE,OPTIONS\\r\\naccess-control-allow-headers: authorization,content-type,if-none-match\\r\\n'; fi ;;
+  *OPTIONS*) if bad preflight; then printf 'HTTP/2 403 \\r\\n'; elif bad put; then printf 'HTTP/2 204 \\r\\naccess-control-allow-origin: *\\r\\naccess-control-allow-methods: GET,POST\\r\\naccess-control-allow-headers: authorization\\r\\n'; else printf 'HTTP/2 204 \\r\\naccess-control-allow-origin: *\\r\\naccess-control-allow-methods: GET,POST,PUT,DELETE,OPTIONS\\r\\naccess-control-allow-headers: authorization,content-type,if-none-match\\r\\n'; fi ;;
   *send-verification-otp*)
     echo >> "$FAKE_LOG_DIR/codes"
-    if [ $(($(wc -l < "$FAKE_LOG_DIR/codes") % 4)) -ne 0 ]; then printf 403; elif bad limit; then printf 403; else printf 429; fi ;;
-  *--resolve*) if bad origin; then printf 200; else printf 000; exit 7; fi ;;
+    if [ $(($(wc -l < "$FAKE_LOG_DIR/codes") % 4)) -ne 0 ]; then if bad sent; then printf 200; else printf 403; fi; elif bad limit; then printf 403; else printf 429; fi ;;
+  *--resolve*) printf "\${FAKE_ORIGIN:-000}"; [ -n "$FAKE_ORIGIN" ] || exit 7 ;;
   */health*) if bad health; then printf 'not-healthy'; else printf '{"ok":true}'; fi ;;
 esac`,
   dig: `case "$*" in
-  *'MX logankuzyk.com') echo '10 route1.mx.cloudflare.net.' ;;
+  *'MX logankuzyk.com') if ! bad mx; then echo '10 route1.mx.cloudflare.net.'; fi ;;
   *'TXT logankuzyk.com')
     echo '"v=spf1 include:_spf.mx.cloudflare.net ~all"'
     if bad spf; then echo '"v=spf1 include:other.example ~all"'; fi ;;
   *resend._domainkey.*) if ! bad dkim; then echo '"p=MIGf"'; fi ;;
-  *'TXT send.'*) echo '"v=spf1 include:amazonses.com ~all"' ;;
-  *_dmarc.*) echo '"v=DMARC1; p=none;"' ;;
+  *'TXT send.'*) if ! bad sending-spf; then echo '"v=spf1 include:amazonses.com ~all"'; fi ;;
+  *_dmarc.*) if ! bad dmarc; then echo '"v=DMARC1; p=none;"'; fi ;;
   *'A lander.logankuzyk.com') if bad dns; then echo 203.0.113.10; else echo 198.51.100.1; fi ;;
 esac`,
   docker: '',
@@ -77,7 +77,7 @@ esac`,
   scp: '',
   sqlite3: `case "$*" in
   *before.sqlite*) printf 'ok\\n1\\n' ;;
-  *) if bad deletion; then printf 'ok\\n1\\n'; else printf 'ok\\n0\\n'; fi ;;
+  *) if bad integrity; then printf 'row 3 missing from index\\n0\\n'; elif bad deletion; then printf 'ok\\n1\\n'; else printf 'ok\\n0\\n'; fi ;;
 esac`,
   ssh: '',
   wslview: '',
@@ -95,6 +95,7 @@ function runWizard(
     args?: string[]
     bad?: string
     input?: string[]
+    origin?: string
     saved?: string
   } = {},
 ) {
@@ -129,6 +130,7 @@ ${body}
       FAKE_ALWAYS_BAD: options.alwaysBad ?? '',
       FAKE_BAD: options.bad ?? '',
       FAKE_LOG_DIR: home,
+      FAKE_ORIGIN: options.origin ?? '',
       HOME: home,
       PATH: `${binDirectory}:${process.env.PATH}`,
     },
@@ -183,6 +185,7 @@ describe('server stand-up guide', () => {
       'RESEND_REGION',
       'SERVER_IPV4',
       'TEST_EMAIL',
+      'VHOST_OUT',
     ])
     const { output } = runStage(10)
     expect(output).toContain('Write .env on the VPS')
@@ -356,7 +359,7 @@ describe('server stand-up guide', () => {
     expect(kept).toContain("IMAGE_TAG='latest'")
 
     const deploy = runStage(10, { saved: savedAnswers.replace('phase-4', 'latest') })
-    expect(deploy.output).not.toContain('sed -i')
+    expect(deploy.output).not.toContain('s|lander-ntp-server')
   })
 
   it('takes another sending subdomain, but not the root or the server itself', () => {
@@ -380,12 +383,16 @@ describe('server stand-up guide', () => {
   })
 
   it.each([
+    ['a missing MX record', 'mx', 4, ['', 'y', 'y']],
     ['a second SPF record at the root', 'spf', 4, ['', 'y', 'y']],
+    ['a missing SPF record for sending', 'sending-spf', 5, ['', 'y', 'y', 'eu-west-1', 'y']],
     ['a missing DKIM record', 'dkim', 5, ['', 'y', 'y', 'eu-west-1', 'y']],
     ['an A record that shows the VPS', 'dns', 9, ['', 'y', 'y']],
     ['a TLS failure', 'tls', 12, ['y']],
     ['a wrong health answer', 'health', 12, ['y']],
     ['a refused preflight', 'preflight', 12, ['y']],
+    ['a preflight that does not allow PUT', 'put', 12, ['y']],
+    ['a request that sends an email', 'sent', 13, ['y', '', 'y', 'y', dumpKey]],
     ['a fourth request that is let through', 'limit', 13, ['y', '', 'y', 'y', dumpKey]],
   ])('does not pass %s until it is put right', (_name, bad, stage, input) => {
     const again = runStage(stage, { bad, input: ['', ...input] })
@@ -397,10 +404,95 @@ describe('server stand-up guide', () => {
     expect(never.output).not.toContain(`Stage ${stage + 1}/14`)
   })
 
-  it('warns when the VPS answers without Cloudflare', () => {
-    expect(runStage(11).output).toContain('does not answer without Cloudflare')
-    expect(runStage(11, { alwaysBad: 'origin' }).output).toContain(
-      'The VPS answers without Cloudflare',
+  // A record for the sending subdomain or for the whole domain will do, so both have to be missing.
+  it('does not pass a domain with no DMARC record', () => {
+    const { output, status } = runStage(5, { alwaysBad: 'dmarc' })
+
+    expect(status).toBe(1)
+    expect(output).toContain('DMARC: not found')
+    expect(output).not.toContain('Stage 6/14')
+  })
+
+  it.each([
+    [undefined, true],
+    ['403', true],
+    ['200', false],
+    ['301', false],
+    ['400', false],
+    ['502', false],
+  ])('takes the answer %s from the VPS itself for closed: %s', (origin, closed) => {
+    // At the vhost, and again once /health has passed.
+    for (const [stage, input] of [
+      [11, ['', 'y', 'y', '']],
+      [12, ['', '']],
+    ] as const) {
+      const { output } = runStage(stage, { input: [...input], origin })
+      expect(output.includes('closed to callers')).toBe(closed)
+      expect(output.includes('It answers without Cloudflare')).toBe(!closed)
+      expect(output).toContain(`Stage ${stage + 1}/14`)
+    }
+    expect(runStage(12).output).toMatch(/Health response[^]*The VPS itself answered/)
+  })
+
+  it('tests the vhost against a copy before anything of it is live', () => {
+    const { output } = runStage(11)
+    const trial = output.indexOf('nginx -T -c /tmp/trial/nginx.conf')
+
+    expect(trial).toBeGreaterThan(0)
+    expect(trial).toBeLessThan(output.indexOf('git pull'))
+    const refused = runStage(11, { input: ['', 'n'] })
+    expect(refused.status).toBe(1)
+    expect(refused.output).toContain('nothing is live yet')
+    expect(refused.output).not.toContain('git pull')
+  })
+
+  it('does not leave a failed vhost in place', () => {
+    const left = runStage(11, { input: ['', 'y', 'n', '', 'failed'] })
+    expect(left.status).toBe(1)
+    expect(left.output).toContain(
+      'mv /home/debian/infra/nginx/conf.d/lander.logankuzyk.com.conf /tmp/ && cd /home/debian/infra && docker compose exec nginx nginx -t',
+    )
+    expect(left.output).not.toContain('Revert the commit')
+
+    const out = runStage(11, { input: ['', 'y', 'n', 'failed', 'passed'] })
+    expect(out.status).toBe(1)
+    expect(out.output).toContain('Revert the commit')
+    expect(out.output).toContain('--from 11')
+    expect(out.output).not.toContain('Stage 12/14')
+  })
+
+  it('looks for every kind of address in the server log, and not for its usual lines', () => {
+    const pattern = runStage(13).output.match(/grep -E '([^']+)'/)?.[1] ?? 'none'
+    const finds = (line: string) =>
+      spawnSync('grep', ['-E', pattern], { input: `server-1  | ${line}\n` }).status === 0
+
+    for (const secret of [
+      '203.0.113.9',
+      '2001:db8::1',
+      '2001:0db8:85a3:0000:0000:8a2e:0370:7334',
+      'fe80::1',
+      '::1',
+      '::ffff:203.0.113.9',
+      '[2001:db8::1]:443',
+      'person@example.com',
+    ]) {
+      expect(finds(`{"error":"${secret}"}`), secret).toBe(true)
+    }
+    for (const line of [
+      '{"durationMs":15,"route":"/api/auth/email-otp/send-verification-otp","status":403}',
+      '{"durationMs":0,"route":"/v1/devices/:id","status":204}',
+      '{"error":"TypeError ECONNREFUSED","level":"error","source":"server"}',
+      '(node:1) ExperimentalWarning: SQLite is an experimental feature and might change at any time',
+      'Nightly database dump uploaded: dumps/lander-20260131T031700Z.db.gz',
+      'Nightly database dump failed ObjectStoreError HTTP_403',
+    ]) {
+      expect(finds(line), line).toBe(false)
+    }
+  })
+
+  it('links to the package in the repository it belongs to', () => {
+    expect(runStage(3).output).toContain(
+      'https://github.com/logankuzyk/lander-ntp/pkgs/container/lander-ntp-server',
     )
   })
 
@@ -418,8 +510,8 @@ describe('server stand-up guide', () => {
     },
   )
 
-  it('fails the restore test when the deleted account comes back', () => {
-    const { output, status } = runStage(14, { alwaysBad: 'deletion' })
+  it.each(['deletion', 'integrity'])('fails the restore test on a bad %s', (alwaysBad) => {
+    const { output, status } = runStage(14, { alwaysBad })
 
     expect(status).toBe(1)
     expect(output).toContain('not have the test account')

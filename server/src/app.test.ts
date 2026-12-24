@@ -239,7 +239,7 @@ describe('createApp', () => {
 
     expect(response.status).toBe(204)
     expect(db.prepare('SELECT id FROM user WHERE email = ?').get(email)).toBeUndefined()
-    expect(log).toHaveBeenCalledWith('Deleted account list publication failed', expect.any(Error))
+    expect(log).toHaveBeenCalledWith('Deleted account list publication failed', 'Error')
   })
 
   it('returns 204 when deleted-id publication stalls, after aborting the store request', async () => {
@@ -1380,5 +1380,62 @@ describe('createApp', () => {
     await makeAuthApp({ nodeEnv: 'production', serverUrl: 'https://lander.logankuzyk.com' })
 
     expect(output()).toBe('')
+  })
+
+  it('answers 429 to all but one of the requests that race for the last email', async () => {
+    const { app, messages } = await makeAuthApp({ trustProxyHeader: 'cf-connecting-ip' })
+    const send = (email: string, ip: string) =>
+      postJson(
+        app,
+        '/api/auth/email-otp/send-verification-otp',
+        { email, type: 'sign-in' },
+        { 'cf-connecting-ip': ip },
+      )
+    const race = async (emails: string[]) =>
+      (await Promise.all(emails.map((email, index) => send(email, `192.0.2.${index}`))))
+        .map(({ status }) => status)
+        .sort()
+
+    for (let attempt = 0; attempt < 4; attempt += 1) {
+      await send('person@example.com', `203.0.113.${attempt}`)
+    }
+    expect(await race(Array<string>(3).fill('person@example.com'))).toEqual([200, 429, 429])
+    expect(messages).toHaveLength(5)
+
+    for (let attempt = 0; attempt < 84; attempt += 1) {
+      await send(`person-${attempt}@example.com`, `198.51.100.${attempt}`)
+    }
+    expect(await race(['x@example.com', 'y@example.com', 'z@example.com'])).toEqual([200, 429, 429])
+    expect(messages).toHaveLength(90)
+  })
+
+  it('refuses both sign-in code routes to a device that waits for a place', async () => {
+    vi.useFakeTimers({ toFake: ['Date'] })
+    vi.setSystemTime(new Date('2026-01-01T00:00:00.000Z'))
+    const { app, messages } = await makeAuthApp({ trustProxyHeader: 'cf-connecting-ip' })
+    const email = 'person@example.com'
+    const signIn = async (index: number) => {
+      const headers = { 'cf-connecting-ip': `203.0.113.${index}` }
+      const path = '/api/auth/email-otp/send-verification-otp'
+      await postJson(app, path, { email, type: 'sign-in' }, headers)
+      const otp = messages.at(-1)?.text.match(/\b\d{6}\b/)?.[0]
+      const response = await postJson(app, '/api/auth/sign-in/email-otp', { email, otp }, headers)
+      return response.headers.get('set-auth-token')
+    }
+    let token: string | null = null
+    for (let index = 0; index < 4; index += 1) token = await signIn(index)
+
+    for (const [path, body] of [
+      ['/api/auth/email-otp/send-verification-otp', { email, type: 'sign-in' }],
+      ['/api/auth/sign-in/email-otp', { email, otp: '000000' }],
+    ] as const) {
+      const response = await postJson(app, path, body, {
+        authorization: `Bearer ${token}`,
+        'cf-connecting-ip': '203.0.113.9',
+      })
+      expect(response.status).toBe(403)
+      expect(await response.json()).toEqual({ error: 'device_limit' })
+    }
+    expect(messages).toHaveLength(4)
   })
 })

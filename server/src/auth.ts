@@ -3,6 +3,7 @@ import { bearer, emailOTP } from 'better-auth/plugins'
 import type { DatabaseSync } from 'node:sqlite'
 
 import type { ServerConfig } from './config.js'
+import { errorKind, StatusError } from './errors.js'
 import type { MailLimits } from './mailLimits.js'
 
 export type MailMessage = { html: string; subject: string; text: string; to: string }
@@ -20,16 +21,13 @@ type LogLevel = 'debug' | 'error' | 'info' | 'warn'
 
 type CreatedSession = { id: string; userId: string }
 
-class MailDeliveryError extends Error {
-  override name = 'MailDeliveryError'
-}
-
 // Better Auth puts what the caller sent, such as a refused Origin header, after a colon in its
 // messages, and whole errors in the values after them. No log may hold an address, an email, a
 // code or a token, so this keeps only the fixed words and the kind of error.
 function logWithoutRequestData(level: LogLevel, message: string, ...values: unknown[]): void {
   const [words] = message.replace(/^\[better-auth\] (Warning: )?/, '').split(':')
-  const error = values.find((value) => value instanceof Error)?.name
+  const cause = values.find((value) => value instanceof Error)
+  const error = cause && errorKind(cause)
   const write = level === 'error' ? console.error : console.warn
   write(JSON.stringify({ error, level, message: words, source: 'better-auth' }))
 }
@@ -67,7 +65,9 @@ export function createResendMailer(config: ServerConfig, fetcher: typeof fetch =
         },
         method: 'POST',
       })
-      if (!response.ok) throw new MailDeliveryError('Email delivery failed')
+      if (!response.ok) {
+        throw new StatusError('MailDeliveryError', 'Email delivery failed', response.status)
+      }
     },
   }
 }
@@ -123,8 +123,7 @@ export async function createAuth(
         otpLength: 6,
         sendVerificationOTP: async ({ email, otp }) => {
           if (email.toLowerCase() === config.reviewerEmail && config.reviewerCode) return
-          mailLimits.take(email)
-          await sendSignInEmail(mailer, email, otp)
+          await mailLimits.send(email, () => sendSignInEmail(mailer, email, otp))
         },
         storeOTP: 'hashed',
       }),

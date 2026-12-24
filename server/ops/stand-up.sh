@@ -213,6 +213,8 @@ INFRA_DIR='/home/debian/infra'
 DEPLOY_DIR='/home/debian/lander'
 VHOST_FILE="nginx/conf.d/$LANDER_HOSTNAME.conf"
 EXTENSION_ORIGIN='chrome-extension://ocglhjclnhfbgbccffinhioaangigioa'
+# An IPv4 address, an IPv6 address or an email address, for grep -E.
+ADDRESS_PATTERN='([0-9]{1,3}[.]){3}[0-9]{1,3}|([0-9A-Fa-f]{0,4}:){2,}|@'
 CLOUDFLARE_RANGES='https://www.cloudflare.com/ips/'
 
 STAGES=(
@@ -274,6 +276,15 @@ server {
     }
 }
 NGINX
+}
+
+# Runs in the edge container. `-T` prints the whole configuration only when it is good, so the
+# vhost's own line shows both that the test passed and that it read the new file.
+print_vhost_trial() {
+  printf '%s' 'rm -rf /tmp/trial; cp -R /etc/nginx /tmp/trial && cp /tmp/lander.conf /tmp/trial/conf.d/ && ' \
+    'sed -i "s|/etc/nginx/conf.d|/tmp/trial/conf.d|g" /tmp/trial/nginx.conf && ' \
+    'nginx -T -c /tmp/trial/nginx.conf | grep "server_name lander"; ' \
+    'rm -rf /tmp/trial /tmp/lander.conf'
 }
 
 print_env_names() {
@@ -455,12 +466,37 @@ check_rate_limit() {
   [[ "$statuses" != *' 200'* && "$status" == 429 ]]
 }
 
-# Asks the VPS itself, past Cloudflare.
-origin_is_open() {
+# Asks the VPS itself, past Cloudflare. Only no answer, or a refusal, is closed: anything else, a 502
+# included, came from its Nginx.
+origin_is_closed() {
   local status
   status=$(curl --silent --insecure --max-time 10 --output /dev/null --write-out '%{http_code}' \
     --resolve "$LANDER_HOSTNAME:443:$SERVER_IPV4" "https://$LANDER_HOSTNAME/health") || true
-  [[ "$status" == 200 ]]
+  say "The VPS itself answered ${status/#000/nothing}."
+  [[ "$status" == 000 || "$status" == 403 ]]
+}
+
+check_origin() {
+  if origin_is_closed; then
+    say 'It is closed to callers that do not come through Cloudflare.'
+  else
+    warn "It answers without Cloudflare. Allow only Cloudflare's ranges before launch:"
+    say "$CLOUDFLARE_RANGES"
+    pause 'Press Enter to go on.'
+  fi
+}
+
+# For a vhost that is in the live conf.d and does not pass. Nginx still runs with its old
+# configuration, but would not start again with this one.
+take_vhost_out() {
+  local VHOST_OUT=''
+  warn 'Take the file out now. With it there, the next restart of Nginx or the VPS stops every site.'
+  on_vps "mv $INFRA_DIR/$VHOST_FILE /tmp/ && cd $INFRA_DIR && docker compose exec nginx nginx -t"
+  printf '\n'
+  until [[ "$VHOST_OUT" == passed ]]; do
+    ask VHOST_OUT 'Type passed when the test passes without the file:' || return 1
+  done
+  step 'Revert the commit in the infra repository too, or the next git pull brings the file back.'
 }
 
 # ask_dump_key asks for a dump's name as R2 shows it, no older than yesterday's.
@@ -533,7 +569,7 @@ stage_image() {
   if confirm 'Has phase 4 been merged into main?'; then IMAGE_TAG='latest'; fi
   remember IMAGE_TAG "$IMAGE_TAG"
   say "The VPS will run ghcr.io/$IMAGE_REPOSITORY:$IMAGE_TAG."
-  open_url "https://github.com/$IMAGE_REPOSITORY/pkgs/container/lander-ntp-server"
+  open_url 'https://github.com/logankuzyk/lander-ntp/pkgs/container/lander-ntp-server'
   step "In the package's settings, change its visibility to public. It holds no secret."
   pause 'Press Enter to check it.'
   if ! check_image; then
@@ -681,27 +717,35 @@ stage_vhost() {
   step "Advised: allow only Cloudflare's ranges, from $CLOUDFLARE_RANGES"
   note 'The server believes CF-Connecting-IP, so a caller that gets past Cloudflare can make up an'
   note 'address for each request and has no limit.'
-  step 'Commit and push it, then on the VPS:'
+  say 'Test it against a copy of the configuration first, which changes nothing that is live:'
+  on_laptop "scp $VHOST_FILE debian@$SERVER_IPV4:/tmp/lander.conf"
+  on_vps "cd $INFRA_DIR && docker compose cp /tmp/lander.conf nginx:/tmp/lander.conf"
+  on_vps "docker compose exec nginx sh -c '$(print_vhost_trial)'"
+  note "Use the edge service's name if it is not nginx."
+  note "Good is the line server_name $LANDER_HOSTNAME; and nothing at all is a failure."
+  printf '\n'
+  require 'Did it print that line? If not, correct the file: nothing is live yet.'
+
+  step 'Commit and push the file, then on the VPS:'
   on_vps "cd $INFRA_DIR && git pull"
   on_vps 'docker compose exec nginx nginx -t && docker compose exec nginx nginx -s reload'
-  note "Reload only when the test passes, which && does. Use the edge service's name if it is not nginx."
   printf '\n'
-  require 'Did the test pass and Nginx reload?'
-  if origin_is_open; then
-    warn 'The VPS answers without Cloudflare. Allow only its ranges before launch:'
-    say "$CLOUDFLARE_RANGES"
-    pause 'Press Enter to go on.'
-  else
-    say 'The VPS does not answer without Cloudflare.'
+  if ! confirm 'Did the test pass and Nginx reload?'; then
+    take_vhost_out
+    return 1
   fi
+  check_origin
 }
 
 # Checklist items 12 and 13, what can be seen from here.
 stage_public_checks() {
   stage 'Check the server from outside'
+  recall_server_ipv4
   until_ok 'TLS is not valid for this name. Check the record and the SSL/TLS mode.' check_tls
   until_ok 'Health is not right. A 526 is the certificate, a 502 the container or website-net.' \
     check_health
+  # Asked again, as the container may not have been up when the vhost was added.
+  check_origin
   until_ok 'A browser would refuse the extension. Look for a Cloudflare challenge or a cached answer.' \
     check_preflight
 }
@@ -729,7 +773,7 @@ stage_live_checks() {
   require 'Is that name in the R2 bucket itself, and not only in the server log?'
   require 'Does the heartbeat monitor show a ping?'
 
-  on_vps "cd $DEPLOY_DIR && docker compose logs server | grep -E '([0-9]{1,3}[.]){3}[0-9]{1,3}|@'"
+  on_vps "cd $DEPLOY_DIR && docker compose logs server | grep -E '$ADDRESS_PATTERN'"
   note 'Nothing, as no log may hold an address.'
   printf '\n'
   require 'Did it print nothing?'

@@ -8,6 +8,7 @@ import { createAuth, type Mailer } from './auth.js'
 import { publishDeletedIds } from './backups.js'
 import type { ServerConfig } from './config.js'
 import { Devices } from './devices.js'
+import { errorKind } from './errors.js'
 import { MailLimits } from './mailLimits.js'
 import type { ObjectStore } from './objectStore.js'
 import { SettingsStore } from './settingsStore.js'
@@ -141,10 +142,11 @@ export async function createApp(dependencies: AppDependencies) {
 
     const isReviewer =
       email === dependencies.config.reviewerEmail && dependencies.config.reviewerCode
-    if (!isReviewer && !mailLimits.allows(email)) {
-      return context.json({ error: 'rate_limited' }, 429)
+    if (isReviewer) {
+      await next()
+      return
     }
-    await next()
+    if (!(await mailLimits.hold(email, next))) return context.json({ error: 'rate_limited' }, 429)
   }
 
   const refusePendingDevice: MiddlewareHandler = async (context, next) => {
@@ -169,7 +171,11 @@ export async function createApp(dependencies: AppDependencies) {
     handleAuth,
   )
   app.post('/api/auth/sign-in/email-otp', refusePendingDevice, handleAuth)
-  app.post('/api/auth/sign-out', handleAuth)
+  // The extension sends no body and no content type here. The HTTP server still gives the request an
+  // empty body, which Better Auth refuses for having no type, so it gets one without.
+  app.post('/api/auth/sign-out', ({ req }) =>
+    auth.handler(new Request(req.url, { headers: req.raw.headers, method: 'POST' })),
+  )
 
   app.use('/v1/*', async (context, next) => {
     devices?.pruneExpired()
@@ -231,7 +237,7 @@ export async function createApp(dependencies: AppDependencies) {
           timedOut,
         ])
       } catch (error) {
-        console.error('Deleted account list publication failed', error)
+        console.error('Deleted account list publication failed', errorKind(error))
       } finally {
         if (timeout) clearTimeout(timeout)
       }
@@ -282,7 +288,7 @@ export async function createApp(dependencies: AppDependencies) {
   app.notFound((context) => context.json({ error: 'not_found' }, 404))
   app.onError((error, context) => {
     // Only the kind of error, as its message can hold what the caller sent.
-    console.error(JSON.stringify({ error: error.name, level: 'error', source: 'server' }))
+    console.error(JSON.stringify({ error: errorKind(error), level: 'error', source: 'server' }))
     return context.json({ error: 'internal_error' }, 500)
   })
 
