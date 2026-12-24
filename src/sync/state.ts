@@ -25,11 +25,6 @@ export type SyncRecord = {
   /** The content of each item when it was last known to be on the server, by name. */
   known: Record<string, string>
   lastSyncedAt?: number
-  /**
-   * The icons named by the Layout that the account's took the place of here, for as long as that one
-   * is unchanged. They may go before their day is over, where the browser has no room for its own.
-   */
-  leaving?: string[]
   /** The items this server does not keep, by name. */
   notKept?: string[]
   /** Content the server would not take, by name. It is not sent again until it changes. */

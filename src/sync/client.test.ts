@@ -1398,35 +1398,24 @@ describe('icons', () => {
       return tab
     }
 
-    it('the account’s page is taken with all of its own, and only as many old ones go', async () => {
+    /** What the usual clean-up does once the icons of the page before have been unused for a day. */
+    const cleanUp = () => fakeBrowser.storage.sync.remove(MINE.map((id) => `icon:${id}`))
+
+    it('the account’s page is taken, and what does not fit comes after the clean-up', async () => {
       const { sync } = await question()
       await sync.choose('account')
       await settle()
       expect((await synced()).layout).toEqual(long(...THEIRS))
       const stored = await here()
-      expect(stored).toEqual(expect.arrayContaining(names(ONE, ...THEIRS)))
-      expect(stored.filter((name) => name.startsWith('icon:mine')).length).toBeGreaterThan(4)
+      expect(stored).toEqual(expect.arrayContaining(names(ONE, ...MINE)))
+      expect(stored).not.toEqual(expect.arrayContaining(names(...THEIRS)))
+      expect(sync.status.lastSyncedAt).toBeNull()
+
+      await cleanUp()
+      await vi.advanceTimersByTimeAsync(10 * MINUTE)
+      expect(await here()).toEqual(names(...THEIRS, ONE))
       expect(sync.status.lastSyncedAt).not.toBeNull()
       expect((await record()).arriving).toBeUndefined()
-    })
-
-    it('the rest of it comes in a later pass, also from a tab that closed in between', async () => {
-      const { stop, sync } = await question()
-      server.answer = async ({ path }) =>
-        path.startsWith('/v1/sync/icon:') &&
-        content((await synced()).layout) === content(long(...THEIRS))
-          ? new Response(null, { status: 503 })
-          : undefined
-      await sync.choose('account')
-      await settle()
-      expect((await synced()).layout).toEqual(long(...THEIRS))
-      expect(await here()).toEqual(names(ONE, ...MINE))
-
-      stop()
-      up()
-      await vi.advanceTimersByTimeAsync(MINUTE)
-      await openTab()
-      expect(await here()).toEqual(expect.arrayContaining(names(ONE, ...THEIRS)))
     })
 
     it('it is taken though a tab closed once the icons had come, and before the Layout', async () => {
@@ -1441,29 +1430,25 @@ describe('icons', () => {
       close = () => {}
 
       await vi.advanceTimersByTimeAsync(MINUTE)
-      const tab = await openTab()
+      await openTab()
       await flush()
       expect((await synced()).layout).toEqual(long(...THEIRS))
-      expect(await here()).toEqual(expect.arrayContaining(names(ONE, ...THEIRS)))
-      expect(tab.sync.status.lastSyncedAt).not.toBeNull()
+      expect(await here()).toEqual(expect.arrayContaining(names(ONE, ...MINE)))
     })
 
-    it('no icon goes for a page that has been changed since it was taken', async () => {
+    it('nothing more is deleted once someone has signed out', async () => {
       const { sync } = await question()
-      let edited: object | undefined
-      server.answer = async ({ path }) => {
-        if (path !== `/v1/sync/icon:${THEIRS[0]}` || edited) return undefined
-        if (content((await synced()).layout) !== content(long(...THEIRS))) return undefined
-        // One of the old ones is on it again, and taken off: its Undo may be up.
-        edited = { ...long(...THEIRS), edited: true }
-        await save({ layout: edited })
-        return undefined
-      }
+      const remove = fakeBrowser.storage.sync.remove.bind(fakeBrowser.storage.sync)
+      let deleted = 0
+      vi.spyOn(fakeBrowser.storage.sync, 'remove').mockImplementation(async (keys) => {
+        deleted += 1
+        await remove(keys)
+        await signOut()
+      })
       await sync.choose('account')
-      await flush()
-      expect(edited).toBeDefined()
-      expect((await synced()).layout).toEqual(edited)
-      expect(await here()).toEqual(expect.arrayContaining(names(ONE, ...MINE)))
+      await settle()
+      expect(deleted).toBe(1)
+      expect((await synced()).layout).toEqual(dials(...MINE))
     })
   })
 
