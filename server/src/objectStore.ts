@@ -165,7 +165,8 @@ export function createR2ObjectStore(
       await request(
         objectUrl(key),
         {
-          // A copy, as `value` may be a part of a larger buffer. `slice` of a Buffer makes none.
+          // A copy: a small Buffer is a view of memory that Node shares with other data, and its own
+          // `slice` copies nothing.
           body: new Uint8Array(value).buffer,
           ...(contentType ? { headers: { 'content-type': contentType } } : {}),
           method: 'PUT',

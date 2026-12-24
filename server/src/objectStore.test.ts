@@ -1,6 +1,9 @@
+import { randomBytes } from 'node:crypto'
 import { mkdtempSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
+import { promisify } from 'node:util'
+import { gunzipSync, gzip } from 'node:zlib'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 
 import { createDirectoryObjectStore, createR2ObjectStore } from './objectStore.js'
@@ -41,6 +44,33 @@ describe('directory object store', () => {
 })
 
 describe('R2 object store', () => {
+  it('sends the bytes it is given and none beside them, so that a small dump can be read back', async () => {
+    const objects = new Map<string, Uint8Array>()
+    vi.stubGlobal('fetch', async (input: RequestInfo | URL, init?: RequestInit) => {
+      const request = new Request(input, init)
+      if (request.method === 'PUT') {
+        objects.set(request.url, new Uint8Array(await request.arrayBuffer()))
+        return new Response()
+      }
+      return new Response(objects.get(request.url)!.slice())
+    })
+    const store = createR2ObjectStore({
+      accessKeyId: 'fake-access-key',
+      accountId: 'fake-account',
+      bucket: 'fake-bucket',
+      secretAccessKey: 'fake-secret-key',
+    })
+
+    await store.put('part', Buffer.from([1, 2, 3, 4, 5]).subarray(1, 3))
+    expect(await store.get('part')).toEqual(new Uint8Array([2, 3]))
+
+    for (let size = 0; size < 4000; size += 100) {
+      const text = randomBytes(size)
+      await store.put('dumps/small.db.gz', await promisify(gzip)(text))
+      expect(gunzipSync((await store.get('dumps/small.db.gz'))!).equals(text)).toBe(true)
+    }
+  })
+
   it('aborts a stalled fetch after its request timeout', async () => {
     const requestSignal: { value: AbortSignal | null } = { value: null }
     const fetcher = vi.fn((_input: RequestInfo | URL, init?: RequestInit) => {
@@ -82,7 +112,9 @@ describe('R2 object store', () => {
     'gives up on a body that stalls, at a %s',
     async (method) => {
       vi.stubGlobal('fetch', async ({ signal }: Request) => {
-        // As fetch does: the answer is there, and its body ends with the signal.
+        // As fetch does. On a slow machine the time can be up before the request is signed.
+        signal.throwIfAborted()
+        // The answer is there, and its body ends with the signal.
         const body = new ReadableStream({
           start: (controller) => {
             controller.enqueue(new Uint8Array([1]))
@@ -98,7 +130,7 @@ describe('R2 object store', () => {
           bucket: 'fake-bucket',
           secretAccessKey: 'fake-secret-key',
         },
-        10,
+        100,
       )
       await expect(store[method]('own-1.webp')).rejects.toThrow('timed out')
     },
@@ -125,23 +157,5 @@ describe('R2 object store', () => {
       ['/fake-bucket/own-1.webp', 'image/webp'],
       ['/fake-bucket/deleted-ids.json', null],
     ])
-  })
-
-  it('sends only its own part of a larger buffer', async () => {
-    const sent: Uint8Array[] = []
-    vi.stubGlobal('fetch', async (input: Request) => {
-      sent.push(new Uint8Array(await input.arrayBuffer()))
-      return new Response(null)
-    })
-    const store = createR2ObjectStore({
-      accessKeyId: 'fake-access-key',
-      accountId: 'fake-account',
-      bucket: 'fake-bucket',
-      secretAccessKey: 'fake-secret-key',
-    })
-    const both = Buffer.from([1, 2, 3, 4, 5])
-    await store.put('one.webp', both.subarray(0, 2))
-    await store.put('two.webp', both.subarray(2))
-    expect(sent).toEqual([new Uint8Array([1, 2]), new Uint8Array([3, 4, 5])])
   })
 })

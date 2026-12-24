@@ -23,7 +23,8 @@ let logged: string[]
 /** Objects in memory. `fail` is asked before each call, and may throw or wait. */
 function makeStore() {
   const objects = new Map<string, { contentType?: string; value: Uint8Array }>()
-  const fail = vi.fn<(call: 'delete' | 'get' | 'put', key: string) => Promise<void> | void>()
+  const fail =
+    vi.fn<(call: 'delete' | 'get' | 'list' | 'put', key: string) => Promise<void> | void>()
   const store: ObjectStore = {
     delete: async (key) => {
       await fail('delete', key)
@@ -33,7 +34,12 @@ function makeStore() {
       await fail('get', key)
       return objects.get(key)?.value
     },
-    list: async () => [...objects.keys()].map((key) => ({ key })),
+    list: async () => {
+      await fail('list', 'before')
+      const listed = [...objects.keys()].map((key) => ({ key }))
+      await fail('list', 'after')
+      return listed
+    },
     put: async (key, value, _signal, contentType) => {
       await fail('put', key)
       objects.set(key, { contentType, value })
@@ -568,4 +574,112 @@ it('does not have a restored database bring back the photos of a deleted account
   } finally {
     rmSync(directory, { force: true, recursive: true })
   }
+})
+
+describe('the sweep', () => {
+  const go = () => new AbortController().signal
+  const stray = 'own-00000000-0000-4000-8000-000000000000'
+  /** Three photos, so that one that is wrong is not most of them. */
+  const makeThree = async () => {
+    const server = makeServer()
+    const added = [await server.add(), await server.add(), await server.add()]
+    return { ...server, added }
+  }
+
+  it('deletes the files that no photo has, and leaves what is not ours', async () => {
+    const { count, keys, objects, photos } = await makeThree()
+    const before = keys()
+    for (const key of [`${stray}.webp`, `${stray}.thumbnail.webp`, 'notes.txt', `${stray}.txt`]) {
+      objects.set(key, { value: picture })
+    }
+    await photos.sweep(go())
+    expect(keys()).toEqual([...before, `${stray}.txt`, 'notes.txt'].sort())
+    expect(count('own_photo')).toBe(3)
+    expect(count('own_photo_file')).toBe(0)
+  })
+
+  it.each(['.webp', '.thumbnail.webp'])('deletes a photo that lacks its %s', async (end) => {
+    const { added, expectWhole, keys, objects, photos } = await makeThree()
+    objects.delete(`${added[1]!.id}${end}`)
+    await photos.sweep(go())
+    expect(photos.list('u1').map(({ id }) => id)).toEqual([added[0]!.id, added[2]!.id])
+    expect(keys()).toHaveLength(4)
+    expectWhole()
+  })
+
+  it('deletes nothing when most files are of no photo, and says so', async () => {
+    const { db, keys, photos } = await makeThree()
+    db.exec('DROP TRIGGER own_photo_deleted; DELETE FROM own_photo WHERE seq > 1')
+    await photos.sweep(go())
+    expect(keys()).toHaveLength(6)
+    expect(logged.join()).toContain('Most files are of no photo here')
+  })
+
+  it('deletes nothing when most photos have no file, and says so', async () => {
+    const { objects, photos } = await makeThree()
+    objects.clear()
+    await photos.sweep(go())
+    expect(photos.list('u1')).toHaveLength(3)
+    expect(logged.join()).toContain('Most photos have no file')
+  })
+
+  it('leaves a photo that is added while it asks for the list, and an upload under way', async () => {
+    const { add, expectWhole, fail, images, photos } = await makeThree()
+    fail.mockImplementation(async (call) => {
+      if (call === 'list') await add()
+    })
+    await photos.sweep(go())
+    // One is in the list and the other is not.
+    expect(photos.list('u1')).toHaveLength(5)
+    expectWhole()
+    fail.mockReset()
+
+    // Its files are there, and its row is not yet.
+    let swept = false
+    fail.mockImplementation(async (call, key) => {
+      if (call !== 'put' || !key.includes('thumbnail') || swept) return
+      swept = true
+      await photos.sweep(go())
+    })
+    expect(images.answer).not.toBeTypeOf('string')
+    await add()
+    expect(swept).toBe(true)
+    expect(photos.list('u1')).toHaveLength(6)
+    expectWhole()
+  })
+
+  it('also deletes the files of photos that were deleted', async () => {
+    const { added, fail, keys, photos } = await makeThree()
+    fail.mockImplementation((call) => {
+      if (call === 'delete') throw new Error('down')
+    })
+    for (const { id } of added.slice(1)) await photos.remove('u1', id)
+    expect(keys()).toHaveLength(6)
+    fail.mockReset()
+    logged = []
+    await photos.sweep(go())
+    expect(keys()).toHaveLength(2)
+    expect(logged).toEqual([])
+  })
+
+  it('changes nothing when there is no list, or it is told to stop meanwhile', async () => {
+    const { db, fail, objects, photos } = await makeThree()
+    objects.clear()
+    fail.mockRejectedValue(new Error('down'))
+    await expect(photos.sweep(go())).rejects.toThrow('down')
+    const stopping = new AbortController()
+    fail.mockReturnValue(new Promise(() => undefined))
+    const swept = photos.sweep(stopping.signal)
+    stopping.abort(new Error('stopping'))
+    const prepare = vi.spyOn(db, 'prepare')
+    await expect(swept).rejects.toThrow('stopping')
+    expect(prepare).not.toHaveBeenCalled()
+  })
+
+  it('does nothing when own photos are off', async () => {
+    const { fill, photos } = makeServer({ isOn: false })
+    fill(3)
+    await photos.sweep(go())
+    expect(photos.list('u1')).toHaveLength(3)
+  })
 })
