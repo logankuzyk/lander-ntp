@@ -3,6 +3,7 @@ import * as v from 'valibot'
 import { capabilities } from '@/billing/shared/capabilities'
 import { type Entitlement, NO_ENTITLEMENT } from '@/billing/shared/entitlement'
 import { PAID, PHOTO_MAX_BYTES } from '@/billing/shared/plans'
+import type { ListedConnection } from '@/google/storage'
 import type { OwnPhoto } from '@/photos/own/storage'
 import { contentHash } from '@/sync/edits'
 import {
@@ -90,8 +91,27 @@ export function fakeAccountServer({ email = 'person@example.com' } = {}) {
   const requests: ServerRequest[] = []
   const photos: OwnPhoto[] = []
   let photoRev = 0
+  const connections: ListedConnection[] = []
+  let tokens = 0
+  const googleTries = { connect: [] as number[], token: [] as number[] }
   const photoTag = () => `"${server.history}.photos${photoRev}"`
   const server = {
+    /** Connects a Google account, as its person does at Google. */
+    addConnection: (address: string): ListedConnection => {
+      const existing = connections.find(({ account }) => account === address)
+      if (existing) {
+        existing.needsReconnect = false
+        return existing
+      }
+      const connection = {
+        account: address,
+        created: new Date(server.now()).toISOString(),
+        id: `google-${(tokens += 1)}`,
+        needsReconnect: false,
+      }
+      connections.push(connection)
+      return connection
+    },
     /** Adds a photo as another device would. */
     addPhoto: (id = `own-${photos.length + 1}-${photoRev}`): OwnPhoto => {
       const photo = {
@@ -110,6 +130,7 @@ export function fakeAccountServer({ email = 'person@example.com' } = {}) {
       | ((request: ServerRequest) => Promise<Response | undefined> | Response | undefined)
       | undefined,
     billingAvailable: true,
+    connections,
     fetch: async (input: RequestInfo | URL, init: RequestInit = {}): Promise<Response> => {
       const request: ServerRequest = {
         body: typeof init.body === 'string' ? JSON.parse(init.body) : init.body,
@@ -126,6 +147,10 @@ export function fakeAccountServer({ email = 'person@example.com' } = {}) {
       response.headers.set('date', new Date(server.now()).toUTCString())
       return response
     },
+    /** Whether Google is set up there, and answers. */
+    googleAvailable: true,
+    /** Whether the server has the routes of Google calendars. */
+    hasGoogle: true,
     /** Whether the server has the routes of own photos. */
     hasPhotos: true,
     /** Changes when the server starts over a restored dump. */
@@ -167,6 +192,8 @@ export function fakeAccountServer({ email = 'person@example.com' } = {}) {
       entitlement = value.entitlement
       preview = value.preview
     },
+    /** Its own address, for the pages it sends people to. */
+    url: 'https://lander.logankuzyk.com',
   }
 
   const tag = () =>
@@ -223,6 +250,8 @@ export function fakeAccountServer({ email = 'person@example.com' } = {}) {
     }
     if (server.hasPhotos && /^\/v1\/photos(\/|$)/.test(path)) return photosAnswer(request)
     if (path.startsWith('/v1/photos')) return json({ error: 'not_found' }, 404)
+    if (server.hasGoogle && /^\/v1\/google(\/|$)/.test(path)) return googleAnswer(request)
+    if (path.startsWith('/v1/google')) return json({ error: 'not_found' }, 404)
     if (path === '/v1/sync') {
       return headers.get('if-none-match') === `"${tag()}"`
         ? new Response(null, { status: 304 })
@@ -243,6 +272,48 @@ export function fakeAccountServer({ email = 'person@example.com' } = {}) {
     if (iconIdOf(name) !== undefined) return putIcon(name, body as SentValue)
     if (!(name in syncedShapes)) return json({ error: 'unknown_item' }, 404)
     return put(name as SyncedItemKey, body as SentValue)
+  }
+
+  /** As server/src/googleRoutes.ts answers. */
+  const googleAnswer = ({ method, path }: ServerRequest): Response => {
+    if (server.pending) return json({ error: 'device_limit' }, 403)
+    const { revokeAt, state } = capabilities(entitlement, new Date(server.now())).calendar
+    const refusal = () => {
+      if (state === 'paused') return json({ error: 'lapsed', revokeAt }, 409)
+      if (state === 'off') return json({ error: 'not_paid' }, 402)
+      return server.googleAvailable ? undefined : json({ error: 'google_unavailable' }, 503)
+    }
+    const isOver = (kind: keyof typeof googleTries, most: number) => {
+      googleTries[kind] = googleTries[kind].filter((at) => server.now() - at < 60 * 60_000)
+      if (googleTries[kind].length >= most) return true
+      googleTries[kind].push(server.now())
+      return false
+    }
+    const [id, part] = path.split('/').slice(3)
+    if (id === undefined && method === 'GET') return json({ connections, limit: 5 })
+    if (id === 'connect' && method === 'POST') {
+      const refused = refusal()
+      if (refused) return refused
+      if (isOver('connect', 30)) return json({ error: 'rate_limited' }, 429)
+      return json({ url: `${server.url}/google/connect?link=${(tokens += 1)}` })
+    }
+    const at = connections.findIndex((connection) => connection.id === id)
+    if (part === 'token' && method === 'POST') {
+      if (isOver('token', 300)) return json({ error: 'rate_limited' }, 429)
+      const refused = refusal()
+      if (refused) return refused
+      if (at < 0) return json({ error: 'not_found' }, 404)
+      if (connections[at]!.needsReconnect) return json({ error: 'needs_reconnect' }, 409)
+      return json({
+        accessToken: `secret-${id}-${(tokens += 1)}`,
+        expiresAt: new Date(server.now() + 60 * 60_000).toISOString(),
+      })
+    }
+    if (method === 'DELETE' && at >= 0) {
+      connections.splice(at, 1)
+      return new Response(null, { status: 204 })
+    }
+    return json({ error: 'not_found' }, 404)
   }
 
   /** As server/src/photoRoutes.ts answers. */

@@ -142,6 +142,7 @@ export function WidgetsSection({
                         page={page}
                         pageValuesDisabled={pageValuesDisabled}
                         size={placed.size}
+                        widgetId={placed.id}
                       />
                     )}
                     <Placing

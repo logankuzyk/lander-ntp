@@ -1,7 +1,10 @@
 import type { Meta, StoryObj } from '@storybook/preact-vite'
+import { useState } from 'preact/hooks'
 
 import { type Entitlement, NO_ENTITLEMENT } from '@/billing/shared/entitlement'
 import { UpgradeDialog } from '@/components/UpgradeDialog/UpgradeDialog'
+import { GoogleContext } from '@/google'
+import { createFakeGoogle, makeConnection } from '@/google/fake'
 import { BillingTestProvider } from '@/test/renderWithBilling'
 
 import { withPage } from '../../.storybook/withPage'
@@ -23,9 +26,18 @@ const scenes = {
   paid: plan,
 } satisfies Record<string, Entitlement>
 
-type PlanArgs = { isDeleting?: boolean; scene: keyof typeof scenes }
+type PlanArgs = { hasGoogle?: boolean; isDeleting?: boolean; scene: keyof typeof scenes }
 
-function AccountPlanStory({ isDeleting = false, scene }: PlanArgs) {
+function AccountPlanStory({ hasGoogle = false, isDeleting = false, scene }: PlanArgs) {
+  const [{ google }] = useState(() =>
+    createFakeGoogle({
+      state: {
+        connections: hasGoogle
+          ? [makeConnection(), makeConnection({ account: 'person@work.example', id: 'work' })]
+          : [],
+      },
+    }),
+  )
   const state: AccountState = {
     devices: [
       {
@@ -45,7 +57,9 @@ function AccountPlanStory({ isDeleting = false, scene }: PlanArgs) {
     <AccountContext.Provider value={state}>
       <BillingTestProvider entitlement={scenes[scene]} offer signedIn>
         <div class="popover">
-          <AccountSection deleteOpenInitially={isDeleting} />
+          <GoogleContext.Provider value={google}>
+            <AccountSection deleteOpenInitially={isDeleting} />
+          </GoogleContext.Provider>
         </div>
       </BillingTestProvider>
     </AccountContext.Provider>
@@ -84,3 +98,4 @@ export const DeleteWithSubscription: StoryObj<typeof meta> = planStory({
   isDeleting: true,
   scene: 'paid',
 })
+export const GoogleAccounts: StoryObj<typeof meta> = planStory({ hasGoogle: true, scene: 'paid' })

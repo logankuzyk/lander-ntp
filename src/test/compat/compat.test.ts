@@ -1596,6 +1596,22 @@ const SLOT_LAYOUT_WRITES = [
     },
     name: 'add a Quick dial and choose its site, icon and colour',
   },
+  {
+    change: (layout: Layout) => {
+      const added = add({ layout }, 'calendar', () => true)
+      if (!added.ok) throw new Error(added.reason)
+      return setOptions({ layout: added.layout }, added.id, {
+        atMost: '10',
+        calendars: [
+          { calendar: 'primary', connection: 'one' },
+          { calendar: 'team@group.calendar.google.com', connection: 'two' },
+        ],
+        showJoin: false,
+        showTitles: false,
+      })
+    },
+    name: 'add a Calendar and choose its calendars, as connecting an account from it does',
+  },
   { change: (layout: Layout) => removeWidget({ layout }, clockOf(layout).id), name: 'remove' },
   {
     change: (layout: Layout) =>

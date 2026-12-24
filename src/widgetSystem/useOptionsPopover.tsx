@@ -160,6 +160,7 @@ export function OptionsPopoverProvider({
           pageValuesDisabled={pageValuesDisabled}
           readOnly={!canChange}
           size={target.placed.size ?? 'M'}
+          widgetId={opened.id}
         />
       )}
     </OptionsPopoverContext.Provider>

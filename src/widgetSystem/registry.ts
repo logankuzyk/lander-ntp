@@ -1,5 +1,6 @@
 import { analogClockDefinition } from '@/widgets/AnalogClock/definition'
 import { bookmarksDefinition } from '@/widgets/Bookmarks/definition'
+import { calendarDefinition } from '@/widgets/Calendar/definition'
 import { clockDefinition } from '@/widgets/Clock/definition'
 import { dateDefinition } from '@/widgets/Date/definition'
 import { quickDialDefinition } from '@/widgets/QuickDial/definition'
@@ -24,6 +25,7 @@ export const WIDGETS: readonly AnyWidgetDefinition[] = [
   bookmarksDefinition,
   weatherDefinition,
   quickDialDefinition,
+  calendarDefinition,
 ]
 
 /** The Widget stored under `type`, or nothing when this version does not know it. */

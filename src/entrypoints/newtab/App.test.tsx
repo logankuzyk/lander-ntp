@@ -1033,7 +1033,7 @@ describe('App, when the Layout is from a newer version', () => {
         id: 'future01',
         options: { future: true },
         slot: 'top-left',
-        type: 'calendar',
+        type: 'timetable',
       },
     ],
   }
@@ -1051,7 +1051,7 @@ describe('App, when the Layout is from a newer version', () => {
     const saveSettings = vi.spyOn(settingsItem, 'setValue')
     const { container } = render(<App />)
 
-    expect(await screen.findByRole('group', { name: 'Unknown widget, calendar' })).toBeTruthy()
+    expect(await screen.findByRole('group', { name: 'Unknown widget, timetable' })).toBeTruthy()
     expect(screen.getByText('Needs a newer version of Lander')).toBeTruthy()
     expect(container.querySelector('time')).not.toBeNull()
 

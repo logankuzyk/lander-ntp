@@ -4,7 +4,7 @@ import * as v from 'valibot'
 export const DAYS_AHEAD = 7
 
 /** How long before an event starts it can be joined. */
-const JOIN_BEFORE_MS = 10 * 60_000
+export const JOIN_BEFORE_MS = 10 * 60_000
 
 type Shared = {
   calendarId: string

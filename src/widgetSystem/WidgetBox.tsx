@@ -285,6 +285,7 @@ function SourcedView<O, R, C>({
   }
   return (
     <TimedSourcedView
+      id={id}
       messages={messages}
       name={name}
       options={options}
@@ -302,6 +303,7 @@ type TimedSourcedViewProps<O, R, C> = Omit<SourcedViewProps<O, R, C>, 'needs'> &
 }
 
 function TimedSourcedView<O, R, C>({
+  id,
   messages,
   name,
   options,
@@ -322,6 +324,7 @@ function TimedSourcedView<O, R, C>({
     return reading === null ? null : (
       <View
         context={context}
+        id={id}
         options={options}
         page={page}
         reading={reading}

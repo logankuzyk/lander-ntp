@@ -4,6 +4,7 @@ import { useBilling } from '@/billing'
 import { billingWords } from '@/billing/copy'
 import { useEditMode } from '@/components/EditMode/useEditMode'
 import { openUpgrade } from '@/components/UpgradeDialog/UpgradeDialog'
+import { googleWords } from '@/google/copy'
 import { add } from '@/layout/slots'
 import type { Layout } from '@/layout/slots'
 import type { HasRoom } from '@/layout/slots/ops'
@@ -14,7 +15,7 @@ import { recordSeen } from '@/onboarding/useSeen'
 import { widgetStop } from '@/widgetSystem/focusBox'
 import { WIDGETS } from '@/widgetSystem/registry'
 
-import { isAtFreeLimit, type ItemState, itemState, menuNote } from './availability'
+import { isAtFreeLimit, type ItemState, itemState, listed, menuNote } from './availability'
 
 type AddMenuProps = {
   /**
@@ -96,6 +97,9 @@ export function AddMenu({
   // Only a known newer Layout gets the update message; before it loads, the items stay off but
   // the page must not claim that an update is needed.
   const known = { layout, limit, readOnly: !canChange }
+  // What needs Lander Plus is only there for someone who has it, or is offered it.
+  const hasPlus = capabilities?.calendar.state === 'on'
+  const widgets = listed({ hasPlus, isOffered: offer.upgrade })
   const note = open ? menuNote(known, { hasLapsed: capabilities?.lapsed }) : null
 
   // Into the menu on open: the first item, whether it can be picked or not (its reason is read).
@@ -113,17 +117,20 @@ export function AddMenu({
       return
     }
     let active = true
-    const ids = MARKS.filter((id) => WIDGETS.some(({ type }) => type === id))
+    // Not one that cannot be added yet: it is new once it can be.
+    const ids = MARKS.filter((id) =>
+      WIDGETS.some(({ plus, type }) => type === id && (!plus || hasPlus)),
+    )
     void onboardingItem.getValue().then(async (record) => {
       if (!active || !record) return
       const unseen = ids.filter((id) => !record.dismissed.includes(id))
-      setNewMarks(new Set(unseen))
+      setNewMarks((marked) => new Set([...marked, ...unseen]))
       await recordSeen(unseen)
     })
     return () => {
       active = false
     }
-  }, [open])
+  }, [hasPlus, open])
 
   // A press elsewhere closes it. The button toggles it itself.
   useEffect(() => {
@@ -298,18 +305,37 @@ export function AddMenu({
             role="menu"
             tabIndex={-1}
           >
-            {WIDGETS.map(({ name, type, unavailable }) => (
+            {widgets.map(({ name, plus, type, unavailable }) => (
               <MenuItem
                 key={type}
                 marked={newMarks.has(type)}
                 name={name}
                 onPick={() => pick(type, name)}
                 pointedAt={!inList}
-                state={itemState(editable, type, note, unavailable?.() ?? null, hasRoom)}
+                state={itemState(
+                  editable,
+                  type,
+                  note,
+                  plus && !hasPlus ? billingWords('title') : (unavailable?.() ?? null),
+                  hasRoom,
+                )}
                 type={type}
               />
             ))}
           </div>
+          {!hasPlus && widgets.some(({ plus }) => plus) && (
+            <button
+              class="settings__link add-menu__plus"
+              onClick={() => {
+                onOpenChange(false)
+                button.current?.focus()
+                openUpgrade('calendar')
+              }}
+              type="button"
+            >
+              {googleWords('add.upgrade')}
+            </button>
+          )}
         </div>
       )}
       {/* Said when a Widget is added, to people who cannot see it appear. Always on the page. */}

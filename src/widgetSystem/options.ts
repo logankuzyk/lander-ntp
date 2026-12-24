@@ -11,6 +11,10 @@ const PlaceSchema = v.nullable(
   }),
 )
 
+const CalendarsSchema = v.nullable(
+  v.array(v.looseObject({ calendar: v.string(), connection: v.string() })),
+)
+
 /** One thing to store: the key it is stored under, what it starts as, and what it must be. */
 type Field = {
   default: unknown
@@ -22,6 +26,8 @@ type Field = {
 function fieldsOf(option: OptionDescription): Field[] {
   if ('shared' in option) return []
   switch (option.control) {
+    case 'calendars':
+      return [{ default: option.default, key: option.id, schema: CalendarsSchema }]
     case 'choice':
       return [
         {

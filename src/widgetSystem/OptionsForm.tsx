@@ -1,5 +1,13 @@
 import type { ComponentChildren } from 'preact'
-import { useCallback, useEffect, useId, useLayoutEffect, useMemo, useRef } from 'preact/hooks'
+import {
+  useCallback,
+  useEffect,
+  useId,
+  useLayoutEffect,
+  useMemo,
+  useRef,
+  useState,
+} from 'preact/hooks'
 
 import { ColourPicker } from '@/components/ColourPicker/ColourPicker'
 import { siteIconUrl } from '@/quickDial/siteIconUrl'
@@ -12,6 +20,7 @@ import { PickFromList } from './controls/PickFromList'
 import { PlaceControl } from './controls/PlaceControl'
 import { Switch } from './controls/Switch'
 import type {
+  CalendarsControlProps,
   ListEntry,
   OptionDescription,
   PageValueName,
@@ -19,7 +28,7 @@ import type {
   PageValues,
   PlaceValue,
 } from './definition'
-import { CHECKING, recheckAll, useAsk, useRecheck, useUnmetNeed } from './needs'
+import { CHECKING, recheckAll, refusalOf, useAsk, useRecheck, useUnmetNeed } from './needs'
 import { readOptions, writeOptions } from './options'
 import type { AnyWidgetDefinition } from './registry'
 
@@ -41,6 +50,7 @@ type NeedGateProps = {
   option: OptionDescription
   /** The Widget's options as they are read, which its needs are asked about. */
   options: Record<string, unknown>
+  widgetId?: string
 }
 
 /**
@@ -83,13 +93,17 @@ function NeedButton({
  * start (until the first answer) and the last answer stands while the needs are asked again, so
  * the control does not flicker; an option with no such needs is drawn as it is, at once.
  */
-function NeedGate({ children, definition, option, options }: NeedGateProps) {
+function NeedGate({ children, definition, option, options, widgetId }: NeedGateProps) {
   const needs = useMemo(
     () => definition.needs?.filter(({ id }) => option.needs?.includes(id)),
     [definition, option],
   )
   const [rechecks] = useRecheck(needs !== undefined && needs.length > 0)
-  const ask = useAsk(recheckAll)
+  const [refusal, setRefusal] = useState<string | null>(null)
+  const ask = useAsk((wasRefused) => {
+    setRefusal((wasRefused && held && held !== CHECKING && refusalOf(held)) || null)
+    recheckAll()
+  })
   const unmet = useUnmetNeed(needs, options, rechecks)
   // What the last answer was, kept while the next is awaited.
   const answer = useRef<typeof unmet>(CHECKING)
@@ -110,7 +124,9 @@ function NeedGate({ children, definition, option, options }: NeedGateProps) {
     const option = gone.current
     if (!option) return
     gone.current = null
-    option.querySelector<HTMLElement>('input:not(:disabled), button:not(:disabled)')?.focus()
+    option
+      .querySelector<HTMLElement>('[data-focus-first], input:not(:disabled), button:not(:disabled)')
+      ?.focus()
   })
 
   return (
@@ -121,7 +137,17 @@ function NeedGate({ children, definition, option, options }: NeedGateProps) {
           <p class="settings__note" id={whyId}>
             Do this first to set the {option.label.toLowerCase()}.
           </p>
-          {run && <NeedButton label={held.label ?? ''} onClick={() => ask(run)} onGone={handOff} />}
+          {run && (
+            <NeedButton
+              label={held.label ?? ''}
+              onClick={() => {
+                setRefusal(null)
+                ask(() => run(widgetId))
+              }}
+              onGone={handOff}
+            />
+          )}
+          {refusal && <p role="alert">{refusal}</p>}
         </>
       )}
     </>
@@ -156,6 +182,8 @@ type OptionsFormProps = {
   page: PageValues
   /** Whether page-wide values may change, which follows the settings' own read-only state. */
   pageValuesDisabled?: boolean
+  /** The id the Widget is stored under. */
+  widgetId?: string
 }
 
 /**
@@ -175,6 +203,7 @@ export function OptionsForm({
   options,
   page,
   pageValuesDisabled = disabled,
+  widgetId,
 }: OptionsFormProps) {
   const form = useRef<HTMLDivElement>(null)
   const headings = useId()
@@ -199,7 +228,7 @@ export function OptionsForm({
     const option = [...(form.current?.querySelectorAll<HTMLElement>('[data-option]') ?? [])].find(
       (element) => element.dataset.option === focusOption,
     )
-    option?.querySelector<HTMLElement>('input, button')?.focus()
+    option?.querySelector<HTMLElement>('[data-focus-first], input, button')?.focus()
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [])
 
@@ -225,6 +254,16 @@ export function OptionsForm({
       )
     }
     switch (option.control) {
+      case 'calendars':
+        // Held back, there is nothing of the account to show.
+        return held ? null : (
+          <option.Control
+            disabled={disabled}
+            onChange={(value) => void change({ [option.id]: value })}
+            value={read[option.id] as CalendarsControlProps['value']}
+            widgetId={widgetId}
+          />
+        )
       case 'choice':
         return (
           <Choice<string>
@@ -344,7 +383,7 @@ export function OptionsForm({
     <div class={disabled ? 'options-form options-form--disabled' : 'options-form'} ref={form}>
       {shown.map((option) => (
         <div class="options-form__option" data-option={option.id} key={option.id}>
-          <NeedGate definition={definition} option={option} options={read}>
+          <NeedGate definition={definition} option={option} options={read} widgetId={widgetId}>
             {(held, whyId) => control(option, held, whyId)}
           </NeedGate>
         </div>

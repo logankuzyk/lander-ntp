@@ -11,6 +11,7 @@ import { account, useAccount } from './account'
 import type { AccountState } from './account'
 import { DeviceList, timeAgo } from './DeviceList'
 import { ERROR_COPY } from './errors'
+import { GoogleAccounts } from './GoogleAccounts'
 import { PendingDevice } from './PendingDevice'
 import { PlanRow } from './PlanRow'
 import { SignInForm } from './SignInForm'
@@ -110,6 +111,7 @@ export function AccountSection({
                 })}
               </p>
               <DeviceList devices={devices} onSignOut={signOutDevice} />
+              <GoogleAccounts />
               <button class="settings__button" onClick={signOut} type="button">
                 Sign out
               </button>

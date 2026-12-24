@@ -130,7 +130,7 @@ describe('Slots', () => {
       v: 2,
       widgets: [
         { id: 'bad', options: {}, slot: 'elsewhere', type: 'clock' },
-        { id: 'new', options: {}, slot: 'top-left', type: 'calendar' },
+        { id: 'new', options: {}, slot: 'top-left', type: 'timetable' },
       ],
     })
     render(<Slots layout={layout} page={PAGE} />)

@@ -54,7 +54,7 @@ function slotsNear(home: Slot): Slot[] {
 const homeSlot = (type: string): Slot =>
   type === 'weather'
     ? 'top-right'
-    : type === 'bookmarks'
+    : type === 'bookmarks' || type === 'calendar'
       ? 'top-left'
       : type === 'quick-dial'
         ? 'bottom-centre'

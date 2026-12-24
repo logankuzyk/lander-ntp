@@ -7,9 +7,10 @@ import { browser } from 'wxt/browser'
  * - `option`: opens the Widget's options at the option that is missing (the Weather's place).
  * - `ask`: asks the browser (a permission, Firefox's consent). `run` is the first thing the
  *   click handler calls, before anything is awaited, because Firefox only shows its prompt from
- *   a click's own call. It may give a promise; when that settles the needs are asked again.
+ *   a click's own call. It is given the id of the Widget it is for, where that has one. It may give a promise; when that settles the needs are asked again.
  */
-export type NeedAction = { kind: 'ask'; run: () => unknown } | { kind: 'option'; option: string }
+export type NeedAction =
+  { kind: 'ask'; run: (id?: string) => unknown } | { kind: 'option'; option: string }
 
 /** What a Need says to people: the words on the setup button, and what it does. Both or neither. */
 type NeedSetup = { action: NeedAction; label: string } | { action?: undefined; label?: undefined }
@@ -33,9 +34,13 @@ export type Need<O> = NeedSetup & {
    * the promise.
    */
   met: (options: O) => boolean | Promise<boolean>
-  /** Quiet explanation shown when an `ask` action explicitly returns `false`. */
-  refusalText?: string
+  /** Quiet explanation shown when an `ask` action explicitly returns `false`; a function is asked then. */
+  refusalText?: (() => string) | string
 }
+
+/** What a need says of an `ask` action that was refused, if anything. */
+export const refusalOf = <O>({ refusalText }: Need<O>): string | undefined =>
+  typeof refusalText === 'function' ? refusalText() : refusalText
 
 /** What `useUnmetNeed` gives while it is still waiting for an answer. */
 export const CHECKING = 'checking'

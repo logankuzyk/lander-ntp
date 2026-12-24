@@ -88,6 +88,21 @@ describe('listEvents', () => {
     expect(headers.get('authorization')).toBe('Bearer secret-home-kept')
   })
 
+  it('asks for nothing more once it may not', async () => {
+    let may = true
+    serve(() => {
+      may = false
+      return { body: makeEventsPage() }
+    })
+    const calendarIds = Array.from({ length: 12 }, (_, at) => `c${at}`)
+    const { failures } = await createGoogleCalendar(getToken, () => may).listEvents(
+      [{ calendarIds, id: 'home' }],
+      FIXTURE_NOW,
+    )
+    expect(calls.length).toBeLessThanOrEqual(MAX_REQUESTS)
+    expect(failures).toMatchObject([{ reason: 'failed' }])
+  })
+
   it('asks for a little more than the week, as all-day events end by another zone', async () => {
     serve(() => ({ body: makeEventsPage([]) }))
     await google.listEvents([home], FIXTURE_NOW)

@@ -36,6 +36,9 @@ function mediumSize({ options, slot, type }: PlacedWidget): Size {
         height: 230,
         width: options.atMost === undefined || options.atMost === '8' ? 210 : 440,
       }
+    case 'calendar':
+      // With some of its events under a day of their own, and never smaller than its setup button.
+      return { height: Math.max(70, Number(options.atMost ?? 3) * 42), width: 300 }
     case 'clock':
       return {
         height: digits * 1.05 + (options.showDate ? 32 : 0),

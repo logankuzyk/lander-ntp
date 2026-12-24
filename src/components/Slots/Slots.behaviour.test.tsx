@@ -72,13 +72,13 @@ describe('Slots, the names of the boxes', () => {
     const slots = drawnSlots(
       layoutOf(
         stored('what0001', 'tomorrow', 'top-left'),
-        stored('what0002', 'calendar', 'top-centre'),
+        stored('what0002', 'timetable', 'top-centre'),
       ),
     )
 
     expect(
       [...slots.querySelectorAll('.widget-box')].map((box) => box.getAttribute('aria-label')),
-    ).toEqual(['Unknown widget, tomorrow', 'Unknown widget, calendar'])
+    ).toEqual(['Unknown widget, tomorrow', 'Unknown widget, timetable'])
   })
 
   it('tells two Widgets of one unknown type apart by their order in the Layout, and no other', () => {
@@ -87,7 +87,7 @@ describe('Slots, the names of the boxes', () => {
         stored('what0001', 'tomorrow', 'top-left'),
         stored('clock001', 'clock', 'middle-centre'),
         stored('what0002', 'tomorrow', 'top-centre'),
-        stored('what0003', 'calendar', 'top-right'),
+        stored('what0003', 'timetable', 'top-right'),
       ),
     )
 
@@ -101,7 +101,7 @@ describe('Slots, the names of the boxes', () => {
       expect.arrayContaining([
         ['what0001', 'Unknown widget, tomorrow 1'],
         ['what0002', 'Unknown widget, tomorrow 2'],
-        ['what0003', 'Unknown widget, calendar'],
+        ['what0003', 'Unknown widget, timetable'],
         ['clock001', 'Clock'],
       ]),
     )
@@ -169,7 +169,7 @@ describe('Slots', () => {
     const before = view.container.querySelector('[data-widget="future-widget"]')
 
     view.rerender(
-      <Slots layout={layoutOf(stored('aaaaaaaa', 'calendar', 'top-left'), unknown)} page={PAGE} />,
+      <Slots layout={layoutOf(stored('aaaaaaaa', 'timetable', 'top-left'), unknown)} page={PAGE} />,
     )
 
     expect(view.container.querySelector('[data-widget="future-widget"]')).toBe(before)
