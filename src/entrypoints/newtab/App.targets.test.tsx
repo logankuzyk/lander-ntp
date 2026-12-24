@@ -112,19 +112,24 @@ describe('App, with news that points at the page', () => {
     expect(screen.queryByRole('note')).toBeNull()
   })
 
-  it('draws the next one as a new note, so that it fades in like the first', async () => {
+  it('draws one note a page load: the next comes on a later one', async () => {
     news.current = [AT_EDIT, { ...AT_EDIT, id: 'at-edit-too', title: 'Edit mode, again' }]
-    render(<App />)
+    const { unmount } = render(<App />)
     const first = await screen.findByRole('note')
     expect(first.textContent).toContain('Edit mode')
 
     fireEvent.click(within(first).getByRole('button', { name: COPY['news.got-it'] }))
 
-    const second = await screen.findByText('Edit mode, again')
-    const secondNote = second.closest('[role="note"]')
-    expect(secondNote).not.toBeNull()
-    expect(secondNote).not.toBe(first)
-    expect(secondNote?.classList.contains('callout--leaving')).toBe(false)
+    await waitFor(async () =>
+      expect((await onboardingItem.getValue())?.dismissed).toEqual(['at-edit']),
+    )
+    // Long enough for the availability check to have answered.
+    await new Promise((resolve) => setTimeout(resolve, 50))
+    expect(screen.queryByRole('note')).toBeNull()
+
+    act(() => unmount())
+    render(<App />)
+    expect(await screen.findByText('Edit mode, again')).toBeTruthy()
   })
 
   it('is dismissed with the Dismiss as well, and only adds its id', async () => {

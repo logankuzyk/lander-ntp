@@ -229,6 +229,7 @@ export function Controls({
         aria-expanded={settingsOpen === true}
         aria-label="Settings"
         class="control"
+        data-callout-target="settings"
         data-popover-toggle
         onClick={onToggleSettings}
         title="Settings"

@@ -81,14 +81,15 @@ describe('the news', () => {
   it('has no entry that opens a settings section the panel no longer has', () => {
     for (const callout of NEWS) {
       if (callout.section !== undefined) expect(['photos', 'general']).toContain(callout.section)
+      if ('opens' in callout) expect(['photos', 'general', 'account']).toContain(callout.opens)
     }
   })
 
   describe('the update note about the Layout', () => {
     const note = NEWS.find(({ id }) => id === 'layout')
 
-    it('is the only one, at the Edit button', () => {
-      expect(NEWS.map(({ id }) => id)).toEqual(['layout'])
+    it('is the first one, at the Edit button', () => {
+      expect(NEWS.map(({ id }) => id)).toEqual(['layout', 'accounts'])
       expect(note?.target).toBe('edit')
       expect(note?.section).toBeUndefined()
     })
@@ -124,6 +125,28 @@ describe('the news', () => {
     it('is shown to anyone with it: not held back by the settings', () => {
       expect(note?.relevant).toBeUndefined()
       expect(note?.available).toBeUndefined()
+      expect(note?.signedOut).toBeUndefined()
+    })
+  })
+
+  describe('the update note about accounts', () => {
+    const note = NEWS.find(({ id }) => id === 'accounts')
+
+    it('is at the Settings button, for someone signed out, and opens Account', () => {
+      expect(note).toEqual({
+        actionLabel: COPY['news.show-me'],
+        body: COPY['news-accounts.body'],
+        id: 'accounts',
+        opens: 'account',
+        signedOut: true,
+        target: 'settings',
+        title: COPY['news-accounts.title'],
+      })
+    })
+
+    it('has no stop in the tour', () => {
+      expect(TOUR.map(({ section }) => section)).not.toContain('account')
+      expect(TOUR.map(({ target }) => target)).not.toContain('settings')
     })
   })
 })

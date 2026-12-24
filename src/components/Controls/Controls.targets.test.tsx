@@ -34,13 +34,13 @@ describe('Controls, for a callout', () => {
     expect(edit.getAttribute('data-callout-target')).toBe('edit')
   })
 
-  it('names none of the page’s other buttons', () => {
+  it('names the Edit and Settings buttons, and none of the page’s others', () => {
     renderControls()
 
     const named = screen
       .getAllByRole('button')
       .filter((button) => button.hasAttribute('data-callout-target'))
-    expect(named.map((button) => button.getAttribute('aria-label'))).toEqual(['Edit'])
+    expect(named.map((button) => button.getAttribute('aria-label'))).toEqual(['Edit', 'Settings'])
   })
 
   it('names the Add button as well in edit mode, ahead of Done', () => {
@@ -54,6 +54,7 @@ describe('Controls, for a callout', () => {
     expect(named.map((button) => button.getAttribute('data-callout-target'))).toEqual([
       'add',
       'edit',
+      'settings',
     ])
   })
 })

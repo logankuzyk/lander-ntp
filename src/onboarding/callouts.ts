@@ -12,6 +12,8 @@ type CalloutBase = {
   id: string
   /** False once there is nothing left to point out, such as a widget already switched on. */
   relevant?: (settings: Settings) => boolean
+  /** Only for someone who is signed out. Anyone signed in is passed over, to the next one. */
+  signedOut?: true
   title: string
 }
 
@@ -34,8 +36,10 @@ export type SettingsStop = CalloutBase & {
  * ones behind it back (like one that is `available`), so that they keep their order.
  */
 export type PageCallout = CalloutBase & {
-  /** Label for starting a walk attached to this note. */
+  /** Label for starting a walk attached to this note, or for the section it opens. */
   actionLabel?: string
+  /** The settings section its action opens, as it dismisses the note. */
+  opens?: SectionId
   section?: undefined
   /** For a one-step note, "Show me" goes into edit mode as it dismisses the note. */
   showMe?: 'edit'
@@ -163,7 +167,7 @@ const NEWS_WALK: readonly TourStop[] = [
 ]
 
 /**
- * Shown once, one at a time and in this order, to people who had the extension before the
+ * Shown once, one a page load and in this order, to people who had the extension before the
  * feature arrived. A new install never sees these (`recordInstall` records them as seen): the
  * tour covers the same ground. To announce a feature, add an entry here (and a stop in TOUR if it
  * earns one).
@@ -175,6 +179,8 @@ const NEWS_WALK: readonly TourStop[] = [
  * "New: weather", opened a settings tab that is gone now the Weather's options are on the widget,
  * so it was removed; its id stays in the `dismissed` list of anyone who saw it, and harms nothing
  * there. Do not reuse `weather` as an id.
+ *
+ * `accounts` sits at the Settings button, as Account is inside it, and has no stop in the tour.
  */
 export const NEWS: readonly CalloutInfo[] = [
   {
@@ -184,6 +190,15 @@ export const NEWS: readonly CalloutInfo[] = [
     target: 'edit',
     title: COPY['news-layout.title'],
     walk: NEWS_WALK,
+  },
+  {
+    actionLabel: COPY['news.show-me'],
+    body: COPY['news-accounts.body'],
+    id: 'accounts',
+    opens: 'account',
+    signedOut: true,
+    target: 'settings',
+    title: COPY['news-accounts.title'],
   },
 ]
 

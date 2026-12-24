@@ -4,6 +4,7 @@ import { vi } from 'vitest'
 import { account } from './account'
 import type { AccountState, Device } from './account'
 import { AccountSection } from './AccountSection'
+import { ACCOUNT_DATA_DISCLOSURE } from './copy'
 
 const devices: Device[] = [
   {
@@ -39,6 +40,16 @@ describe('AccountSection', () => {
     vi.setSystemTime(new Date('2026-11-07T00:00:00.000Z'))
   })
   afterEach(() => vi.useRealTimers())
+
+  it('says what Lander stores, with the policy, directly above Send code', () => {
+    render(<AccountSection stateOverride={{ notice: 'none', status: 'signed-out' }} />)
+
+    // The owner's words.
+    expect(ACCOUNT_DATA_DISCLOSURE).toBe('Lander stores your email address, settings, and layout.')
+    const sentence = screen.getByText(ACCOUNT_DATA_DISCLOSURE, { exact: false })
+    expect(sentence.textContent).toBe(`${ACCOUNT_DATA_DISCLOSURE} Privacy policy`)
+    expect(sentence.nextElementSibling).toBe(screen.getByRole('button', { name: 'Send code' }))
+  })
 
   it('lists devices and identifies this device', () => {
     render(<AccountSection stateOverride={signedIn} />)

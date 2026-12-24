@@ -5,6 +5,7 @@ import { fakeBrowser } from 'wxt/testing/fake-browser'
 import { favouritesItem } from '@/backdrop/favourites'
 import { backgroundItem, DEFAULT_BACKGROUND } from '@/backdrop/storage'
 import { layoutItem } from '@/layout/storage'
+import { NEWS } from '@/onboarding/callouts'
 import { COPY } from '@/onboarding/copy'
 import { onboardingItem } from '@/onboarding/storage'
 import { MANIFEST_CACHE_SHAPE, manifestCache, photoState } from '@/photos/storage'
@@ -515,8 +516,9 @@ describe('App', () => {
       expect(within(await screen.findByRole('dialog')).queryByRole('note')).toBeNull()
     })
 
-    it('has no news for an updated install now: the weather one, which opened a tab that is gone, is removed', async () => {
-      await onboardingItem.setValue({ dismissed: [], welcomed: true })
+    it('has no news left for an updated install that has seen it: the weather one, which opened a tab that is gone, is removed', async () => {
+      const dismissed = NEWS.map(({ id }) => id)
+      await onboardingItem.setValue({ dismissed, welcomed: true })
 
       const { container } = render(<App />)
 
@@ -526,17 +528,18 @@ describe('App', () => {
       expect(screen.queryByRole('note')).toBeNull()
       expect(screen.queryByRole('dialog')).toBeNull()
       // Nothing written: no dismissal is made for it either.
-      expect(await onboardingItem.getValue()).toEqual({ dismissed: [], welcomed: true })
+      expect(await onboardingItem.getValue()).toEqual({ dismissed, welcomed: true })
     })
 
     it('leaves the weather id in a stored record alone', async () => {
-      await onboardingItem.setValue({ dismissed: ['weather'], welcomed: true })
+      const dismissed = ['weather', ...NEWS.map(({ id }) => id)]
+      await onboardingItem.setValue({ dismissed, welcomed: true })
       const { container } = render(<App />)
 
       await waitFor(() => expect(container.querySelector('time')).not.toBeNull())
       await new Promise((resolve) => setTimeout(resolve, 20))
       expect(screen.queryByRole('note')).toBeNull()
-      expect(await onboardingItem.getValue()).toEqual({ dismissed: ['weather'], welcomed: true })
+      expect(await onboardingItem.getValue()).toEqual({ dismissed, welcomed: true })
     })
   })
 })

@@ -1540,6 +1540,16 @@ button.widget-list__row:hover {
   overflow-wrap: anywhere;
 }
 
+.account-settings form {
+  display: grid;
+  gap: var(--popover-gap);
+  justify-items: start;
+}
+
+.account-settings form .settings__row {
+  justify-self: stretch;
+}
+
 .account-settings dialog {
   max-width: min(24rem, calc(100vw - 2rem));
   border: 1px solid rgb(255 255 255 / 25%);

@@ -9,6 +9,7 @@ import type { Side } from './placeBeside'
  * - `widget:<type>`: a Widget's box, by its type, such as `widget:clock`.
  * - `options`: a Widget's Options button, in edit mode.
  * - `photo-details`: the photo's details, while they are open, and `photo-heart` the heart in them.
+ * - `settings`: the Settings button (the gear) in the Bottom bar.
  * - `setup`: a Widget's setup button.
  *
  * Wherever more than one has the same value, such as two Widgets of one type, the first in the
@@ -20,6 +21,7 @@ export type CalloutTarget =
   | 'options'
   | 'photo-details'
   | 'photo-heart'
+  | 'settings'
   | 'setup'
   | `menu:${string}`
   | `widget:${string}`
@@ -71,7 +73,7 @@ export function nextShown(stops: readonly PageStop[], from: number): number | nu
  * button, so a callout beside an item stays off the menu's open side.
  */
 export function preferredSides(target: CalloutTarget): readonly Side[] {
-  if (target === 'edit' || target === 'add') return ['above', 'left']
+  if (target === 'edit' || target === 'add' || target === 'settings') return ['above', 'left']
   if (target.startsWith('menu:')) return ['left', 'right', 'above', 'below']
   if (target === 'options') return ['left', 'above', 'right', 'below']
   return ['right', 'left', 'below', 'above']
