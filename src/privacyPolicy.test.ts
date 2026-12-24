@@ -31,7 +31,7 @@ describe('the privacy policy', () => {
     )
   })
 
-  it('keeps to Google's Limited Use, and has no card details', () => {
+  it('keeps to the Limited Use of Google, and says who has the card details', () => {
     expect(policy).toContain(
       "Lander's use and transfer of information received from Google APIs to any other app will adhere to the [Google API Services User Data Policy](https://developers.google.com/terms/api-services-user-data-policy), including the Limited Use requirements.",
     )
