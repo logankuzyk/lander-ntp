@@ -3,7 +3,7 @@ import { defaultOptions, readOptions } from '@/widgetSystem/options'
 import { widgetDefinition } from '@/widgetSystem/registry'
 
 import { newId } from '../id'
-import { WIDGET_LIMIT } from '../limit'
+import { canAdd, leavesReserve } from '../limit'
 import { checkLayout, type Registry, storedLayout } from './check'
 import {
   type Added,
@@ -60,8 +60,6 @@ const homeSlot = (type: string): Slot =>
         ? 'bottom-centre'
         : 'middle-centre'
 
-const count = (layout: Layout) => layout.widgets.filter(drawable).length
-
 function waitingFor(
   layout: Layout,
   type: string,
@@ -81,7 +79,7 @@ export function add(
 ): Added | Refused {
   const blocked = mutable(editable)
   if (blocked) return blocked
-  if (WIDGET_LIMIT !== null && count(editable.layout) >= WIDGET_LIMIT) return refused('at limit')
+  if (!canAdd(editable.layout, editable.limit)) return refused('at limit')
   const definition = registry(type)
   if (!definition) return refused('unknown type')
   const { options: waitingOptions, waiting } = waitingFor(editable.layout, type)
@@ -99,6 +97,8 @@ export function add(
   const nextStored = { ...stored, widgets: [...stored.widgets, placed] }
   if (waiting === undefined) delete nextStored.waiting
   else nextStored.waiting = waiting
+  // A free account's few are never near it.
+  if (editable.limit?.kind === 'fit' && !leavesReserve(nextStored)) return refused('layout full')
   const next = checkLayout(nextStored, registry)
   return { id: placed.id, layout: next, ok: true }
 }

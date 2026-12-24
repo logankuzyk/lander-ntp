@@ -149,7 +149,7 @@ describe('account', () => {
           response(200, { token: 'token-a', user: { email: 'person@example.com' } }),
         )
         .mockResolvedValueOnce(response(200, { email: 'person@example.com', pending: true }))
-        .mockResolvedValueOnce(response(200, { devices, limit: 3, pending: true })),
+        .mockResolvedValueOnce(response(200, { devices, limit: 3, mustRemove: 4, pending: true })),
     )
 
     await account.verify('person@example.com', '123456')
@@ -157,6 +157,7 @@ describe('account', () => {
     expect(account.state).toEqual({
       devices,
       email: 'person@example.com',
+      mustRemove: 4,
       notice: 'none',
       status: 'pending-device',
     })

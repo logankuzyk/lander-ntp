@@ -1,5 +1,7 @@
 import { useState } from 'preact/hooks'
 
+import { billingWords } from '@/billing/copy'
+
 import { account, type AccountState } from './account'
 import { DeviceList } from './DeviceList'
 import { ERROR_COPY } from './errors'
@@ -24,7 +26,12 @@ export function PendingDevice({
   }
   return (
     <>
-      <p>Choose a device to sign out so this one can sync</p>
+      <p>
+        {/* More than one after a plan that allowed more of them has ended. */}
+        {state.mustRemove && state.mustRemove > 1
+          ? billingWords('device.remove', { count: String(state.mustRemove) })
+          : 'Choose a device to sign out so this one can sync'}
+      </p>
       <DeviceList devices={state.devices} hideCurrent onSignOut={remove} />
       <button class="settings__button" onClick={cancel} type="button">
         Cancel

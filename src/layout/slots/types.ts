@@ -3,6 +3,8 @@ import type { ClockOptions } from '@/widgets/Clock/definition'
 import type { WeatherOptions } from '@/widgets/Weather/definition'
 import type { AnyWidgetDefinition } from '@/widgetSystem/registry'
 
+import type { WidgetLimit } from '../limit'
+
 export type WaitingOptions = { clock?: ClockOptions; weather?: WeatherOptions }
 
 export const SLOTS = [
@@ -52,9 +54,16 @@ export type Layout = {
   widgets: LayoutWidget[]
 }
 
-export type Editable = { layout: Layout; readOnly?: boolean }
+/** `limit` is what the account allows, and what a free one does when left out. */
+export type Editable = { layout: Layout; limit?: WidgetLimit; readOnly?: boolean }
 export type Refusal =
-  'at limit' | 'full' | 'no room anywhere' | 'not found' | 'read only' | 'unknown type'
+  | 'at limit'
+  | 'full'
+  | 'layout full'
+  | 'no room anywhere'
+  | 'not found'
+  | 'read only'
+  | 'unknown type'
 export type Changed = { layout: Layout; ok: true }
 export type Refused = { ok: false; reason: Refusal }
 export type Added = Changed & { id: string }

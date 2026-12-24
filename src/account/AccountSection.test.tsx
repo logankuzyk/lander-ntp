@@ -1,6 +1,7 @@
 import { fireEvent, render, screen, waitFor, within } from '@testing-library/preact'
 import { vi } from 'vitest'
 
+import { NO_ENTITLEMENT } from '@/billing/shared/entitlement'
 import { renderWithBilling } from '@/test/renderWithBilling'
 
 import { account } from './account'
@@ -214,3 +215,23 @@ it.each(['signed-out', 'signed-in'] as const)(
     expect(screen.getByRole('button', { name: 'Upgrade' })).toBeTruthy()
   },
 )
+
+it.each([
+  [NO_ENTITLEMENT, 'Up to 3 devices'],
+  [{ ...NO_ENTITLEMENT, plan: 'yearly' as const, state: 'active' as const }, 'Up to 10 devices'],
+  [{ ...NO_ENTITLEMENT, plan: 'yearly' as const, state: 'ended' as const }, 'Up to 3 devices'],
+  [null, 'Up to 3 devices'],
+])('says how many devices the plan allows', (entitlement, words) => {
+  renderWithBilling(<AccountSection stateOverride={signedIn} />, { entitlement, signedIn: true })
+  expect(screen.getByText(words)).toBeTruthy()
+})
+
+it.each([
+  [undefined, 'Choose a device to sign out so this one can sync'],
+  [1, 'Choose a device to sign out so this one can sync'],
+  [4, 'Sign out 4 devices so this one can sync'],
+])('says how many devices to sign out: %s', (mustRemove, words) => {
+  const state: AccountState = { ...signedIn, devices, mustRemove, status: 'pending-device' }
+  renderWithBilling(<AccountSection stateOverride={state} />)
+  expect(screen.getByText(words)).toBeTruthy()
+})

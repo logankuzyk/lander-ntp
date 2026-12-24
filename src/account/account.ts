@@ -21,7 +21,14 @@ export type Device = {
 export type AccountNotice = 'none' | 'paused-no-consent' | 'signed-out-elsewhere'
 
 export type AccountState =
-  | { devices: Device[]; email: string; notice: AccountNotice; status: 'pending-device' }
+  | {
+      devices: Device[]
+      email: string
+      /** How many have to be signed out before this one is let in, where the server says. */
+      mustRemove?: number
+      notice: AccountNotice
+      status: 'pending-device'
+    }
   | { devices?: Device[]; email: string; notice: AccountNotice; status: 'signed-in' }
   | { notice: AccountNotice; status: 'signed-out' }
 
@@ -340,10 +347,14 @@ export class AccountClient {
     this.#pendingToken = me.pending ? token : null
     if (!me.pending) return { email: actualEmail, notice: 'none', status: 'signed-in' }
     const listed = await this.#request('/v1/devices', { signal, token })
-    const { devices } = (listed.ok && listed.value ? listed.value : {}) as { devices?: unknown }
+    const { devices, mustRemove } = (listed.ok && listed.value ? listed.value : {}) as {
+      devices?: unknown
+      mustRemove?: unknown
+    }
     return {
       devices: Array.isArray(devices) ? (devices as Device[]) : [],
       email: actualEmail,
+      ...(typeof mustRemove === 'number' && { mustRemove }),
       notice: 'none',
       status: 'pending-device',
     }

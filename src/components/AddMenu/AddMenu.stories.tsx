@@ -2,9 +2,11 @@ import type { Meta, StoryObj } from '@storybook/preact-vite'
 import { expect, waitFor } from 'storybook/test'
 import { fakeBrowser } from 'wxt/testing/fake-browser'
 
+import { NO_ENTITLEMENT } from '@/billing/shared/entitlement'
 import { App } from '@/entrypoints/newtab/App'
 import { onboardingItem } from '@/onboarding/storage'
 import { makePlace, makeWeather } from '@/test/fixtures'
+import { BillingTestProvider } from '@/test/renderWithBilling'
 import { PAGE_SEEDS, seedPage, seedReading } from '@/test/seed'
 import { weatherSource } from '@/weather/weatherSource'
 import { effectiveUnit } from '@/widgets/Weather/units'
@@ -178,4 +180,55 @@ export const BookmarksUnsupported: Story = {
     const canvas = await startEditing(canvasElement)
     await openAddMenu(canvas)
   },
+}
+
+const openMenu: Story['play'] = async ({ canvasElement }) => {
+  const canvas = await startEditing(canvasElement)
+  await openAddMenu(canvas)
+}
+
+/** The limit for a free account while Lander Plus is on offer: the same line, and Upgrade. */
+export const AtLimitOfferOpen: Story = {
+  beforeEach: AtLimit.beforeEach,
+  decorators: [
+    (Page) => (
+      <BillingTestProvider offer>
+        <Page />
+      </BillingTestProvider>
+    ),
+  ],
+  play: openMenu,
+}
+
+/** With Lander Plus there is no limit: nine Widgets, and a tenth can be added where it fits. */
+export const PaidPastEight: Story = {
+  beforeEach: OverLimit.beforeEach,
+  decorators: [
+    (Page) => (
+      <BillingTestProvider
+        entitlement={{ ...NO_ENTITLEMENT, plan: 'yearly', state: 'active' }}
+        signedIn
+      >
+        <Page />
+      </BillingTestProvider>
+    ),
+  ],
+  play: openMenu,
+}
+
+/** The same nine after the plan has ended: they stay, and the line says why no more are added. */
+export const Lapsed: Story = {
+  beforeEach: OverLimit.beforeEach,
+  decorators: [
+    (Page) => (
+      <BillingTestProvider
+        entitlement={{ ...NO_ENTITLEMENT, plan: 'yearly', state: 'ended' }}
+        offer
+        signedIn
+      >
+        <Page />
+      </BillingTestProvider>
+    ),
+  ],
+  play: openMenu,
 }

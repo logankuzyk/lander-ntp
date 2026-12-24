@@ -64,7 +64,7 @@ Options carried over from the settings (or the defaults) for a Widget type that 
 _Avoid_: Pending options
 
 **Widget limit**:
-The number of Widgets the user may place in Slots at once (8). Each drawable Widget counts as one, at any size. A malformed Widget that is kept but not drawn does not count. A Layout already over the limit loads whole; only adding stops.
+The number of Widgets a free user may place in Slots at once (8). A paying user has no Widget limit; they may add while a Slot has room and the Layout can still be stored. Each drawable Widget counts as one, at any size. A malformed Widget that is kept but not drawn does not count. A Layout already over the limit loads whole; only adding stops.
 _Avoid_: Cap, quota
 
 **Background**:

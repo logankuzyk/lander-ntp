@@ -3,6 +3,7 @@ import { useEffect, useState } from 'preact/hooks'
 import { useBilling } from '@/billing'
 import { billingWords } from '@/billing/copy'
 import type { Entitlement } from '@/billing/shared/entitlement'
+import { FREE } from '@/billing/shared/plans'
 import { openUpgrade } from '@/components/UpgradeDialog/UpgradeDialog'
 import { type SyncStatus, useSyncStatus } from '@/sync/client'
 
@@ -29,7 +30,7 @@ export function AccountSection({
   stateOverride,
   syncOverride,
 }: AccountSectionProps = {}) {
-  const { entitlement, offer } = useBilling()
+  const { capabilities, entitlement, offer } = useBilling()
   const currentState = useAccount()
   const state = stateOverride ?? currentState
   const currentSyncStatus = useSyncStatus()
@@ -103,7 +104,11 @@ export function AccountSection({
                 </p>
               )}
               <PlanRow />
-              <p>Up to 3 devices</p>
+              <p>
+                {billingWords('device.limit', {
+                  count: String(capabilities?.devices ?? FREE.devices),
+                })}
+              </p>
               <DeviceList devices={devices} onSignOut={signOutDevice} />
               <button class="settings__button" onClick={signOut} type="button">
                 Sign out
