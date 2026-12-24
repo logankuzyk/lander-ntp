@@ -7,12 +7,15 @@ import type { Entitlements } from './entitlements.js'
 import { errorKind } from './errors.js'
 import { type GoogleGateway, googleScopes } from './googleGateway.js'
 import type { Seal } from './seal.js'
+import { Turns } from './turns.js'
 
 export const maximumConnections = 5
 /** Google's last an hour. The page has to be able to use what it is given. */
 const leftAtLeastMs = 5 * 60 * 1000
 /** One that Google has just given is as fresh as another would be. */
 const freshMs = 30 * 1000
+/** Google itself ends a token that nobody has used for six months. */
+const revocableDays = 180
 
 /** The link between an account and one Google account. `account` is the Google account's address. */
 export type Connection = {
@@ -46,6 +49,8 @@ type Row = {
   token: string
 }
 
+type Revocation = { connection_id: string; google_account: string; token: string }
+
 type Kept = { at: number; expiresAt: number; sealed: string; token: string }
 
 /**
@@ -60,6 +65,12 @@ export class GoogleConnections {
   >()
   /** The access tokens there are, by connection. They are never stored. */
   private readonly kept = new Map<string, Kept>()
+
+  /**
+   * Connecting and revoking, one at a time: Google would end what a person has just agreed to together
+   * with an older token of the same Google account.
+   */
+  private readonly turns = new Turns()
 
   constructor(private readonly dependencies: Dependencies) {
     this.isOn = dependencies.google !== undefined
@@ -83,7 +94,9 @@ export class GoogleConnections {
             CREATE TABLE google_revocation (
               connection_id TEXT PRIMARY KEY,
               google_account TEXT NOT NULL,
-              token TEXT NOT NULL
+              token TEXT NOT NULL,
+              -- By the first sweep after, which gives up on it in the end.
+              noted_on TEXT
             );
             CREATE TRIGGER google_connection_deleted AFTER DELETE ON google_connection BEGIN
               INSERT INTO google_revocation (connection_id, google_account, token)
@@ -124,36 +137,8 @@ export class GoogleConnections {
    * the same connection, with its new token. A token that is not kept is not revoked either: that
    * would end every other connection of the Google account.
    */
-  async connect(accountId: string, code: string): Promise<'connected' | ConnectRefusal> {
-    const { clock, db, google } = this.dependencies
-    const refusal = this.refusal(accountId)
-    if (refusal || !google) return refusal ?? 'google_unavailable'
-    let account: string
-    let refresh: string
-    try {
-      const agreed = await google.gateway.exchange(code)
-      // Google lets a person agree to some and not to others.
-      if (!googleScopes.every((scope) => agreed.scopes.includes(scope))) return 'missing_scopes'
-      refresh = agreed.refresh
-      account = (await google.gateway.mainCalendar(agreed.access.token)).toLowerCase()
-    } catch (error) {
-      log('Connecting failed', { error: errorKind(error) })
-      return 'google_unavailable'
-    }
-    // The plan may have ended meanwhile, and the account be gone.
-    const refusalNow = this.refusal(accountId)
-    if (refusalNow) return refusalNow
-    const connections = this.list(accountId)
-    const existing = connections.find((connection) => connection.account === account)
-    if (!existing && connections.length >= maximumConnections) return 'too_many_connections'
-    const id = existing?.id ?? randomUUID()
-    db.prepare(
-      `INSERT INTO google_connection (id, user_id, google_account, token, created_at)
-       VALUES (?, ?, ?, ?, ?)
-       ON CONFLICT (user_id, google_account) DO UPDATE SET token = excluded.token, needs_reconnect = 0`,
-    ).run(id, accountId, account, google.seal.close(refresh, id), clock.now().toISOString())
-    this.kept.delete(id)
-    return 'connected'
+  connect(accountId: string, code: string): Promise<'connected' | ConnectRefusal> {
+    return this.turns.take('google', () => this.connectNow(accountId, code))
   }
 
   /** It is gone at once. Google hears of it now, or at a later sweep if it does not answer. */
@@ -188,30 +173,26 @@ export class GoogleConnections {
     return this.isOn ? undefined : 'google_unavailable'
   }
 
-  /** Has Google revoke what was deleted. It never fails: what is left is for the next time. */
+  /**
+   * Has Google revoke what was deleted. It never fails: what is left is for the next time. Google ends
+   * all that a Google account agreed to, so a token waits while another connection of it still works.
+   */
   async revoke(
     signal = AbortSignal.timeout(this.dependencies.revokeWithinMs ?? 5000),
   ): Promise<void> {
     const { db, google } = this.dependencies
     if (!google) return
-    const rows = db.prepare('SELECT * FROM google_revocation').all() as {
-      connection_id: string
-      google_account: string
-      token: string
-    }[]
-    const done = db.prepare('DELETE FROM google_revocation WHERE connection_id = ?')
-    // One that is connected again, or to another account, would end with it.
-    const isUsed = db.prepare('SELECT 1 FROM google_connection WHERE google_account = ?')
-    for (const { connection_id: id, google_account: account, token: sealed } of rows) {
+    const rows = db.prepare('SELECT * FROM google_revocation').all() as Revocation[]
+    for (const row of rows) {
       if (signal.aborted) return
+      const id = row.connection_id
       this.kept.delete(id)
-      const token = google.seal.open(sealed, id)
-      if (!token) log('A token to revoke cannot be read. Its key is not in the settings', { id })
       try {
-        if (token && !isUsed.get(account)) {
-          await orAborted(google.gateway.revoke(token), signal)
-        }
-        done.run(id)
+        // Its turn is over only once Google has answered, though nobody waits for that any more.
+        await orAborted(
+          this.turns.take('google', () => this.revokeOne(row, google, signal)),
+          signal,
+        )
       } catch (error) {
         log('Revoking failed, and is tried again tonight', { error: errorKind(error), id })
       }
@@ -220,7 +201,7 @@ export class GoogleConnections {
 
   /** Ends the connections of accounts whose plan ended too long ago, and revokes what is left to. */
   async sweep(signal: AbortSignal): Promise<void> {
-    const { db, entitlements } = this.dependencies
+    const { clock, db, entitlements } = this.dependencies
     const accounts = db.prepare('SELECT DISTINCT user_id AS id FROM google_connection').all() as {
       id: string
     }[]
@@ -228,6 +209,13 @@ export class GoogleConnections {
       if (entitlements.capabilities(id).calendar.state !== 'off') continue
       db.prepare('DELETE FROM google_connection WHERE user_id = ?').run(id)
     }
+    const now = clock.now().getTime()
+    const isoDaysAgo = (days: number) => new Date(now - days * 24 * 60 * 60 * 1000).toISOString()
+    db.prepare('UPDATE google_revocation SET noted_on = ? WHERE noted_on IS NULL').run(
+      isoDaysAgo(0),
+    )
+    db.prepare('DELETE FROM google_revocation WHERE noted_on < ?').run(isoDaysAgo(revocableDays))
+    for (const [id, { expiresAt }] of this.kept) if (expiresAt <= now) this.kept.delete(id)
     await this.revoke(signal)
   }
 
@@ -274,6 +262,57 @@ export class GoogleConnections {
       log('Google gave no access token', { error: errorKind(error), id })
       return 'google_unavailable'
     }
+  }
+
+  private async connectNow(accountId: string, code: string): Promise<'connected' | ConnectRefusal> {
+    const { clock, db, google } = this.dependencies
+    const refusal = this.refusal(accountId)
+    if (refusal || !google) return refusal ?? 'google_unavailable'
+    let account: string
+    let refresh: string
+    try {
+      const agreed = await google.gateway.exchange(code)
+      // Google lets a person agree to some and not to others.
+      if (!googleScopes.every((scope) => agreed.scopes.includes(scope))) return 'missing_scopes'
+      refresh = agreed.refresh
+      account = (await google.gateway.mainCalendar(agreed.access.token)).toLowerCase()
+    } catch (error) {
+      log('Connecting failed', { error: errorKind(error) })
+      return 'google_unavailable'
+    }
+    // The plan may have ended meanwhile, and the account be gone.
+    const refusalNow = this.refusal(accountId)
+    if (refusalNow) return refusalNow
+    const connections = this.list(accountId)
+    const existing = connections.find((connection) => connection.account === account)
+    if (!existing && connections.length >= maximumConnections) return 'too_many_connections'
+    const id = existing?.id ?? randomUUID()
+    db.prepare(
+      `INSERT INTO google_connection (id, user_id, google_account, token, created_at)
+       VALUES (?, ?, ?, ?, ?)
+       ON CONFLICT (user_id, google_account) DO UPDATE SET token = excluded.token, needs_reconnect = 0`,
+    ).run(id, accountId, account, google.seal.close(refresh, id), clock.now().toISOString())
+    this.kept.delete(id)
+    return 'connected'
+  }
+
+  private async revokeOne(
+    { connection_id: id, google_account: account, token: sealed }: Revocation,
+    google: NonNullable<Dependencies['google']>,
+    signal: AbortSignal,
+  ): Promise<void> {
+    const { db } = this.dependencies
+    if (signal.aborted) return
+    const isUsed = db
+      .prepare('SELECT 1 FROM google_connection WHERE google_account = ? AND needs_reconnect = 0')
+      .get(account)
+    if (isUsed) return
+    const token = google.seal.open(sealed, id)
+    if (!token)
+      return log('A token to revoke cannot be read. Its key is not in the settings', { id })
+    await google.gateway.revoke(token)
+    if (signal.aborted) return
+    db.prepare('DELETE FROM google_revocation WHERE connection_id = ?').run(id)
   }
 
   private row(accountId: string, id: string): Row | undefined {

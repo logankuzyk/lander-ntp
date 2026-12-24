@@ -50,16 +50,23 @@ type Dependencies = {
 }
 
 /** A connecting that was begun. It is for the browser that opens its page first, and for no other. */
-type Attempt = { accountId: string; browser?: string; email: string; until: number }
+type Attempt = {
+  accountId: string
+  browser?: string
+  email: string
+  /** What goes through Google. Only the first page has it, so nobody can go to Google without it. */
+  state: string
+  until: number
+}
 
 const secret = () => randomBytes(32).toString('base64url')
 const hash = (value: string) => createHash('sha256').update(value).digest('base64url')
 
 /**
  * The routes of the Google connections. The two pages have no session, as a person comes to them from
- * a link and from Google. What stands for it is the link, once, and a cookie that only the browser with
- * the first page has. Without the cookie, someone could send Google's page of their own connecting to
- * another person, and see that person's calendars.
+ * a link and from Google. What stands for it is a cookie, and a state that is on the first page alone.
+ * Whoever began the connecting knows the link, but neither of the two. Otherwise they could send another
+ * person past the first page, which says whose account it is, and see that person's calendars.
  */
 export function serveGooglePages<E extends Env>(app: Hono<E>, attempts: GoogleAttempts): void {
   app.get(connectPath, (context) => attempts.open(context))
@@ -67,7 +74,7 @@ export function serveGooglePages<E extends Env>(app: Hono<E>, attempts: GoogleAt
 }
 
 export class GoogleAttempts {
-  /** By the hash of the state, which is in the link and goes through Google. In memory only. */
+  /** By the hash of the secret in the link. In memory only. */
   private readonly attempts = new Map<string, Attempt>()
   private readonly cookie: { name: string; secure: boolean }
 
@@ -80,20 +87,20 @@ export class GoogleAttempts {
   begin(accountId: string, email: string): string {
     const now = this.now()
     for (const [key, { until }] of this.attempts) if (until <= now) this.attempts.delete(key)
-    const state = secret()
-    this.attempts.set(hash(state), { accountId, email, until: now + openForMs })
-    return `${this.dependencies.serverUrl}${connectPath}?state=${state}`
+    const link = secret()
+    this.attempts.set(hash(link), { accountId, email, state: secret(), until: now + openForMs })
+    return `${this.dependencies.serverUrl}${connectPath}?link=${link}`
   }
 
   async finish(context: Context) {
-    const state = context.req.query('state') ?? ''
-    const attempt = this.find(state)
+    const state = context.req.query('state')
+    const [key, attempt] = [...this.attempts].find(([, one]) => one.state === state) ?? []
     const browser = getCookie(context, this.cookie.name)
-    if (!attempt?.browser || !browser || attempt.browser !== hash(browser)) {
+    if (!key || !this.isOpen(attempt) || !browser || attempt.browser !== hash(browser)) {
       return this.say(context, callbackPath, 'expired')
     }
     // Once, whatever comes of it.
-    this.attempts.delete(hash(state))
+    this.attempts.delete(key)
     const code = context.req.query('code')
     if (!code) {
       const isDenied = context.req.query('error') === 'access_denied'
@@ -104,10 +111,9 @@ export class GoogleAttempts {
   }
 
   open(context: Context) {
-    const state = context.req.query('state') ?? ''
-    const attempt = this.find(state)
+    const attempt = this.attempts.get(hash(context.req.query('link') ?? ''))
     const { gateway } = this.dependencies
-    if (!attempt || !gateway) return this.say(context, connectPath, 'expired')
+    if (!this.isOpen(attempt) || !gateway) return this.say(context, connectPath, 'expired')
     const given = getCookie(context, this.cookie.name)
     if (attempt.browser && (!given || attempt.browser !== hash(given))) {
       return this.say(context, connectPath, 'expired')
@@ -123,13 +129,12 @@ export class GoogleAttempts {
       sameSite: 'Lax',
       secure: this.cookie.secure,
     })
-    const html = connectPage(connectPath, attempt.email, gateway.consentUrl(state))
+    const html = connectPage(connectPath, attempt.email, gateway.consentUrl(attempt.state))
     return context.html(html, 200, googleHeaders)
   }
 
-  private find(state: string): Attempt | undefined {
-    const attempt = this.attempts.get(hash(state))
-    return attempt && attempt.until > this.now() ? attempt : undefined
+  private isOpen(attempt: Attempt | undefined): attempt is Attempt {
+    return attempt !== undefined && attempt.until > this.now()
   }
 
   private now(): number {

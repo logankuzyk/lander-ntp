@@ -384,8 +384,9 @@ has to be enabled in the same project, and the consent screen has to have both s
 
 **Connecting** goes through two pages of [src/googleRoutes.ts](src/googleRoutes.ts). The first, at
 `/google/connect`, says which Lander account the calendars are for, and leads to Google. It leaves a cookie,
-without which `/google/callback` keeps nothing. Without the two, someone could send Google's page of
-their own connecting to another person, and then read that person's calendars. A link works once and for ten
+and its link to Google holds a secret that is nowhere else. Without both, `/google/callback` keeps nothing.
+Otherwise someone could send another person past that first page, straight to Google, and then read that
+person's calendars. A link works once and for ten
 minutes, and not after a restart of the server.
 
 **What is stored**, in `google_connection`: the account, the Google account's address, and Google's refresh token,
@@ -394,7 +395,12 @@ encrypted with AES-256-GCM. So a dump gives nobody a calendar. Access tokens are
 **Revoking.** A Connection that is deleted, by the person, with the account, or 30 days after a Lapse, leaves its
 encrypted token in `google_revocation` until Google has revoked it: at once, or in the sweep of each night
 if Google does not answer. Google revokes everything that a Google account agreed to for Lander, so while
-another account here has the same Google account the token is only forgotten, and the last one is revoked.
+another account here has a working Connection to the same Google account, the token waits. One whose key
+is missing waits too, so put the key back. After 180 days a token is dropped, as Google ends one that was not
+used for six months.
+
+**To turn Google off for good**, delete the Connections first and let a night pass: without the settings the
+server cannot ask Google to revoke, and the tokens and addresses in `google_revocation` stay for 180 days.
 
 Lines in the log have `"source":"google"` and the Connection's id, and never an address or a token.
 

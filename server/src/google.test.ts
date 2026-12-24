@@ -40,9 +40,10 @@ async function makeServer({ isOn = true, keys = [Buffer.alloc(32, 7)] } = {}) {
   }
   const mail: string[] = []
   const google = new FakeGoogleGateway()
-  const sweeps = new Sweeps(clock)
-  const make = (tokenKeys: Buffer[]) =>
-    createApp({
+  let current: Sweeps
+  const make = (tokenKeys: Buffer[], hasGoogle = isOn, sweeps = new Sweeps(clock)) => {
+    current = sweeps
+    return createApp({
       clock,
       config: {
         authSecret: 'a'.repeat(32),
@@ -56,7 +57,7 @@ async function makeServer({ isOn = true, keys = [Buffer.alloc(32, 7)] } = {}) {
       },
       db,
       getClientAddress: () => undefined,
-      ...(isOn ? { google: { gateway: google, seal: new Seal(tokenKeys) } } : {}),
+      ...(hasGoogle ? { google: { gateway: google, seal: new Seal(tokenKeys) } } : {}),
       mailer: { send: async ({ text }) => void mail.push(text) },
       objectStore: {
         delete: async () => undefined,
@@ -66,6 +67,7 @@ async function makeServer({ isOn = true, keys = [Buffer.alloc(32, 7)] } = {}) {
       },
       sweeps,
     })
+  }
   let app = await make(keys)
   const entitlements = new Entitlements(db, clock)
 
@@ -80,6 +82,8 @@ async function makeServer({ isOn = true, keys = [Buffer.alloc(32, 7)] } = {}) {
     }
     return { html: await response.text(), response }
   }
+  /** What the person came with to the first page. */
+  const linkOf = (address: string) => new URL(address).searchParams.get('link')!
   /** Where Google leads back to once the person has answered there. */
   const answer = (html: string, query: string) => {
     const consent = html.match(/href="(https:\/\/accounts[^"]+)"/)?.[1]
@@ -137,13 +141,14 @@ async function makeServer({ isOn = true, keys = [Buffer.alloc(32, 7)] } = {}) {
     db,
     entitlements,
     google,
+    linkOf,
     pass,
-    restart: async (tokenKeys = keys) => {
-      app = await make(tokenKeys)
+    restart: async (tokenKeys = keys, hasGoogle = isOn) => {
+      app = await make(tokenKeys, hasGoogle)
     },
     rows,
     signIn,
-    sweep: () => sweeps.run(),
+    sweep: () => current.run(),
     visit,
   }
 }
@@ -222,6 +227,22 @@ describe('connecting a Google account', () => {
     const theirs = makeBrowser()
     await visit(await (await signIn('other@example.com')).begin(), theirs)
     expect((await visit(answer(html, 'code=theirs'), theirs)).html).toContain('has expired')
+    expect(await list()).toEqual([])
+    expect(google.codes.size).toBe(1)
+  })
+
+  it('is refused to whoever goes to Google past the first page, with what the link has', async () => {
+    const { google, linkOf, signIn, visit } = await makeServer()
+    const { begin, list } = await signIn()
+    const victim = makeBrowser()
+    const link = await begin()
+    // A site can open the link in a browser of someone else, but cannot read the page.
+    const { html } = await visit(link, victim)
+    expect(html).not.toContain(linkOf(link))
+    google.codes.set('theirs', { account: 'victim@example.com' })
+    const forged = `${serverUrl}/google/callback?state=${linkOf(link)}&code=theirs`
+    expect((await visit(forged, victim)).html).toContain('has expired')
+    expect((await visit(forged.replace(/state=[^&]+&/, ''), victim)).html).toContain('has expired')
     expect(await list()).toEqual([])
     expect(google.codes.size).toBe(1)
   })
@@ -351,7 +372,7 @@ describe('who may', () => {
       { error: 'google_unavailable' },
     ])
     expect(await paid.list()).toEqual([])
-    const { html } = await off.visit(`${serverUrl}/google/connect?state=x`, makeBrowser())
+    const { html } = await off.visit(`${serverUrl}/google/connect?link=x`, makeBrowser())
     expect(html).toContain('has expired')
   })
 
@@ -563,11 +584,68 @@ describe('disconnecting', () => {
     await two.connect()
     await one.send('DELETE', `/google/${(await one.list())[0]!.id}`)
     expect(google.revoked).toEqual([])
-    expect(rows('google_revocation')).toEqual([])
     const [left] = await two.list()
     expect((await two.askToken(left!))[0]).toBe(200)
     await two.send('DELETE', `/google/${left!.id}`)
+    expect(google.grants.size).toBe(0)
+    expect(rows('google_revocation')).toEqual([])
+  })
+
+  it('is not kept from Google by a connection of the same account that is dead', async () => {
+    const { google, rows, signIn } = await makeServer()
+    const one = await signIn()
+    const two = await signIn('other@example.com')
+    await one.connect()
+    google.grants.clear()
+    await one.askToken((await one.list())[0]!)
+    await two.connect()
+    await two.send('DELETE', `/google/${(await two.list())[0]!.id}`)
+    expect(google.grants.size).toBe(0)
+    expect(rows('google_revocation')).toEqual([])
+  })
+
+  it('waits for the key when it is missing, and gives up after 180 days', async () => {
+    const [key, wrong] = [Buffer.alloc(32, 7), Buffer.alloc(32, 8)]
+    const { google, pass, restart, rows, signIn, sweep } = await makeServer({ keys: [key] })
+    const { connect, list, send } = await signIn()
+    await connect('one@example.com')
+    await connect('two@example.com')
+    await restart([wrong])
+    const [first, second] = await list()
+    await send('DELETE', `/google/${first!.id}`)
+    expect(rows('google_revocation')).toHaveLength(1)
+    await restart([key])
+    await sweep()
     expect(google.revoked).toHaveLength(1)
+    expect(rows('google_revocation')).toEqual([])
+
+    await restart([wrong])
+    await send('DELETE', `/google/${second!.id}`)
+    await sweep()
+    pass(180 * DAY)
+    await sweep()
+    expect(rows('google_revocation')).toHaveLength(1)
+    pass(1)
+    await sweep()
+    expect(rows('google_revocation')).toEqual([])
+  })
+
+  it('takes its turn with a connecting, so that Google ends nothing just agreed to', async () => {
+    const { google, signIn } = await makeServer()
+    const one = await signIn()
+    const two = await signIn('other@example.com')
+    await one.connect()
+    const { mainCalendar } = google
+    let isDisconnected: Promise<unknown> | undefined
+    google.mainCalendar = async (token) => {
+      isDisconnected ??= one.list().then(([left]) => one.send('DELETE', `/google/${left!.id}`))
+      await new Promise((resolve) => setTimeout(resolve, 20))
+      return mainCalendar.call(google, token)
+    }
+    await two.connect()
+    await isDisconnected
+    expect((await two.askToken((await two.list())[0]!))[0]).toBe(200)
+    expect(google.revoked).toEqual([])
   })
 
   it('comes with deleting the account', async () => {
@@ -615,6 +693,15 @@ describe('a Lapse', () => {
     for (const connection of connections) expect((await person.askToken(connection))[0]).toBe(200)
   })
 
+  it('ends them after 30 days on a server that has Google no more', async () => {
+    const { pass, person, restart, rows, sweep } = await makeLapsed()
+    await restart(undefined, false)
+    pass(30 * DAY)
+    await sweep()
+    expect(await person.list()).toEqual([])
+    expect(rows('google_revocation')).toHaveLength(2)
+  })
+
   it('ends them all after 30 days', async () => {
     const { connections, entitlements, google, pass, person, rows, sweep } = await makeLapsed()
     pass(30 * DAY)
@@ -632,7 +719,11 @@ it('stops a sweep at once, and touches the database no more', async () => {
   const { connect, id } = await signIn()
   await connect()
   db.prepare('DELETE FROM google_connection WHERE user_id = ?').run(id)
-  const revoke = vi.spyOn(google, 'revoke').mockReturnValue(new Promise(() => undefined))
+  let release = () => undefined as void
+  const held = new Promise<void>((resolve) => {
+    release = resolve
+  })
+  const revoke = vi.spyOn(google, 'revoke').mockReturnValue(held)
   const { GoogleConnections } = await import('./googleConnections.js')
   const connections = new GoogleConnections({
     clock: { now: () => new Date() },
@@ -646,5 +737,7 @@ it('stops a sweep at once, and touches the database no more', async () => {
   const prepare = vi.spyOn(db, 'prepare')
   stopping.abort(new Error('stopping'))
   await swept
+  release()
+  await new Promise((resolve) => setTimeout(resolve, 5))
   expect(prepare).not.toHaveBeenCalled()
 })

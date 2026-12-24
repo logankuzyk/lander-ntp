@@ -104,9 +104,8 @@ export async function createApp(dependencies: AppDependencies) {
     entitlements,
     google: dependencies.google,
   })
-  if (connections.isOn) {
-    dependencies.sweeps?.register('google', (signal) => connections.sweep(signal))
-  }
+  // Also without Google, as a Lapse still ends connections that were made before it was turned off.
+  dependencies.sweeps?.register('google', (signal) => connections.sweep(signal))
   const googleDependencies = {
     clock: dependencies.clock,
     connections,
