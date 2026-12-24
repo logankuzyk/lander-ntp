@@ -33,6 +33,7 @@
     "test:watch": "vitest",
     "test:coverage": "vitest run --coverage",
     "check:copy": "LANDER_RELEASE_CHECK=1 vitest run src/onboarding/copy.test.ts",
+    "words:check": "node scripts/checkWords.mjs",
     "storybook": "storybook dev -p 6006",
     "storybook:build": "storybook build",
     "postinstall": "wxt prepare"

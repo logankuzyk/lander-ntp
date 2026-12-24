@@ -56,6 +56,27 @@ Of Better Auth's routes only the three the extension calls are served: asking fo
 signing in with it, and signing out. The limits of five emails an hour to one address and ninety a
 day in all are applied where mail is sent, so they hold for any route added later.
 
+### Pages
+
+Anyone may read these, with no sign-in. They are built at start, by
+[src/pages/pages.ts](src/pages/pages.ts), run no script and load nothing.
+
+| Page       | Is                                                                               |
+| ---------- | -------------------------------------------------------------------------------- |
+| `/pricing` | What Lander Plus costs and adds. Checkout leads back here when a person gives up |
+| `/terms`   | The terms of Lander Plus                                                         |
+| `/thanks`  | Where checkout and the portal lead back to, whatever the person did there        |
+
+While `SELLING_ENABLED` is not `true`, the first two say that Lander Plus is not on sale yet, and
+search engines are told to leave all three out. They always leave `/thanks` out. The prices, days and
+limits come from [plans.ts](../src/billing/shared/plans.ts).
+
+Every word on the pages is in [src/pages/words.ts](src/pages/words.ts), and is the owner's. Agents
+write suggestions, which may merge into a phase branch with `reviewed = false`. The owner edits them
+there and sets `reviewed` to `true`. Until then `npm run words:check`, at the repository root, fails,
+and so does CI for a pull request into `main` and for `main` itself. A string that is changed later
+sets it back to `false`.
+
 ### The sync contract
 
 Browser sync carries the same items as the account, late and in its own order, so a device can send
