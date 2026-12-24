@@ -2,7 +2,6 @@ import type { ComponentChildren } from 'preact'
 import { useEffect, useId, useLayoutEffect, useMemo, useRef, useState } from 'preact/hooks'
 
 import { AddMenu } from '@/components/AddMenu/AddMenu'
-import { READ_ONLY_UPDATE_NOTE } from '@/components/EditMode/copy'
 import { useEditMode } from '@/components/EditMode/useEditMode'
 import { moved } from '@/components/Slots/keyAnnouncements'
 import {
@@ -114,7 +113,13 @@ export function WidgetsSection({
 
   return (
     <div class="settings__widgets" ref={list}>
-      {(!canChange || pageValuesDisabled) && <p class="settings__note">{READ_ONLY_UPDATE_NOTE}</p>}
+      {!canChange && (
+        <p class="settings__note">
+          {pageValuesDisabled
+            ? 'The widgets below are also read-only.'
+            : 'Update Lander to change the widgets below.'}
+        </p>
+      )}
       {widgets.length === 0 && <p class="settings__note">There are no widgets on the page.</p>}
       {SLOTS.map((slot) => {
         const stack = widgets.filter(({ placed }) => placed.slot === slot)

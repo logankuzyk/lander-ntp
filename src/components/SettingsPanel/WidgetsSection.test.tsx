@@ -165,7 +165,7 @@ describe('the Widgets section', () => {
     const { commit } = draw(layoutOf({ id: 'a', slot: 'top-left', type: 'clock' }), {
       canChange: false,
     })
-    expect(screen.getByText('Update Lander to change this.')).toBeTruthy()
+    expect(screen.getByText('Update Lander to change the widgets below.')).toBeTruthy()
     fireEvent.click(row(/^Clock/))
     const seconds = screen.getByRole<HTMLInputElement>('switch', { name: 'Show seconds' })
     expect(seconds.disabled).toBe(true)

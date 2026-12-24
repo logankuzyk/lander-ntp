@@ -42,12 +42,19 @@ function mediumSize({ options, slot, type }: PlacedWidget): Size {
     case 'date':
       return dateSize(options)
     case 'quick-dial':
-      // As wide as its setup button, which a new one has.
       return { height: slot.endsWith('-centre') ? 84 : 65, width: 140 }
     default:
       return { height: 176, width: 208 }
   }
 }
+
+// Setup buttons use fixed type at every Size. Allow for the widest label in Geist Mono,
+// including Firefox's "Allow sending your place". Round up from the measured border box.
+const setupWidths = new Map([
+  ['bookmarks', 245],
+  ['quick-dial', 144],
+  ['weather', 237],
+])
 
 /**
  * How big a Widget is likely to be, in pixels, before it has been drawn: what the Add menu asks a
@@ -56,5 +63,9 @@ function mediumSize({ options, slot, type }: PlacedWidget): Size {
 export function naturalSize(placed: PlacedWidget, scale = 1): Size {
   const { height, width } = mediumSize(placed)
 
-  return { height: height * scale, width: width * scale }
+  const setupWidth = setupWidths.get(placed.type)
+  return {
+    height: Math.max(height * scale, setupWidth ? 66 : 0),
+    width: Math.max(width * scale, setupWidth ?? 0),
+  }
 }

@@ -4,6 +4,7 @@ import { Dropdown } from './Dropdown'
 
 type SelectProps<T extends string> = {
   /** Shows the value but does not open. */
+  describedBy?: string
   disabled?: boolean
   emptyContent?: ComponentChildren
   labelId: string
@@ -16,6 +17,7 @@ type SelectProps<T extends string> = {
 
 /** Pick one option. The menu closes on a choice. */
 export function Select<T extends string>({
+  describedBy,
   disabled,
   emptyContent,
   labelId,
@@ -28,7 +30,14 @@ export function Select<T extends string>({
   const current = options.find(([id]) => id === value)?.[1] ?? valueLabel?.(value) ?? ''
 
   return (
-    <Dropdown disabled={disabled} labelId={labelId} onOpen={onOpen} popup="listbox" value={current}>
+    <Dropdown
+      describedBy={describedBy}
+      disabled={disabled}
+      labelId={labelId}
+      onOpen={onOpen}
+      popup="listbox"
+      value={current}
+    >
       {(close) => (
         <>
           {emptyContent}

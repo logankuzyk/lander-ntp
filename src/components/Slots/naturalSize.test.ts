@@ -17,12 +17,12 @@ const widget = (type: string, more: Partial<PlacedWidget> = {}): PlacedWidget =>
 
 describe('naturalSize', () => {
   it('uses page Size even when the stored Widget says otherwise', () => {
-    const { height, width } = naturalSize(widget('weather'))
-    expect(naturalSize(widget('weather', { size: 'L' }), 0.75)).toEqual({
+    const { height, width } = naturalSize(widget('date'))
+    expect(naturalSize(widget('date', { size: 'L' }), 0.75)).toEqual({
       height: height * 0.75,
       width: width * 0.75,
     })
-    expect(naturalSize(widget('weather', { size: 'S' }), 1.33)).toEqual({
+    expect(naturalSize(widget('date', { size: 'S' }), 1.33)).toEqual({
       height: height * 1.33,
       width: width * 1.33,
     })
@@ -37,16 +37,27 @@ describe('naturalSize', () => {
     // As tall as the Clock's time.
     expect(naturalSize(widget('analog-clock', { slot: 'middle-centre' })).height).toBeCloseTo(151.2)
     expect(naturalSize(widget('analog-clock', { slot: 'top-left' })).height).toBeCloseTo(75.6)
-    expect(naturalSize(widget('weather', { slot: 'middle-centre' }))).toEqual(
-      naturalSize(widget('weather')),
+    expect(naturalSize(widget('date', { slot: 'middle-centre' }))).toEqual(
+      naturalSize(widget('date')),
     )
   })
 
+  it.each([
+    ['quick-dial', 143],
+    ['bookmarks', 244],
+    ['weather', 236],
+  ] as const)('reserves the unscaled %s setup button even at Small', (type, width) => {
+    for (const scale of [0.75, 1, 1.33]) {
+      const size = naturalSize(widget(type), scale)
+      expect(size.height).toBeGreaterThanOrEqual(65)
+      expect(size.width).toBeGreaterThanOrEqual(width)
+    }
+  })
   it('has Bookmarks a column wide until they may show more than eight', () => {
     const width = (atMost?: string) =>
       naturalSize(widget('bookmarks', { options: atMost ? { atMost } : {} })).width
     expect(width('8')).toBe(width())
-    expect(width('16')).toBeGreaterThan(width('8') * 2)
+    expect(width('16')).toBeGreaterThan(width('8'))
     expect(width('all')).toBe(width('16'))
   })
 

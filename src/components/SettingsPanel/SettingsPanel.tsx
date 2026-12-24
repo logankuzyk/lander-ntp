@@ -514,12 +514,17 @@ export function SettingsPanel({
             <div class="settings__widgets">
               <Choice
                 choices={SIZE_CHOICES}
+                describedBy={readOnly ? readOnlyId : undefined}
                 disabled={readOnly || widgets?.pageValuesDisabled}
                 label="Size"
                 onChange={(value) => onChange({ ...settings, widgetSize: Number(value) })}
                 value={String(pageSize(settings.widgetSize))}
               />
-              {readOnly && !widgets?.loaded && <p class="settings__note">{UPDATE_TO_CHANGE}</p>}
+              {readOnly && (
+                <p class="settings__note" id={readOnlyId}>
+                  Update Lander to change Size.
+                </p>
+              )}
               {widgets && (
                 <WidgetsSection
                   {...widgets}

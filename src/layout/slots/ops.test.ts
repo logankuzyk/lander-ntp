@@ -348,3 +348,14 @@ it('keeps the legacy Size through a move and Undo', () => {
   const undone = restore({ layout: taken.layout }, taken.removed, room)
   expect(undone.ok && storedLayout(undone.layout).widgets[0]?.size).toBe('L')
 })
+
+it('keeps other Widgets’ legacy sizes on Add', () => {
+  const layout = checkLayout({
+    v: 2,
+    widgets: [{ id: 'clock000', options: {}, size: 'S', slot: 'top-left', type: 'clock' }],
+  })
+  const added = add({ layout }, 'date', room)
+  expect(added.ok && storedLayout(added.layout).widgets).toContainEqual(
+    expect.objectContaining({ id: 'clock000', size: 'S' }),
+  )
+})
