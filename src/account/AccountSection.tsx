@@ -32,7 +32,7 @@ export function AccountSection({
   stateOverride,
   syncOverride,
 }: AccountSectionProps) {
-  const { capabilities, entitlement, offer } = useBilling()
+  const { capabilities, entitlement, offer, refresh } = useBilling()
   const currentState = useAccount()
   const state = stateOverride ?? currentState
   const currentSyncStatus = useSyncStatus()
@@ -122,6 +122,8 @@ export function AccountSection({
                 onClick={() => {
                   setError('')
                   setDeleteOpen(true)
+                  // The dialog says what else goes with a plan, once that is known.
+                  if (entitlement === null) void refresh()
                 }}
                 type="button"
               >
