@@ -2,16 +2,29 @@ import { dirname, resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import * as v from 'valibot'
 
+import type { PlanId } from '@/billing/shared/plans.js'
+
+/** One of a few words. A name with nothing after it, as in `.env.example`, is not set. */
+const choice = <const Options extends readonly [string, ...string[]]>(options: Options) =>
+  v.pipe(
+    v.optional(v.string(), ''),
+    v.trim(),
+    v.transform((value) => value || options[0]),
+    v.picklist(options),
+  )
+
 const environmentSchema = v.object({
   AUTH_SECRET: v.pipe(
     v.string(),
     v.trim(),
     v.minLength(32, 'AUTH_SECRET must be at least 32 characters'),
   ),
+  CHECKOUT_TAX_MODE: choice(['managed_payments', 'stripe_tax']),
   DATABASE_PATH: v.optional(
     v.pipe(v.string(), v.trim(), v.minLength(1, 'DATABASE_PATH must not be empty')),
     'data/lander.sqlite',
   ),
+  FAKE_STRIPE: choice(['false', 'true']),
   HEARTBEAT_URL: v.optional(v.pipe(v.string(), v.trim())),
   MAIL_FROM: v.optional(v.pipe(v.string(), v.trim(), v.minLength(1))),
   MAIL_REPLY_TO: v.optional(v.pipe(v.string(), v.trim(), v.minLength(1))),
@@ -30,7 +43,12 @@ const environmentSchema = v.object({
     v.pipe(v.string(), v.regex(/^\d{6}$/, 'REVIEWER_CODE must be six digits')),
   ),
   REVIEWER_EMAIL: v.optional(v.pipe(v.string(), v.trim(), v.email())),
+  SELLING_ENABLED: choice(['false', 'true']),
   SERVER_URL: v.optional(v.pipe(v.string(), v.trim())),
+  STRIPE_MODE: choice(['live', 'test']),
+  STRIPE_PRICE_MONTHLY: v.optional(v.pipe(v.string(), v.trim())),
+  STRIPE_PRICE_YEARLY: v.optional(v.pipe(v.string(), v.trim())),
+  STRIPE_SECRET_KEY: v.optional(v.pipe(v.string(), v.trim())),
   TRUST_ANY_EXTENSION_ORIGIN: v.optional(v.picklist(['true', 'false']), 'false'),
   TRUST_PROXY_HEADER: v.optional(
     v.pipe(
@@ -71,8 +89,26 @@ function describeIssues(issues: v.BaseIssue<unknown>[]): string {
 const productionServerUrl = 'https://lander.logankuzyk.com'
 const chromeStoreExtensionId = 'ocglhjclnhfbgbccffinhioaangigioa'
 
+/** The prices of the fake Stripe, which has no others. */
+export const fakePrices: Record<PlanId, string> = {
+  monthly: 'price_fake_monthly',
+  yearly: 'price_fake_yearly',
+}
+
+export type BillingConfig = {
+  checkoutTaxMode: 'managed_payments' | 'stripe_tax'
+  fakeStripe: boolean
+  prices?: Record<PlanId, string>
+  secretKey?: string
+  /** Whether anyone may buy. When it is off, preview accounts still may. */
+  sellingEnabled: boolean
+  stripeMode: 'live' | 'test'
+}
+
 export type ServerConfig = {
   authSecret: string
+  /** Left out, the server sells nothing. */
+  billing?: BillingConfig
   databasePath: string
   heartbeatUrl?: string
   mailFrom?: string
@@ -150,6 +186,46 @@ function readServerUrl(value: string, nodeEnv: ServerConfig['nodeEnv']): string 
   return url.origin
 }
 
+function readBilling(values: v.InferOutput<typeof environmentSchema>): BillingConfig {
+  const {
+    STRIPE_MODE: stripeMode,
+    STRIPE_PRICE_MONTHLY: monthly,
+    STRIPE_PRICE_YEARLY: yearly,
+    STRIPE_SECRET_KEY: secretKey,
+  } = values
+  const fakeStripe = values.FAKE_STRIPE === 'true'
+  const sellingEnabled = values.SELLING_ENABLED === 'true'
+  if (values.NODE_ENV === 'production') {
+    if (stripeMode !== 'live') throw new Error('STRIPE_MODE must be live in production')
+    if (fakeStripe) throw new Error('FAKE_STRIPE is not allowed in production')
+  }
+  if (fakeStripe && secretKey) {
+    throw new Error('FAKE_STRIPE and STRIPE_SECRET_KEY must not be set together')
+  }
+  const stripeValues = [secretKey, monthly, yearly]
+  if (stripeValues.some(Boolean) && stripeValues.some((value) => !value)) {
+    throw new Error(
+      'STRIPE_SECRET_KEY, STRIPE_PRICE_MONTHLY and STRIPE_PRICE_YEARLY must be set together',
+    )
+  }
+  if (secretKey && !['rk', 'sk'].some((kind) => secretKey.startsWith(`${kind}_${stripeMode}_`))) {
+    throw new Error('STRIPE_SECRET_KEY is not a secret key of the mode that STRIPE_MODE names')
+  }
+  if (sellingEnabled && !secretKey) {
+    throw new Error(
+      'SELLING_ENABLED needs STRIPE_SECRET_KEY, STRIPE_PRICE_MONTHLY and STRIPE_PRICE_YEARLY',
+    )
+  }
+  return {
+    checkoutTaxMode: values.CHECKOUT_TAX_MODE,
+    fakeStripe,
+    ...(fakeStripe ? { prices: fakePrices } : {}),
+    ...(secretKey && monthly && yearly ? { prices: { monthly, yearly }, secretKey } : {}),
+    sellingEnabled,
+    stripeMode,
+  }
+}
+
 export function loadConfig(
   environment: Record<string, string | undefined> = process.env,
 ): ServerConfig {
@@ -208,6 +284,7 @@ export function loadConfig(
 
   return {
     authSecret: values.AUTH_SECRET,
+    billing: readBilling(values),
     databasePath:
       values.DATABASE_PATH === ':memory:'
         ? values.DATABASE_PATH

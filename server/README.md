@@ -28,6 +28,7 @@ development values, so do not copy it as it is.
   `R2_ACCESS_KEY_ID` and `R2_SECRET_ACCESS_KEY`, all four together. Without them the dumps are only
   on the same volume as the database, and the VPS itself is backed up for one day.
 - Optional: `HEARTBEAT_URL`, `TRUSTED_EXTENSION_IDS`, and `REVIEWER_EMAIL` with `REVIEWER_CODE`.
+- To sell Lander Plus: the names under [Selling](#selling).
 - Right by default in production: `SERVER_URL` (the server's own address,
   `https://lander.logankuzyk.com`) and `TRUST_PROXY_HEADER` (the header that holds the client
   address, `cf-connecting-ip`).
@@ -143,6 +144,46 @@ a subscription comes before a complimentary plan, then the later period end; of 
 end. A subscription that is not paid yet counts for nothing, and a refunded one stays ended. The
 entitlement goes by the rows and never by the time: a date that passes changes nothing until a write
 says so.
+
+### Selling
+
+With none of these set the server starts and sells nothing. A name with nothing after it is not set.
+
+| Name                                          | Is                                                                                                                                     |
+| --------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------- |
+| `STRIPE_SECRET_KEY`                           | The secret key, or a restricted one                                                                                                    |
+| `STRIPE_PRICE_MONTHLY`, `STRIPE_PRICE_YEARLY` | The ids of the two prices. Set the key and both together, or none                                                                      |
+| `STRIPE_MODE`                                 | `live`, the default, or `test`. The key must be of this mode, and production is always `live`                                          |
+| `SELLING_ENABLED`                             | The switch: `true` sells to everyone. When it is `false`, the default, only preview accounts can buy                                   |
+| `CHECKOUT_TAX_MODE`                           | `managed_payments`, the default, has Stripe sell the plan and see to the tax. `stripe_tax` has us sell it, and Stripe work the tax out |
+| `FAKE_STRIPE`                                 | `true`, in development only, uses a Stripe in memory, with no key. The switch needs a real one, so mark a preview account to buy       |
+
+The server speaks version `2026-12-16.endive` of Stripe's API, `STRIPE_API_VERSION` in
+[src/stripeGateway.ts](src/stripeGateway.ts). Give the webhook endpoint in Stripe's dashboard the same
+version, and change both together.
+
+After setting the prices, and before turning the switch on, check them:
+
+```bash
+docker compose run --rm server npm run billing-check
+```
+
+It prints what Stripe has for both prices, the mode and the API version, and never the key. It warns
+when an amount, currency or interval is not what the page says, and when a product has no tax code.
+
+`POST /v1/billing/checkout` takes `{plan}`, `monthly` or `yearly`, and answers `{url}`, the page at
+Stripe where the person pays. Asked again within the same five minutes, for the same account and
+plan, it gives the same page, which closes after about half an hour. It refuses for the first of these that holds:
+
+| Answer                    | When                                                                                       |
+| ------------------------- | ------------------------------------------------------------------------------------------ |
+| 401 `signed_out`          | No session                                                                                 |
+| 403 `device_limit`        | A device that waits for a place                                                            |
+| 403 `selling_off`         | The switch is off, and it is not a preview account                                         |
+| 422 `bad_plan`            | Neither of the two plans                                                                   |
+| 409 `already_subscribed`  | The account has Lander Plus, complimentary and past due included. After a Lapse it may buy |
+| 429 `rate_limited`        | More than ten tries in an hour by the account, failed ones included                        |
+| 503 `billing_unavailable` | Stripe is not configured, or failed. The log has the kind of failure alone                 |
 
 ### The device limit
 
