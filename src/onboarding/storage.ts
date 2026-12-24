@@ -55,8 +55,11 @@ export function createOnboardingItem(store: ItemStorage = storage) {
 
   const item = {
     fallback: null,
-    getValue: async (): Promise<Onboarding | null> =>
-      (await stored.read()).value ?? current(await pending.getValue()),
+    getValue: async (): Promise<Onboarding | null> => (await item.read()).value,
+    read: async () => {
+      const read = await stored.read()
+      return { ...read, value: read.value ?? current(await pending.getValue()) }
+    },
     /** Account pulls use the guard directly so a refusal is reported to the sync client. */
     setRemoteValue: stored.writeRaw,
     setValue: async (value: Onboarding | null): Promise<void> => {
@@ -66,8 +69,8 @@ export function createOnboardingItem(store: ItemStorage = storage) {
         if (!(error instanceof NewerVersionError)) throw error
       }
     },
-    watch: (callback: (value: Onboarding | null) => void): (() => void) => {
-      const notify = () => void item.getValue().then(callback)
+    watch: (callback: (value: Onboarding | null, newer: boolean) => void): (() => void) => {
+      const notify = () => void item.read().then(({ newer, value }) => callback(value, newer))
       const unwatchStored = stored.watch(notify)
       const unwatchPending = pending.watch(notify)
       return () => {

@@ -23,9 +23,10 @@ import { useLayout } from '@/layout/useLayout'
 import { answerWelcome } from '@/onboarding/answerWelcome'
 import { NEWS, type SettingsStop } from '@/onboarding/callouts'
 import { dismissNews } from '@/onboarding/dismissNews'
-import { signInInviteItem, watchInviteChanges } from '@/onboarding/signInInvite'
 import { onboardingItem } from '@/onboarding/storage'
+import { findTarget } from '@/onboarding/target'
 import { SETTINGS_TOUR } from '@/onboarding/tour'
+import { useInvite } from '@/onboarding/useInvite'
 import { useNews } from '@/onboarding/useNews'
 import { recordSeen } from '@/onboarding/useSeen'
 import { preloadNext } from '@/photos/image'
@@ -107,12 +108,15 @@ export function App() {
     readOnly: layoutReadOnly || settingsReadOnly,
   })
   usePruneIcons(settingsLoaded && layoutLoaded)
-  const [onboarding, setOnboarding] = useStorageItem(onboardingItem, saveOutcome)
-  const [invitePending] = useStorageItem(signInInviteItem)
+  const [onboarding, setOnboarding, , onboardingReadOnly] = useStorageItem(
+    onboardingItem,
+    saveOutcome,
+  )
+  const invited = useInvite()
   const signedIn = useSignedIn()
-  useEffect(watchInviteChanges, [])
   useEffect(() => {
-    if (signedIn && onboarding) void recordSeen(['accounts', 'sign-in-invite']).catch(saveRejected)
+    if (signedIn && onboarding?.welcomed)
+      void recordSeen(['accounts', 'sign-in-invite']).catch(saveRejected)
   }, [onboarding, saveRejected, signedIn])
   const [popover, setPopover] = useState<Popover>(null)
   const [entry, setEntry] = useState<SettingsEntry>(FROM_GEAR)
@@ -173,7 +177,8 @@ export function App() {
     (popover === null || (walkingNews && popover === 'info')) &&
       layoutLoaded &&
       !touring &&
-      !needsChoice
+      !needsChoice &&
+      !onboardingReadOnly
       ? onboarding
       : null,
     settingsLoaded ? settings : null,
@@ -181,7 +186,8 @@ export function App() {
   const hadNews = useRef(false)
   if (news) hadNews.current = true
   const inviteReady =
-    invitePending &&
+    invited &&
+    !onboardingReadOnly &&
     signedIn === false &&
     onboarding?.welcomed === true &&
     !onboarding.dismissed.includes('sign-in-invite') &&
@@ -397,6 +403,7 @@ export function App() {
               photos={availablePhotos}
               question={question}
               readOnly={settingsReadOnly}
+              returnTo={() => findTarget('settings')}
               saveOutcome={saveOutcome}
               settings={settings}
               tour={entry.tour && !needsChoice ? (entry.tour.stops ?? SETTINGS_TOUR) : undefined}

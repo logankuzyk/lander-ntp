@@ -58,6 +58,16 @@ const ready = async () => {
 
 describe('the welcome sign-in offer', () => {
   it('answers once, opens Account without a tour, and dismisses the invite in that write', async () => {
+    // Native modal dialogs refuse focus on the page behind them until they have closed.
+    const focus = HTMLElement.prototype.focus
+    vi.spyOn(HTMLElement.prototype, 'focus').mockImplementation(function (
+      this: HTMLElement,
+      options,
+    ) {
+      const modal = document.querySelector('dialog.welcome[open]')
+      if (modal && !modal.contains(this)) return
+      focus.call(this, options)
+    })
     await seedPage(PAGE_SEEDS.newInstall)
     render(<App />)
     const welcome = await screen.findByRole('dialog', { name: 'Welcome to Lander' })
@@ -81,6 +91,8 @@ describe('the welcome sign-in offer', () => {
     await settle()
     expect(set.mock.calls.map(([items]) => Object.keys(items))).toEqual([['onboarding']])
     expect(screen.queryByRole('note')).toBeNull()
+    press('Close settings')
+    expect(document.activeElement).toBe(screen.getByRole('button', { name: 'Settings' }))
   })
 })
 
@@ -265,74 +277,47 @@ describe('the sign-in invite after a change', () => {
     expect(await screen.findByText('Sync your layout')).toBeTruthy()
   })
 
-  it('offers in only one of two open tabs and removes it from both when answered', async () => {
-    const first = await ready()
-    const second = await drawPage()
-    const local = vi.spyOn(fakeBrowser.storage.local, 'set')
-    await ownChange()
-    await screen.findByText('Sync your layout')
-    await settle()
-    expect(screen.getAllByRole('note')).toHaveLength(1)
-    expect(local.mock.calls.filter(([items]) => 'sign-in-invite' in items)).toHaveLength(1)
-    await onboardingItem.setRemoteValue({
-      dismissed: ['layout', 'accounts', 'sign-in-invite'],
-      welcomed: true,
-    })
-    await waitFor(() => expect(invite()).toBeNull())
-    act(first.unmount)
-    act(second.unmount)
-    await drawPage()
-    expect(invite()).toBeNull()
-  })
-
-  it('uses a browser lock across tabs, keeps it while hidden, and releases it on close', async () => {
-    const held = new Set<string>()
-    const tails = new Map<string, Promise<unknown>>()
-    const request = async (
-      name: string,
-      options: LockGrantedCallback<unknown> | LockOptions,
-      callback?: LockGrantedCallback<unknown>,
-    ) => {
-      if (typeof options === 'function') {
-        const next = (tails.get(name) ?? Promise.resolve()).then(() => options({ name } as Lock))
-        tails.set(name, next)
-        return next
-      }
-      if (!callback) throw new Error('a lock needs a callback')
-      if (held.has(name)) return callback(null)
-      held.add(name)
-      try {
-        return await callback({ name } as Lock)
-      } finally {
-        held.delete(name)
-      }
-    }
-    const browserNavigator = navigator
-    vi.stubGlobal('navigator', { locks: { request }, onLine: true })
-    try {
+  it.each([0, 1])(
+    'offers in tab %i, where the change was made, and in no other open one, until answered in any',
+    async (source) => {
+      // Each real tab has its own guarded item. Deliver this save only to that tab's listener.
+      const onSave = settingsItem.onSave
+      let page = 0
+      vi.spyOn(settingsItem, 'onSave').mockImplementation((listener) => {
+        const owner = page++
+        return onSave((...args) => (owner === source ? listener(...args) : Promise.resolve()))
+      })
       const first = await ready()
       const second = await drawPage()
-      await ownChange()
-      await screen.findByText('Sync your layout')
-      await settle()
-      expect(screen.getAllByRole('note')).toHaveLength(1)
-      expect(held.has('lander-sign-in-invite')).toBe(true)
-      const offering = first.container.querySelector('.callout') ? first : second
+      const saving = [first, second][source]!
+      const idle = [first, second][1 - source]!
       fireEvent.click(
-        within(offering.container as HTMLElement).getByRole('button', { name: 'Settings' }),
+        within(saving.container as HTMLElement).getByRole('button', { name: 'Settings' }),
+      )
+      const local = vi.spyOn(fakeBrowser.storage.local, 'set')
+      await ownChange()
+      await settle()
+      expect(idle.container.querySelector('.callout')).toBeNull()
+      fireEvent.click(
+        within(saving.container as HTMLElement).getByRole('button', { name: 'Close settings' }),
+      )
+      await waitFor(() =>
+        expect(within(saving.container as HTMLElement).getByText('Sync your layout')).toBeTruthy(),
       )
       await settle()
-      expect(invite()).toBeNull()
-      expect(held.has('lander-sign-in-invite')).toBe(true)
-      act(offering.unmount)
-      await settle()
-      expect(held.has('lander-sign-in-invite')).toBe(false)
+      expect(screen.getAllByRole('note')).toHaveLength(1)
+      expect(local.mock.calls.filter(([items]) => 'sign-in-invite' in items)).toHaveLength(1)
+      await onboardingItem.setRemoteValue({
+        dismissed: ['layout', 'accounts', 'sign-in-invite'],
+        welcomed: true,
+      })
+      await waitFor(() => expect(invite()).toBeNull())
+      act(first.unmount)
+      act(second.unmount)
       await drawPage()
-      expect(await screen.findByText('Sync your layout')).toBeTruthy()
-    } finally {
-      vi.stubGlobal('navigator', browserNavigator)
-    }
-  })
+      expect(invite()).toBeNull()
+    },
+  )
 
   it('records a sign-in in two tabs with one onboarding write and no local pending write', async () => {
     await ready()
@@ -419,6 +404,7 @@ describe('the sign-in invite after a change', () => {
     )
     press('Done')
     press('Close settings')
+    expect(document.activeElement).toBe(screen.getByRole('button', { name: 'Settings' }))
     await settle()
     expect(await changed()).toEqual({})
     expect(invite()).toBeNull()
@@ -464,6 +450,31 @@ describe('the sign-in invite after a change', () => {
       expect(invite()).toBeNull()
     },
   )
+
+  it.each(['settledInstall', 'accountsNews'] as const)(
+    'does not show an undismissable offer with newer onboarding on %s',
+    async (seed) => {
+      await seedPage(PAGE_SEEDS[seed])
+      const stored = await onboardingItem.getValue()
+      await fakeBrowser.storage.sync.set({ onboarding: { ...stored, v: 99 } })
+      await signInInviteItem.setValue(true)
+      await drawPage()
+      expect(screen.queryByRole('note')).toBeNull()
+    },
+  )
+
+  it('does not sync an unanswered welcome when already signed in', async () => {
+    await seedPage({ ...PAGE_SEEDS.newInstall, account: 'person@example.com' })
+    const set = vi.spyOn(fakeBrowser.storage.sync, 'set')
+    await drawPage()
+    await screen.findByRole('dialog', { name: 'Welcome to Lander' })
+    await settle()
+    expect(set).not.toHaveBeenCalled()
+    press('No thanks')
+    await waitFor(async () =>
+      expect((await onboardingItem.getValue())?.dismissed).toContain('sign-in-invite'),
+    )
+  })
 
   it.each(['settings', 'layout'])('does not offer on a page with newer %s', async (key) => {
     await seedPage(PAGE_SEEDS.settledInstall)

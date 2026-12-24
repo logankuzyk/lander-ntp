@@ -2,7 +2,6 @@ import { useAddMenuControl } from '@/components/AddMenu/useAddMenuControl'
 import { useEditMode } from '@/components/EditMode/useEditMode'
 import type { Layout } from '@/layout/slots'
 import { COPY } from '@/onboarding/copy'
-import { useInviteClaim } from '@/onboarding/useInviteClaim'
 import { useOptionsPopover } from '@/widgetSystem/useOptionsPopover'
 
 import { PageNews } from './PageNews'
@@ -20,8 +19,7 @@ export function PageSignInInvite({ dismiss, layout, openSettings, ready }: PageS
   const adding = useAddMenuControl()
   const options = useOptionsPopover()
   const quiet = ready && !editing && !adding?.open && options.openId === null
-  const claimed = useInviteClaim(quiet)
-  if (!quiet || !claimed) return null
+  if (!quiet) return null
   return (
     <PageNews
       dismiss={dismiss}

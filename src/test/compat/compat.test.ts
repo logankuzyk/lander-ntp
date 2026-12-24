@@ -1519,7 +1519,7 @@ const PHASE_2_WRITES: PhaseTwoWrite[] = [
     name: 'remember a guarded page save for the invite on this device alone',
     write: async () => {
       const before = await fakeBrowser.storage.sync.get(null)
-      const stop = watchInviteChanges()
+      const stop = watchInviteChanges(() => {})
       try {
         await settingsItem.setValue(await settingsItem.getValue())
       } finally {

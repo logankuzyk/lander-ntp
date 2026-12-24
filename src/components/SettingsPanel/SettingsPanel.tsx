@@ -324,6 +324,8 @@ type SettingsPanelProps = {
    * this one saved over them: they can be looked at and not changed.
    */
   readOnly?: boolean
+  /** Where focus returns when opened from a welcome or callout that has since gone. */
+  returnTo?: () => HTMLElement | null
   saveOutcome?: StorageItemOptions
   settings: Settings
   /** Stops to walk through, one note beside the panel at a time; see onboarding/callouts. */
@@ -360,6 +362,7 @@ export function SettingsPanel({
   photos,
   question,
   readOnly = false,
+  returnTo,
   saveOutcome,
   settings,
   tour = [],
@@ -373,7 +376,7 @@ export function SettingsPanel({
   // Carrying on from the tour on the page, focus is on the note's button, where the last stop had
   // it, and not on Close, which one more Enter would press.
   const carryingOn = tourProgress !== undefined && tour.length > 0
-  const { close, container } = usePopover(onClose, { keepFocus: carryingOn })
+  const { close, container } = usePopover(onClose, { keepFocus: carryingOn, returnTo })
   const body = useRef<HTMLDivElement>(null)
   const tabs = useRef<(HTMLButtonElement | null)[]>([])
   const [section, setSection] = useState<SectionId>(tour[0]?.section ?? initialSection)

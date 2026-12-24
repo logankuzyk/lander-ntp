@@ -14,15 +14,19 @@ export const signInInviteItem = storage.defineItem<boolean>('local:sign-in-invit
   fallback: false,
 })
 
-/** Only the guarded items' own saves count, never an arrival or an onboarding answer. */
-export function watchInviteChanges(): () => void {
+/**
+ * Remembers a change made on this page, and calls back at each. Only the guarded items' own saves
+ * count, never an arrival or an onboarding answer.
+ */
+export function watchInviteChanges(onChange: () => void): () => void {
   const changed = () =>
     exclusively('lander-sign-in-invite-change', async () => {
-      if (await signInInviteItem.getValue()) return
+      const pending = await signInInviteItem.getValue()
       const onboarding = await onboardingItem.getValue()
       if (!onboarding || onboarding.dismissed.includes('sign-in-invite')) return
       if ((await account.session()) || account.state.status === 'pending-device') return
-      await signInInviteItem.setValue(true)
+      onChange()
+      if (!pending) await signInInviteItem.setValue(true)
     })
   const unwatch = [settingsItem, layoutItem, backgroundItem, favouritesItem].map((item) =>
     item.onSave(changed),
