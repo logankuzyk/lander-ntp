@@ -216,7 +216,7 @@ export class GoogleClient {
     if (!calendar) return { calendars: [], failure: 'failed' }
     const answer = await calendar.listCalendars({ id })
     if (answer.failure === 'reconnect') await this.#refuse([id])
-    const calendars = await this.#encode(id, answer.calendars)
+    const calendars = await this.#encode(id, answer)
     return calendars ? { ...answer, calendars } : { calendars: [], failure: 'failed' }
   }
 
@@ -470,7 +470,7 @@ export class GoogleClient {
   }
 
   /** Remembers the codes. Null when there is no secret to make them with. */
-  async #encode(id: string, calendars: CalendarsAnswer['calendars']) {
+  async #encode(id: string, { calendars, failure }: CalendarsAnswer) {
     const session = this.#session
     const kept = session && (await this.#store.read(session.email))
     const calendarKey = kept?.connections.find((one) => one.id === id)?.calendarKey
@@ -479,7 +479,9 @@ export class GoogleClient {
       calendars.map(async (one) => ({ ...one, code: await calendarCode(calendarKey, one.id) })),
     )
     if (!sameSession(this.#session, session)) return null
-    this.#codes.set(id, new Map(coded.map((one) => [one.code, one.id])))
+    // A list that is not whole takes none away: a read under way still goes by them.
+    const before = failure ? [...(this.#codes.get(id) ?? [])] : []
+    this.#codes.set(id, new Map([...before, ...coded.map((one) => [one.code, one.id] as const)]))
     return coded.map(({ code, name, primary }) => ({ id: primary ? MAIN : code, name, primary }))
   }
 
