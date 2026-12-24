@@ -20,7 +20,7 @@ const paid: GoogleState = {
 }
 
 type FakeOptions = {
-  /** The calendars of every Connection, or that they cannot be had. */
+  /** The calendars of every Connection, by their codes, or that they cannot be had. */
   calendars?: { id: string; name: string; primary: boolean }[] | null
   /** What connecting comes to. */
   connected?: GoogleResult
@@ -32,9 +32,9 @@ type FakeOptions = {
 /** Google for stories and tests: an account that pays, with nothing stored and no request made. */
 export function createFakeGoogle({
   calendars = [
-    { id: 'person@example.com', name: 'person@example.com', primary: true },
-    { id: 'team@example.com', name: 'Team', primary: false },
-    { id: 'holidays@example.com', name: 'Holidays in Canada', primary: false },
+    { id: 'primary', name: 'person@example.com', primary: true },
+    { id: 'code-of-team', name: 'Team', primary: false },
+    { id: 'code-of-holidays', name: 'Holidays in Canada', primary: false },
   ],
   connected = { ok: true },
   events = [],

@@ -11,6 +11,8 @@ import type { Reading } from '@/widgetSystem/source'
 const ConnectionSchema = v.object({
   /** The address of the Google account. */
   account: v.string(),
+  /** The secret that `calendarCode` takes. Null when the server cannot read it any more. */
+  calendarKey: v.optional(v.nullable(v.string()), null),
   created: v.string(),
   id: v.pipe(v.string(), v.minLength(1)),
   needsReconnect: v.boolean(),

@@ -105,6 +105,7 @@ export function fakeAccountServer({ email = 'person@example.com' } = {}) {
       }
       const connection = {
         account: address,
+        calendarKey: `key of ${address}`,
         created: new Date(server.now()).toISOString(),
         id: `google-${(tokens += 1)}`,
         needsReconnect: false,
