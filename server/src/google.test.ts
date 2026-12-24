@@ -561,7 +561,7 @@ describe('what is stored', () => {
     await connect()
     const exported = exportAccount(db, 'person@example.com')
     const [connection] = await list()
-    expect(exported.googleConnections).toEqual([{ ...connection, calendarKey: undefined }])
+    expect(exported?.googleConnections).toEqual([{ ...connection, calendarKey: undefined }])
     expect(JSON.stringify(exported)).not.toMatch(/token|calendarKey/)
   })
 })
