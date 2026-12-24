@@ -2621,9 +2621,11 @@ button.chip:hover {
   background: #fff;
 }
 
+/* Over the page's other things, and clear of the settings panel where there is room beside it. */
 .callout--first-sign-in {
   top: 1rem;
-  right: 1.25rem;
+  left: 1.25rem;
+  z-index: 3;
 }
 
 .first-sign-in-choice__actions {

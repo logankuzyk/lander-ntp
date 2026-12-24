@@ -103,7 +103,18 @@ describe('settings panel stories', () => {
   it('shows the signed-in account in AccountSignedIn', () => {
     renderStory('AccountSignedIn')
     expect(screen.getByText('person@example.com')).toBeTruthy()
+    expect(screen.getByText('Last synced 2 hours ago')).toBeTruthy()
+  })
+
+  it('says it has not synced yet in AccountNeverSynced', () => {
+    renderStory('AccountNeverSynced')
     expect(screen.getByText('Not synced yet')).toBeTruthy()
+  })
+
+  it('offers no way to delete the account in AccountPendingDevice', () => {
+    renderStory('AccountPendingDevice')
+    expect(screen.getByRole('button', { name: 'Cancel' })).toBeTruthy()
+    expect(screen.queryByRole('button', { name: 'Delete account' })).toBeNull()
   })
 
   it('keeps the settings in state, so a switch responds', () => {

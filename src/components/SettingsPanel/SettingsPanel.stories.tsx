@@ -270,7 +270,14 @@ export const AccountWrongCode: Story = {
 
 export const AccountSignedIn: Story = {
   args: {
-    accountPreview: { state: makeAccount({ devices: [storyDevice('one', true)] }) },
+    accountPreview: {
+      state: makeAccount({ devices: [storyDevice('one', true)] }),
+      sync: {
+        lastSyncedAt: Date.now() - 2 * 60 * 60 * 1000,
+        needsChoice: false,
+        syncing: false,
+      },
+    },
     initialSection: 'account',
   },
 }

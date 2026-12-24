@@ -24,6 +24,8 @@ const devices: Device[] = [
   },
 ]
 
+const MINUTE = 60_000
+
 const signedIn: AccountState = {
   devices,
   email: 'person@example.com',
@@ -88,6 +90,39 @@ describe('AccountSection', () => {
     expect(screen.getByRole('button', { name: 'Cancel' })).toBeTruthy()
     expect(screen.getByText('Firefox on Windows, 3 weeks ago')).toBeTruthy()
     expect(screen.queryByText('This device')).toBeNull()
+    expect(screen.queryByRole('button', { name: 'Delete account' })).toBeNull()
+  })
+
+  it.each([
+    [null, 'Not synced yet'],
+    [0, 'Last synced today'],
+    [59 * MINUTE, 'Last synced today'],
+    [60 * MINUTE, 'Last synced 1 hour ago'],
+    [2.5 * 60 * MINUTE, 'Last synced 2 hours ago'],
+    [24 * 60 * MINUTE, 'Last synced 1 day ago'],
+    [15 * 24 * 60 * MINUTE, 'Last synced 2 weeks ago'],
+  ])('says when it last synced, %j ms ago, as %s', (ago, words) => {
+    const lastSyncedAt = ago === null ? null : Date.now() - ago
+    render(
+      <AccountSection
+        stateOverride={signedIn}
+        syncOverride={{ lastSyncedAt, needsChoice: false, syncing: false }}
+      />,
+    )
+
+    expect(screen.getByText(words)).toBeTruthy()
+  })
+
+  it('says sync is paused while the question is open, and leaves asking it to the page', () => {
+    render(
+      <AccountSection
+        stateOverride={signedIn}
+        syncOverride={{ lastSyncedAt: null, needsChoice: true, syncing: false }}
+      />,
+    )
+
+    expect(screen.getByRole('status').textContent).toBe('Sync is paused until you choose a page.')
+    expect(screen.queryByRole('region', { name: 'Choose which page to keep' })).toBeNull()
   })
 
   it('cancels the pending device by signing it out', () => {

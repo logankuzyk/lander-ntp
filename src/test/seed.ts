@@ -15,9 +15,12 @@ import { cacheKey, type Weather } from '@/weather/openMeteo'
 import { weatherSource } from '@/weather/weatherSource'
 import { effectiveUnit, unitFromSettings, type WeatherUnit } from '@/widgets/Weather/units'
 
+import { fakeAccountServer } from './accountServer'
 import { makeManifest, makePlace, makeWeather, STORY_PHOTOS } from './fixtures'
 
 export type PageSeed = {
+  /** The email this browser is signed in with; see `stubAccount` for what answers it. */
+  account?: string
   background?: Background
   /** Uploaded icons by id, which a Quick dial shows without asking its site for one. */
   icons?: Record<string, string>
@@ -60,6 +63,7 @@ export async function seedReading(
  * revalidate. Stories call it from `beforeEach`; tests call it before rendering.
  */
 export async function seedPage({
+  account,
   background,
   icons = {},
   layout,
@@ -113,6 +117,7 @@ export async function seedPage({
   }
   if (onboarding) await onboardingItem.setValue(onboarding)
   if (pending) await pendingItem.setValue(pending)
+  if (account) await browser.storage.local.set({ account: { email: account, token: 'story' } })
 }
 
 /** What an install that has seen all the news has dismissed, as `recordInstall` writes it. */
@@ -614,6 +619,23 @@ export const PAGE_SEEDS = {
       weather: { ...DEFAULT_SETTINGS.weather, enabled: true },
     },
   },
+  /** Just signed in, to an account that holds another page than this one: which to keep is asked. */
+  twoPages: {
+    account: 'person@example.com',
+    layout: OPTIONS_WEATHER_BESIDE,
+    onboarding: { dismissed: SEEN_NEWS, welcomed: true },
+    settings: WEATHER_SETTINGS,
+    weather: makeWeather({ temperature: 13.4 }),
+  },
+  /** The same, with an email as long as they come. */
+  twoPagesLongEmail: {
+    account:
+      'a.very.long.address.that.someone.really.does.use+lander@mail.department.example-organisation.com',
+    layout: OPTIONS_WEATHER_BESIDE,
+    onboarding: { dismissed: SEEN_NEWS, welcomed: true },
+    settings: WEATHER_SETTINGS,
+    weather: makeWeather({ temperature: 13.4 }),
+  },
   /** Weather switched on with a place, showing a reading. */
   weatherOn: {
     layout: {
@@ -702,6 +724,20 @@ export function stubRequests(kind: 'fail' | 'hang'): () => void {
     kind === 'hang'
       ? new Promise<Response>(() => {})
       : Promise.reject(new TypeError('Failed to fetch'))
+  return () => {
+    globalThis.fetch = real
+  }
+}
+
+/**
+ * Stands in for the account server in a story, with an account that holds `layout`. It answers in
+ * memory, so nothing is sent. Returns what puts the real `fetch` back.
+ */
+export function stubAccount({ email, layout }: { email: string; layout: unknown }): () => void {
+  const server = fakeAccountServer({ email })
+  server.put('layout', layout)
+  const real = globalThis.fetch
+  globalThis.fetch = server.fetch
   return () => {
     globalThis.fetch = real
   }

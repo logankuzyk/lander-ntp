@@ -4,8 +4,10 @@ import { fakeBrowser } from 'wxt/testing/fake-browser'
 import { layoutItem } from '@/layout/storage'
 import { DEFAULT_SETTINGS } from '@/settings/schema'
 
-import { commitPulledItem } from './commit'
+import { mergeOnboarding, syncedItems } from './items'
 import { SYNC_LAYOUT } from './shapes/fixtures'
+
+const commitPulledItem = (name: string, value: unknown) => syncedItems.item(name)!.write(value)
 
 describe('committing an item pulled from the account', () => {
   beforeEach(async () => {
@@ -106,5 +108,79 @@ describe('committing an item pulled from the account', () => {
       'refused',
     )
     expect(await fakeBrowser.storage.sync.get('layout')).toEqual({})
+  })
+})
+
+describe('what the registry says of each item', () => {
+  it('reads the raw stored values, unknown data included, and nothing that is not stored', async () => {
+    expect(await syncedItems.read()).toEqual({})
+    const settings = { ...DEFAULT_SETTINGS, future: { kept: true } }
+    await fakeBrowser.storage.sync.set({ background: { v: 1 }, layout: SYNC_LAYOUT, settings })
+    expect(await syncedItems.read()).toEqual({ layout: SYNC_LAYOUT, settings })
+  })
+
+  it('reads a new install’s onboarding from this device until it is synced', async () => {
+    const pending = { dismissed: ['layout'], welcomed: false }
+    await fakeBrowser.storage.local.set({ onboarding: pending })
+    expect(await syncedItems.read()).toEqual({ onboarding: pending })
+  })
+
+  it('knows no other item', () => {
+    expect(syncedItems.item('background')).toBeUndefined()
+    expect(syncedItems.item('toString')).toBeUndefined()
+  })
+
+  it('stores a newer version of any item as it is, and never says it may be sent', async () => {
+    const newer = {
+      layout: { v: 3, widgets: [] },
+      onboarding: { dismissed: [], v: 2, welcomed: true },
+      settings: { v: 2 },
+    }
+    for (const [name, value] of Object.entries(newer)) {
+      expect(await commitPulledItem(name, value)).toBe('saved')
+      expect(syncedItems.item(name)!.sendable(value)).toBe(false)
+    }
+    expect(await fakeBrowser.storage.sync.get(null)).toEqual(newer)
+  })
+
+  it('stores onboarding without its version', async () => {
+    await commitPulledItem('onboarding', { dismissed: [], future: true, v: 1, welcomed: true })
+    expect((await fakeBrowser.storage.sync.get('onboarding')).onboarding).toEqual({
+      dismissed: [],
+      future: true,
+      welcomed: true,
+    })
+  })
+
+  it('goes back to the defaults for an account with no settings', async () => {
+    await fakeBrowser.storage.sync.set({ settings: { ...DEFAULT_SETTINGS, dim: false } })
+    expect(await commitPulledItem('settings', null)).toBe('saved')
+    expect((await fakeBrowser.storage.sync.get('settings')).settings).toEqual(DEFAULT_SETTINGS)
+  })
+
+  it('gives the Layout the page draws while none is stored, without storing it', async () => {
+    const drawn = await syncedItems.item('layout')!.drawn!()
+    expect(drawn).toMatchObject({ v: 2, widgets: [{ slot: 'middle-centre', type: 'clock' }] })
+    expect(await fakeBrowser.storage.sync.get(null)).toEqual({})
+  })
+})
+
+describe('mergeOnboarding', () => {
+  it('keeps every dismissed callout, the first side’s first, and either welcome', () => {
+    expect(
+      mergeOnboarding(
+        { dismissed: ['weather', 'both'], welcomed: false },
+        { dismissed: ['both', 'accounts'], welcomed: true },
+      ),
+    ).toEqual({ dismissed: ['weather', 'both', 'accounts'], welcomed: true })
+  })
+
+  it('keeps the first side’s value when they disagree on an unknown field', () => {
+    expect(
+      mergeOnboarding(
+        { dismissed: [], futureField: 'first', welcomed: false },
+        { dismissed: [], futureField: 'second', other: true, welcomed: false },
+      ),
+    ).toEqual({ dismissed: [], futureField: 'first', other: true, welcomed: false })
   })
 })

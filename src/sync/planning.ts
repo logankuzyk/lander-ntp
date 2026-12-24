@@ -1,8 +1,6 @@
-import { DEFAULT_SETTINGS } from '@/settings/schema'
+import type { SyncedItem, SyncedItems, SyncValues } from './items'
 
 export type SyncAction = 'ask' | 'download' | 'nothing' | 'upload'
-
-type SyncItems = Record<string, unknown>
 
 const asRecord = (value: unknown): Record<string, unknown> =>
   value && typeof value === 'object' && !Array.isArray(value)
@@ -18,76 +16,87 @@ const itemVersion = (value: unknown): number => {
 export function canon(value: unknown): string {
   if (Array.isArray(value)) return `[${value.map(canon).join(',')}]`
   if (value && typeof value === 'object') {
-    const entries = Object.entries(value).sort(([left], [right]) => left.localeCompare(right))
+    const entries = Object.entries(value).sort(([left], [right]) => (left < right ? -1 : 1))
     return `{${entries.map(([key, item]) => `${JSON.stringify(key)}:${canon(item)}`).join(',')}}`
   }
   return JSON.stringify(value) ?? 'undefined'
 }
 
-const withoutSettingsVersion = (value: unknown): unknown => {
-  return Object.fromEntries(Object.entries(asRecord(value)).filter(([key]) => key !== 'v'))
+/** What a stored value says, to compare by: a missing `v` is version 1, so a `v` of 1 is left out. */
+export function content(value: unknown): string {
+  const { v, ...rest } = asRecord(value)
+  return canon(v === 1 ? rest : value)
 }
 
-const arranged = (items: SyncItems): boolean =>
-  Object.hasOwn(items, 'layout') ||
-  (Object.hasOwn(items, 'settings') &&
-    canon(withoutSettingsVersion(items.settings)) !==
-      canon(withoutSettingsVersion(DEFAULT_SETTINGS)))
+export const contents = (values: SyncValues): Record<string, string> =>
+  Object.fromEntries(Object.entries(values).map(([name, value]) => [name, content(value)]))
+
+/** Whether the account is known to hold a newer version of an item than this value. */
+export const isBehind = (value: unknown, known: string | undefined): boolean =>
+  known !== undefined && itemVersion(JSON.parse(known)) > itemVersion(value)
 
 /** Decide how to reconcile a browser and account on the first sign-in. */
-export function planFirstSignIn(local: SyncItems, remote: SyncItems): SyncAction {
+export function planFirstSignIn(
+  items: SyncedItems,
+  local: SyncValues,
+  remote: SyncValues,
+): SyncAction {
+  const arranged = (values: SyncValues) =>
+    Object.entries(values).some(([name, value]) => items.item(name)?.arranged?.(value))
   if (!arranged(local) && !arranged(remote)) return 'nothing'
   if (!arranged(local)) return 'download'
   if (!arranged(remote)) return 'upload'
 
-  const keys = new Set([...Object.keys(local), ...Object.keys(remote)])
-  for (const key of keys) {
-    if (key === 'onboarding') continue
-    const left = key === 'settings' ? withoutSettingsVersion(local[key]) : local[key]
-    const right = key === 'settings' ? withoutSettingsVersion(remote[key]) : remote[key]
-    if (canon(left) !== canon(right)) return 'ask'
-  }
-  return 'nothing'
+  return Object.keys({ ...local, ...remote }).some(
+    (name) => !items.item(name)?.merge && content(local[name]) !== content(remote[name]),
+  )
+    ? 'ask'
+    : 'nothing'
 }
 
-/** Merge onboarding so every device keeps callouts already dismissed on any device. */
-export function mergeOnboarding(a: unknown, b: unknown): Record<string, unknown> {
-  const left = asRecord(a)
-  const right = asRecord(b)
-  const dismissed = new Set([
-    ...(Array.isArray(left.dismissed)
-      ? left.dismissed.filter((id): id is string => typeof id === 'string')
-      : []),
-    ...(Array.isArray(right.dismissed)
-      ? right.dismissed.filter((id): id is string => typeof id === 'string')
-      : []),
-  ])
-  return {
-    ...right,
-    ...left,
-    dismissed: [...dismissed].sort(),
-    welcomed: left.welcomed === true || right.welcomed === true,
-  }
-}
-
-/** Choose remote items changed since the previous server snapshot when local stayed unchanged. */
-export function planPull(local: SyncItems, remote: SyncItems, lastSynced: SyncItems): SyncItems {
-  const pulled: SyncItems = {}
-  for (const [key, value] of Object.entries(remote)) {
-    const localVersion = itemVersion(local[key])
+/**
+ * What to write here of the account's items. `known` is the content each had on the server when it
+ * was last seen there: an item that is still that has not changed there, and one that differs from
+ * it here has an unsent change, which is the later save and stays. A higher version always wins, and
+ * an item that merges takes what both sides have.
+ */
+export function planPull(
+  items: SyncedItems,
+  local: SyncValues,
+  remote: SyncValues,
+  known: Record<string, string>,
+): SyncValues {
+  const pulled: SyncValues = {}
+  for (const [name, value] of Object.entries(remote)) {
+    const mine = local[name]
     const remoteVersion = itemVersion(value)
+    const localVersion = mine === undefined ? remoteVersion : itemVersion(mine)
     if (remoteVersion < localVersion) continue
-    if (remoteVersion > localVersion) {
-      pulled[key] = value
+    const remoteChanged = content(value) !== known[name]
+    const localChanged = mine !== undefined && content(mine) !== known[name]
+    const merge = items.item(name)?.merge
+    if (merge && mine !== undefined) {
+      const mineIsLater = localChanged && remoteVersion === localVersion
+      const merged = mineIsLater ? merge(mine, value) : merge(value, mine)
+      if (content(merged) !== content(mine)) pulled[name] = merged
       continue
     }
-    if (key === 'onboarding') {
-      pulled[key] = mergeOnboarding(local[key], value)
-      continue
-    }
-    const remoteChanged = canon(value) !== canon(lastSynced[key])
-    const localChanged = canon(local[key]) !== canon(lastSynced[key])
-    if (remoteChanged && !localChanged) pulled[key] = value
+    if (remoteVersion > localVersion || (remoteChanged && !localChanged)) pulled[name] = value
   }
   return pulled
+}
+
+/** Whether a stored value is a change the account has not had, and may be sent. */
+export function isUnsent(
+  item: SyncedItem,
+  value: unknown,
+  known: string | undefined,
+  refused: string | undefined,
+): boolean {
+  const mine = content(value)
+  if (!item.sendable(value) || mine === known || mine === refused || isBehind(value, known)) {
+    return false
+  }
+  // Settings as they come are no news to an account that has none, and differ by the browser's language.
+  return known !== undefined || item.arranged?.(value) !== false
 }

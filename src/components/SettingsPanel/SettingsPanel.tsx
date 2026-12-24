@@ -25,6 +25,7 @@ import { availableTags } from '@/photos/tags'
 import { FONT_IDS, type FontId, FONTS } from '@/settings/fonts'
 import type { Settings } from '@/settings/schema'
 import type { StorageItemOptions } from '@/settings/useStorageItem'
+import type { SyncStatus } from '@/sync/client'
 import { Choice } from '@/widgetSystem/controls/Choice'
 import { Switch } from '@/widgetSystem/controls/Switch'
 
@@ -293,6 +294,7 @@ type SettingsPanelProps = {
     deleteOpen?: boolean
     error?: string
     state?: AccountState
+    sync?: SyncStatus
   }
   background?: Background
   backgroundLoaded?: boolean
@@ -539,6 +541,7 @@ export function SettingsPanel({
               deleteOpenInitially={accountPreview?.deleteOpen}
               errorInitially={accountPreview?.error}
               stateOverride={accountPreview?.state}
+              syncOverride={accountPreview?.sync}
             />
           )}
           {!isOwn && (
