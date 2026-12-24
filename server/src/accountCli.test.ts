@@ -7,6 +7,7 @@ import { NO_ENTITLEMENT } from '@/billing/shared/entitlement.js'
 
 import { runAccountCommand } from './accountCli.js'
 import { openDatabase } from './database.js'
+import { Devices } from './devices.js'
 import { Entitlements } from './entitlements.js'
 import { SettingsStore } from './settingsStore.js'
 
@@ -48,7 +49,8 @@ beforeEach(() => {
         id TEXT PRIMARY KEY, email TEXT NOT NULL, name TEXT, createdAt TEXT, updatedAt TEXT
       );
       CREATE TABLE session (
-        id TEXT PRIMARY KEY, userId TEXT, userAgent TEXT, createdAt TEXT, updatedAt TEXT
+        id TEXT PRIMARY KEY, userId TEXT, userAgent TEXT, createdAt TEXT, updatedAt TEXT,
+        expiresAt TEXT
       );
       CREATE TABLE verification (id TEXT PRIMARY KEY, identifier TEXT);
       CREATE TABLE deleted_account (user_id TEXT PRIMARY KEY, deleted_at TEXT NOT NULL);
@@ -77,6 +79,30 @@ describe('account CLI', () => {
     expect(await run('revoke-complimentary', EMAIL)).toBe('Complimentary plan revoked')
     expect(await show()).toMatchObject({ entitlement: { state: 'ended' } })
     expect(await run('revoke-complimentary', EMAIL)).toMatch(/^Nothing changed/)
+  })
+
+  it('lets in the devices that wait when it gives a complimentary plan', async () => {
+    const waiting = withDatabase((db) => {
+      const devices = new Devices(db, () => 3)
+      const now = Date.now()
+      return ['one', 'two', 'three', 'four'].filter((id) => {
+        db.prepare('INSERT INTO session VALUES (?, ?, NULL, ?, ?, ?, 0)').run(
+          id,
+          'u1',
+          new Date(now).toISOString(),
+          new Date(now).toISOString(),
+          new Date(now + 60_000).toISOString(),
+        )
+        return devices.admit('u1', id)
+      })
+    })
+    expect(waiting).toEqual(['four'])
+    await run('grant-complimentary', EMAIL)
+
+    const pending = withDatabase((db) =>
+      db.prepare('SELECT id FROM session WHERE pending = 1').all(),
+    )
+    expect(pending).toEqual([])
   })
 
   it('marks and unmarks a preview account, and says when nothing changed', async () => {

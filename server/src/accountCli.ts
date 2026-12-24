@@ -4,6 +4,7 @@ import { deleteAccount, exportAccount } from './accounts.js'
 import { publishDeletedIds } from './backups.js'
 import { loadConfig } from './config.js'
 import { openDatabase } from './database.js'
+import { Devices } from './devices.js'
 import { Entitlements } from './entitlements.js'
 import { createDirectoryObjectStore, createR2ObjectStore } from './objectStore.js'
 
@@ -45,13 +46,18 @@ export async function runAccountCommand(args: string[]): Promise<void> {
       case 'export-account':
         console.info(JSON.stringify(exportAccount(db, email), null, 2))
         break
-      case 'grant-complimentary':
+      case 'grant-complimentary': {
+        const isGiven = entitlements.grantComplimentary(user.id, noteWords.join(' ') || undefined)
+        if (isGiven) {
+          new Devices(db, (id) => entitlements.capabilities(id).devices).reconcile(user.id)
+        }
         console.info(
-          entitlements.grantComplimentary(user.id, noteWords.join(' ') || undefined)
+          isGiven
             ? 'Complimentary plan given'
             : 'Nothing changed: the account has a complimentary plan already',
         )
         break
+      }
       case 'mark-preview':
         console.info(
           entitlements.markPreview(user.id)

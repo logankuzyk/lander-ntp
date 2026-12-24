@@ -1,5 +1,6 @@
 import type { DatabaseSync } from 'node:sqlite'
 
+import { type Capabilities, capabilities } from '@/billing/shared/capabilities.js'
 import { type Entitlement, NO_ENTITLEMENT } from '@/billing/shared/entitlement.js'
 import type { PlanId } from '@/billing/shared/plans.js'
 
@@ -78,6 +79,11 @@ export class Entitlements {
         },
       },
     ])
+  }
+
+  /** What the account may do now. */
+  capabilities(accountId: string): Capabilities {
+    return capabilities(this.view(accountId), this.clock.now())
   }
 
   /** What the account's export says of all this. */
