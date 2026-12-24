@@ -1,6 +1,7 @@
 import Stripe from 'stripe'
 
-import { type BillingConfig, fakePrices } from './config.js'
+import { type BillingConfig, fakePrices, fakeWebhookSecret } from './config.js'
+import type { SubscriptionChange } from './entitlements.js'
 
 /**
  * The version of Stripe's API, which decides the shape of what it sends. The webhook endpoint in
@@ -26,14 +27,63 @@ export type StripePrice = {
   taxCode: string | null
 }
 
+/** What an event is about. Only its ids are taken from it, as what else it holds can be old. */
+export type StripeEvent = {
+  /** `nothing` is an event of a type that is used, but of no subscription. */
+  about:
+    'nothing' | 'unused' | { customer: string } | { payment: string } | { subscription: string }
+  /** The version of the API it was written in, which is the endpoint's. */
+  apiVersion: string | null
+  at: Date
+  id: string
+  type: string
+}
+
+/** A subscription as Stripe has it now. */
+export type SubscriptionSnapshot = {
+  /** What the subscription says of whose it is, or null when it is not one of ours. */
+  accountId: string | null
+  cancelsAt: Date | null
+  /** Whether nothing can be charged or paid any more, so that there is nothing left to cancel. */
+  closed: boolean
+  customerId: string
+  endedAt: Date | null
+  id: string
+  periodEnd: Date
+  priceId: string
+  /**
+   * Whether the payment for the period now paid for was given back, all of it or by a dispute that
+   * was lost. Stripe has a time for the first alone.
+   */
+  refund: { at: Date | null } | null
+  status: SubscriptionChange['status']
+}
+
 /** What this server asks of Stripe. Each call fails with a `StripeFailure`. */
 export type StripeGateway = {
+  /** At once, and with nothing more to pay. One that is cancelled already is no failure. */
+  cancelSubscription: (id: string) => Promise<void>
   /** The same key gives the same session again. */
   createCheckoutSession: (
     params: CheckoutParams,
     idempotencyKey: string,
   ) => Promise<{ url: string }>
+  /** The subscription that a payment, by the id of its PaymentIntent, was for. */
+  findSubscription: (paymentId: string) => Promise<string | undefined>
   getPrice: (id: string) => Promise<StripePrice>
+  /** Fails with a `SubscriptionError` when Stripe has something that this server does not know. */
+  getSubscription: (id: string) => Promise<SubscriptionSnapshot>
+  /** Undefined when Stripe did not sign these very bytes, or did so over five minutes ago. */
+  verifyEvent: (rawBody: Uint8Array, signature: string | undefined) => StripeEvent | undefined
+}
+
+/** What Stripe has is not what this server was made or set up for. */
+export class SubscriptionError extends Error {
+  override readonly name = 'SubscriptionError'
+
+  constructor(readonly code: 'NO_PRICE' | 'UNKNOWN_PRICE' | 'UNKNOWN_STATUS') {
+    super('Stripe has a subscription that this server cannot read')
+  }
 }
 
 /**
@@ -53,12 +103,13 @@ export class StripeFailure extends Error {
 /** The gateway these settings ask for, or none when Stripe is not configured. */
 export function createStripeGateway(billing: BillingConfig | undefined): StripeGateway | undefined {
   if (billing?.fakeStripe) return new FakeStripeGateway()
-  return billing?.secretKey ? createStripeAdapter(billing.secretKey) : undefined
+  if (!billing?.secretKey) return undefined
+  return createStripeAdapter(billing.secretKey, { webhookSecret: billing.webhookSecret })
 }
 
 export function createStripeAdapter(
   secretKey: string,
-  options: { fetch?: typeof globalThis.fetch; timeoutMs?: number } = {},
+  options: { fetch?: typeof globalThis.fetch; timeoutMs?: number; webhookSecret?: string } = {},
 ): StripeGateway {
   const stripe = new Stripe(secretKey, {
     apiVersion: STRIPE_API_VERSION,
@@ -67,11 +118,74 @@ export function createStripeAdapter(
     telemetry: false,
     timeout: options.timeoutMs ?? timeoutMs,
   })
+
+  const chargesOf = async (invoiceId: string): Promise<Stripe.Charge[]> => {
+    const { data } = await ask(() =>
+      stripe.invoicePayments.list({
+        expand: ['data.payment.payment_intent.latest_charge'],
+        invoice: invoiceId,
+      }),
+    )
+    const charges = data.map(({ payment }) => {
+      const intent = payment.payment_intent
+      return typeof intent === 'object' ? intent.latest_charge : payment.charge
+    })
+    return Promise.all(
+      charges
+        .filter((charge) => charge !== null && charge !== undefined)
+        .map((charge) =>
+          typeof charge === 'string' ? ask(() => stripe.charges.retrieve(charge)) : charge,
+        ),
+    )
+  }
+
+  const readRefund = async (subscriptionId: string): Promise<SubscriptionSnapshot['refund']> => {
+    const invoices = await ask(() =>
+      stripe.invoices.list({ status: 'paid', subscription: subscriptionId }),
+    )
+    const paidFor = latestPeriod(invoices.data)
+    for (const charge of paidFor ? await chargesOf(paidFor.id) : []) {
+      if (charge.amount_captured > 0 && charge.amount_refunded >= charge.amount_captured) {
+        const { data } = await ask(() => stripe.refunds.list({ charge: charge.id }))
+        const times = data.map(({ created }) => created)
+        return { at: times.length > 0 ? toDate(Math.max(...times)) : null }
+      }
+      if (charge.disputed) {
+        const { data } = await ask(() => stripe.disputes.list({ charge: charge.id }))
+        if (data.some(({ status }) => status === 'lost')) return { at: null }
+      }
+    }
+    return null
+  }
+
   return {
+    cancelSubscription: async (id) => {
+      try {
+        await ask(() => stripe.subscriptions.cancel(id))
+      } catch (error) {
+        // Stripe refuses one that is cancelled, as when its answer to the first try was lost.
+        const { status } = await ask(() => stripe.subscriptions.retrieve(id))
+        if (!closedStatuses.includes(status)) throw error
+      }
+    },
     createCheckoutSession: async (params, idempotencyKey) => {
       const { url } = await ask(() => stripe.checkout.sessions.create(params, { idempotencyKey }))
       if (!url) throw new StripeFailure()
       return { url }
+    },
+    findSubscription: async (paymentId) => {
+      const { data } = await ask(() =>
+        stripe.invoicePayments.list({
+          expand: ['data.invoice'],
+          payment: { payment_intent: paymentId, type: 'payment_intent' },
+        }),
+      )
+      for (const { invoice } of data) {
+        const id =
+          typeof invoice === 'string' || invoice.deleted ? undefined : subscriptionOf(invoice)
+        if (id) return id
+      }
+      return undefined
     },
     getPrice: async (id) => {
       const price = await ask(() => stripe.prices.retrieve(id, { expand: ['product'] }))
@@ -88,6 +202,124 @@ export function createStripeAdapter(
         taxCode: typeof taxCode === 'string' ? taxCode : (taxCode?.id ?? null),
       }
     },
+    getSubscription: async (id) => {
+      const subscription = await ask(() => stripe.subscriptions.retrieve(id))
+      return readSubscription(subscription, await readRefund(id))
+    },
+    verifyEvent: (rawBody, signature) => readEvent(rawBody, signature, options.webhookSecret),
+  }
+}
+
+const toDate = (seconds: number) => new Date(seconds * 1000)
+const idOf = (value: { id: string } | string) => (typeof value === 'string' ? value : value.id)
+
+const closedStatuses: string[] = ['canceled', 'incomplete_expired']
+
+/** Stripe's statuses in our own words. */
+const statuses: Partial<Record<string, SubscriptionSnapshot['status']>> = {
+  active: 'active',
+  canceled: 'ended',
+  incomplete: 'incomplete',
+  incomplete_expired: 'ended',
+  past_due: 'past_due',
+  paused: 'ended',
+  trialing: 'active',
+  unpaid: 'ended',
+}
+
+function readSubscription(
+  subscription: Stripe.Subscription,
+  refund: SubscriptionSnapshot['refund'],
+): SubscriptionSnapshot {
+  const status = statuses[subscription.status]
+  if (!status) throw new SubscriptionError('UNKNOWN_STATUS')
+  const [item] = subscription.items.data
+  if (!item) throw new SubscriptionError('NO_PRICE')
+  const periodEnd = toDate(item.current_period_end)
+  const { cancel_at, cancel_at_period_end, ended_at } = subscription
+  return {
+    accountId: subscription.metadata.accountId || null,
+    cancelsAt: cancel_at !== null ? toDate(cancel_at) : cancel_at_period_end ? periodEnd : null,
+    closed: closedStatuses.includes(subscription.status),
+    customerId: idOf(subscription.customer),
+    endedAt: ended_at === null ? null : toDate(ended_at),
+    id: subscription.id,
+    periodEnd,
+    priceId: item.price.id,
+    refund,
+    status,
+  }
+}
+
+function subscriptionOf(invoice: Stripe.Invoice): string | undefined {
+  const subscription = invoice.parent?.subscription_details?.subscription
+  return subscription && idOf(subscription)
+}
+
+/**
+ * The invoice for the period that began last. A proration is left out: it is for what is left of a
+ * plan that was changed, which can end after the period now paid for.
+ */
+function latestPeriod(invoices: Stripe.Invoice[]): Stripe.Invoice | undefined {
+  const start = ({ lines }: Stripe.Invoice) =>
+    Math.max(
+      ...lines.data
+        .filter(
+          ({ parent }) =>
+            parent?.subscription_item_details && !parent.subscription_item_details.proration,
+        )
+        .map(({ period }) => period.start),
+    )
+  return invoices
+    .filter((invoice) => Number.isFinite(start(invoice)))
+    .sort((left, right) => start(right) - start(left))[0]
+}
+
+function readEvent(
+  rawBody: Uint8Array,
+  signature: string | undefined,
+  secret: string | undefined,
+): StripeEvent | undefined {
+  if (!signature || !secret) return undefined
+  let event: Stripe.Event
+  try {
+    event = Stripe.webhooks.constructEvent(rawBody, signature, secret)
+  } catch {
+    return undefined
+  }
+  return {
+    about: readAbout(event),
+    apiVersion: event.api_version,
+    at: toDate(event.created),
+    id: event.id,
+    type: event.type,
+  }
+}
+
+function readAbout(event: Stripe.Event): StripeEvent['about'] {
+  switch (event.type) {
+    case 'charge.dispute.closed':
+    case 'charge.refunded': {
+      const { payment_intent } = event.data.object
+      return payment_intent ? { payment: idOf(payment_intent) } : 'nothing'
+    }
+    case 'checkout.session.completed': {
+      const { subscription } = event.data.object
+      return subscription ? { subscription: idOf(subscription) } : 'nothing'
+    }
+    case 'customer.deleted':
+      return { customer: event.data.object.id }
+    case 'customer.subscription.created':
+    case 'customer.subscription.deleted':
+    case 'customer.subscription.updated':
+      return { subscription: event.data.object.id }
+    case 'invoice.paid':
+    case 'invoice.payment_failed': {
+      const subscription = subscriptionOf(event.data.object)
+      return subscription ? { subscription } : 'nothing'
+    }
+    default:
+      return 'unused'
   }
 }
 
@@ -123,12 +355,26 @@ const fakePrice: StripePrice = {
 
 /** A Stripe in memory, for tests and development, that keeps what it was given. */
 export class FakeStripeGateway implements StripeGateway {
+  /** The subscription each payment was for. */
+  readonly payments = new Map<string, string>()
   readonly prices = new Map<string, StripePrice>([
     [fakePrices.monthly, fakePrice],
     [fakePrices.yearly, { ...fakePrice, amount: 2400, interval: 'year' }],
   ])
   readonly sessions: { idempotencyKey: string; params: CheckoutParams }[] = []
+  readonly subscriptions = new Map<string, SubscriptionSnapshot>()
   private readonly urls = new Map<string, string>()
+
+  async cancelSubscription(id: string) {
+    const subscription = await this.getSubscription(id)
+    if (subscription.closed) return
+    this.subscriptions.set(id, {
+      ...subscription,
+      closed: true,
+      endedAt: new Date(),
+      status: 'ended',
+    })
+  }
 
   async createCheckoutSession(params: CheckoutParams, idempotencyKey: string) {
     this.sessions.push({ idempotencyKey, params })
@@ -138,9 +384,24 @@ export class FakeStripeGateway implements StripeGateway {
     return { url }
   }
 
+  async findSubscription(paymentId: string) {
+    return this.payments.get(paymentId)
+  }
+
   async getPrice(id: string) {
     const price = this.prices.get(id)
     if (!price) throw new StripeFailure(404)
     return price
+  }
+
+  async getSubscription(id: string) {
+    const subscription = this.subscriptions.get(id)
+    if (!subscription) throw new StripeFailure(404)
+    return subscription
+  }
+
+  /** Signed as Stripe signs, with the made-up secret of the fake. */
+  verifyEvent(rawBody: Uint8Array, signature: string | undefined) {
+    return readEvent(rawBody, signature, fakeWebhookSecret)
   }
 }

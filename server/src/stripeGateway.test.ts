@@ -3,7 +3,7 @@ import { inspect } from 'node:util'
 import Stripe from 'stripe'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
-import type { BillingConfig } from './config.js'
+import { type BillingConfig, fakeWebhookSecret } from './config.js'
 import { errorKind } from './errors.js'
 import {
   type CheckoutParams,
@@ -12,6 +12,7 @@ import {
   FakeStripeGateway,
   STRIPE_API_VERSION,
   StripeFailure,
+  type SubscriptionSnapshot,
 } from './stripeGateway.js'
 
 // Made up, and shaped like no real key.
@@ -26,6 +27,11 @@ const params = {
 } satisfies CheckoutParams
 
 type Fetch = typeof globalThis.fetch
+
+const stripeObject = (name: string) =>
+  JSON.parse(
+    readFileSync(new URL(`../test/stripe/${name}.json`, import.meta.url), 'utf8'),
+  ) as object
 
 const json = (body: unknown, status = 200) =>
   new Response(JSON.stringify(body), {
@@ -201,6 +207,9 @@ describe('the Stripe adapter', () => {
     const calls = [
       () => gateway.createCheckoutSession(params, 'one-key'),
       () => gateway.getPrice('price_made_up'),
+      () => gateway.getSubscription('sub_made_up'),
+      () => gateway.findSubscription('pi_made_up'),
+      () => gateway.cancelSubscription('sub_made_up'),
     ]
     for (const call of calls) {
       const error: unknown = await call().then(
@@ -214,8 +223,8 @@ describe('the Stripe adapter', () => {
         expect(logged.join('\n')).not.toContain(secret)
       }
     }
-    // Once each, and at most one more try.
-    expect(fetch.mock.calls.length).toBeLessThanOrEqual(4)
+    // Once each, and at most one more try. Cancelling looks at the subscription when it fails.
+    expect(fetch.mock.calls.length).toBeLessThanOrEqual(2 * (calls.length + 1))
   })
 
   it('asks again once, under the same key, when Stripe does not answer', async () => {
@@ -228,6 +237,110 @@ describe('the Stripe adapter', () => {
     await gateway.createCheckoutSession(params, 'one-key')
     expect(fetch).toHaveBeenCalledTimes(2)
     expect(request(1).headers.get('idempotency-key')).toBe('one-key')
+  })
+
+  // What each answer means is in `stripeEvents.test.ts`. This is what is asked.
+  it('asks for a subscription, and for the payment of its last period', async () => {
+    const answers: Record<string, unknown> = {
+      '/v1/disputes': { data: [stripeObject('dispute')] },
+      '/v1/invoice_payments': {
+        data: [
+          {
+            ...stripeObject('invoicePayment'),
+            payment: {
+              payment_intent: {
+                ...stripeObject('paymentIntent'),
+                latest_charge: { ...stripeObject('charge'), disputed: true },
+              },
+              type: 'payment_intent',
+            },
+          },
+        ],
+      },
+      '/v1/invoices': { data: [stripeObject('invoice')] },
+      '/v1/subscriptions/sub_made_up': stripeObject('subscription'),
+    }
+    const { fetch, gateway } = makeAdapter(async (url) =>
+      json(answers[new URL(String(url)).pathname]),
+    )
+    expect(await gateway.getSubscription('sub_made_up')).toEqual({
+      accountId: 'account_made_up',
+      cancelsAt: null,
+      closed: false,
+      customerId: 'cus_made_up',
+      endedAt: null,
+      id: 'sub_made_up',
+      periodEnd: new Date('2027-02-01'),
+      priceId: 'price_made_up_monthly',
+      refund: { at: null },
+      status: 'active',
+    })
+    expect(fetch.mock.calls.map(([url]) => decodeURIComponent(String(url)))).toEqual([
+      'https://api.stripe.com/v1/subscriptions/sub_made_up',
+      'https://api.stripe.com/v1/invoices?status=paid&subscription=sub_made_up',
+      'https://api.stripe.com/v1/invoice_payments?expand[0]=data.payment.payment_intent.latest_charge&invoice=in_made_up',
+      'https://api.stripe.com/v1/disputes?charge=ch_made_up',
+    ])
+  })
+
+  it('gets the charge of a payment that has no PaymentIntent', async () => {
+    const answers: Record<string, unknown> = {
+      '/v1/charges/ch_made_up': { ...stripeObject('charge'), amount_refunded: 300 },
+      '/v1/invoice_payments': {
+        data: [
+          { ...stripeObject('invoicePayment'), payment: { charge: 'ch_made_up', type: 'charge' } },
+        ],
+      },
+      '/v1/invoices': { data: [stripeObject('invoice')] },
+      '/v1/refunds': { data: [stripeObject('refund')] },
+      '/v1/subscriptions/sub_made_up': stripeObject('subscription'),
+    }
+    const { gateway } = makeAdapter(async (url) => json(answers[new URL(String(url)).pathname]))
+    const { refund } = await gateway.getSubscription('sub_made_up')
+    expect(refund).toEqual({ at: new Date('2027-01-01') })
+  })
+
+  it('asks which subscription a payment was for', async () => {
+    const { gateway, request } = makeAdapter(async () =>
+      json({ data: [{ ...stripeObject('invoicePayment'), invoice: stripeObject('invoice') }] }),
+    )
+    expect(await gateway.findSubscription('pi_made_up')).toBe('sub_made_up')
+    expect(decodeURIComponent(String(request().url))).toBe(
+      'https://api.stripe.com/v1/invoice_payments?expand[0]=data.invoice&payment[payment_intent]=pi_made_up&payment[type]=payment_intent',
+    )
+  })
+
+  it('cancels a subscription at once, with no last invoice', async () => {
+    const { fetch, gateway, request } = makeAdapter(async () => json(stripeObject('subscription')))
+    await gateway.cancelSubscription('sub_made_up')
+    expect(fetch).toHaveBeenCalledOnce()
+    const { body, method, url } = request()
+    expect(method).toBe('DELETE')
+    expect(String(url)).toBe('https://api.stripe.com/v1/subscriptions/sub_made_up')
+    expect(body ?? '').toBe('')
+  })
+
+  it.each([
+    ['canceled', true],
+    ['active', false],
+  ])('when Stripe refuses to cancel one that is %s, is content: %s', async (status, content) => {
+    const { gateway } = makeAdapter(async (_url, init) =>
+      init?.method === 'DELETE'
+        ? json(refusal('invalid_request_error'), 404)
+        : json({ ...stripeObject('subscription'), status }),
+    )
+    const cancelled = await gateway.cancelSubscription('sub_made_up').then(
+      () => true,
+      (error: unknown) => errorKind(error) !== 'StripeFailure HTTP_404',
+    )
+    expect(cancelled).toBe(content)
+  })
+
+  it('takes no event without the secret to check it with', () => {
+    const { gateway } = makeAdapter(async () => json({}))
+    const payload = JSON.stringify(stripeObject('event'))
+    const signature = Stripe.webhooks.generateTestHeaderString({ payload, secret: 'whsec_other' })
+    expect(gateway.verifyEvent(Buffer.from(payload), signature)).toBeUndefined()
   })
 
   it('fails when the session has no address to go to', async () => {
@@ -251,5 +364,54 @@ describe('createStripeGateway', () => {
     const real = createStripeGateway({ ...billing, secretKey: KEY })
     expect(real).toBeDefined()
     expect(real).not.toBeInstanceOf(FakeStripeGateway)
+  })
+})
+
+describe('the fake Stripe', () => {
+  const subscription: SubscriptionSnapshot = {
+    accountId: 'account-1',
+    cancelsAt: null,
+    closed: false,
+    customerId: 'cus_1',
+    endedAt: null,
+    id: 'sub_1',
+    periodEnd: new Date('2027-02-01'),
+    priceId: 'price_fake_monthly',
+    refund: null,
+    status: 'active',
+  }
+
+  it('keeps subscriptions, and cancels one once', async () => {
+    const stripe = new FakeStripeGateway()
+    stripe.subscriptions.set('sub_1', subscription)
+    stripe.payments.set('pi_1', 'sub_1')
+    expect(await stripe.findSubscription('pi_1')).toBe('sub_1')
+    expect(await stripe.findSubscription('pi_2')).toBeUndefined()
+    await stripe.cancelSubscription('sub_1')
+    const cancelled = await stripe.getSubscription('sub_1')
+    expect(cancelled).toMatchObject({ closed: true, status: 'ended' })
+    await stripe.cancelSubscription('sub_1')
+    expect(await stripe.getSubscription('sub_1')).toBe(cancelled)
+    await expect(stripe.getSubscription('sub_2')).rejects.toThrow(StripeFailure)
+  })
+
+  it('takes an event that is signed with its own secret', () => {
+    const payload = JSON.stringify({
+      ...stripeObject('event'),
+      data: { object: stripeObject('subscription') },
+    })
+    const verify = (secret: string) =>
+      new FakeStripeGateway().verifyEvent(
+        Buffer.from(payload),
+        Stripe.webhooks.generateTestHeaderString({ payload, secret }),
+      )
+    expect(verify('whsec_other')).toBeUndefined()
+    expect(verify(fakeWebhookSecret)).toEqual({
+      about: { subscription: 'sub_made_up' },
+      apiVersion: STRIPE_API_VERSION,
+      at: new Date('2027-01-01'),
+      id: 'evt_made_up',
+      type: 'customer.subscription.updated',
+    })
   })
 })

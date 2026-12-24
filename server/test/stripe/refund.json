@@ -1,0 +1,11 @@
+{
+  "id": "re_made_up",
+  "object": "refund",
+  "amount": 300,
+  "charge": "ch_made_up",
+  "created": 1798761600,
+  "currency": "usd",
+  "payment_intent": "pi_made_up",
+  "reason": "requested_by_customer",
+  "status": "succeeded"
+}

@@ -49,6 +49,7 @@ const environmentSchema = v.object({
   STRIPE_PRICE_MONTHLY: v.optional(v.pipe(v.string(), v.trim())),
   STRIPE_PRICE_YEARLY: v.optional(v.pipe(v.string(), v.trim())),
   STRIPE_SECRET_KEY: v.optional(v.pipe(v.string(), v.trim())),
+  STRIPE_WEBHOOK_SECRET: v.optional(v.pipe(v.string(), v.trim())),
   TRUST_ANY_EXTENSION_ORIGIN: v.optional(v.picklist(['true', 'false']), 'false'),
   TRUST_PROXY_HEADER: v.optional(
     v.pipe(
@@ -95,6 +96,9 @@ export const fakePrices: Record<PlanId, string> = {
   yearly: 'price_fake_yearly',
 }
 
+/** Signs the events of the fake Stripe. */
+export const fakeWebhookSecret = 'whsec_fake'
+
 export type BillingConfig = {
   checkoutTaxMode: 'managed_payments' | 'stripe_tax'
   fakeStripe: boolean
@@ -103,6 +107,8 @@ export type BillingConfig = {
   /** Whether anyone may buy. When it is off, preview accounts still may. */
   sellingEnabled: boolean
   stripeMode: 'live' | 'test'
+  /** What Stripe signs its events with. Without it none is taken. */
+  webhookSecret?: string
 }
 
 export type ServerConfig = {
@@ -192,6 +198,7 @@ function readBilling(values: v.InferOutput<typeof environmentSchema>): BillingCo
     STRIPE_PRICE_MONTHLY: monthly,
     STRIPE_PRICE_YEARLY: yearly,
     STRIPE_SECRET_KEY: secretKey,
+    STRIPE_WEBHOOK_SECRET: webhookSecret,
   } = values
   const fakeStripe = values.FAKE_STRIPE === 'true'
   const sellingEnabled = values.SELLING_ENABLED === 'true'
@@ -216,11 +223,18 @@ function readBilling(values: v.InferOutput<typeof environmentSchema>): BillingCo
       'SELLING_ENABLED needs STRIPE_SECRET_KEY, STRIPE_PRICE_MONTHLY and STRIPE_PRICE_YEARLY',
     )
   }
+  if (webhookSecret && !webhookSecret.startsWith('whsec_')) {
+    throw new Error('STRIPE_WEBHOOK_SECRET is not the signing secret of a webhook endpoint')
+  }
+  if (sellingEnabled && !webhookSecret) {
+    throw new Error('SELLING_ENABLED needs STRIPE_WEBHOOK_SECRET, or nobody gets what they pay for')
+  }
   return {
     checkoutTaxMode: values.CHECKOUT_TAX_MODE,
     fakeStripe,
-    ...(fakeStripe ? { prices: fakePrices } : {}),
+    ...(fakeStripe ? { prices: fakePrices, webhookSecret: fakeWebhookSecret } : {}),
     ...(secretKey && monthly && yearly ? { prices: { monthly, yearly }, secretKey } : {}),
+    ...(webhookSecret && !fakeStripe ? { webhookSecret } : {}),
     sellingEnabled,
     stripeMode,
   }

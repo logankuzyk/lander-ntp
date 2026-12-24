@@ -14,10 +14,12 @@ import { errorKind } from './errors.js'
 import { MailLimits } from './mailLimits.js'
 import type { ObjectStore } from './objectStore.js'
 import { readMark, SettingsStore } from './settingsStore.js'
+import { StripeEvents } from './stripeEvents.js'
 import type { StripeGateway } from './stripeGateway.js'
 import { pruneExpiredSyncWrites } from './syncWriteLimit.js'
 
 const maximumBodyBytes = 16 * 1024
+const maximumEventBytes = 256 * 1024
 const ipWindowMs = 60 * 1000
 const ipSendLimit = 3
 
@@ -67,6 +69,17 @@ export async function createApp(dependencies: AppDependencies) {
     serverUrl,
     stripe: dependencies.stripe,
   })
+  const stripeEvents =
+    dependencies.stripe && billing?.prices && billing.webhookSecret
+      ? new StripeEvents({
+          clock: dependencies.clock,
+          db,
+          devices,
+          entitlements,
+          prices: billing.prices,
+          stripe: dependencies.stripe,
+        })
+      : undefined
   const syncWrites = new Map<string, number[]>()
   const ipSends = new Map<string, number[]>()
 
@@ -82,6 +95,29 @@ export async function createApp(dependencies: AppDependencies) {
       }),
     )
   })
+
+  // Stripe has no session and is no web page, and its events are longer than what devices send, so
+  // this comes before all that is for them.
+  const webhookPath = '/v1/stripe/webhook'
+  app.post(
+    webhookPath,
+    bodyLimit({
+      maxSize: maximumEventBytes,
+      onError: (context) => context.json({ error: 'too_large' }, 413),
+    }),
+    async (context) => {
+      if (!stripeEvents) return context.json({ error: 'billing_unavailable' }, 503)
+      const result = await stripeEvents.handle(
+        new Uint8Array(await context.req.arrayBuffer()),
+        context.req.header('stripe-signature'),
+      )
+      if (result === 'bad_signature') return context.json({ error: result }, 400)
+      // Stripe sends it again.
+      if (result === 'failed') return context.json({ error: 'internal_error' }, 500)
+      return context.json({ ok: true })
+    },
+  )
+  app.all(webhookPath, (context) => context.json({ error: 'not_found' }, 404))
 
   app.use(
     '*',

@@ -192,6 +192,7 @@ describe('loadConfig', () => {
       STRIPE_PRICE_MONTHLY: 'price_made_up_monthly',
       STRIPE_PRICE_YEARLY: 'price_made_up_yearly',
     }
+    const secret = 'whsec_made_up'
     const stripe = { ...base, ...prices, STRIPE_MODE: 'test', STRIPE_SECRET_KEY: key }
     const names = [
       'CHECKOUT_TAX_MODE',
@@ -201,6 +202,7 @@ describe('loadConfig', () => {
       'STRIPE_PRICE_MONTHLY',
       'STRIPE_PRICE_YEARLY',
       'STRIPE_SECRET_KEY',
+      'STRIPE_WEBHOOK_SECRET',
     ]
     const nothingSold = {
       checkoutTaxMode: 'managed_payments',
@@ -219,7 +221,12 @@ describe('loadConfig', () => {
 
     it('reads each setting', () => {
       expect(
-        loadConfig({ ...stripe, CHECKOUT_TAX_MODE: 'stripe_tax', SELLING_ENABLED: 'true' }).billing,
+        loadConfig({
+          ...stripe,
+          CHECKOUT_TAX_MODE: 'stripe_tax',
+          SELLING_ENABLED: 'true',
+          STRIPE_WEBHOOK_SECRET: secret,
+        }).billing,
       ).toEqual({
         checkoutTaxMode: 'stripe_tax',
         fakeStripe: false,
@@ -227,11 +234,21 @@ describe('loadConfig', () => {
         secretKey: key,
         sellingEnabled: true,
         stripeMode: 'test',
+        webhookSecret: secret,
       })
     })
 
-    it('has prices of its own with the fake Stripe', () => {
-      const { billing } = loadConfig({ ...base, FAKE_STRIPE: 'true' })
+    it('starts with a key and no webhook secret while it sells to nobody', () => {
+      expect(loadConfig(stripe).billing?.webhookSecret).toBeUndefined()
+    })
+
+    it('has prices and a webhook secret of its own with the fake Stripe', () => {
+      const { billing } = loadConfig({
+        ...base,
+        FAKE_STRIPE: 'true',
+        STRIPE_WEBHOOK_SECRET: secret,
+      })
+      expect(billing?.webhookSecret).toBe('whsec_fake')
       expect(billing?.fakeStripe).toBe(true)
       expect(billing?.secretKey).toBeUndefined()
       expect(Object.keys(billing?.prices ?? {}).sort()).toEqual(['monthly', 'yearly'])
@@ -283,6 +300,16 @@ describe('loadConfig', () => {
       ],
       ['the fake in production', { ...production, FAKE_STRIPE: 'true' }, /FAKE_STRIPE.*production/],
       ['the fake beside a key', { ...stripe, FAKE_STRIPE: 'true' }, /FAKE_STRIPE.*KEY/],
+      [
+        'selling, with no webhook secret',
+        { ...stripe, SELLING_ENABLED: 'true', STRIPE_WEBHOOK_SECRET: ' ' },
+        /SELLING_ENABLED needs STRIPE_WEBHOOK_SECRET/,
+      ],
+      [
+        'a webhook secret that is something else',
+        { ...stripe, STRIPE_WEBHOOK_SECRET: key },
+        /STRIPE_WEBHOOK_SECRET is not/,
+      ],
     ])('refuses %s', (_name, environment, message) => {
       const load = () => loadConfig(environment)
       expect(load).toThrow(message)

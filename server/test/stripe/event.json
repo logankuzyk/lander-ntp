@@ -1,0 +1,16 @@
+{
+  "id": "evt_made_up",
+  "object": "event",
+  "api_version": "2026-12-16.endive",
+  "created": 1798761600,
+  "data": {
+    "object": {}
+  },
+  "livemode": false,
+  "pending_webhooks": 1,
+  "request": {
+    "id": null,
+    "idempotency_key": null
+  },
+  "type": "customer.subscription.updated"
+}

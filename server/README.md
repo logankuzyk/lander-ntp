@@ -149,18 +149,19 @@ says so.
 
 With none of these set the server starts and sells nothing. A name with nothing after it is not set.
 
-| Name                                          | Is                                                                                                                                     |
-| --------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------- |
-| `STRIPE_SECRET_KEY`                           | The secret key, or a restricted one                                                                                                    |
-| `STRIPE_PRICE_MONTHLY`, `STRIPE_PRICE_YEARLY` | The ids of the two prices. Set the key and both together, or none                                                                      |
-| `STRIPE_MODE`                                 | `live`, the default, or `test`. The key must be of this mode, and production is always `live`                                          |
-| `SELLING_ENABLED`                             | The switch: `true` sells to everyone. When it is `false`, the default, only preview accounts can buy                                   |
-| `CHECKOUT_TAX_MODE`                           | `managed_payments`, the default, has Stripe sell the plan and see to the tax. `stripe_tax` has us sell it, and Stripe work the tax out |
-| `FAKE_STRIPE`                                 | `true`, in development only, uses a Stripe in memory, with no key. The switch needs a real one, so mark a preview account to buy       |
+| Name                                          | Is                                                                                                                                                                             |
+| --------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| `STRIPE_SECRET_KEY`                           | The secret key, or a restricted one                                                                                                                                            |
+| `STRIPE_PRICE_MONTHLY`, `STRIPE_PRICE_YEARLY` | The ids of the two prices. Set the key and both together, or none                                                                                                              |
+| `STRIPE_WEBHOOK_SECRET`                       | The signing secret of the [webhook endpoint](#stripes-events). Needed to turn the switch on. Without it no payment is heard of, so set it before marking a preview account too |
+| `STRIPE_MODE`                                 | `live`, the default, or `test`. The key must be of this mode, and production is always `live`                                                                                  |
+| `SELLING_ENABLED`                             | The switch: `true` sells to everyone. When it is `false`, the default, only preview accounts can buy                                                                           |
+| `CHECKOUT_TAX_MODE`                           | `managed_payments`, the default, has Stripe sell the plan and see to the tax. `stripe_tax` has us sell it, and Stripe work the tax out                                         |
+| `FAKE_STRIPE`                                 | `true`, in development only, uses a Stripe in memory, with no key. The switch needs a real one, so mark a preview account to buy                                               |
 
 The server speaks version `2026-12-16.endive` of Stripe's API, `STRIPE_API_VERSION` in
 [src/stripeGateway.ts](src/stripeGateway.ts). Give the webhook endpoint in Stripe's dashboard the same
-version, and change both together.
+version, and change both together. An event of another version is still taken, and logged as an error.
 
 After setting the prices, and before turning the switch on, check them:
 
@@ -185,6 +186,50 @@ plan, it gives the same page, which closes after about half an hour. It refuses 
 | 429 `rate_limited`        | More than ten tries in an hour by the account, failed ones included                        |
 | 503 `billing_unavailable` | Stripe is not configured, or failed. The log has the kind of failure alone                 |
 
+### Stripe's events
+
+Stripe tells the server of each payment and change at `POST /v1/stripe/webhook`. In Stripe's dashboard,
+make a webhook endpoint for `https://lander.logankuzyk.com/v1/stripe/webhook` with the API version
+above, tick these events and no others, and put its signing secret in `STRIPE_WEBHOOK_SECRET`:
+
+| Event                           | Comes when                                                        |
+| ------------------------------- | ----------------------------------------------------------------- |
+| `checkout.session.completed`    | Someone has paid: the account gets Lander Plus                    |
+| `customer.subscription.created` | The same, by another way                                          |
+| `customer.subscription.updated` | It renews, changes plan, is set to cancel, or a payment is late   |
+| `customer.subscription.deleted` | It has ended: the Lapse                                           |
+| `invoice.paid`                  | A payment came in: the period moves on                            |
+| `invoice.payment_failed`        | A payment failed. The account stays paid while Stripe tries again |
+| `charge.refunded`               | A payment was refunded, in part or in full                        |
+| `charge.dispute.closed`         | A dispute was won or lost                                         |
+| `customer.deleted`              | The customer was deleted at Stripe, which ends what they had      |
+
+An event only says which subscription to ask Stripe about. `StripeEvents` in
+[src/stripeEvents.ts](src/stripeEvents.ts) records it as it is then, so the order they come in does not
+matter. The subscription's `accountId` metadata, which Checkout sets, says whose it is; one without
+it is left alone. The ids of handled events are in the table `stripe_event` for 30 days.
+
+A full refund of the payment for the period now paid for, or a dispute over it that was lost, is a
+Lapse, and the server has Stripe cancel the subscription at once. A partial refund, the refund of an
+earlier period, and a dispute that is open or won change nothing.
+
+| Answer                    | When                                                                     |
+| ------------------------- | ------------------------------------------------------------------------ |
+| 200 `{ok: true}`          | Done, done before, or nothing to do                                      |
+| 400 `bad_signature`       | Stripe did not sign it with this secret, or did over five minutes ago    |
+| 413 `too_large`           | More than 256 KiB                                                        |
+| 500 `internal_error`      | A step failed, or the price is not one of the two. Stripe sends it again |
+| 503 `billing_unavailable` | The key, the prices or the webhook secret is not set                     |
+
+Lines in the log with `"source":"stripe"` and `"level":"error"` are for the owner to act on. They have
+the event's id, by which Stripe's dashboard finds it:
+
+- `An account pays for more than one`: cancel and refund one of the two that it names.
+- `Cancelled, as its account was deleted`, or `as it was paid for after a refund`: refund it.
+- `The account is neither here nor deleted`: a restored database may have lost it. Nothing was changed.
+- `The subscription is on record for another account`: its metadata was changed. Nothing was recorded.
+- `Failed`: with the kind of failure. `UNKNOWN_PRICE` is a price that is in neither setting.
+
 ### The device limit
 
 An account may have three devices, or ten with Lander Plus. `limit` in `GET /v1/me` and
@@ -198,7 +243,7 @@ sign out before the one that asks is let in, and 0 for one that does not wait.
 A Lapse signs nobody out. Devices over the limit stay until they are signed out or go unused for
 60 days, and a new one waits until there are fewer than three. After a change that raises the limit,
 `Devices.reconcile` lets in the devices that wait, oldest first, as many as fit;
-`grant-complimentary` does this too.
+`grant-complimentary` does this too, and so does each of Stripe's events.
 
 ### Deploy
 

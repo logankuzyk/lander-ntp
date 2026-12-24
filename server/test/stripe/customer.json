@@ -1,0 +1,8 @@
+{
+  "id": "cus_made_up",
+  "object": "customer",
+  "created": 1798761600,
+  "email": "payer@example.com",
+  "livemode": false,
+  "name": "Pat Payer"
+}
