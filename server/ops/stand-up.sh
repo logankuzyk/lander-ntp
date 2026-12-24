@@ -302,6 +302,9 @@ Leave these out, as production has the right defaults:
   SERVER_URL=https://$LANDER_HOSTNAME
   TRUST_PROXY_HEADER=cf-connecting-ip
   TRUST_ANY_EXTENSION_ORIGIN=false
+Leave these out until Lander Plus goes on sale (Selling, in server/README.md):
+  STRIPE_SECRET_KEY, STRIPE_PRICE_MONTHLY, STRIPE_PRICE_YEARLY, SELLING_ENABLED
+  STRIPE_MODE, CHECKOUT_TAX_MODE, FAKE_STRIPE (these three stay out: their defaults are right)
 Leave these out, as compose.yaml sets them:
   NODE_ENV, PORT, DATABASE_PATH, OBJECT_STORE_DIR
 ENVVARS

@@ -6,6 +6,7 @@ import type { DatabaseSync } from 'node:sqlite'
 import { deleteAccount } from './accounts.js'
 import { createAuth, type Mailer } from './auth.js'
 import { publishDeletedIds } from './backups.js'
+import { Checkouts, readPlan } from './checkout.js'
 import type { ServerConfig } from './config.js'
 import { Devices } from './devices.js'
 import { Entitlements } from './entitlements.js'
@@ -13,6 +14,7 @@ import { errorKind } from './errors.js'
 import { MailLimits } from './mailLimits.js'
 import type { ObjectStore } from './objectStore.js'
 import { readMark, SettingsStore } from './settingsStore.js'
+import type { StripeGateway } from './stripeGateway.js'
 import { pruneExpiredSyncWrites } from './syncWriteLimit.js'
 
 const maximumBodyBytes = 16 * 1024
@@ -27,6 +29,8 @@ export type AppDependencies = {
   getClientAddress: (context: Context) => string | undefined
   mailer: Mailer
   objectStore: ObjectStore
+  /** Left out when Stripe is not configured. */
+  stripe?: StripeGateway
 }
 
 export async function createApp(dependencies: AppDependencies) {
@@ -54,8 +58,15 @@ export async function createApp(dependencies: AppDependencies) {
   const deviceLimit = (userId: string) => entitlements.capabilities(userId).devices
   const devices = new Devices(db, deviceLimit, dependencies.clock)
   devicesRef.value = devices
-  const app = new Hono<{ Variables: { sessionId: string; userId: string } }>()
+  const app = new Hono<{ Variables: { email: string; sessionId: string; userId: string } }>()
   const settings = new SettingsStore(db, dependencies.clock)
+  const { billing, serverUrl } = dependencies.config
+  const checkouts = new Checkouts({
+    billing,
+    clock: dependencies.clock,
+    serverUrl,
+    stripe: dependencies.stripe,
+  })
   const syncWrites = new Map<string, number[]>()
   const ipSends = new Map<string, number[]>()
 
@@ -187,6 +198,7 @@ export async function createApp(dependencies: AppDependencies) {
     const session = await auth.api.getSession({ headers: context.req.raw.headers })
     if (!session) return context.json({ error: 'signed_out' }, 401)
     context.set('userId', session.user.id)
+    context.set('email', session.user.email)
     context.set('sessionId', session.session.id)
     const pending = devices?.isPending(session.user.id, session.session.id) ?? false
     const path = new URL(context.req.url).pathname
@@ -301,6 +313,22 @@ export async function createApp(dependencies: AppDependencies) {
       return context.json({ error: result }, 409)
     }
     return context.json({ changed: result.changed, rev: result.rev })
+  })
+
+  app.post('/v1/billing/checkout', async (context) => {
+    const accountId = context.get('userId')
+    if (!billing?.sellingEnabled && !entitlements.isPreview(accountId)) {
+      return context.json({ error: 'selling_off' }, 403)
+    }
+    const plan = readPlan(await context.req.json().catch(() => undefined))
+    if (!plan) return context.json({ error: 'bad_plan' }, 422)
+    if (entitlements.capabilities(accountId).paid) {
+      return context.json({ error: 'already_subscribed' }, 409)
+    }
+    const result = await checkouts.start({ accountId, email: context.get('email'), plan })
+    if (result === 'rate_limited') return context.json({ error: result }, 429)
+    if (result === 'billing_unavailable') return context.json({ error: result }, 503)
+    return context.json({ url: result.url })
   })
 
   app.notFound((context) => context.json({ error: 'not_found' }, 404))

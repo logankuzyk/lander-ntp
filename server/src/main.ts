@@ -13,6 +13,7 @@ import { openDatabase } from './database.js'
 import { errorKind } from './errors.js'
 import { pingHeartbeat } from './heartbeat.js'
 import { createDirectoryObjectStore, createR2ObjectStore, type ObjectStore } from './objectStore.js'
+import { createStripeGateway } from './stripeGateway.js'
 
 export type StartServerOptions = {
   config?: ServerConfig
@@ -97,6 +98,7 @@ export async function startServer(options: StartServerOptions = {}) {
     getClientAddress: (context) => getConnInfo(context).remote.address,
     mailer: createServerMailer(config),
     objectStore,
+    stripe: createStripeGateway(config.billing),
   })
   let stopBackupSchedule: () => void = () => undefined
   if (config.nodeEnv !== 'test') {

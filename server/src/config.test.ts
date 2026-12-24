@@ -1,3 +1,4 @@
+import { readFileSync } from 'node:fs'
 import { describe, expect, it } from 'vitest'
 
 import { loadBackupConfig, loadConfig } from './config.js'
@@ -181,5 +182,124 @@ describe('loadConfig', () => {
     for (const name of ['MAIL_FROM', 'MAIL_REPLY_TO', 'RESEND_API_KEY']) {
       expect(() => loadConfig({ AUTH_SECRET: 'a'.repeat(32), [name]: '' })).toThrow(name)
     }
+  })
+
+  describe('for billing', () => {
+    // Made up, and shaped like no real key.
+    const key = 'sk_test_made_up'
+    const base = { AUTH_SECRET: 'a'.repeat(32) }
+    const prices = {
+      STRIPE_PRICE_MONTHLY: 'price_made_up_monthly',
+      STRIPE_PRICE_YEARLY: 'price_made_up_yearly',
+    }
+    const stripe = { ...base, ...prices, STRIPE_MODE: 'test', STRIPE_SECRET_KEY: key }
+    const names = [
+      'CHECKOUT_TAX_MODE',
+      'FAKE_STRIPE',
+      'SELLING_ENABLED',
+      'STRIPE_MODE',
+      'STRIPE_PRICE_MONTHLY',
+      'STRIPE_PRICE_YEARLY',
+      'STRIPE_SECRET_KEY',
+    ]
+    const nothingSold = {
+      checkoutTaxMode: 'managed_payments',
+      fakeStripe: false,
+      prices: undefined,
+      secretKey: undefined,
+      sellingEnabled: false,
+      stripeMode: 'live',
+    }
+
+    it('sells nothing when nothing is set, or is set to nothing', () => {
+      expect(loadConfig(base).billing).toEqual(nothingSold)
+      const blank = Object.fromEntries(names.map((name) => [name, '']))
+      expect(loadConfig({ ...production, ...blank }).billing).toEqual(nothingSold)
+    })
+
+    it('reads each setting', () => {
+      expect(
+        loadConfig({ ...stripe, CHECKOUT_TAX_MODE: 'stripe_tax', SELLING_ENABLED: 'true' }).billing,
+      ).toEqual({
+        checkoutTaxMode: 'stripe_tax',
+        fakeStripe: false,
+        prices: { monthly: 'price_made_up_monthly', yearly: 'price_made_up_yearly' },
+        secretKey: key,
+        sellingEnabled: true,
+        stripeMode: 'test',
+      })
+    })
+
+    it('has prices of its own with the fake Stripe', () => {
+      const { billing } = loadConfig({ ...base, FAKE_STRIPE: 'true' })
+      expect(billing?.fakeStripe).toBe(true)
+      expect(billing?.secretKey).toBeUndefined()
+      expect(Object.keys(billing?.prices ?? {}).sort()).toEqual(['monthly', 'yearly'])
+    })
+
+    it.each([
+      ['sk_test_made_up', 'test', true],
+      ['rk_test_made_up', 'test', true],
+      ['sk_live_made_up', 'live', true],
+      ['rk_live_made_up', 'live', true],
+      ['sk_test_made_up', 'live', false],
+      ['rk_test_made_up', '', false],
+      ['sk_live_made_up', 'test', false],
+      ['rk_live_made_up', 'test', false],
+      ['pk_test_made_up', 'test', false],
+      ['made_up_sk_test_', 'test', false],
+    ])('with the key %s in mode "%s", starts: %s', (madeUp, mode, starts) => {
+      const load = () =>
+        loadConfig({ ...stripe, STRIPE_MODE: mode, STRIPE_SECRET_KEY: madeUp }).billing?.secretKey
+      if (starts) {
+        expect(load()).toBe(madeUp)
+      } else {
+        expect(load).toThrow(/STRIPE_SECRET_KEY.*STRIPE_MODE/)
+        expect(load).not.toThrow(madeUp)
+      }
+    })
+
+    it.each<[string, Record<string, string | undefined>, RegExp]>([
+      ['a key alone', { ...base, STRIPE_SECRET_KEY: key }, /set together/],
+      ['no key', { ...stripe, STRIPE_SECRET_KEY: undefined }, /set together/],
+      ['no monthly price', { ...stripe, STRIPE_PRICE_MONTHLY: '' }, /set together/],
+      ['no yearly price', { ...stripe, STRIPE_PRICE_YEARLY: ' ' }, /set together/],
+      ['selling, without Stripe', { ...base, SELLING_ENABLED: 'true' }, /SELLING_ENABLED needs/],
+      [
+        'selling, with the fake',
+        { ...base, FAKE_STRIPE: 'true', SELLING_ENABLED: 'true' },
+        /SELLING_ENABLED needs/,
+      ],
+      ['test mode in production', { ...production, STRIPE_MODE: 'test' }, /STRIPE_MODE/],
+      [
+        'test mode in production, with a key',
+        { ...stripe, ...production },
+        /STRIPE_MODE.*production/,
+      ],
+      ['the fake in production', { ...production, FAKE_STRIPE: 'true' }, /FAKE_STRIPE.*production/],
+      ['the fake beside a key', { ...stripe, FAKE_STRIPE: 'true' }, /FAKE_STRIPE.*KEY/],
+    ])('refuses %s', (_name, environment, message) => {
+      const load = () => loadConfig(environment)
+      expect(load).toThrow(message)
+      for (const secret of [key, ...Object.values(prices)]) expect(load).not.toThrow(secret)
+    })
+
+    it.each(['CHECKOUT_TAX_MODE', 'FAKE_STRIPE', 'SELLING_ENABLED', 'STRIPE_MODE'])(
+      'names %s when it is not one of its values, and not what it was',
+      (name) => {
+        const load = () => loadConfig({ ...base, [name]: 'leaked' })
+        expect(load).toThrow(name)
+        expect(load).not.toThrow('leaked')
+      },
+    )
+
+    it('is in the example, with no value, and in the README', () => {
+      const example = readFileSync(new URL('../.env.example', import.meta.url), 'utf8').split('\n')
+      const readme = readFileSync(new URL('../README.md', import.meta.url), 'utf8')
+      for (const name of names) {
+        expect(example).toContain(`${name}=`)
+        expect(readme).toContain(`\`${name}\``)
+      }
+    })
   })
 })
