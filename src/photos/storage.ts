@@ -4,7 +4,7 @@ import type { PhotoState } from './rotation'
 import type { Manifest } from './schema'
 
 /** Bump when parsing changes in a way an older cache might have lost. */
-export const MANIFEST_CACHE_SHAPE = 2
+export const MANIFEST_CACHE_SHAPE = 3
 
 export type ManifestCache = {
   data: Manifest
