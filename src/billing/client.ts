@@ -31,6 +31,8 @@ export type BillingState = {
   entitlement: Entitlement | null
   offer: { manage: boolean; upgrade: boolean }
   preview: boolean
+  /** Whether the rest is about an account: false for nobody signed in, who has no plan either. */
+  signedIn: boolean
 }
 
 export const unknownBilling: BillingState = {
@@ -39,6 +41,7 @@ export const unknownBilling: BillingState = {
   entitlement: null,
   offer: { manage: false, upgrade: false },
   preview: false,
+  signedIn: false,
 }
 
 /** Internal controller. Pages use useBilling; sync only hands fields to the local store. */
@@ -184,6 +187,7 @@ export class BillingClient {
         upgrade: !!allows && !allows.paid && (open || preview),
       },
       preview,
+      signedIn: !!session,
     }
     this.#listeners.forEach((listener) => listener())
     if (pendingCheckout && !waiting) await this.#pending.removeValue()

@@ -2,7 +2,9 @@ import { act, renderHook, waitFor } from '@testing-library/preact'
 import { describe, expect, it, vi } from 'vitest'
 import { fakeBrowser } from 'wxt/testing/fake-browser'
 
+import { NO_ENTITLEMENT } from '@/billing/shared/entitlement'
 import { DEFAULT_SETTINGS } from '@/settings/schema'
+import { BillingTestProvider } from '@/test/renderWithBilling'
 
 import type { CalloutInfo } from './callouts'
 import type { Onboarding } from './storage'
@@ -21,6 +23,8 @@ const FIRST: CalloutInfo = { body: 'One.', id: 'first', target: 'edit', title: '
 const SECOND: CalloutInfo = { body: 'Two.', id: 'second', target: 'add', title: 'Second' }
 
 const seen = (...dismissed: string[]): Onboarding => ({ dismissed, welcomed: true })
+
+const OFFERED: CalloutInfo = { ...FIRST, id: 'offered', offered: true }
 
 /** Long enough for the availability check to have answered. */
 const settle = () => new Promise((resolve) => setTimeout(resolve, 20))
@@ -129,5 +133,74 @@ describe('useNews', () => {
 
     await settle()
     expect(result.current).toBeNull()
+  })
+
+  describe('with one about the offer', () => {
+    /** Signed in without a plan; `isOpen` can be changed while the page is there. */
+    const draw = (isOpen: boolean, record = seen()) => {
+      const offer = { current: isOpen }
+      const view = renderHook((onboarding: Onboarding) => useNews(onboarding, DEFAULT_SETTINGS), {
+        initialProps: record,
+        wrapper: ({ children }) => (
+          <BillingTestProvider entitlement={NO_ENTITLEMENT} offer={offer.current} signedIn>
+            {children}
+          </BillingTestProvider>
+        ),
+      })
+      return {
+        ...view,
+        open: (next: boolean, onboarding = record) => {
+          offer.current = next
+          view.rerender(onboarding)
+        },
+      }
+    }
+
+    it.each([
+      ['before', [OFFERED, SECOND]],
+      ['after', [SECOND, OFFERED]],
+    ])('holds nothing back while the Offer is closed, %s another', async (_, entries) => {
+      news.current = entries
+
+      const { result } = draw(false)
+      await waitFor(() => expect(result.current?.id).toBe('second'))
+    })
+
+    it.each([
+      ['before', [OFFERED, SECOND], ['offered', 'second']],
+      ['after', [SECOND, OFFERED], ['second', 'offered']],
+    ])('shows both in order while it is open, %s another', async (_, entries, order) => {
+      news.current = entries
+
+      const first = draw(true)
+      await waitFor(() => expect(first.result.current?.id).toBe(order[0]))
+      first.open(true, seen(order[0]!))
+      await settle()
+      expect(first.result.current).toBeNull()
+      first.unmount()
+
+      const later = draw(true, seen(order[0]!))
+      await waitFor(() => expect(later.result.current?.id).toBe(order[1]))
+    })
+
+    it('leaves the one that is up when the Offer opens for one before it', async () => {
+      news.current = [OFFERED, SECOND]
+
+      const { open, result } = draw(false)
+      await waitFor(() => expect(result.current?.id).toBe('second'))
+      open(true)
+      await settle()
+      expect(result.current?.id).toBe('second')
+    })
+
+    it('takes it away when the Offer closes, with no other in its place on this page', async () => {
+      news.current = [OFFERED, SECOND]
+
+      const { open, result } = draw(true)
+      await waitFor(() => expect(result.current?.id).toBe('offered'))
+      open(false)
+      await settle()
+      expect(result.current).toBeNull()
+    })
   })
 })

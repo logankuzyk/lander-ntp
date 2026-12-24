@@ -44,6 +44,12 @@ export const words = {
   'error.network': 'Couldn’t connect. Check your connection and try again.',
   close: 'Close',
 
+  // The note at the Settings button, shown once to someone signed in without a plan; 16rem maximum.
+  'news.title': 'New: Lander Plus',
+  'news.body':
+    'A paid plan with your own photos as backgrounds, a Google Calendar widget, and room for more widgets and devices. Card details go to Stripe, never to Lander. Whether your account has a plan is stored with your account.',
+  'news.action': 'See Lander Plus',
+
   // Beside the title of the Add menu, when nothing can be added.
   'limit.full': 'Your layout is full at {count} widgets. Remove one to add another.',
   'limit.lapsed':

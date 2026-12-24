@@ -3,7 +3,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { fakeBrowser } from 'wxt/testing/fake-browser'
 
 import { layoutItem } from '@/layout/storage'
-import { MARKS, NEWS } from '@/onboarding/callouts'
+import { MARKS } from '@/onboarding/callouts'
 import { COPY } from '@/onboarding/copy'
 import { onboardingItem } from '@/onboarding/storage'
 import { PAGE_SEEDS, seedPage } from '@/test/seed'
@@ -236,7 +236,7 @@ describe('App, with the update note about the Layout', () => {
   it('is not shown to a new install, before or after the welcome is answered', async () => {
     await seedPage(PAGE_SEEDS.newInstall)
     // As the background script records it (install.ts): the news already seen.
-    const installIds = [...NEWS.map(({ id }) => id), ...MARKS]
+    const installIds = ['layout', 'accounts', ...MARKS]
     expect(await onboardingItem.getValue()).toEqual({ dismissed: installIds, welcomed: false })
     render(<App />)
 

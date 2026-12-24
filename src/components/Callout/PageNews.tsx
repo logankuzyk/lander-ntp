@@ -1,6 +1,7 @@
 import { useState } from 'preact/hooks'
 
 import { useEditMode } from '@/components/EditMode/useEditMode'
+import { openUpgrade } from '@/components/UpgradeDialog/UpgradeDialog'
 import type { Layout } from '@/layout/slots'
 import type { PageCallout, SettingsStop } from '@/onboarding/callouts'
 import { COPY } from '@/onboarding/copy'
@@ -25,8 +26,8 @@ type PageNewsProps = {
 
 /**
  * News about a thing on the page, drawn beside it. "Show me" starts its walk or, for a one-step
- * note, enters edit mode (`showMe`) or opens a settings section (`opens`) as it dismisses the
- * note. It is drawn inside the edit mode provider, which is why `App` itself cannot draw it.
+ * note, enters edit mode (`showMe`) or opens a settings section or the upgrade dialog (`opens`) as
+ * it dismisses the note. It is drawn inside the edit mode provider, which is why `App` itself cannot draw it.
  */
 export function PageNews({
   closeInfo,
@@ -94,10 +95,11 @@ export function PageNews({
         ? {
             label: news.actionLabel ?? COPY['news.show-me'],
             onClick: () => {
-              // Before the settings open: they give focus back to what had it when they close.
+              // Before either opens: it gives focus back to what had it when it closes.
               focusTarget()
               finish()
-              if (news.opens !== undefined) openSettings?.(news.opens, false)
+              if (news.opens === 'upgrade') openUpgrade('account')
+              else if (news.opens !== undefined) openSettings?.(news.opens, false)
             },
           }
         : { label: COPY['news.got-it'], onClick: () => finish() }

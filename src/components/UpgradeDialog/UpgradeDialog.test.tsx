@@ -26,6 +26,7 @@ function fixture(overrides: Partial<Billing> = {}): Billing {
     openPortal: vi.fn(async (): Promise<BillingResult> => ({ ok: true })),
     preview: false,
     refresh: vi.fn(async (): Promise<BillingResult> => ({ ok: true })),
+    signedIn: true,
     startCheckout: vi.fn(async (): Promise<BillingResult> => ({ ok: true })),
     ...overrides,
   }

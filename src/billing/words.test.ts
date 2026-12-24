@@ -17,5 +17,11 @@ it('leaves suggestions for the owner and never types a price, day or limit in a 
   expect(billingWords('refund')).toContain('within 30 days')
   expect(billingWords('benefit.devices')).toContain('10 devices in place of 3')
   expect(billingWords('benefit.photos')).toContain('100')
+  for (const said of [
+    /paid plan/,
+    /Card details go to Stripe, never to Lander/,
+    /stored with your/,
+  ])
+    expect(billingWords('news.body')).toMatch(said)
   expect(readFileSync('scripts/checkWords.mjs', 'utf8')).toContain("'src/billing/words.ts'")
 })

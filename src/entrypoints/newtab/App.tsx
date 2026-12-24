@@ -211,7 +211,8 @@ export function App() {
     onboarding?.welcomed === true &&
     !onboarding.dismissed.includes('sign-in-invite') &&
     !hadNews.current &&
-    !NEWS.some((note) => !onboarding.dismissed.includes(note.id)) &&
+    // News of the offer is for someone signed in, and the invite is not.
+    !NEWS.some((note) => !note.offered && !onboarding.dismissed.includes(note.id)) &&
     settingsLoaded &&
     layoutLoaded &&
     !settingsReadOnly &&

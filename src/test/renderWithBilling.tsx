@@ -36,6 +36,7 @@ export function BillingTestProvider({
     openPortal: async () => ({ error: signedIn ? 'unavailable' : 'signed-out', ok: false }),
     preview: signedIn && preview,
     refresh: async () => (signedIn ? { ok: true } : { error: 'signed-out', ok: false }),
+    signedIn,
     startCheckout: async () => ({ error: signedIn ? 'unavailable' : 'signed-out', ok: false }),
     ...overrides,
   }
