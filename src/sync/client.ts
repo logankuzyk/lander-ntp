@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'preact/hooks'
 
 import { account, type AccountClient, type Session } from '@/account/account'
+import { createBillingStorage } from '@/billing/storage'
 import { exclusively, type ItemStorage } from '@/storage/guard'
 
 import { contentHash, type Edit } from './edits'
@@ -137,6 +138,7 @@ export class SyncClient {
     return this.#status
   }
   #account: AccountClient
+  #billing
   #choice: FirstSignInChoiceValue | undefined
   #controller = new AbortController()
   #items: SyncedItems
@@ -169,6 +171,7 @@ export class SyncClient {
     sendAfterMs = SEND_AFTER_MS,
   }: SyncClientOptions) {
     this.#account = client
+    this.#billing = createBillingStorage(storage)
     this.#items = items
     this.#lock = lock
     this.#now = now
@@ -405,7 +408,8 @@ export class SyncClient {
     // An older value has come back over a newer one, which an unchanged answer would leave.
     const stale = Object.entries(local).some(([name, value]) => isBehind(value, known[name]))
     // A first sign-in is settled by both sides as they are.
-    const isFull = tag === undefined || stale || !pass.settled
+    const isFull =
+      tag === undefined || stale || !pass.settled || !(await this.#billing.read(pass.session.email))
     await this.#save(pass, { checkedAt: this.#now(), hasAnswered: false })
     const response = await this.#request(
       pass,
@@ -417,6 +421,8 @@ export class SyncClient {
     if (!isRecord(snapshot) || !isRecord(snapshot.items) || typeof snapshot.rev !== 'number') {
       throw new Error('The account could not be read')
     }
+    await this.#check(pass)
+    await this.#billing.receive(this.#account, pass.session, snapshot)
     const { icons } = snapshot
     await this.#save(pass, {
       hasAnswered: true,

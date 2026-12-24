@@ -1,6 +1,7 @@
 import * as v from 'valibot'
 
-import { NO_ENTITLEMENT } from '@/billing/shared/entitlement'
+import { capabilities } from '@/billing/shared/capabilities'
+import { type Entitlement, NO_ENTITLEMENT } from '@/billing/shared/entitlement'
 import { contentHash } from '@/sync/edits'
 import {
   content,
@@ -51,6 +52,10 @@ const json = (body: unknown, status = 200) =>
  * request waits for a promise it returns.
  */
 export function fakeAccountServer({ email = 'person@example.com' } = {}) {
+  let entitlement: Entitlement = NO_ENTITLEMENT
+  let preview = false
+  let billingRevision = 0
+  const tries = { checkout: [] as number[], portal: [] as number[] }
   const items: Partial<Record<string, StoredItem>> = {}
   const icons: Record<string, StoredItem> = {}
   /** When the Layout was first found not to name an icon that it still does not. */
@@ -68,6 +73,7 @@ export function fakeAccountServer({ email = 'person@example.com' } = {}) {
     answer: undefined as
       | ((request: ServerRequest) => Promise<Response | undefined> | Response | undefined)
       | undefined,
+    billingAvailable: true,
     fetch: async (input: RequestInfo | URL, init: RequestInit = {}): Promise<Response> => {
       const request: ServerRequest = {
         body: typeof init.body === 'string' ? JSON.parse(init.body) : undefined,
@@ -94,6 +100,7 @@ export function fakeAccountServer({ email = 'person@example.com' } = {}) {
     /** The requests to one path: every conditional read, or every send of an item. */
     of: (method: string, path: string) =>
       requests.filter((request) => request.method === method && request.path.startsWith(path)),
+    pending: false,
     /** Stores an item as another device would. */
     put: (name: string, value: unknown) => {
       items[name] = { v: (value as { v?: number }).v ?? 1, value }
@@ -109,9 +116,20 @@ export function fakeAccountServer({ email = 'person@example.com' } = {}) {
     },
     requests,
     rev: 0,
+    sellingEnabled: false,
+    setBilling: (value: { entitlement: Entitlement; preview: boolean }) => {
+      if (
+        JSON.stringify([entitlement, preview]) !==
+        JSON.stringify([value.entitlement, value.preview])
+      )
+        billingRevision += 1
+      entitlement = value.entitlement
+      preview = value.preview
+    },
   }
 
-  const tag = () => `${server.history}.${server.rev}`
+  const tag = () =>
+    `${server.history}.${server.rev}${billingRevision ? `.billing${billingRevision}` : ''}`
 
   const isNamed = (name: string) => isIconNamed(items.layout?.value, iconIdOf(name)!)
   const noteNamed = () => {
@@ -135,18 +153,40 @@ export function fakeAccountServer({ email = 'person@example.com' } = {}) {
     if (path === '/api/auth/email-otp/send-verification-otp') return json({ success: true })
     if (path === '/api/auth/sign-in/email-otp') return json({ token: 'token', user: { email } })
     if (path === '/api/auth/sign-out') return json({ success: true })
-    if (path === '/v1/me')
-      return json({ email, entitlement: NO_ENTITLEMENT, pending: false, preview: false })
+    if (path === '/v1/me') return json({ email, entitlement, pending: server.pending, preview })
     if (path === '/v1/devices') return json({ devices: [], pending: false })
     if (path === '/v1/account') return new Response(null, { status: 204 })
+    if (method === 'POST' && (path === '/v1/billing/checkout' || path === '/v1/billing/portal')) {
+      if (server.pending) return json({ error: 'device_limit' }, 403)
+      const checkout = path.endsWith('/checkout')
+      if (checkout) {
+        if (!server.sellingEnabled && !preview) return json({ error: 'selling_off' }, 403)
+        const plan = (body as { plan?: unknown } | null)?.plan
+        if (plan !== 'monthly' && plan !== 'yearly') return json({ error: 'bad_plan' }, 422)
+        if (capabilities(entitlement, new Date(server.now())).paid)
+          return json({ error: 'already_subscribed' }, 409)
+      }
+      if (!checkout && entitlement.plan !== 'monthly' && entitlement.plan !== 'yearly')
+        return json({ error: 'no_billing_profile' }, 404)
+      const kind = checkout ? 'checkout' : 'portal'
+      tries[kind] = tries[kind].filter((at) => server.now() - at < 60 * 60_000)
+      if (tries[kind].length >= (checkout ? 10 : 30)) return json({ error: 'rate_limited' }, 429)
+      tries[kind].push(server.now())
+      if (!server.billingAvailable) return json({ error: 'billing_unavailable' }, 503)
+      return json({
+        url: checkout
+          ? 'https://checkout.stripe.com/session'
+          : 'https://billing.stripe.com/session',
+      })
+    }
     if (path === '/v1/sync') {
       return headers.get('if-none-match') === `"${tag()}"`
         ? new Response(null, { status: 304 })
         : json({
-            entitlement: NO_ENTITLEMENT,
+            entitlement,
             icons: Object.keys(icons),
             items,
-            preview: false,
+            preview,
             rev: server.rev,
             tag: tag(),
           })

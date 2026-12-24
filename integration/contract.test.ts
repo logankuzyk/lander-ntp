@@ -170,3 +170,51 @@ describe('the server the unit tests have', () => {
     expect(icons).toContain('icon:cccccccc')
   })
 })
+
+describe('the billing contract', () => {
+  it('answers checkout and portal as the real server does', async () => {
+    const server = await makeServer({ billing: true })
+    const device = makeDevice(server)
+    await device.signIn()
+    device.stop()
+    const session = await device.account.session()
+    const fake = fakeAccountServer()
+    fake.now = now
+    // Addresses are fixtures only; no request is sent to Stripe.
+    server.stripe.createCheckoutSession = async () => ({
+      url: 'https://checkout.stripe.com/session',
+    })
+    server.stripe.createPortalSession = async () => ({ url: 'https://billing.stripe.com/session' })
+    const compare = async (path: string, body: object = {}) => {
+      const init = { body: JSON.stringify(body), method: 'POST' }
+      const real = await device.account.send(session?.token, path, init)
+      const faked = await fake.fetch(`https://fake.test${path}`, init)
+      expect([faked.status, await faked.json()]).toEqual([real.status, await real.json()])
+      return real.status
+    }
+    expect(await compare('/v1/billing/checkout', { plan: 'monthly' })).toBe(403)
+    server.entitlements.markPreview(server.accountId())
+    fake.setBilling({ entitlement: server.entitlements.view(server.accountId()), preview: true })
+    expect(await compare('/v1/billing/checkout', { plan: 'other' })).toBe(422)
+    expect(await compare('/v1/billing/checkout', { plan: 'monthly' })).toBe(200)
+    expect(await compare('/v1/billing/portal')).toBe(404)
+    server.entitlements.grantComplimentary(server.accountId())
+    fake.setBilling({ entitlement: server.entitlements.view(server.accountId()), preview: true })
+    expect(await compare('/v1/billing/checkout', { plan: 'yearly' })).toBe(409)
+    expect(await compare('/v1/billing/portal')).toBe(404)
+    server.entitlements.record({
+      accountId: server.accountId(),
+      cancelsAt: null,
+      customerId: 'customer_fixture',
+      endedAt: null,
+      periodEnd: null,
+      plan: 'monthly',
+      refundedAt: null,
+      status: 'active',
+      subscriptionId: 'subscription_fixture',
+    })
+    fake.setBilling({ entitlement: server.entitlements.view(server.accountId()), preview: true })
+    expect(await compare('/v1/billing/portal')).toBe(200)
+    for (let i = 0; i < 30; i++) await compare('/v1/billing/portal')
+  })
+})

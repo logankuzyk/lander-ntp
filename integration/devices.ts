@@ -6,8 +6,10 @@ import { DatabaseSync } from 'node:sqlite'
 import { afterEach, beforeEach, expect, vi } from 'vitest'
 
 import { createApp } from '../server/src/app.js'
-import type { ServerConfig } from '../server/src/config.js'
+import { fakePrices, type ServerConfig } from '../server/src/config.js'
+import { Entitlements } from '../server/src/entitlements.js'
 import type { ObjectStore } from '../server/src/objectStore.js'
+import { FakeStripeGateway } from '../server/src/stripeGateway.js'
 import { AccountClient } from '../src/account/account.js'
 import { createFavouritesItem, type Favourites } from '../src/backdrop/favourites.js'
 import { type Background, createBackgroundItem } from '../src/backdrop/storage.js'
@@ -50,12 +52,23 @@ export const pass = (minutes: number) => {
   ahead += minutes * 60_000
 }
 
-export async function makeServer(options: { reviewer?: boolean } = {}) {
+export async function makeServer(options: { billing?: boolean; reviewer?: boolean } = {}) {
   const db = new DatabaseSync(':memory:')
   databases.push(db)
   const mail: string[] = []
   const config: ServerConfig = {
     authSecret: 'a'.repeat(32),
+    ...(options.billing
+      ? {
+          billing: {
+            checkoutTaxMode: 'managed_payments' as const,
+            fakeStripe: true,
+            prices: fakePrices,
+            sellingEnabled: false,
+            stripeMode: 'test' as const,
+          },
+        }
+      : {}),
     databasePath: ':memory:',
     nodeEnv: 'test',
     port: 3000,
@@ -71,7 +84,9 @@ export async function makeServer(options: { reviewer?: boolean } = {}) {
     list: async () => [],
     put: async () => undefined,
   }
+  const stripe = new FakeStripeGateway()
   const app = await createApp({
+    ...(options.billing ? { stripe } : {}),
     clock: { now: () => new Date(now()) },
     config,
     db,
@@ -87,7 +102,17 @@ export async function makeServer(options: { reviewer?: boolean } = {}) {
   listeners.push(listener)
   if (!listener.listening) await once(listener, 'listening')
   const url = `http://127.0.0.1:${(listener.address() as AddressInfo).port}`
-  return { inFlight: 0, isUp: true, mail, requests: [] as Request[], url }
+  return {
+    accountId: (email = EMAIL) =>
+      (db.prepare('SELECT id FROM user WHERE email = ?').get(email) as { id: string }).id,
+    entitlements: new Entitlements(db, { now: () => new Date(now()) }),
+    inFlight: 0,
+    isUp: true,
+    mail,
+    requests: [] as Request[],
+    stripe,
+    url,
+  }
 }
 
 export type Server = Awaited<ReturnType<typeof makeServer>>
