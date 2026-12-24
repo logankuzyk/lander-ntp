@@ -25,6 +25,8 @@ export type Connection = {
    * a colleague's address. Null when it cannot be read, as its key is not in the settings.
    */
   calendarKey: string | null
+  /** When the person last agreed to it at Google. */
+  connected: string
   created: string
   id: string
   /** Whether Google still takes its token. If not, the person has to connect it again. */
@@ -48,6 +50,7 @@ type Dependencies = {
 
 type Row = {
   calendar_key: string
+  connected_at: string | null
   created_at: string
   google_account: string
   id: string
@@ -115,6 +118,12 @@ export class GoogleConnections {
           `)
         },
       },
+      {
+        id: 10,
+        up: (database) => {
+          database.exec('ALTER TABLE google_connection ADD COLUMN connected_at TEXT')
+        },
+      },
     ])
   }
 
@@ -170,6 +179,7 @@ export class GoogleConnections {
     return rows.map((row) => ({
       account: row.google_account,
       calendarKey: this.dependencies.google?.seal.open(row.calendar_key, keyLabel(row.id)) ?? null,
+      connected: row.connected_at ?? row.created_at,
       created: row.created_at,
       id: row.id,
       needsReconnect: row.needs_reconnect === 1,
@@ -302,7 +312,8 @@ export class GoogleConnections {
       `INSERT INTO google_connection (id, user_id, google_account, token, calendar_key, created_at)
        VALUES (?, ?, ?, ?, ?, ?)
        ON CONFLICT (user_id, google_account)
-       DO UPDATE SET token = excluded.token, calendar_key = excluded.calendar_key, needs_reconnect = 0`,
+       DO UPDATE SET token = excluded.token, calendar_key = excluded.calendar_key,
+         connected_at = excluded.created_at, needs_reconnect = 0`,
     ).run(
       id,
       accountId,

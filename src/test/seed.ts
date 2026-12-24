@@ -447,7 +447,7 @@ export const PAGE_SEEDS = {
       v: 3,
       widgets: [
         clockIn('middle-centre', 'clocknew1'),
-        { id: 'future01', options: { colour: 'teal' }, slot: 'top-left', type: 'calendar' },
+        { id: 'future01', options: { colour: 'teal' }, slot: 'top-left', type: 'timetable' },
       ],
     },
   },

@@ -210,4 +210,5 @@ export const MARKS = [
   'analog-clock',
   'bookmarks',
   'quick-dial',
+  'calendar',
 ] as const

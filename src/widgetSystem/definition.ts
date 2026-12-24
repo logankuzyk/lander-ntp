@@ -1,5 +1,6 @@
 import type { ComponentType } from 'preact'
 
+import type { ChosenCalendar } from '@/google/chosen'
 import type { Slot } from '@/layout/slots'
 import type { Place } from '@/settings/schema'
 
@@ -95,6 +96,25 @@ export type MultiPickOption = PickOptionBase & {
   multiple: true
 }
 
+/** What the control of a calendars option is given. */
+export type CalendarsControlProps = {
+  disabled: boolean
+  onChange: (value: ChosenCalendar[]) => void
+  value: readonly ChosenCalendar[] | null
+  /** The id of the Widget, for an account that is connected from its options. */
+  widgetId?: string
+}
+
+/**
+ * Which Google calendars to read, null until the person has chosen. Its control is the Calendar's own,
+ * as Google accounts are connected and disconnected there too.
+ */
+export type CalendarsOption = OptionBase & {
+  Control: ComponentType<CalendarsControlProps>
+  control: 'calendars'
+  default: null
+}
+
 /** What a place option holds. */
 export type PlaceValue = {
   followDevice: boolean
@@ -141,6 +161,7 @@ export type PageValueOption = OptionBase & {
 
 /** One option, described as data. The controls are a fixed set; new kinds join it. */
 export type OptionDescription =
+  | CalendarsOption
   | ChoiceOption
   | ColourOption
   | IconOption
@@ -161,6 +182,8 @@ export type WidgetSize = 'L' | 'M' | 'S'
  */
 export type WidgetViewProps<O, R = undefined, C = undefined> = {
   context: C
+  /** The id it is stored under. */
+  id?: string
   options: O
   page: PageValues
   reading: R
@@ -243,6 +266,8 @@ export type WidgetDefinition<O, R = undefined, C = undefined> = {
    */
   onDiscard?: (options: Record<string, unknown>) => void
   options: readonly OptionDescription[]
+  /** Whether it needs Lander Plus: the Add menu has it for a paying account, or while that is on offer. */
+  plus?: true
   /**
    * Where its data comes from. Run once every need is met; the View is drawn only with a
    * reading, and without one the box says why (see `messages`). Defined once, not rebuilt on

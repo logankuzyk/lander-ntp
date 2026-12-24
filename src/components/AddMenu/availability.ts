@@ -33,6 +33,10 @@ export function menuNote(editable: Editable, { hasLapsed = false } = {}): string
   return `That's all ${limit.max} widgets. Remove one to add another.`
 }
 
+/** The Widgets the menu has. One that needs Lander Plus is nowhere for someone who is not offered it. */
+export const listed = ({ hasPlus, isOffered }: { hasPlus: boolean; isOffered: boolean }) =>
+  WIDGETS.filter(({ plus }) => !plus || hasPlus || isOffered)
+
 /** Whether paying would let more be added, for an account that is offered it. */
 export const isAtFreeLimit = ({ layout, limit = FREE_LIMIT, readOnly }: Editable): boolean =>
   !readOnly && !canAdd(layout, limit)

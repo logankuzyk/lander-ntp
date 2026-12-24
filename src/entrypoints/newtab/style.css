@@ -354,6 +354,89 @@ body {
   margin: 0;
 }
 
+/* Calendar: an event to a line, as big as the Weather's lines. */
+.calendar {
+  display: grid;
+  justify-items: var(--widget-align);
+  gap: 0.75em;
+  font-size: calc(0.875rem * var(--widget-size));
+}
+
+.calendar__day,
+.calendar__events {
+  display: grid;
+  justify-items: var(--widget-align);
+  gap: 0.375em;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.calendar__heading {
+  margin: 0;
+  font-size: 0.857em;
+  font-weight: 600;
+  opacity: 0.85;
+}
+
+.calendar__event {
+  display: flex;
+  align-items: baseline;
+  gap: 0.6em;
+  line-height: 1.5;
+  white-space: nowrap;
+}
+
+.calendar__time {
+  flex: none;
+  font-variant-numeric: tabular-nums;
+  opacity: 0.85;
+}
+
+.calendar__title {
+  max-width: 16em;
+  overflow: hidden;
+  color: inherit;
+  text-decoration: none;
+  text-overflow: ellipsis;
+}
+
+a.calendar__title:hover,
+a.calendar__title:focus-visible {
+  text-decoration: underline;
+  text-underline-offset: 0.2em;
+}
+
+.calendar__join {
+  flex: none;
+  padding: 0 0.7em;
+  border: 1px solid currentcolor;
+  border-radius: 999px;
+  color: inherit;
+  font-weight: 600;
+  text-decoration: none;
+}
+
+.calendar__join:hover {
+  background: color-mix(in srgb, var(--page-fg) 18%, transparent);
+}
+
+.calendar__empty,
+.calendar__reconnect > p {
+  margin: 0;
+}
+
+/* A long address is cut in no Slot: it wraps. */
+.calendar__reconnect {
+  max-width: 22em;
+  overflow-wrap: anywhere;
+}
+
+.calendar__reconnect .settings__link {
+  text-align: inherit;
+  text-shadow: inherit;
+}
+
 /*
  * A Widget of a type this version does not know, which it keeps and cannot draw, has the shared
  * panel below (.widget-state). Its words are cut to four lines, as a stored type can be any length.
@@ -1856,6 +1939,66 @@ button.widget-list__row:hover {
   margin-top: var(--popover-gap);
 }
 
+/* The calendars of each Google account, in a Calendar's options. */
+.calendars,
+.calendars__account {
+  display: grid;
+  justify-items: start;
+  gap: var(--popover-gap);
+  min-width: 0;
+}
+
+.calendars > *,
+.calendars__account > * {
+  max-width: 100%;
+  margin: 0;
+}
+
+.calendars > h3:focus {
+  outline: none;
+}
+
+.calendars__account {
+  justify-self: stretch;
+  margin-bottom: var(--popover-gap);
+}
+
+.calendars__header {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  justify-self: stretch;
+  gap: 0.25rem 0.75rem;
+  font-weight: 600;
+  overflow-wrap: anywhere;
+}
+
+.calendars__header .settings__link {
+  font-weight: 400;
+}
+
+.calendars__calendar {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  min-width: 0;
+  cursor: pointer;
+}
+
+.calendars__calendar > input {
+  flex: none;
+  width: 1rem;
+  height: 1rem;
+  margin: 0;
+  accent-color: var(--accent, #6a7f67);
+}
+
+.calendars__calendar > span {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
 .options-form .options-form__credit {
   margin-top: var(--popover-block);
 }
@@ -2523,6 +2666,14 @@ button.chip:hover {
 
 .add-menu__upgrade {
   align-self: flex-start;
+}
+
+.add-menu__plus {
+  align-self: flex-start;
+  max-width: 13rem;
+  padding: 0.25rem 0.5rem 0.375rem;
+  font-size: 0.75rem;
+  text-align: left;
 }
 
 .add-menu__items {

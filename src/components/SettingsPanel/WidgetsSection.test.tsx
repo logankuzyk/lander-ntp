@@ -189,9 +189,9 @@ describe('the Widgets section', () => {
   })
 
   it('lists a Widget of a newer version, which can be moved and removed and has no options', () => {
-    const { onRemove } = draw(layoutOf({ id: 'a', slot: 'top-left', type: 'calendar' }))
+    const { onRemove } = draw(layoutOf({ id: 'a', slot: 'top-left', type: 'timetable' }))
     expect(rows()).toEqual([
-      ['Top left', ['Unknown widget, calendar, Needs a newer version of Lander']],
+      ['Top left', ['Unknown widget, timetable, Needs a newer version of Lander']],
     ])
     fireEvent.click(row(/^Unknown widget/))
     expect(screen.queryByRole('combobox', { name: 'Size' })).toBeNull()

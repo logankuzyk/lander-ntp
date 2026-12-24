@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'preact/hooks'
 
+import { useOpenSignIn } from '@/account/openSignIn'
 import { useSignedIn } from '@/account/useSignedIn'
 import { readableInk } from '@/backdrop/readableInk'
 import { displayKind } from '@/backdrop/storage'
@@ -40,6 +41,7 @@ import { settingsItem } from '@/settings/storage'
 import { useStorageItem } from '@/settings/useStorageItem'
 import { startSync, syncClient, useSyncStatus } from '@/sync/client'
 import { FirstSignInChoice } from '@/sync/FirstSignInChoice'
+import { useCalendars } from '@/widgets/Calendar/useCalendars'
 import { usePruneReadings } from '@/widgets/Weather/usePruneReadings'
 import type { PageValueName, PageValues } from '@/widgetSystem/definition'
 import { pageValues } from '@/widgetSystem/fromSettings'
@@ -110,6 +112,11 @@ export function App() {
     loaded: settingsLoaded && layoutLoaded,
     readOnly: layoutReadOnly || settingsReadOnly,
   })
+  useCalendars(layout, {
+    commit,
+    loaded: settingsLoaded && layoutLoaded,
+    readOnly: layoutReadOnly || settingsReadOnly,
+  })
   usePruneIcons(settingsLoaded && layoutLoaded)
   const [onboarding, setOnboarding, , onboardingReadOnly] = useStorageItem(
     onboardingItem,
@@ -160,6 +167,12 @@ export function App() {
     setEntry(how)
     setPopover('settings')
   }
+  // The settings may be open already, on the Widget that asks.
+  const [signInAsks, setSignInAsks] = useState(0)
+  useOpenSignIn(() => {
+    openSettings({ section: 'account', tour: false })
+    setSignInAsks((count) => count + 1)
+  })
 
   // Opening the settings ends the tour of the page (its last stops come to the panel by
   // `onFinish` below, which has ended it already).
@@ -403,6 +416,7 @@ export function App() {
               backgroundReadOnly={background.readOnly}
               currentId={photoBackground ? (photo?.id ?? null) : null}
               initialSection={entry.section}
+              key={signInAsks}
               onBackgroundChange={background.set}
               onChange={setSettings}
               onClose={close}

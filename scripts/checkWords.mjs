@@ -3,7 +3,7 @@
 import { readFileSync } from 'node:fs'
 import process from 'node:process'
 
-const wordsFiles = ['server/src/pages/words.ts', 'src/billing/words.ts']
+const wordsFiles = ['server/src/pages/words.ts', 'src/billing/words.ts', 'src/google/words.ts']
 
 /** Whether the file says that it is reviewed, on a line of its own, and nowhere says otherwise. */
 function isReviewed(path) {

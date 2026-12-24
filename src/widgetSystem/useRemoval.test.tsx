@@ -30,7 +30,7 @@ const WITH_UNKNOWN = checkLayout({
     clock,
     future('futr0001', 'future-widget', 'top-left'),
     future('futr0002', 'future-widget', 'top-left'),
-    future('futr0003', 'calendar', 'top-centre'),
+    future('futr0003', 'timetable', 'top-centre'),
   ],
 })
 
@@ -147,7 +147,7 @@ describe('useRemovalController', () => {
     render(<Probe commit={commit} layout={WITH_UNKNOWN} loaded readOnly={false} />)
 
     act(() => screen.getByRole('button', { name: 'remove futr0003' }).click())
-    expect(screen.getByTestId('notice').textContent).toBe('Unknown widget, calendar removed.')
+    expect(screen.getByTestId('notice').textContent).toBe('Unknown widget, timetable removed.')
 
     // Two of a type are told apart as they are on the page, by their order in the Layout.
     act(() => screen.getByRole('button', { name: 'remove futr0002' }).click())

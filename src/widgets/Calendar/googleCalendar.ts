@@ -105,9 +105,10 @@ const CALENDAR_FIELDS = 'kind,nextPageToken,items(id,primary,summary,summaryOver
 
 /**
  * Reads Google Calendar, straight from the page. Nothing here rejects: an answer says what could
- * not be read. A token goes from `getToken` into a request's header and nowhere else.
+ * not be read. A token goes from `getToken` into a request's header and nowhere else. Once `mayAsk`
+ * says no, nothing more is asked, and what was still to be read has failed.
  */
-export function createGoogleCalendar(getToken: GetToken) {
+export function createGoogleCalendar(getToken: GetToken, mayAsk = () => true) {
   return {
     /** The Google calendars a Connection can see, the person's own first. */
     async listCalendars({ id }: Connection): Promise<CalendarsAnswer> {
@@ -115,7 +116,7 @@ export function createGoogleCalendar(getToken: GetToken) {
         '/users/me/calendarList',
         { fields: CALENDAR_FIELDS, maxResults: '250' },
         CalendarsPageSchema,
-        createAccess(id, getToken),
+        createAccess(id, getToken, mayAsk),
       )
       const calendars = pages
         .flatMap(({ items }) => items)
@@ -137,7 +138,7 @@ export function createGoogleCalendar(getToken: GetToken) {
       const chosen = connections
         .slice(0, MAX_CONNECTIONS)
         .flatMap(({ calendarIds, id: connectionId }) => {
-          const access = createAccess(connectionId, getToken)
+          const access = createAccess(connectionId, getToken, mayAsk)
           return calendarIds.map((calendarId) => ({ access, calendarId, connectionId }))
         })
         .slice(0, MAX_CALENDARS)
@@ -194,15 +195,17 @@ export function createGoogleCalendar(getToken: GetToken) {
 
 /** A Connection's token for one answer, shared by its requests so that it is replaced once at most. */
 type Access = {
+  mayAsk: () => boolean
   /** A new token in place of one refused, or null if the one refused was already new. */
   replace: (refused: string) => Promise<string | null>
   token: () => Promise<string | null>
 }
 
-function createAccess(connectionId: string, getToken: GetToken): Access {
+function createAccess(connectionId: string, getToken: GetToken, mayAsk: () => boolean): Access {
   let kept: Promise<string | null> | undefined
   let fresh: Promise<string | null> | undefined
   return {
+    mayAsk,
     replace: async (refused) => {
       if (fresh && (await fresh) === refused) return null
       fresh ??= getToken(connectionId, { fresh: true })
@@ -244,10 +247,12 @@ async function getPage<T extends object>(
   try {
     const token = await access.token()
     if (token === null) return 'reconnect'
+    if (!access.mayAsk()) return 'failed'
     const answer = await request(path, params, schema, token)
     if (answer !== 'reconnect') return answer
     const fresh = await access.replace(token)
-    return fresh === null ? 'reconnect' : await request(path, params, schema, fresh)
+    if (fresh === null) return 'reconnect'
+    return access.mayAsk() ? await request(path, params, schema, fresh) : 'failed'
   } catch {
     // Dropped and not passed on: an error about a request can have its headers in it.
     return 'failed'

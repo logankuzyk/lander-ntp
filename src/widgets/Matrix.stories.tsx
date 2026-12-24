@@ -11,6 +11,7 @@ import { Box } from '@/widgetSystem/WidgetBox'
 import { withPage } from '../../.storybook/withPage'
 import { AnalogClock as AnalogClockView } from './AnalogClock/AnalogClock'
 import { BookmarksStory } from './Bookmarks/BookmarksStory'
+import { CalendarStory } from './Calendar/CalendarStory'
 import { Clock as ClockView } from './Clock/Clock'
 import { type DateLook, Date as DateView } from './Date/Date'
 import { QuickDial as QuickDialView } from './QuickDial/QuickDial'
@@ -97,6 +98,9 @@ export const DateWeek: Story = { args: { draw: date('week') } }
 export const DateMonth: Story = { args: { draw: date('month') } }
 export const Bookmarks: Story = {
   args: { draw: (size, slot) => <BookmarksStory mode="ready" size={size} slot={slot} /> },
+}
+export const Calendar: Story = {
+  args: { draw: (size, slot) => <CalendarStory events="joinable" size={size} slot={slot} /> },
 }
 export const Weather: Story = {
   args: {

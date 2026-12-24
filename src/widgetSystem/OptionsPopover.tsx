@@ -36,6 +36,8 @@ type OptionsPopoverProps = {
   /** Shows the reason the Widget's options cannot be changed. */
   readOnly?: boolean
   size?: WidgetSize
+  /** The id the Widget is stored under. */
+  widgetId?: string
 }
 
 /**
@@ -64,6 +66,7 @@ export function OptionsPopover({
   pageValuesDisabled = disabled,
   readOnly = false,
   size,
+  widgetId,
 }: OptionsPopoverProps) {
   const title = `${name} options`
   // Focus goes back to the Widget's setup button if it is still there (it opened this, or there
@@ -159,6 +162,7 @@ export function OptionsPopover({
           page={page}
           pageValuesDisabled={pageValuesDisabled}
           size={size}
+          widgetId={widgetId}
         />
       </div>
     </div>

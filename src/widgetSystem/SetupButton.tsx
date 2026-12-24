@@ -1,7 +1,7 @@
 import { useId, useLayoutEffect, useRef, useState } from 'preact/hooks'
 
 import { focusBox } from './focusBox'
-import { type Need, type NeedAction, useAsk } from './needs'
+import { type Need, type NeedAction, refusalOf, useAsk } from './needs'
 import { useOptionsPopover } from './useOptionsPopover'
 
 /** A need that says what to tell people and what pressing the button does. */
@@ -37,10 +37,10 @@ type SetupButtonProps<O> = {
 export function SetupButton<O>({ id, name, need, onAsked }: SetupButtonProps<O>) {
   const options = useOptionsPopover()
   const { action, label } = need
-  const [refused, setRefused] = useState(false)
+  const [refusal, setRefusal] = useState<string | null>(null)
   const refusalId = useId()
   const ask = useAsk((wasRefused) => {
-    setRefused(wasRefused && Boolean(need.refusalText))
+    setRefusal((wasRefused && refusalOf(need)) || null)
     onAsked()
   })
   const button = useRef<HTMLButtonElement>(null)
@@ -63,9 +63,9 @@ export function SetupButton<O>({ id, name, need, onAsked }: SetupButtonProps<O>)
     <>
       <span class="widget-setup__name">{name}</span>
       <span class="widget-setup__label">{label}</span>
-      {refused && need.refusalText && (
+      {refusal && (
         <span class="widget-setup__refusal" id={refusalId}>
-          {need.refusalText}
+          {refusal}
         </span>
       )}
     </>
@@ -100,15 +100,15 @@ export function SetupButton<O>({ id, name, need, onAsked }: SetupButtonProps<O>)
 
   return (
     <button
-      aria-describedby={refused && need.refusalText ? refusalId : undefined}
+      aria-describedby={refusal ? refusalId : undefined}
       aria-label={accessibleName}
       class="widget-setup"
       // What a callout points at (see onboarding/target).
       data-callout-target="setup"
       // First, before anything is awaited or drawn: the browser's prompt needs the click.
       onClick={() => {
-        setRefused(false)
-        ask(action.run)
+        setRefusal(null)
+        ask(() => action.run(id))
       }}
       ref={button}
       type="button"

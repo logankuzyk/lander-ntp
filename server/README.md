@@ -366,12 +366,12 @@ Set all three together, or none: without them no Google account can be connected
 has to be enabled in the same project, and the consent screen has to have both scopes of
 [src/googleGateway.ts](src/googleGateway.ts), which only read.
 
-| Request                      | Answer                                                                                                                        |
-| ---------------------------- | ----------------------------------------------------------------------------------------------------------------------------- |
-| `GET /v1/google`             | `{limit, connections: [{id, account, calendarKey, created, needsReconnect}]}`. `account` is the address of the Google account |
-| `POST /v1/google/connect`    | `{url}`, a page of this server to open in a tab                                                                               |
-| `POST /v1/google/<id>/token` | `{accessToken, expiresAt}`, with at least five minutes left. `{fresh: true}` asks for another, after Google refused the last  |
-| `DELETE /v1/google/<id>`     | 204                                                                                                                           |
+| Request                      | Answer                                                                                                                                                                                      |
+| ---------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `GET /v1/google`             | `{limit, connections: [{id, account, calendarKey, connected, created, needsReconnect}]}`. `account` is the address of the Google account, and `connected` when the person last agreed to it |
+| `POST /v1/google/connect`    | `{url}`, a page of this server to open in a tab                                                                                                                                             |
+| `POST /v1/google/<id>/token` | `{accessToken, expiresAt}`, with at least five minutes left. `{fresh: true}` asks for another, after Google refused the last                                                                |
+| `DELETE /v1/google/<id>`     | 204                                                                                                                                                                                         |
 
 | Refused with             | When                                                                                        |
 | ------------------------ | ------------------------------------------------------------------------------------------- |

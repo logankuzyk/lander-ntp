@@ -69,7 +69,11 @@ describe('the Widget stories', () => {
   })
 
   describe.each(
-    WIDGETS.map((definition) => [definition.name, definition.name, definition] as const),
+    // The Calendar's are under its own name, as its full one is only for where it could be confused.
+    WIDGETS.map(
+      (definition) =>
+        [definition.name, definition.name.replace('Google ', ''), definition] as const,
+    ),
   )('the %s', (name, group, definition) => {
     it('is ready at its smallest, its starting and its largest size', () => {
       expect(storiesTitled(`${group}/Ready`)).toEqual(expect.arrayContaining(SIZES))

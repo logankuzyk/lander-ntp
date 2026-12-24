@@ -232,3 +232,17 @@ export const Lapsed: Story = {
   ],
   play: openMenu,
 }
+
+/** Lander Plus on offer: Google Calendar is there, greyed, with the way to it under the items. */
+export const CalendarUnavailable: Story = {
+  beforeEach: Open.beforeEach,
+  decorators: AtLimitOfferOpen.decorators,
+  play: openMenu,
+}
+
+/** With Lander Plus it is an item as any other. */
+export const CalendarAvailable: Story = {
+  beforeEach: Open.beforeEach,
+  decorators: PaidPastEight.decorators,
+  play: openMenu,
+}

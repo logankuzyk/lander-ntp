@@ -91,7 +91,7 @@ describe('the Add menu stories', () => {
 
     const menu = await openMenu()
 
-    for (const { name } of WIDGETS) {
+    for (const { name } of WIDGETS.filter(({ plus }) => !plus)) {
       const item = within(menu).getByRole('menuitem', { name: new RegExp(`^${name}`) })
 
       expect(item.getAttribute('aria-disabled')).toBe('true')

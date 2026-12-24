@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest'
+import { describe, expect, it, vi } from 'vitest'
 
 import { maximumPictureBytes } from '../server/src/images.js'
 import { PHOTO_MAX_BYTES } from '../src/billing/shared/plans.js'
@@ -349,5 +349,108 @@ describe('the contract of own photos', () => {
       expect(one.status).toBe(photo < 100 ? 201 : 409)
       if (photo === 100) expect(await other.json()).toEqual(await one.json())
     }
+  })
+})
+
+describe('the contract of Google calendars', () => {
+  it('answers as the real one does', async () => {
+    const server = await makeServer({ google: true })
+    const device = makeDevice(server)
+    await device.signIn()
+    device.stop()
+    const session = await device.account.session()
+    const fake = fakeAccountServer()
+    fake.now = now
+    fake.url = 'http://localhost:3000'
+    const real = (path: string, init?: RequestInit) =>
+      device.account.send(session?.token, path, init)
+    const faked = (path: string, init?: RequestInit) => fake.fetch(`https://fake.test${path}`, init)
+    const listed = async (send: typeof real) =>
+      ((await (await send('/v1/google')).json()) as { connections: { id: string }[] }).connections
+    /** Each has its own ids, tokens and moment: only their form is alike. */
+    const alike = (body: string) =>
+      body
+        .replace(
+          /"(accessToken|calendarKey|connected|created|expiresAt|id)":"[^"]+"/g,
+          (_, name: string) => `"${name}":""`,
+        )
+        .replace(/link=[\w-]+/, 'link=')
+    const compare = async (path: string, init: RequestInit = {}, at?: number) => {
+      const ids = [real, faked].map(async (send) =>
+        at === undefined ? 'none' : (await listed(send))[at]!.id,
+      )
+      const [mine, theirs] = await Promise.all(ids)
+      const [one, other] = await Promise.all([
+        real(path.replace('<id>', mine!), init),
+        faked(path.replace('<id>', theirs!), init),
+      ])
+      expect([other.status, alike(await other.text())], `${init.method ?? 'GET'} ${path}`).toEqual([
+        one.status,
+        alike(await one.text()),
+      ])
+      return one.status
+    }
+    const post = (body: object = {}) => ({ body: JSON.stringify(body), method: 'POST' })
+    const plan = () =>
+      fake.setBilling({ entitlement: server.entitlements.view(server.accountId()), preview: false })
+    const connect = async (account: string) => {
+      const { url } = (await (await real('/v1/google/connect', post())).json()) as { url: string }
+      expect(await server.connectGoogle(url, account)).toBe(200)
+      fake.addConnection(account)
+    }
+
+    expect(await compare('/v1/google')).toBe(200)
+    expect(await compare('/v1/google/connect', post())).toBe(402)
+    expect(await compare('/v1/google/<id>/token', post())).toBe(402)
+    server.entitlements.grantComplimentary(server.accountId())
+    plan()
+    expect(await compare('/v1/google/connect', post())).toBe(200)
+    await connect('home@example.com')
+    await connect('work@example.com')
+    expect(await compare('/v1/google')).toBe(200)
+    expect(await compare('/v1/google/<id>/token', post(), 0)).toBe(200)
+    expect(await compare('/v1/google/<id>/token', post({ fresh: true }), 1)).toBe(200)
+    expect(await compare('/v1/google/<id>/token', post())).toBe(404)
+    // The person ends it at Google.
+    vi.spyOn(server.google, 'refresh').mockResolvedValueOnce('refused')
+    fake.connections[0]!.needsReconnect = true
+    pass(1)
+    expect(await compare('/v1/google/<id>/token', post({ fresh: true }), 0)).toBe(409)
+    expect(await compare('/v1/google')).toBe(200)
+    await connect('home@example.com')
+    expect(await compare('/v1/google')).toBe(200)
+    expect(await compare('/v1/google/<id>', { method: 'DELETE' }, 1)).toBe(204)
+    expect(await compare('/v1/google/<id>', { method: 'DELETE' })).toBe(404)
+    vi.spyOn(console, 'error').mockImplementation(() => {})
+    server.google.isDown = true
+    fake.googleAvailable = false
+    pass(1)
+    expect(await compare('/v1/google/<id>/token', post({ fresh: true }), 0)).toBe(503)
+    server.google.isDown = false
+    fake.googleAvailable = true
+
+    // After a Lapse they are kept, and can be ended.
+    server.entitlements.revokeComplimentary(server.accountId())
+    plan()
+    expect(await compare('/v1/google/connect', post())).toBe(409)
+    expect(await compare('/v1/google/<id>/token', post(), 0)).toBe(409)
+    expect(await compare('/v1/google')).toBe(200)
+    expect(await compare('/v1/google/<id>', { method: 'DELETE' }, 0)).toBe(204)
+  })
+
+  it('is alike without Google set up', async () => {
+    const server = await makeServer()
+    const device = makeDevice(server)
+    await device.signIn()
+    server.entitlements.grantComplimentary(server.accountId())
+    const session = await device.account.session()
+    const fake = fakeAccountServer()
+    fake.googleAvailable = false
+    fake.setBilling({ entitlement: server.entitlements.view(server.accountId()), preview: false })
+    const init = { body: '{}', method: 'POST' }
+    const one = await device.account.send(session?.token, '/v1/google/connect', init)
+    const other = await fake.fetch('https://fake.test/v1/google/connect', init)
+    expect([other.status, await other.json()]).toEqual([one.status, await one.json()])
+    expect(one.status).toBe(503)
   })
 })

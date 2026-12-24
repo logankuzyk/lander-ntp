@@ -9,13 +9,16 @@ import { afterEach, beforeEach, expect, vi } from 'vitest'
 import { createApp } from '../server/src/app.js'
 import { fakePrices, type ServerConfig } from '../server/src/config.js'
 import { Entitlements } from '../server/src/entitlements.js'
+import { FakeGoogleGateway } from '../server/src/googleGateway.js'
 import { FakeImageProcessor } from '../server/src/images.js'
 import type { ObjectStore } from '../server/src/objectStore.js'
+import { Seal } from '../server/src/seal.js'
 import { FakeStripeGateway } from '../server/src/stripeGateway.js'
 import { AccountClient } from '../src/account/account.js'
 import { createFavouritesItem, type Favourites } from '../src/backdrop/favourites.js'
 import { includeOwnPhotos } from '../src/backdrop/photoChoice.js'
 import { type Background, createBackgroundItem } from '../src/backdrop/storage.js'
+import { GoogleClient } from '../src/google/client.js'
 import { checkLayout } from '../src/layout/slots/index.js'
 import { createLayoutItem } from '../src/layout/storage.js'
 import { createOnboardingItem, type Onboarding } from '../src/onboarding/storage.js'
@@ -56,7 +59,7 @@ export const pass = (minutes: number) => {
   ahead += minutes * 60_000
 }
 
-type ServerOptions = { billing?: boolean; photos?: boolean; reviewer?: boolean }
+type ServerOptions = { billing?: boolean; google?: boolean; photos?: boolean; reviewer?: boolean }
 
 export async function makeServer(options: ServerOptions = {}) {
   const db = new DatabaseSync(':memory:')
@@ -100,6 +103,7 @@ export async function makeServer(options: ServerOptions = {}) {
     put: async (key, value) => void photoFiles.set(key, value),
   }
   const images = new FakeImageProcessor()
+  const google = new FakeGoogleGateway()
   const stripe = new FakeStripeGateway()
   const app = await createApp({
     ...(options.billing ? { stripe } : {}),
@@ -107,6 +111,9 @@ export async function makeServer(options: ServerOptions = {}) {
     config,
     db,
     getClientAddress: () => '127.0.0.1',
+    ...(options.google
+      ? { google: { gateway: google, seal: new Seal([Buffer.alloc(32, 7)]) } }
+      : {}),
     mailer: {
       send: async (message) => {
         mail.push(message.text)
@@ -129,7 +136,19 @@ export async function makeServer(options: ServerOptions = {}) {
           "INSERT INTO own_photo_block (user_id, created_at) SELECT id, '' FROM user WHERE email = ?",
         )
         .run(email),
+    /** Goes through the pages that `address` leads to, as a person who has this Google account. */
+    connectGoogle: async (address: string, googleAccount: string, scopes?: string[]) => {
+      const visit = (path: string, cookie = '') => fetch(`${url}${path}`, { headers: { cookie } })
+      const { pathname, search } = new URL(address)
+      const first = await visit(`${pathname}${search}`)
+      const cookie = first.headers.get('set-cookie')?.split(';')[0]
+      const state = /state=([\w-]+)/.exec(await first.text())?.[1]
+      const code = `code-${googleAccount}`
+      google.codes.set(code, { account: googleAccount, scopes })
+      return (await visit(`/google/callback?state=${state}&code=${code}`, cookie)).status
+    },
     entitlements: new Entitlements(db, { now: () => new Date(now()) }),
+    google,
     images,
     inFlight: 0,
     isUp: true,
@@ -234,6 +253,19 @@ export function makeDevice(server: Server, area?: FakeArea) {
     open: () => {
       if (!device.isOpen) device.stopSync = sync.start()
       device.isOpen = true
+    },
+    /** A tab with a Calendar on its page. `opened` has the addresses it opened tabs at. */
+    openCalendar: () => {
+      const opened: string[] = []
+      const google = new GoogleClient({
+        account,
+        openTab: async (address) => opened.push(address),
+        serverUrl: 'http://localhost:3000',
+        storage,
+      })
+      const stops = [google.start(), google.watch()]
+      devices.push({ stop: () => stops.forEach((stop) => stop()) })
+      return { google, opened }
     },
     /** A tab with the settings open on the account's own photos. */
     openPhotos: () => {
