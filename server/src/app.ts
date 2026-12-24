@@ -13,6 +13,7 @@ import { Entitlements } from './entitlements.js'
 import { errorKind } from './errors.js'
 import { MailLimits } from './mailLimits.js'
 import type { ObjectStore } from './objectStore.js'
+import { servePages } from './pages/pages.js'
 import { Portal } from './portal.js'
 import { readMark, SettingsStore } from './settingsStore.js'
 import { StripeEvents } from './stripeEvents.js'
@@ -139,6 +140,9 @@ export async function createApp(dependencies: AppDependencies) {
     },
   )
   app.all(webhookPath, (context) => context.json({ error: 'not_found' }, 404))
+
+  // Before the CORS headers too, as no other page has a reason to read these.
+  servePages(app, billing?.sellingEnabled ?? false)
 
   app.use(
     '*',

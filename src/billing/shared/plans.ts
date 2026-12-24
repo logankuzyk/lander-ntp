@@ -15,4 +15,4 @@ export const REFUND_DAYS = 30
 export const CALENDAR_GRACE_DAYS = 30
 
 export const FREE = { devices: 3, widgets: 8 } as const
-export const PAID = { devices: 10 } as const
+export const PAID = { devices: 10, photos: 100 } as const

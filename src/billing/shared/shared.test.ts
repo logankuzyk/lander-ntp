@@ -4,7 +4,7 @@ import { describe, expect, it } from 'vitest'
 import { WIDGET_LIMIT } from '../../layout/limit'
 import { capabilities } from './capabilities'
 import { type Entitlement, isEntitlement, NO_ENTITLEMENT, parseEntitlement } from './entitlement'
-import { CALENDAR_GRACE_DAYS, FREE, PLAN_IDS, PLANS, REFUND_DAYS } from './plans'
+import { CALENDAR_GRACE_DAYS, FREE, PAID, PLAN_IDS, PLANS, REFUND_DAYS } from './plans'
 
 const NOW = new Date('2027-03-31T12:00:00.000Z')
 const daysAgo = (days: number) => new Date(NOW.getTime() - days * 24 * 60 * 60 * 1000).toISOString()
@@ -30,6 +30,7 @@ describe('the plans', () => {
     expect([...PLAN_IDS].sort()).toEqual(Object.keys(PLANS).sort())
     expect(REFUND_DAYS).toBe(30)
     expect(CALENDAR_GRACE_DAYS).toBe(30)
+    expect(PAID.photos).toBe(100)
   })
 
   it('allows a free account as many Widgets as the page does', () => {
