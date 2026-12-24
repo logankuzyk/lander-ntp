@@ -22,6 +22,8 @@ const KEYS = [
   'tour-add.setup',
   'tour-photos.title',
   'tour-photos.body',
+  'news-accounts.title',
+  'news-accounts.body',
   'news-layout.title',
   'news-layout.body',
   'news-photo-details.title',
@@ -52,6 +54,13 @@ const UI_FILES = [
 ]
 
 describe('onboarding copy', () => {
+  it('has the words about accounts exactly as the owner wrote them', () => {
+    expect(COPY['news-accounts.title']).toBe('New: accounts')
+    expect(COPY['news-accounts.body']).toBe(
+      "Sign in or create an account to sync your layout across browsers. It's optional, and Lander stores your email address, settings, and layout.",
+    )
+  })
+
   it('contains exactly the listed strings', () => {
     expect(Object.keys(COPY).sort()).toEqual(KEYS)
   })

@@ -1,4 +1,5 @@
-// Frozen from 018e19f. Only the settings check and the Slot box scale for valid v2 Widgets.
+// Frozen from 018e19f. Only the settings check, the onboarding check and the Slot box scale for
+// valid v2 Widgets.
 import * as v from 'valibot'
 import { fakeBrowser } from 'wxt/testing/fake-browser'
 
@@ -43,6 +44,14 @@ const SettingsSchema = v.looseObject({
     DEFAULT_SETTINGS.weather,
   ),
 })
+
+const OnboardingSchema = v.object({ dismissed: v.array(v.string()), welcomed: v.boolean() })
+
+/** What 0.3.0 has of a stored onboarding record: null when it counts as nothing stored. */
+export function readOnboarding030(value: unknown) {
+  const result = v.safeParse(OnboardingSchema, value)
+  return result.success ? result.output : null
+}
 
 export function read030(settings: unknown, layout: unknown) {
   const parsed = v.parse(SettingsSchema, settings)

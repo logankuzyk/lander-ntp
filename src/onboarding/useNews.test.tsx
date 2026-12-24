@@ -1,5 +1,6 @@
-import { renderHook, waitFor } from '@testing-library/preact'
+import { act, renderHook, waitFor } from '@testing-library/preact'
 import { describe, expect, it, vi } from 'vitest'
+import { fakeBrowser } from 'wxt/testing/fake-browser'
 
 import { DEFAULT_SETTINGS } from '@/settings/schema'
 
@@ -7,7 +8,7 @@ import type { CalloutInfo } from './callouts'
 import type { Onboarding } from './storage'
 import { useNews } from './useNews'
 
-// `callouts.ts` has no news at the moment (see callouts.test.ts), so these bring their own.
+// These bring their own news, so that they do not change with what is announced.
 const news = vi.hoisted(() => ({ current: [] as CalloutInfo[] }))
 vi.mock('./callouts', async (importOriginal) => ({
   ...(await importOriginal<typeof import('./callouts')>()),
@@ -77,6 +78,48 @@ describe('useNews', () => {
     const { result } = renderHook(() => useNews(seen(), DEFAULT_SETTINGS))
 
     await waitFor(() => expect(result.current?.id).toBe('second'))
+  })
+
+  it('keeps the next for a later page load when one is dismissed on this one', async () => {
+    news.current = [FIRST, SECOND]
+
+    const { rerender, result } = renderHook(
+      (record: Onboarding) => useNews(record, DEFAULT_SETTINGS),
+      { initialProps: seen() },
+    )
+    await waitFor(() => expect(result.current?.id).toBe('first'))
+    rerender(seen('first'))
+    await settle()
+    expect(result.current).toBeNull()
+
+    const later = renderHook(() => useNews(seen('first'), DEFAULT_SETTINGS))
+    await waitFor(() => expect(later.result.current?.id).toBe('second'))
+  })
+
+  it('shows one for someone signed out to them alone, and passes it over for anyone else', async () => {
+    news.current = [{ ...FIRST, signedOut: true }, SECOND]
+
+    const out = renderHook(() => useNews(seen(), DEFAULT_SETTINGS))
+    await waitFor(() => expect(out.result.current?.id).toBe('first'))
+    out.unmount()
+
+    await fakeBrowser.storage.local.set({
+      account: { email: 'person@example.com', token: 'token' },
+    })
+    const signedIn = renderHook(() => useNews(seen(), DEFAULT_SETTINGS))
+    await waitFor(() => expect(signedIn.result.current?.id).toBe('second'))
+  })
+
+  it('takes one for someone signed out away when they sign in, in this tab or another', async () => {
+    news.current = [{ ...FIRST, signedOut: true }]
+
+    const { result } = renderHook(() => useNews(seen(), DEFAULT_SETTINGS))
+    await waitFor(() => expect(result.current?.id).toBe('first'))
+
+    await act(() =>
+      fakeBrowser.storage.local.set({ account: { email: 'person@example.com', token: 'token' } }),
+    )
+    await waitFor(() => expect(result.current).toBeNull())
   })
 
   it('holds the others back while one is unavailable, so they keep their order', async () => {

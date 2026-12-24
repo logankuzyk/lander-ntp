@@ -1,6 +1,7 @@
 import { fireEvent, render, screen, waitFor, within } from '@testing-library/preact'
 import { describe, expect, it } from 'vitest'
 
+import { ACCOUNT_DATA_DISCLOSURE } from '@/account/copy'
 import { onboardingItem } from '@/onboarding/storage'
 import { BOOKMARKS_PERMISSION_REFUSAL_TEXT } from '@/widgets/Bookmarks/definition'
 
@@ -88,6 +89,12 @@ describe('settings panel stories', () => {
     renderStory('General')
 
     expect(screen.queryByRole('tab', { name: /clock|weather/i })).toBeNull()
+  })
+
+  it('says what Lander stores, directly above Send code, in AccountSignedOut', () => {
+    renderStory('AccountSignedOut')
+    const sentence = screen.getByText(ACCOUNT_DATA_DISCLOSURE, { exact: false })
+    expect(sentence.nextElementSibling).toBe(screen.getByRole('button', { name: 'Send code' }))
   })
 
   it('shows the code field in AccountCodeSent', () => {

@@ -57,7 +57,7 @@ import {
   readFrozenSync,
   readFrozenSyncChoice,
 } from './frozenReaders'
-import { read030, saveFont030 } from './v0.3.0'
+import { read030, readOnboarding030, saveFont030 } from './v0.3.0'
 
 const asV030 = (raw: Record<string, unknown>) => {
   const settings = raw.settings ?? DEFAULT_SETTINGS
@@ -986,7 +986,7 @@ type PhaseTwoWrite = {
    * there is no `sync:layout`, and the record has gained the one id and kept the rest.
    */
   onboardingOnly?: boolean
-  /** IDs added to onboarding by a New mark; a single call records all of them. */
+  /** The ids the record gains, when not `layout`: New marks, all recorded by one call, or a note's. */
   seenIds?: string[]
   /**
    * The write must leave `v: 1` at the top of the settings, which stored settings from v0.2.3
@@ -1376,6 +1376,17 @@ const PHASE_2_WRITES: PhaseTwoWrite[] = [
     },
   },
   {
+    // Its button opens Settings and stores no more than its Dismiss does.
+    name: 'dismiss the update note about accounts (BOT-75; dismissNews: one id gained)',
+    onboardingOnly: true,
+    seenIds: ['accounts'],
+    write: async () => {
+      const note = NEWS.find(({ id }) => id === 'accounts')
+      if (!note) throw new Error('the news has the update note about accounts')
+      await changeOnboarding((record) => dismissNews(record, note.id))()
+    },
+  },
+  {
     fromNoRecord: true,
     name: 'record an update from a version that kept no record',
     write: async () => {
@@ -1528,6 +1539,7 @@ describe('what phase 2 may write, read by the frozen v0.2.3 reader', () => {
       // And v0.2.3 draws everything that was written, with nothing dropped or added.
       expect(settings).toEqual(stored.settings)
       expect(onboarding).toEqual(stored.onboarding)
+      expect(readOnboarding030(stored.onboarding)).toEqual(stored.onboarding)
     },
   )
 

@@ -164,12 +164,6 @@ export function AccountSection({
           )}
           {!codeSent ? (
             <form onSubmit={sendCode}>
-              <p>
-                {ACCOUNT_DATA_DISCLOSURE}{' '}
-                <a href={POLICY_URL} rel="noreferrer" target="_blank">
-                  Privacy policy
-                </a>
-              </p>
               <label class="settings__row">
                 <span>Email</span>
                 <input
@@ -184,6 +178,13 @@ export function AccountSection({
                   value={email}
                 />
               </label>
+              {/* Chrome's disclosure rule wants it right where the email is sent from. */}
+              <p>
+                {ACCOUNT_DATA_DISCLOSURE}{' '}
+                <a href={POLICY_URL} rel="noreferrer" target="_blank">
+                  Privacy policy
+                </a>
+              </p>
               <button class="settings__button" type="submit">
                 Send code
               </button>
