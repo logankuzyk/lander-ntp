@@ -30,15 +30,6 @@ type SubscriptionRow = {
   status: SubscriptionChange['status']
 }
 
-/** Asking again does not help, as a subscription never moves. */
-export class OtherAccountError extends Error {
-  override readonly name = 'OtherAccountError'
-
-  constructor() {
-    super('The subscription is of another account')
-  }
-}
-
 const stateRank = { active: 0, ended: 2, none: 3, past_due: 1 } as const
 
 /** What each account has paid for or been given, and the count of its changes. */
@@ -155,20 +146,17 @@ export class Entitlements {
     return subscriptions.map(({ id }) => id)
   }
 
-  /**
-   * Throws when there is no such account, and when the subscription is another's: it never moves.
-   * `alongside` runs in the same transaction, whether or not anything changed.
-   */
-  record(change: SubscriptionChange, alongside: () => void = () => undefined): boolean {
+  /** Throws when there is no such account, and when the subscription is another's: it never moves. */
+  record(change: SubscriptionChange): boolean {
     const { accountId, customerId, plan, status, subscriptionId } = change
     return this.write(accountId, () => {
       const existing = this.db
         .prepare('SELECT user_id FROM subscription WHERE id = ?')
         .get(subscriptionId) as { user_id: string } | undefined
       if (existing && existing.user_id !== accountId) {
-        throw new OtherAccountError()
+        throw new Error('The subscription is of another account')
       }
-      const { changes } = this.db
+      return this.db
         .prepare(
           `INSERT INTO subscription (id, user_id, customer_id, status, plan, period_end,
              cancels_at, ended_at, refunded_at, updated_at)
@@ -197,21 +185,26 @@ export class Entitlements {
           change.endedAt?.toISOString() ?? null,
           change.refundedAt?.toISOString() ?? null,
           this.clock.now().toISOString(),
-        )
-      alongside()
-      return changes
+        ).changes
     })
   }
 
-  /** What is on record of when the subscription ended and was refunded. */
-  recordedEnd(subscriptionId: string): { endedAt: Date | null; refundedAt: Date | null } {
+  /** What is on record of a subscription, whatever its account. */
+  recorded(
+    subscriptionId: string,
+  ): Pick<SubscriptionChange, 'accountId' | 'endedAt' | 'plan' | 'refundedAt'> | undefined {
     const row = this.db
-      .prepare('SELECT ended_at, refunded_at FROM subscription WHERE id = ?')
-      .get(subscriptionId) as Pick<SubscriptionRow, 'ended_at' | 'refunded_at'> | undefined
-    return {
-      endedAt: row?.ended_at ? new Date(row.ended_at) : null,
-      refundedAt: row?.refunded_at ? new Date(row.refunded_at) : null,
-    }
+      .prepare('SELECT user_id, plan, ended_at, refunded_at FROM subscription WHERE id = ?')
+      .get(subscriptionId) as
+      (Pick<SubscriptionRow, 'ended_at' | 'plan' | 'refunded_at'> & { user_id: string }) | undefined
+    return (
+      row && {
+        accountId: row.user_id,
+        endedAt: row.ended_at === null ? null : new Date(row.ended_at),
+        plan: row.plan,
+        refundedAt: row.refunded_at === null ? null : new Date(row.refunded_at),
+      }
+    )
   }
 
   /** How many writes have changed something for the account. */

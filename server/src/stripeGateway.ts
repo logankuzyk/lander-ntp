@@ -31,10 +31,14 @@ export type StripePrice = {
 export type StripeEvent = {
   /** `nothing` is an event of a type that is used, but of no subscription. */
   about:
-    'nothing' | 'unused' | { customer: string } | { payment: string } | { subscription: string }
+    | 'nothing'
+    | 'unused'
+    | { customer: string }
+    | { dispute: string }
+    | { payment: string }
+    | { subscription: string }
   /** The version of the API it was written in, which is the endpoint's. */
   apiVersion: string | null
-  at: Date
   id: string
   type: string
 }
@@ -59,6 +63,12 @@ export type SubscriptionSnapshot = {
   status: SubscriptionChange['status']
 }
 
+export type StripeDispute = {
+  lost: boolean
+  /** The id of the disputed PaymentIntent. */
+  paymentId: string | undefined
+}
+
 /** What this server asks of Stripe. Each call fails with a `StripeFailure`. */
 export type StripeGateway = {
   /** At once, and with nothing more to pay. One that is cancelled already is no failure. */
@@ -70,6 +80,7 @@ export type StripeGateway = {
   ) => Promise<{ url: string }>
   /** The subscription that a payment, by the id of its PaymentIntent, was for. */
   findSubscription: (paymentId: string) => Promise<string | undefined>
+  getDispute: (id: string) => Promise<StripeDispute>
   getPrice: (id: string) => Promise<StripePrice>
   /** Fails with a `SubscriptionError` when Stripe has something that this server does not know. */
   getSubscription: (id: string) => Promise<SubscriptionSnapshot>
@@ -141,7 +152,8 @@ export function createStripeAdapter(
 
   const readRefund = async (subscriptionId: string): Promise<SubscriptionSnapshot['refund']> => {
     const invoices = await ask(() =>
-      stripe.invoices.list({ status: 'paid', subscription: subscriptionId }),
+      // A year or two of invoices that credit paid can come after the one that money did.
+      stripe.invoices.list({ limit: 100, status: 'paid', subscription: subscriptionId }),
     )
     const paidFor = latestPeriod(invoices.data)
     for (const charge of paidFor ? await chargesOf(paidFor.id) : []) {
@@ -152,7 +164,7 @@ export function createStripeAdapter(
       }
       if (charge.disputed) {
         const { data } = await ask(() => stripe.disputes.list({ charge: charge.id }))
-        if (data.some(({ status }) => status === 'lost')) return { at: null }
+        if (data.some(({ status }) => isLost(status))) return { at: null }
       }
     }
     return null
@@ -187,6 +199,10 @@ export function createStripeAdapter(
       }
       return undefined
     },
+    getDispute: async (id) => {
+      const { payment_intent, status } = await ask(() => stripe.disputes.retrieve(id))
+      return { lost: isLost(status), paymentId: payment_intent ? idOf(payment_intent) : undefined }
+    },
     getPrice: async (id) => {
       const price = await ask(() => stripe.prices.retrieve(id, { expand: ['product'] }))
       const product =
@@ -212,6 +228,8 @@ export function createStripeAdapter(
 
 const toDate = (seconds: number) => new Date(seconds * 1000)
 const idOf = (value: { id: string } | string) => (typeof value === 'string' ? value : value.id)
+
+const isLost = (status: string) => status === 'lost'
 
 const closedStatuses: string[] = ['canceled', 'incomplete_expired']
 
@@ -257,8 +275,9 @@ function subscriptionOf(invoice: Stripe.Invoice): string | undefined {
 }
 
 /**
- * The invoice for the period that began last. A proration is left out: it is for what is left of a
- * plan that was changed, which can end after the period now paid for.
+ * The invoice for the period that began last, of those that money was paid for: credit from a plan
+ * that was changed pays for others. A proration is left out, as it is for what is left of such a
+ * plan, which can end after the period now paid for.
  */
 function latestPeriod(invoices: Stripe.Invoice[]): Stripe.Invoice | undefined {
   const start = ({ lines }: Stripe.Invoice) =>
@@ -271,7 +290,7 @@ function latestPeriod(invoices: Stripe.Invoice[]): Stripe.Invoice | undefined {
         .map(({ period }) => period.start),
     )
   return invoices
-    .filter((invoice) => Number.isFinite(start(invoice)))
+    .filter((invoice) => invoice.amount_paid > 0 && Number.isFinite(start(invoice)))
     .sort((left, right) => start(right) - start(left))[0]
 }
 
@@ -290,7 +309,6 @@ function readEvent(
   return {
     about: readAbout(event),
     apiVersion: event.api_version,
-    at: toDate(event.created),
     id: event.id,
     type: event.type,
   }
@@ -299,6 +317,7 @@ function readEvent(
 function readAbout(event: Stripe.Event): StripeEvent['about'] {
   switch (event.type) {
     case 'charge.dispute.closed':
+      return { dispute: event.data.object.id }
     case 'charge.refunded': {
       const { payment_intent } = event.data.object
       return payment_intent ? { payment: idOf(payment_intent) } : 'nothing'
@@ -355,6 +374,7 @@ const fakePrice: StripePrice = {
 
 /** A Stripe in memory, for tests and development, that keeps what it was given. */
 export class FakeStripeGateway implements StripeGateway {
+  readonly disputes = new Map<string, StripeDispute>()
   /** The subscription each payment was for. */
   readonly payments = new Map<string, string>()
   readonly prices = new Map<string, StripePrice>([
@@ -386,6 +406,12 @@ export class FakeStripeGateway implements StripeGateway {
 
   async findSubscription(paymentId: string) {
     return this.payments.get(paymentId)
+  }
+
+  async getDispute(id: string) {
+    const dispute = this.disputes.get(id)
+    if (!dispute) throw new StripeFailure(404)
+    return dispute
   }
 
   async getPrice(id: string) {

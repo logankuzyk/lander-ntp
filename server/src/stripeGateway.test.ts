@@ -209,6 +209,7 @@ describe('the Stripe adapter', () => {
       () => gateway.getPrice('price_made_up'),
       () => gateway.getSubscription('sub_made_up'),
       () => gateway.findSubscription('pi_made_up'),
+      () => gateway.getDispute('dp_made_up'),
       () => gateway.cancelSubscription('sub_made_up'),
     ]
     for (const call of calls) {
@@ -277,7 +278,7 @@ describe('the Stripe adapter', () => {
     })
     expect(fetch.mock.calls.map(([url]) => decodeURIComponent(String(url)))).toEqual([
       'https://api.stripe.com/v1/subscriptions/sub_made_up',
-      'https://api.stripe.com/v1/invoices?status=paid&subscription=sub_made_up',
+      'https://api.stripe.com/v1/invoices?limit=100&status=paid&subscription=sub_made_up',
       'https://api.stripe.com/v1/invoice_payments?expand[0]=data.payment.payment_intent.latest_charge&invoice=in_made_up',
       'https://api.stripe.com/v1/disputes?charge=ch_made_up',
     ])
@@ -308,6 +309,17 @@ describe('the Stripe adapter', () => {
     expect(decodeURIComponent(String(request().url))).toBe(
       'https://api.stripe.com/v1/invoice_payments?expand[0]=data.invoice&payment[payment_intent]=pi_made_up&payment[type]=payment_intent',
     )
+  })
+
+  it.each([
+    ['lost', 'pi_made_up', { lost: true, paymentId: 'pi_made_up' }],
+    ['won', null, { lost: false, paymentId: undefined }],
+  ])('reads a dispute that was %s', async (status, payment_intent, expected) => {
+    const { gateway, request } = makeAdapter(async () =>
+      json({ ...stripeObject('dispute'), payment_intent, status }),
+    )
+    expect(await gateway.getDispute('dp_made_up')).toEqual(expected)
+    expect(String(request().url)).toBe('https://api.stripe.com/v1/disputes/dp_made_up')
   })
 
   it('cancels a subscription at once, with no last invoice', async () => {
@@ -385,6 +397,9 @@ describe('the fake Stripe', () => {
     const stripe = new FakeStripeGateway()
     stripe.subscriptions.set('sub_1', subscription)
     stripe.payments.set('pi_1', 'sub_1')
+    stripe.disputes.set('dp_1', { lost: true, paymentId: 'pi_1' })
+    expect(await stripe.getDispute('dp_1')).toEqual({ lost: true, paymentId: 'pi_1' })
+    await expect(stripe.getDispute('dp_2')).rejects.toThrow(StripeFailure)
     expect(await stripe.findSubscription('pi_1')).toBe('sub_1')
     expect(await stripe.findSubscription('pi_2')).toBeUndefined()
     await stripe.cancelSubscription('sub_1')
@@ -409,7 +424,6 @@ describe('the fake Stripe', () => {
     expect(verify(fakeWebhookSecret)).toEqual({
       about: { subscription: 'sub_made_up' },
       apiVersion: STRIPE_API_VERSION,
-      at: new Date('2027-01-01'),
       id: 'evt_made_up',
       type: 'customer.subscription.updated',
     })

@@ -190,7 +190,12 @@ plan, it gives the same page, which closes after about half an hour. It refuses 
 
 Stripe tells the server of each payment and change at `POST /v1/stripe/webhook`. In Stripe's dashboard,
 make a webhook endpoint for `https://lander.logankuzyk.com/v1/stripe/webhook` with the API version
-above, tick these events and no others, and put its signing secret in `STRIPE_WEBHOOK_SECRET`:
+above, tick these events and no others, and put its signing secret in `STRIPE_WEBHOOK_SECRET`.
+
+Also in Stripe's billing settings, have a subscription **cancelled when the retries of a failed
+payment end**. Left past due there, its account would stay paid for good.
+
+The events:
 
 | Event                           | Comes when                                                        |
 | ------------------------------- | ----------------------------------------------------------------- |
@@ -207,28 +212,33 @@ above, tick these events and no others, and put its signing secret in `STRIPE_WE
 An event only says which subscription to ask Stripe about. `StripeEvents` in
 [src/stripeEvents.ts](src/stripeEvents.ts) records it as it is then, so the order they come in does not
 matter. The subscription's `accountId` metadata, which Checkout sets, says whose it is; one without
-it is left alone. The ids of handled events are in the table `stripe_event` for 30 days.
+it is left alone, unless it is on record. The ids of handled events are in the table `stripe_event` for 30 days.
 
-A full refund of the payment for the period now paid for, or a dispute over it that was lost, is a
-Lapse, and the server has Stripe cancel the subscription at once. A partial refund, the refund of an
-earlier period, and a dispute that is open or won change nothing.
+A full refund of the payment for the period now paid for is a Lapse, and so is a dispute that was
+lost, whichever period it was over. The server then has Stripe cancel the subscription at once, and
+nothing that comes later undoes it. A period that credit paid for does not count as paid for here. A
+partial refund, the refund of an earlier period, and a dispute that is open or won change nothing.
 
-| Answer                    | When                                                                     |
-| ------------------------- | ------------------------------------------------------------------------ |
-| 200 `{ok: true}`          | Done, done before, or nothing to do                                      |
-| 400 `bad_signature`       | Stripe did not sign it with this secret, or did over five minutes ago    |
-| 413 `too_large`           | More than 256 KiB                                                        |
-| 500 `internal_error`      | A step failed, or the price is not one of the two. Stripe sends it again |
-| 503 `billing_unavailable` | The key, the prices or the webhook secret is not set                     |
+| Answer                    | When                                                                                      |
+| ------------------------- | ----------------------------------------------------------------------------------------- |
+| 200 `{ok: true}`          | Done, done before, or nothing to do                                                       |
+| 400 `bad_signature`       | Stripe did not sign it with this secret, or did over five minutes ago                     |
+| 413 `too_large`           | More than 256 KiB                                                                         |
+| 500 `internal_error`      | A step failed, or a plan still going has neither of the two prices. Stripe sends it again |
+| 503 `billing_unavailable` | The key, the prices or the webhook secret is not set                                      |
 
 Lines in the log with `"source":"stripe"` and `"level":"error"` are for the owner to act on. They have
 the event's id, by which Stripe's dashboard finds it:
 
 - `An account pays for more than one`: cancel and refund one of the two that it names.
-- `Cancelled, as its account was deleted`, or `as it was paid for after a refund`: refund it.
+- `Asking Stripe to cancel, as the account was deleted`: refund what was paid.
+- `Asking Stripe to cancel, after a refund or a lost dispute`: refund what was paid since, if anything.
+- `Its accountId is gone`: its metadata was removed. Put the account's id back.
+- `It is over, of an unknown price and not on record`: check its price. Nothing was recorded.
 - `The account is neither here nor deleted`: a restored database may have lost it. Nothing was changed.
 - `The subscription is on record for another account`: its metadata was changed. Nothing was recorded.
-- `Failed`: with the kind of failure. `UNKNOWN_PRICE` is a price that is in neither setting.
+- `Failed`: with the kind of failure. `UNKNOWN_PRICE` is a plan still going, of a price that is in
+  neither setting.
 
 ### The device limit
 

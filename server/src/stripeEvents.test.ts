@@ -55,11 +55,23 @@ class StripeInMemory {
     const dispute = {
       ...fixture<Stripe.Dispute>('dispute'),
       charge: charge.id,
+      id: `dp_${this.disputes.length + 1}`,
       payment_intent: charge.payment_intent,
       status,
     }
     this.disputes.push(dispute)
     return dispute
+  }
+
+  /** Has the next requests to cancel fail, with nothing cancelled. */
+  failToCancel(subscription: Stripe.Subscription) {
+    const { canceled_at, ended_at, status } = subscription
+    this.hook = (line) => {
+      if (!line.startsWith('DELETE')) return
+      // What the request did before it was answered is taken back.
+      Object.assign(subscription, { canceled_at, ended_at, status })
+      return refusal(500)
+    }
   }
 
   readonly fetch: typeof globalThis.fetch = async (input, init) => {
@@ -128,14 +140,15 @@ class StripeInMemory {
       return json(subscription)
     }
     if (line === 'GET invoices') {
+      const invoices = new Set(this.payments.map(({ invoice }) => invoice))
       return list(
-        this.payments
-          .map(({ invoice }) => invoice)
+        [...invoices]
           .filter(
             (invoice) =>
               invoice.parent?.subscription_details?.subscription === query.get('subscription') &&
               invoice.status === query.get('status'),
-          ),
+          )
+          .slice(0, Number(query.get('limit') ?? 10)),
       )
     }
     if (line === 'GET invoice_payments') {
@@ -163,6 +176,10 @@ class StripeInMemory {
     }
     if (line === 'GET refunds') {
       return list(this.refunds.filter(({ charge }) => charge === query.get('charge')))
+    }
+    if (resource === 'disputes' && id) {
+      const dispute = this.disputes.find((one) => one.id === id)
+      return dispute ? json(dispute) : refusal(404)
     }
     if (line === 'GET disputes') {
       return list(this.disputes.filter(({ charge }) => charge === query.get('charge')))
@@ -461,7 +478,6 @@ describe('what an event does', () => {
     'invoice.paid',
     'invoice.payment_failed',
     'charge.refunded',
-    'charge.dispute.closed',
   ])('finds the subscription of %s', async (type) => {
     const server = await makeServer()
     const account = await server.signIn()
@@ -471,9 +487,7 @@ describe('what an event does', () => {
       ? subscription
       : type.startsWith('invoice')
         ? payment!.invoice
-        : type === 'charge.refunded'
-          ? payment!.charge
-          : server.stripe.dispute(payment!, 'won')
+        : payment!.charge
     const event = makeEvent(type, object)
     expect(await server.send(event)).toBe(200)
     expect(server.entitlements.view(account.id).state).toBe('active')
@@ -486,6 +500,23 @@ describe('what an event does', () => {
     expect(await send(makeEvent('customer.deleted', fixture('customer')))).toBe(200)
     expect(view()).toMatchObject({ endedAt: iso(3), state: 'ended' })
     expect(await send(makeEvent('customer.deleted', { id: 'cus_other' }))).toBe(200)
+  })
+
+  it('sees to each subscription of such a customer before it remembers the event', async () => {
+    const { account, entitlements, remembered, rows, send, stripe, subscription } = await makePaid()
+    const second = stripe.subscribe(account.id, 'sub_2')
+    await send(makeEvent('customer.subscription.created', second))
+    stripe.cancel(subscription)
+    stripe.cancel(second)
+    stripe.hook = (line) => (line === 'GET subscriptions/sub_2' ? refusal(500) : undefined)
+    const event = makeEvent('customer.deleted', fixture('customer'))
+    expect(await send(event)).toBe(500)
+    expect(rows()).toMatchObject([{ status: 'ended' }, { status: 'active' }])
+    expect(remembered()).not.toContain(event.id)
+    stripe.hook = () => undefined
+    expect(await send(event)).toBe(200)
+    expect(entitlements.view(account.id).state).toBe('ended')
+    expect(remembered()).toContain(event.id)
   })
 
   it('moves the end of the period at a renewal', async () => {
@@ -515,8 +546,8 @@ describe('what an event does', () => {
     expect(await send(event)).toBe(200)
     const view = entitlements.view(account.id)
     expect(view.state).toBe(state)
-    // Stripe gave no date, so it is the event's.
-    expect(view.endedAt).toBe(state === 'ended' ? iso(4) : null)
+    // Stripe gave no date, and what it says is of now, however late the event.
+    expect(view.endedAt).toBe(state === 'ended' ? iso(5) : null)
   })
 
   it('keeps an account paid through a failed payment, and ends it when the retries do', async () => {
@@ -558,6 +589,7 @@ describe('what an event does', () => {
 
   it.each([
     ['at the end of the period', { cancel_at_period_end: true }, iso(31)],
+    ['on a date before that end', { cancel_at: seconds(20), cancel_at_period_end: true }, iso(20)],
     ['on a date', { cancel_at: seconds(20) }, iso(20)],
     ['not at all', {}, null],
   ])('stays paid when it cancels %s', async (_name, change, cancelsAt) => {
@@ -583,6 +615,62 @@ describe('what an event does', () => {
     item!.price.id = 'price_made_up_monthly'
     expect(await send(event)).toBe(200)
     expect(view().plan).toBe('monthly')
+  })
+
+  it.each(['active', 'past_due', 'incomplete'])(
+    'fails for an unknown price on one that is %s and not on record',
+    async (status) => {
+      const { rows, send, signIn, stripe } = await makeServer()
+      const account = await signIn()
+      const subscription = stripe.subscribe(account.id)
+      Object.assign(subscription, { status })
+      subscription.items.data[0]!.price.id = 'price_other'
+      expect(await send(makeEvent('customer.subscription.created', subscription))).toBe(500)
+      expect(errors().join()).toContain('UNKNOWN_PRICE')
+      expect(rows()).toEqual([])
+    },
+  )
+
+  it('ends one of an unknown price, with the plan on record', async () => {
+    const { stripe, subscription, update, view } = await makePaid()
+    subscription.items.data[0]!.price.id = 'price_other'
+    vi.setSystemTime(day(2))
+    stripe.cancel(subscription)
+    expect(await update()).toBe(200)
+    expect(view()).toMatchObject({ endedAt: iso(2), plan: 'monthly', state: 'ended' })
+  })
+
+  it('refunds one of an unknown price, with the plan on record', async () => {
+    const { rows, send, stripe, subscription, view } = await makePaid()
+    subscription.items.data[0]!.price.id = 'price_other'
+    const [payment] = stripe.payments
+    stripe.refund(payment!, 300, 0)
+    stripe.failToCancel(subscription)
+    const event = makeEvent('charge.refunded', payment!.charge)
+    expect(await send(event)).toBe(500)
+    expect(view()).toMatchObject({ plan: 'monthly', state: 'ended' })
+    stripe.hook = () => undefined
+    expect(await send(event)).toBe(200)
+    expect(rows()).toMatchObject([{ plan: 'monthly', refunded_at: iso(0), status: 'ended' }])
+    expect(subscription.status).toBe('canceled')
+  })
+
+  it.each([
+    ['ended', 0],
+    ['refunded', 1],
+  ])('has nothing to end when one of an unknown price is %s', async (how, cancelled) => {
+    const { remembered, rows, send, signIn, stripe } = await makeServer()
+    const account = await signIn()
+    const subscription = stripe.subscribe(account.id)
+    subscription.items.data[0]!.price.id = 'price_other'
+    if (how === 'ended') subscription.status = 'unpaid'
+    else stripe.refund(stripe.payments[0]!, 300, 0)
+    expect(await send(makeEvent('customer.subscription.updated', subscription))).toBe(200)
+    expect(cancels({ stripe })).toHaveLength(cancelled)
+    expect(errors()).toHaveLength(1)
+    expect(errors()[0]).toContain('sub_1')
+    expect(rows()).toEqual([])
+    expect(remembered()).toEqual([])
   })
 
   it('fails for a status it does not know', async () => {
@@ -684,13 +772,109 @@ describe('a refund and a dispute', () => {
     ['warning_closed', 'active'],
     ['prevented', 'active'],
   ])('with a dispute that is %s, is %s', async (status, state) => {
-    const { rows, send, stripe, view } = await makePaid()
+    const { remembered, rows, send, stripe, view } = await makePaid()
     const dispute = stripe.dispute(stripe.payments[0]!, status)
     vi.setSystemTime(day(9))
-    expect(await send(makeEvent('charge.dispute.closed', dispute))).toBe(200)
+    const event = makeEvent('charge.dispute.closed', dispute, { created: seconds(8) })
+    expect(await send(event)).toBe(200)
+    expect(remembered()).toContain(event.id)
     expect(view().state).toBe(state)
     expect(rows()).toMatchObject([{ refunded_at: state === 'ended' ? iso(9) : null }])
     expect(cancels({ stripe })).toHaveLength(state === 'ended' ? 1 : 0)
+  })
+
+  it.each([
+    ['past_due', 1],
+    ['unpaid', 1],
+    ['paused', 1],
+    ['incomplete_expired', 0],
+  ])('at a refund of one that is %s, cancels %i', async (status, cancelled) => {
+    const { send, stripe, subscription } = await makePaid()
+    subscription.status = status
+    const [payment] = stripe.payments
+    stripe.refund(payment!, 300, 0)
+    expect(await send(makeEvent('charge.refunded', payment!.charge))).toBe(200)
+    expect(cancels({ stripe })).toHaveLength(cancelled)
+  })
+
+  it('ends the plan at a dispute that was lost over an earlier period, for good', async () => {
+    const { remembered, rows, send, stripe, subscription, update, view } = await makePaid()
+    const [old] = stripe.payments
+    stripe.pay('sub_1', 31, 59)
+    const dispute = stripe.dispute(old!, 'lost')
+    vi.setSystemTime(day(40))
+    stripe.failToCancel(subscription)
+    const event = makeEvent('charge.dispute.closed', dispute)
+    expect(await send(event)).toBe(500)
+    expect(view()).toMatchObject({ endedAt: iso(40), state: 'ended' })
+    expect(remembered()).not.toContain(event.id)
+    // The period after it is paid for all the same.
+    expect(errors().filter((line) => line.includes('efund what was paid'))).toHaveLength(1)
+
+    vi.setSystemTime(day(41))
+    stripe.hook = () => undefined
+    expect(await send(event)).toBe(200)
+    expect(rows()).toMatchObject([{ refunded_at: iso(40), status: 'ended' }])
+    expect(cancels({ stripe })).toHaveLength(2)
+    Object.assign(subscription, { ended_at: null, status: 'active' })
+    expect(await update()).toBe(200)
+    expect(view()).toMatchObject({ endedAt: iso(40), state: 'ended' })
+  })
+
+  it('asks how the dispute stands now, whatever the event says', async () => {
+    const { send, stripe, view } = await makePaid()
+    const dispute = stripe.dispute(stripe.payments[0]!, 'won')
+    expect(await send(makeEvent('charge.dispute.closed', { ...dispute, status: 'lost' }))).toBe(200)
+    expect(view().state).toBe('active')
+    dispute.status = 'lost'
+    expect(await send(makeEvent('charge.dispute.closed', { ...dispute, status: 'won' }))).toBe(200)
+    expect(view().state).toBe('ended')
+  })
+
+  it('finds the refund behind the periods that credit paid for', async () => {
+    const { send, stripe, view } = await makePaid()
+    const [yearly] = stripe.payments
+    for (let month = 1; month <= 12; month += 1) {
+      const { charge, invoice } = stripe.pay('sub_1', month * 31, (month + 1) * 31)
+      invoice.amount_paid = 0
+      charge.amount_captured = 0
+    }
+    stripe.refund(yearly!, 300, 400)
+    expect(await send(makeEvent('charge.refunded', yearly!.charge))).toBe(200)
+    expect(view().state).toBe('ended')
+  })
+
+  it('goes by the period, and not by the order of the invoices', async () => {
+    const { send, stripe, view } = await makePaid()
+    const [old] = stripe.payments
+    stripe.pay('sub_1', 31, 59)
+    stripe.payments.reverse()
+    stripe.refund(old!, 300, 32)
+    expect(await send(makeEvent('charge.refunded', old!.charge))).toBe(200)
+    expect(view().state).toBe('active')
+  })
+
+  it.each([
+    ['all that was captured', 200, 200, 'ended'],
+    ['nothing, as nothing was captured', 0, 0, 'active'],
+  ])('with a refund of %s, is right', async (_name, captured, refunded, state) => {
+    const { send, stripe, view } = await makePaid()
+    const { charge } = stripe.payments[0]!
+    charge.amount_captured = captured
+    charge.amount_refunded = refunded
+    expect(await send(makeEvent('charge.refunded', charge))).toBe(200)
+    expect(view().state).toBe(state)
+  })
+
+  it('looks at every payment of the invoice', async () => {
+    const { send, stripe, view } = await makePaid()
+    const [first] = stripe.payments
+    const second = stripe.pay('sub_1', 0, 31)
+    second.invoice = first!.invoice
+    stripe.payments.reverse()
+    stripe.refund(second, 300, 0)
+    expect(await send(makeEvent('charge.refunded', second.charge))).toBe(200)
+    expect(view().state).toBe('ended')
   })
 
   it('fails when Stripe does not cancel, and finishes the next time', async () => {
@@ -699,12 +883,7 @@ describe('a refund and a dispute', () => {
     const [payment] = stripe.payments
     stripe.refund(payment!, 300, 0)
     const event = makeEvent('charge.refunded', payment!.charge)
-    stripe.hook = (line) => {
-      if (!line.startsWith('DELETE')) return
-      // What the request did before it was answered is taken back.
-      Object.assign(subscription, { canceled_at: null, ended_at: null, status: 'active' })
-      return refusal(500)
-    }
+    stripe.failToCancel(subscription)
     expect(await send(event)).toBe(500)
     expect(view().state).toBe('ended')
     expect(remembered()).toEqual(known)
@@ -731,18 +910,20 @@ describe('a refund and a dispute', () => {
     const { send, stripe, subscription } = await makePaid()
     const [payment] = stripe.payments
     stripe.refund(payment!, 300, 0)
-    stripe.hook = (line) => {
-      if (!line.startsWith('DELETE')) return
-      Object.assign(subscription, { canceled_at: null, ended_at: null, status: 'active' })
-      return refusal(500)
-    }
+    stripe.failToCancel(subscription)
     expect(await send(makeEvent('charge.refunded', payment!.charge))).toBe(500)
     stripe.hook = () => undefined
     const { invoice } = stripe.pay('sub_1', 31, 59)
     logged = []
+    let told: string[] = []
+    stripe.hook = (line) => {
+      if (line.startsWith('DELETE')) told = errors()
+    }
     expect(await send(makeEvent('invoice.paid', invoice))).toBe(200)
     expect(subscription.status).toBe('canceled')
-    expect(errors().join()).toContain('sub_1')
+    expect(told).toHaveLength(1)
+    expect(told[0]).toContain('sub_1')
+    expect(errors()).toEqual(told)
   })
 })
 
@@ -773,6 +954,54 @@ describe('events that come twice, late or together', () => {
     stripe.asked.length = 0
     expect(await send(event)).toBe(200)
     expect(stripe.asked).toEqual([])
+  })
+
+  it('remembers an event only once the waiting devices are let in', async () => {
+    const server = await makeServer()
+    const account = await server.signIn()
+    await server.signIn()
+    await server.signIn()
+    const waiting = await server.signIn()
+    const subscription = server.stripe.subscribe(account.id)
+    const event = makeEvent('customer.subscription.created', subscription)
+    server.db.exec(`CREATE TRIGGER refuse BEFORE UPDATE OF pending ON session
+      BEGIN SELECT RAISE(ABORT, 'made up'); END`)
+    expect(await server.send(event)).toBe(500)
+    expect(server.remembered()).toEqual([])
+    server.db.exec('DROP TRIGGER refuse')
+    expect(await server.send(event)).toBe(200)
+    expect((await waiting.me()).pending).toBe(false)
+    expect(server.remembered()).toEqual([event.id])
+  })
+
+  it('goes on after an event that failed, for those that waited behind it', async () => {
+    const { send, stripe, subscription, view } = await makePaid()
+    subscription.status = 'past_due'
+    let isFirst = true
+    stripe.hook = async (line) => {
+      if (!isFirst || !line.startsWith('GET subscriptions')) return
+      isFirst = false
+      await new Promise((resolve) => setTimeout(resolve, 20))
+      return refusal(500)
+    }
+    const update = () => send(makeEvent('customer.subscription.updated', subscription))
+    expect(await Promise.all([update(), update()])).toEqual([500, 200])
+    expect(view().state).toBe('past_due')
+  })
+
+  it('does not keep one subscription waiting for another', async () => {
+    const { send, signIn, stripe, subscription } = await makePaid()
+    const other = await signIn('other@example.com')
+    let answer = () => undefined as void
+    const late = new Promise<void>((resolve) => {
+      answer = resolve
+    })
+    stripe.hook = (line) => (line === 'GET subscriptions/sub_1' ? late : undefined)
+    const slow = send(makeEvent('customer.subscription.updated', subscription))
+    const quick = makeEvent('customer.subscription.created', stripe.subscribe(other.id, 'sub_2'))
+    expect(await send(quick)).toBe(200)
+    answer()
+    expect(await slow).toBe(200)
   })
 
   it('goes by what Stripe says now, whatever an old event holds', async () => {
@@ -808,8 +1037,8 @@ describe('events that come twice, late or together', () => {
     expect(view().state).toBe('ended')
   })
 
-  it('leaves nothing half done when Stripe or the database fails', async () => {
-    const { db, remembered, rows, send, stripe, subscription, view } = await makePaid()
+  it('records nothing when Stripe fails, and does it all the next time', async () => {
+    const { remembered, rows, send, stripe, subscription, view } = await makePaid()
     const before = { ids: remembered(), rows: rows() }
     subscription.status = 'past_due'
     const event = makeEvent('customer.subscription.updated', subscription)
@@ -823,34 +1052,32 @@ describe('events that come twice, late or together', () => {
     expect(errors()[0]).toContain(event.id)
 
     stripe.hook = () => undefined
-    db.exec(`CREATE TRIGGER refuse BEFORE INSERT ON stripe_event
-      BEGIN SELECT RAISE(ABORT, 'made up'); END`)
-    expect(await send(event)).toBe(500)
-    expect({ ids: remembered(), rows: rows() }).toEqual(before)
-    db.exec('DROP TRIGGER refuse')
     expect(await send(event)).toBe(200)
     expect(view().state).toBe('past_due')
   })
 })
 
 describe('whose subscription it is', () => {
-  it('logs both when an account pays for two, and cancels neither', async () => {
-    const { account, send, stripe } = await makePaid()
-    const second = stripe.subscribe(account.id, 'sub_2')
-    expect(await send(makeEvent('customer.subscription.created', second))).toBe(200)
-    expect(errors()).toHaveLength(1)
-    expect(errors()[0]).toContain('"subscriptions":["sub_1","sub_2"]')
-    expect(cancels({ stripe })).toEqual([])
-  })
+  it.each(['active', 'past_due'])(
+    'logs both at each event, the first %s, and cancels neither',
+    async (status) => {
+      const { account, send, stripe, subscription, update } = await makePaid()
+      subscription.status = status
+      await update()
+      const second = stripe.subscribe(account.id, 'sub_2')
+      expect(await send(makeEvent('customer.subscription.created', second))).toBe(200)
+      expect(errors()).toHaveLength(1)
+      expect(errors()[0]).toContain('"subscriptions":["sub_1","sub_2"]')
+      expect(await update()).toBe(200)
+      expect(errors()).toHaveLength(2)
+      expect(cancels({ stripe })).toEqual([])
+    },
+  )
 
   it('does not count one that was refunded and is still to be cancelled', async () => {
     const { account, send, stripe, subscription } = await makePaid()
     stripe.refund(stripe.payments[0]!, 300, 0)
-    stripe.hook = (line) => {
-      if (!line.startsWith('DELETE')) return
-      Object.assign(subscription, { canceled_at: null, ended_at: null, status: 'active' })
-      return refusal(500)
-    }
+    stripe.failToCancel(subscription)
     expect(await send(makeEvent('customer.subscription.updated', subscription))).toBe(500)
     logged = []
     const second = stripe.subscribe(account.id, 'sub_2')
@@ -875,8 +1102,10 @@ describe('whose subscription it is', () => {
     ['charge.refunded', { ...fixture<object>('charge'), payment_intent: null }],
     ['charge.refunded', fixture<object>('charge')],
     ['charge.dispute.closed', fixture<object>('dispute')],
+    ['charge.dispute.closed', { ...fixture<object>('dispute'), payment_intent: null }],
   ])('leaves %s of no subscription', async (type, object) => {
-    const { remembered, send } = await makeServer()
+    const { remembered, send, stripe } = await makeServer()
+    if (type === 'charge.dispute.closed') stripe.disputes.push(object as Stripe.Dispute)
     const event = makeEvent(type, object)
     expect(await send(event)).toBe(200)
     expect(remembered()).toEqual([])
@@ -890,18 +1119,18 @@ describe('whose subscription it is', () => {
     // Whatever the plan, as nothing is recorded.
     subscription.items.data[0]!.price.id = 'price_other'
     const event = makeEvent('customer.subscription.updated', subscription)
-    stripe.hook = (line) => {
-      if (!line.startsWith('DELETE')) return
-      Object.assign(subscription, { canceled_at: null, ended_at: null, status: 'active' })
-      return refusal(500)
-    }
+    stripe.failToCancel(subscription)
     expect(await send(event)).toBe(500)
-    stripe.hook = () => undefined
     logged = []
+    let told: string[] = []
+    stripe.hook = (line) => {
+      if (line.startsWith('DELETE')) told = errors()
+    }
     expect(await send(event)).toBe(200)
     expect(subscription.status).toBe('canceled')
-    expect(errors()).toHaveLength(1)
-    expect(errors()[0]).toContain('sub_1')
+    expect(told).toHaveLength(1)
+    expect(told[0]).toContain('sub_1')
+    expect(errors()).toEqual(told)
     expect(rows()).toEqual([])
 
     stripe.asked.length = 0
@@ -919,6 +1148,29 @@ describe('whose subscription it is', () => {
     expect(rows()).toEqual([])
     expect(errors()).toHaveLength(1)
     expect(errors()[0]).toContain('sub_1')
+  })
+
+  it('goes by the account on record when the subscription no longer names one', async () => {
+    const { remembered, send, stripe, subscription, view } = await makePaid()
+    subscription.metadata = {}
+    stripe.cancel(subscription)
+    const event = makeEvent('customer.subscription.deleted', subscription)
+    expect(await send(event)).toBe(200)
+    expect(view().state).toBe('ended')
+    expect(remembered()).toContain(event.id)
+    expect(errors()).toHaveLength(1)
+    expect(errors()[0]).toContain('sub_1')
+  })
+
+  it('leaves one on record alone when it names an account that was deleted', async () => {
+    const { db, send, signIn, stripe, subscription, view } = await makePaid()
+    const other = await signIn('other@example.com')
+    deleteAccount(db, other.id, new Date())
+    subscription.metadata = { accountId: other.id }
+    expect(await send(makeEvent('customer.subscription.updated', subscription))).toBe(200)
+    expect(cancels({ stripe })).toEqual([])
+    expect(view().state).toBe('active')
+    expect(errors()[0]).toContain('another account')
   })
 
   it('never moves a subscription to another account', async () => {
