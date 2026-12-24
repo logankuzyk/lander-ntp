@@ -2,35 +2,20 @@ import { beforeEach, expect, it, vi } from 'vitest'
 
 import { eventsKey } from '../src/google/chosen.js'
 import type { GoogleClient } from '../src/google/client.js'
-import { makeEventsPage, makeGoogleEvent } from '../src/widgets/Calendar/fixtures.js'
 import { type Device, makeDevice, makeServer, pass, quiet, type Server } from './devices.js'
+import { fakeGoogleApi } from './googleApi.js'
 
 let server: Server
 let one: Device
 let two: Device
 let page: EventTarget
-/** The tokens Google itself was asked with. */
-let tokens: string[]
-/** The person has disconnected, so Google takes none of its tokens. */
-let isEnded: boolean
+let api: ReturnType<typeof fakeGoogleApi>
 
 beforeEach(async () => {
   page = Object.assign(new EventTarget(), { visibilityState: 'visible' })
   vi.stubGlobal('document', page)
   vi.stubGlobal('window', new EventTarget())
-  tokens = []
-  isEnded = false
-  const { fetch } = globalThis
-  vi.stubGlobal('fetch', (address: string, init: RequestInit = {}) => {
-    if (!String(address).startsWith('https://www.googleapis.com/')) return fetch(address, init)
-    tokens.push(new Headers(init.headers).get('authorization')!)
-    if (isEnded) return Promise.resolve(Response.json({}, { status: 401 }))
-    const soon = (minutes: number) => ({
-      dateTime: new Date(Date.now() + minutes * 60_000).toISOString(),
-    })
-    const event = makeGoogleEvent({ end: soon(60), start: soon(30) })
-    return Promise.resolve(Response.json(makeEventsPage([event])))
-  })
+  api = fakeGoogleApi()
   server = await makeServer({ google: true })
   one = makeDevice(server)
   two = makeDevice(server)
@@ -63,7 +48,7 @@ it('connects a Google account, reads its events, and has it on another device', 
   expect(accounts(google)).toEqual(['home@example.com'])
   expect(await google.takeConnected()).toMatchObject({ known: [], widget: 'widget01' })
   expect((await read(google))?.events).toMatchObject([{ title: 'Planning' }])
-  expect(tokens).toHaveLength(1)
+  expect(api.tokens).toHaveLength(1)
 
   const there = await open(two)
   expect(accounts(there.google)).toEqual(['home@example.com'])
@@ -76,7 +61,7 @@ it('connects a Google account, reads its events, and has it on another device', 
   const [{ id }] = google.state.connections as [{ id: string }]
   expect(await google.disconnect(id)).toEqual({ ok: true })
   expect(server.google.revoked).toHaveLength(1)
-  isEnded = true
+  api.isEnded = true
   expect(await read(there.google)).toBeNull()
   await quiet(server)
   expect(accounts(there.google)).toEqual([])
@@ -108,7 +93,7 @@ it('stops after a Lapse, and comes back by itself', async () => {
   expect(await google.checkPlan()).toBe(false)
   expect(google.state.plan).toBe('paused')
   expect(await read(google)).toBeNull()
-  expect(tokens).toEqual([])
+  expect(api.tokens).toEqual([])
   expect(await google.connect('w')).toEqual({ error: 'not-paid', ok: false })
   server.entitlements.grantComplimentary(server.accountId())
   expect(await google.checkPlan()).toBe(true)
