@@ -3,6 +3,7 @@ import { words } from './words'
 
 const names: Record<string, number | string> = {
   freeDevices: FREE.devices,
+  freeWidgets: FREE.widgets,
   monthlyPrice: PLANS.monthly.price,
   paidDevices: PAID.devices,
   photos: PAID.photos,
@@ -11,6 +12,6 @@ const names: Record<string, number | string> = {
   yearlyPrice: PLANS.yearly.price,
 }
 
-export function billingWords(key: keyof typeof words): string {
-  return words[key].replace(/\{(\w+)\}/g, (_, name: string) => String(names[name]))
+export function billingWords(key: keyof typeof words, more: Record<string, string> = {}): string {
+  return words[key].replace(/\{(\w+)\}/g, (_, name: string) => String(more[name] ?? names[name]))
 }

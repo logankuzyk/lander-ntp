@@ -2,7 +2,7 @@ import { createContext } from 'preact'
 import { useContext, useEffect, useState } from 'preact/hooks'
 import { storage } from 'wxt/utils/storage'
 
-import { createBillingStorage } from '@/billing/storage'
+import { createBillingStorage, isRecord } from '@/billing/storage'
 import type { ItemStorage } from '@/storage/guard'
 import { createSyncState } from '@/sync/state'
 
@@ -26,6 +26,7 @@ export type AccountState =
   | { notice: AccountNotice; status: 'signed-out' }
 
 export type AccountError =
+  | 'billing-unavailable'
   | 'consent-refused'
   | 'http-error'
   | 'invalid-response'
@@ -361,6 +362,10 @@ export class AccountClient {
     if (response.status === 401) return { error: 'signed-out', ok: false }
     if (response.status === 429) return { error: 'too-many-tries', ok: false }
     if (!response.ok) {
+      const body: unknown = await response.json().catch(() => undefined)
+      if (isRecord(body) && body.error === 'billing_unavailable') {
+        return { error: 'billing-unavailable', ok: false }
+      }
       return {
         error:
           response.status === 400 && path === '/api/auth/sign-in/email-otp'
