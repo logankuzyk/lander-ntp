@@ -113,6 +113,13 @@ async function makeAuthApp(
 
 const extensionOrigin = 'chrome-extension://ocglhjclnhfbgbccffinhioaangigioa'
 
+const SETTINGS = {
+  clock: { enabled: true, hour12: false, showDate: false, showSeconds: false },
+  dim: true,
+  font: 'system',
+  photos: { frequency: 'every-visit', mode: 'cycle', pinnedId: null, tags: [] },
+}
+
 type TestApp = Awaited<ReturnType<typeof makeAuthApp>>['app']
 
 function postJson(
@@ -964,6 +971,37 @@ describe('createApp', () => {
     expect(await (await put()).json()).toEqual({ error: 'rate_limited' })
     now = new Date(now.getTime() + 60_000)
     expect((await put()).status).toBe(200)
+  })
+
+  it('takes a first sign-in with 8 icons and every item well within the write limit', async () => {
+    const { app, messages } = await makeAuthApp()
+    const token = await signInTo(app, messages, 'icons@example.com')
+    const headers = { authorization: `Bearer ${token}`, 'content-type': 'application/json' }
+    const ids = Array.from({ length: 8 }, (_, count) => `icon:dial000${count}`)
+    const icon = { data: 'data:image/webp;base64,YQ==', v: 1 }
+    const page: [string, unknown][] = [
+      ...ids.map((name): [string, unknown] => [name, icon]),
+      ['background', { colour: '#123456', kind: 'colour', v: 1 }],
+      ['favourites', { ids: ['a'], v: 1 }],
+      ['layout', { v: 2, widgets: ids }],
+      ['onboarding', { dismissed: [], welcomed: true }],
+      ['settings', SETTINGS],
+    ]
+    // Four times over, as when the answers are lost.
+    for (const [name, value] of [...page, ...page, ...page, ...page]) {
+      const body = JSON.stringify({ value })
+      const saved = await app.request(`/v1/sync/${name}`, { body, headers, method: 'PUT' })
+      expect(saved.status, name).toBe(200)
+    }
+
+    const listed = await app.request('/v1/sync', { headers })
+    expect(await listed.json()).toMatchObject({ icons: ids, rev: 13 })
+    const one = await app.request(`/v1/sync/${ids[3]}`, { headers })
+    expect(one.headers.get('cache-control')).toBe('no-store')
+    expect([one.status, await one.json()]).toEqual([200, { v: 1, value: icon }])
+    const none = await app.request('/v1/sync/icon:nothing0', { headers })
+    expect([none.status, await none.json()]).toEqual([404, { error: 'not_found' }])
+    expect((await app.request(`/v1/sync/${ids[3]}`)).status).toBe(401)
   })
 
   it('keeps separate write limits for two sessions on one account', async () => {

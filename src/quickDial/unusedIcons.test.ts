@@ -33,6 +33,71 @@ describe('releaseIcon', () => {
   })
 })
 
+describe('with an account', () => {
+  const NOW = 1_800_000_000_000
+  /** What the account sync remembers of the account's Layout. */
+  const account = (layout: object, more: object = {}) =>
+    fakeBrowser.storage.local.set({
+      sync: {
+        email: 'person@example.com',
+        known: { layout: JSON.stringify(layout) },
+        refused: {},
+        v: 1,
+        ...more,
+      },
+    })
+
+  it.each([
+    ['last known', () => account(layoutWith('old00000'))],
+    [
+      'on its way',
+      () => account(layoutWith(), { arriving: JSON.stringify(layoutWith('old00000')) }),
+    ],
+  ])('keeps an icon that the account’s Layout names, %s, however long unused', async (_, set) => {
+    await fakeBrowser.storage.sync.set({ 'icon:old00000': ICON, layout: layoutWith() })
+    await set()
+    await releaseIcon('old00000')
+    await pruneIcons(NOW)
+    await pruneIcons(NOW + 5 * UNUSED_MS)
+    expect(await icons()).toEqual(['icon:old00000'])
+  })
+
+  it('deletes one that was let go of as soon as the account’s Layout does not name it', async () => {
+    await fakeBrowser.storage.sync.set({ 'icon:old00000': ICON, layout: layoutWith() })
+    await account(layoutWith('old00000'))
+    await releaseIcon('old00000')
+    await pruneIcons(NOW)
+    // The change has been sent.
+    await account(layoutWith())
+    await pruneIcons(NOW)
+    expect(await icons()).toEqual([])
+    expect(await unusedSince.getValue()).toEqual({})
+  })
+
+  it('forgets that one was let go of once the Layout names it again', async () => {
+    await fakeBrowser.storage.sync.set({ 'icon:old00000': ICON, layout: layoutWith() })
+    await account(layoutWith('old00000'))
+    await releaseIcon('old00000')
+    await fakeBrowser.storage.sync.set({ layout: layoutWith('old00000') })
+    await pruneIcons(NOW)
+    await fakeBrowser.storage.sync.set({ layout: layoutWith() })
+    await account(layoutWith())
+    await pruneIcons(NOW)
+    expect(await icons()).toEqual(['icon:old00000'])
+  })
+
+  it('counts the day of one that was never let go of from when the account stops naming it', async () => {
+    await fakeBrowser.storage.sync.set({ 'icon:old00000': ICON, layout: layoutWith() })
+    await account(layoutWith('old00000'))
+    await pruneIcons(NOW)
+    await account(layoutWith())
+    await pruneIcons(NOW + 2 * UNUSED_MS)
+    expect(await icons()).toEqual(['icon:old00000'])
+    await pruneIcons(NOW + 3 * UNUSED_MS)
+    expect(await icons()).toEqual([])
+  })
+})
+
 describe('pruneIcons', () => {
   const NOW = 1_800_000_000_000
 

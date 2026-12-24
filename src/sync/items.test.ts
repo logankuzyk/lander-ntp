@@ -1,6 +1,7 @@
 import { beforeEach, describe, expect, it } from 'vitest'
 import { fakeBrowser } from 'wxt/testing/fake-browser'
 
+import { DEFAULT_BACKGROUND } from '@/backdrop/storage'
 import { layoutItem } from '@/layout/storage'
 import { DEFAULT_SETTINGS } from '@/settings/schema'
 
@@ -89,6 +90,9 @@ describe('committing an item pulled from the account', () => {
       { dismissed: [], welcomed: true },
     ],
     ['layout', { v: 3, widgets: [] }, null],
+    ['background', { colour: '#123456', v: 2 }, DEFAULT_BACKGROUND],
+    ['background', { colour: '#123456', v: 1 }, null],
+    ['favourites', { ids: ['future'], v: 2 }, null],
   ] as const)(
     'refuses a pull or removal over newer or unreadable %s',
     async (key, existing, incoming) => {
@@ -116,8 +120,9 @@ describe('what the registry says of each item', () => {
   it('reads the raw stored values, unknown data included, and nothing that is not stored', async () => {
     expect(await syncedItems.read()).toEqual({})
     const settings = { ...DEFAULT_SETTINGS, future: { kept: true } }
-    await fakeBrowser.storage.sync.set({ background: { v: 1 }, layout: SYNC_LAYOUT, settings })
-    expect(await syncedItems.read()).toEqual({ layout: SYNC_LAYOUT, settings })
+    const page = { background: { v: 1 }, favourites: { ids: [7], v: 1 }, layout: SYNC_LAYOUT }
+    await fakeBrowser.storage.sync.set({ 'icon:abcdefgh': {}, 'made-up': {}, ...page, settings })
+    expect(await syncedItems.read()).toEqual({ ...page, settings })
   })
 
   it('reads a new install’s onboarding from this device until it is synced', async () => {
@@ -127,12 +132,15 @@ describe('what the registry says of each item', () => {
   })
 
   it('knows no other item', () => {
-    expect(syncedItems.item('background')).toBeUndefined()
+    expect(syncedItems.item('made-up')).toBeUndefined()
+    expect(syncedItems.item('icon:abcdefgh')).toBeUndefined()
     expect(syncedItems.item('toString')).toBeUndefined()
   })
 
   it('stores a newer version of any item as it is, and never says it may be sent', async () => {
     const newer = {
+      background: { v: 2 },
+      favourites: { v: 2 },
       layout: { v: 3, widgets: [] },
       onboarding: { dismissed: [], v: 2, welcomed: true },
       settings: { v: 2 },
@@ -159,9 +167,91 @@ describe('what the registry says of each item', () => {
     expect((await fakeBrowser.storage.sync.get('settings')).settings).toEqual(DEFAULT_SETTINGS)
   })
 
+  it.each(['background', 'favourites'])(
+    'takes the %s away for an account with none',
+    async (name) => {
+      await fakeBrowser.storage.sync.set({ [name]: { ids: ['a'], kind: 'colour', v: 1 } })
+      expect(await commitPulledItem(name, null)).toBe('saved')
+      expect(await fakeBrowser.storage.sync.get(null)).toEqual({})
+    },
+  )
+
+  it.each([
+    ['photos, with a colour that is remembered', { colour: '#123456', kind: 'photo' }, false],
+    ['a value with nothing readable but its kind', { colour: 7, kind: 'photo' }, false],
+    ['Favourites only', { favouritesOnly: true, kind: 'photo' }, true],
+    ['a colour, the first one too', { colour: '#ffffff', kind: 'colour' }, true],
+    ['a kind this version does not know', { kind: 'gradient' }, true],
+  ])('counts a background as arranged by what the page draws: %s', (_name, value, isArranged) => {
+    const background = syncedItems.item('background')!
+    expect(background.arranged!({ ...value, v: 1 })).toBe(isArranged)
+    expect(background.sendable({ ...value, v: 1 })).toBe(true)
+  })
+
+  it('sees two backgrounds the page draws alike as one', () => {
+    const draws = syncedItems.item('background')!.draws!
+    const colour = { colour: '#abcdef', favouritesOnly: false, kind: 'colour' }
+    expect(draws(colour)).toBe(draws({ ...colour, colour: '#ABCDEF', favouritesOnly: true, v: 1 }))
+    expect(draws(colour)).not.toBe(draws({ ...colour, colour: '#abcdee' }))
+  })
+
+  it('counts favourites as arranged once there is one', () => {
+    const favourites = syncedItems.item('favourites')!
+    expect(favourites.arranged!({ ids: [], v: 1 })).toBe(false)
+    expect(favourites.arranged!({ ids: 'none' })).toBe(false)
+    expect(favourites.arranged!({ ids: ['a'], v: 1 })).toBe(true)
+    expect(favourites.draws!({ ids: ['a', 'a'] })).toBe(favourites.draws!({ ids: ['a'], v: 1 }))
+  })
+
   it('gives the Layout the page draws while none is stored, without storing it', async () => {
     const drawn = await syncedItems.item('layout')!.drawn!()
     expect(drawn).toMatchObject({ v: 2, widgets: [{ slot: 'middle-centre', type: 'clock' }] })
+    expect(await fakeBrowser.storage.sync.get(null)).toEqual({})
+  })
+})
+
+describe('an icon pulled from the account', () => {
+  const ICON = { data: 'data:image/webp;base64,YQ==', future: 'kept', v: 1 }
+  const { icons } = syncedItems
+
+  it('is stored as it is, under a name of its own', async () => {
+    expect(await icons.write('abcdefgh', ICON)).toBe('saved')
+    expect(await fakeBrowser.storage.sync.get(null)).toEqual({ 'icon:abcdefgh': ICON })
+    expect(await icons.ids()).toEqual(['abcdefgh'])
+    expect(await icons.read('abcdefgh')).toEqual(ICON)
+  })
+
+  it('never replaces one that is there', async () => {
+    await fakeBrowser.storage.sync.set({ 'icon:abcdefgh': ICON })
+    expect(await icons.write('abcdefgh', { ...ICON, future: 'other' })).toBe('changed')
+    expect(await icons.read('abcdefgh')).toEqual(ICON)
+  })
+
+  it('is not dropped once cancelled, even while what is stored is being read', async () => {
+    await fakeBrowser.storage.sync.set({ 'icon:abcdefgh': ICON })
+    const controller = new AbortController()
+    const get = fakeBrowser.storage.sync.get.bind(fakeBrowser.storage.sync) as (
+      keys: unknown,
+    ) => Promise<Record<string, unknown>>
+    vi.spyOn(fakeBrowser.storage.sync, 'get').mockImplementation(async (keys) => {
+      if (JSON.stringify(keys).includes('icon:abcdefgh')) controller.abort()
+      return get(keys)
+    })
+    await icons.drop('abcdefgh', controller.signal).catch(() => {})
+    vi.restoreAllMocks()
+    expect(controller.signal.aborted).toBe(true)
+    expect(await icons.ids()).toEqual(['abcdefgh'])
+    await icons.drop('abcdefgh')
+    expect(await icons.ids()).toEqual([])
+  })
+
+  it('is not stored when it is no icon', async () => {
+    expect(await icons.write('abcdefgh', { data: 'https://example.com/a.png', v: 1 })).toBe(
+      'refused',
+    )
+    expect(await icons.write('abcdefgh', undefined)).toBe('refused')
+    expect(await icons.write('ijklmnop', ICON, AbortSignal.abort())).toBe('changed')
+    expect(await icons.ids()).not.toContain('ijklmnop')
     expect(await fakeBrowser.storage.sync.get(null)).toEqual({})
   })
 })

@@ -61,12 +61,16 @@ day in all are applied where mail is sent, so they hold for any route added late
 Browser sync carries the same items as the account, late and in its own order, so a device can send
 a value that is old. The server is what can tell, as every device sends to it.
 
-`GET /v1/sync` answers `{rev, tag, items: {<item>: {v, value}}, entitlement, preview}`, or 304 when
-`If-None-Match` holds the current `tag`, in quotes. The tag is the revision with a part that is new
-at each start of the server, so after a restart every device reads in full once, and then the count
-of the entitlement's changes, so a device hears of one when no item changed. Devices keep the tag
-and send it back; they never read its parts. Each `/v1` answer has the server's time
-in `Date`, which devices go by where their own clock could be wrong. `PUT /v1/sync/:item` takes `{value}` and one of these beside it:
+The items are `background`, `favourites`, `layout`, `onboarding` and `settings`, and any number of
+icons, which have [rules of their own](#icons).
+
+`GET /v1/sync` answers `{rev, tag, items: {<item>: {v, value}}, icons: [<name>], entitlement, preview}`,
+or 304 when `If-None-Match` holds the current `tag`, in quotes. The tag is the revision with a part
+that is new at each start of the server, so after a restart every device reads in full once, and then
+the count of the entitlement's changes, so a device hears of one when no item changed. Devices keep
+the tag and send it back; they never read its parts. Each `/v1` answer has the server's time
+in `Date`, which devices go by where their own clock could be wrong. `GET /v1/sync/:item` answers `{v, value}` for
+one item or icon, or 404 `not_found` when the account has none. `PUT /v1/sync/:item` takes `{value}` and one of these beside it:
 
 - `edit: {id, base?, replaced?}`: a person made this change on that device. `id` is the same however
   often it is sent. `base` is the last `rev` the device had heard of when it was made. `replaced`
@@ -90,9 +94,35 @@ After `held_before` and `already_taken` the device takes the account's value. An
 if its content was held before, as a person may go back to an old page. Onboarding merges on the
 device, so it is always taken.
 
+#### Icons
+
+An icon is the picture a person uploaded for a Quick dial: `{v: 1, data}`, with a PNG or WebP data URL
+of 6,000 characters at most. Its name is `icon:<id>`, by a random id of eight lowercase letters and
+digits. It is written once and never edited, so it needs no `edit` or `over`, and nothing of it is
+remembered. The list has only the names; a device asks for the ones it lacks.
+
+| Answer to `PUT /v1/sync/icon:<id>` | When                                                                               |
+| ---------------------------------- | ---------------------------------------------------------------------------------- |
+| 200 `{changed, rev}`               | Taken, or (`changed: false`) it is there already                                   |
+| 409 `{error: 'other_content'}`     | There is another icon under that id                                                |
+| 409 `{error: 'too_many_icons'}`    | The account has 32, and its Layout names them all                                  |
+| 404, 413, 422 with an `error`      | A name of another shape, more than 8,192 bytes in all, and a value that is no icon |
+
+A device sends an icon before the Layout that names it, and stores one before that Layout. It sends
+no deletion. The server removes an icon once its id has been nowhere in the text of the account's
+Layout for 7 days, which it checks at each Layout save and every night; at the limit of 32 those the
+Layout does not name make room first, whatever their age. It looks for the id as text, as it
+interprets no Widget's options. Each icon stored or removed raises `rev`, so a device whose Layout
+still names one that has gone finds out, and sends it again.
+
+After any refusal of an icon the device lets the Layout go, and tries the icon again only once its
+Layout or the account's Layout or icons have changed.
+
+#### What is remembered
+
 For each account and item the server keeps the hashes of the last 50 contents it held and of 50 more
 that edits replaced, and the last 500 edit ids: never a content. They go with the account, and the
-export leaves them out. The two tables are added at start to a database that has none, and an older
+export leaves them out. The two tables, and the one for icons, are added at start to a database that has none, and an older
 server works on beside them.
 
 ### The entitlement
@@ -267,9 +297,9 @@ docker compose exec server npm run export-account -- person@example.com
 docker compose exec server npm run delete-account -- person@example.com
 ```
 
-The export prints the account's synced settings, reduced device list, entitlement, preview mark and
-Stripe subscription ids. It does not include IP addresses, authentication tokens or the note on a
-complimentary plan. Add `--silent` after `npm run` to save only the export to a
+The export prints every synced item, the icons with their pictures included, a reduced device list,
+the entitlement, the preview mark and the Stripe subscription ids. It does not include IP addresses,
+authentication tokens or the note on a complimentary plan. Add `--silent` after `npm run` to save only the export to a
 file. Deletion removes the account and publishes its id to `deleted-ids.json` for restored backups.
 
 These give an account Lander Plus without payment, or let it see the offer while that is closed for

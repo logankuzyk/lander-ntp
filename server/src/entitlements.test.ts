@@ -396,6 +396,11 @@ describe('whose rows they are', () => {
       headers: { 'content-type': 'application/json' },
       method: 'PUT',
     })
+    await account.request('/v1/sync/icon:abcd1234', {
+      body: JSON.stringify({ value: { data: 'data:image/webp;base64,YQ==', v: 1 } }),
+      headers: { 'content-type': 'application/json' },
+      method: 'PUT',
+    })
     record()
     entitlements.grantComplimentary(account.id)
     entitlements.markPreview(account.id)
