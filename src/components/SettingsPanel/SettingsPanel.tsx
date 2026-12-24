@@ -31,6 +31,7 @@ import { Choice } from '@/widgetSystem/controls/Choice'
 import { Switch } from '@/widgetSystem/controls/Switch'
 
 import { Gallery } from './Gallery'
+import { OwnPhotosSection } from './OwnPhotosSection'
 import { PermissionsSection, type PermissionState } from './PermissionsSection'
 import { WidgetsSection, type WidgetsSectionProps } from './WidgetsSection'
 
@@ -232,6 +233,8 @@ function PhotosSection({
           onChange={(dim) => onChange({ ...settings, dim })}
         />
       </section>
+
+      <OwnPhotosSection />
 
       {photos.length === 0 && <p class="settings__note">Loading photos…</p>}
       {photos.length > 1 && (

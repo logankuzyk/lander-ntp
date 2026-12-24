@@ -16,3 +16,6 @@ export const CALENDAR_GRACE_DAYS = 30
 
 export const FREE = { devices: 3, widgets: 8 } as const
 export const PAID = { devices: 10, photos: 100 } as const
+
+/** The most one own photo may be when it is uploaded. */
+export const PHOTO_MAX_BYTES = 25 * 1024 * 1024

@@ -187,11 +187,11 @@ export class AccountClient {
 
   /**
    * One request with a token, answered as `fetch` answers it: it throws when the server cannot be
-   * reached. A 401 signs this browser out, if the token is still the one it is signed in with.
+   * reached. A body is JSON unless its headers say otherwise. A 401 signs this browser out, if the token is still the one it is signed in with.
    */
   async send(token: string | undefined, path: string, init: RequestInit = {}): Promise<Response> {
     const headers = new Headers(init.headers)
-    if (init.body) headers.set('content-type', 'application/json')
+    if (init.body && !headers.has('content-type')) headers.set('content-type', 'application/json')
     if (token) headers.set('authorization', `Bearer ${token}`)
     const response = await this.#fetch(`${config.serverUrl}${path}`, {
       ...init,

@@ -1,8 +1,10 @@
 import { describe, expect, it } from 'vitest'
 
+import { maximumPictureBytes } from '../server/src/images.js'
+import { PHOTO_MAX_BYTES } from '../src/billing/shared/plans.js'
 import { contentHash } from '../src/sync/edits.js'
 import { content } from '../src/sync/shapes/index.js'
-import { fakeAccountServer } from '../src/test/accountServer.js'
+import { fakeAccountServer, PHOTO_REFUSALS } from '../src/test/accountServer.js'
 import { makeDevice, makeServer, now, pass } from './devices.js'
 
 // The unit tests and the stories run against a server in memory (src/test/accountServer.ts). It is
@@ -216,5 +218,136 @@ describe('the billing contract', () => {
     fake.setBilling({ entitlement: server.entitlements.view(server.accountId()), preview: true })
     expect(await compare('/v1/billing/portal')).toBe(200)
     for (let i = 0; i < 30; i++) await compare('/v1/billing/portal')
+  })
+})
+
+describe('the contract of own photos', () => {
+  type Listed = { photos: { created: string; id: string }[] }
+
+  it('answers as the real one does', async () => {
+    const server = await makeServer({ photos: true })
+    const device = makeDevice(server)
+    await device.signIn()
+    device.stop()
+    const session = await device.account.session()
+    const fake = fakeAccountServer()
+    fake.now = now
+    const real = (path: string, init?: RequestInit) =>
+      device.account.send(session?.token, path, init)
+    const faked = (path: string, init?: RequestInit) => fake.fetch(`https://fake.test${path}`, init)
+    /** Each server has its own ids and its own moment: only their number and order are alike. */
+    const alike = (body: string) =>
+      body.replace(/"(created|id)":"[^"]+"/g, (_, name: string) => `"${name}":""`)
+    const ids = async () => {
+      const lists = [await real('/v1/photos'), await faked('/v1/photos')]
+      return Promise.all(
+        lists.map(async (list) => ((await list.json()) as Listed).photos.map(({ id }) => id)),
+      )
+    }
+    /** Sends both the same, about the photo at `at` in each one's list, and gives the status. */
+    const compare = async (path: string, init: RequestInit = {}, at?: number) => {
+      const [mine, theirs] = at === undefined ? [] : await ids()
+      const [one, other] = await Promise.all([
+        real(path.replace('<id>', mine?.[at!] ?? 'own-none'), init),
+        faked(path.replace('<id>', theirs?.[at!] ?? 'own-none'), init),
+      ])
+      const name = `${init.method ?? 'GET'} ${path}`
+      if (one.status === 204) {
+        expect(other.status, name).toBe(204)
+        return 204
+      }
+      const type = one.headers.get('content-type')?.split(';')[0] ?? null
+      expect(other.headers.get('content-type')?.split(';')[0] ?? null, name).toBe(type)
+      if (type?.startsWith('image/')) {
+        const sizes = [await one.blob(), await other.blob()].map(({ size }) => size)
+        expect([other.status, sizes[1]], name).toEqual([one.status, sizes[0]])
+      } else {
+        expect([other.status, alike(await other.text())], name).toEqual([
+          one.status,
+          alike(await one.text()),
+        ])
+      }
+      return one.status
+    }
+    const upload = (bytes = 3) =>
+      compare('/v1/photos', {
+        body: new Blob([new Uint8Array(bytes)]),
+        headers: { 'content-type': 'application/octet-stream' },
+        method: 'PUT',
+      })
+    const plan = () =>
+      fake.setBilling({ entitlement: server.entitlements.view(server.accountId()), preview: false })
+    const focus = (value: unknown) => ({ body: JSON.stringify(value), method: 'PUT' })
+
+    expect(await compare('/v1/photos')).toBe(200)
+    expect(await upload()).toBe(402)
+    server.entitlements.grantComplimentary(server.accountId())
+    plan()
+    expect(await upload()).toBe(201)
+    expect(await upload()).toBe(201)
+    expect(await compare('/v1/photos')).toBe(200)
+    for (const send of [real, faked]) {
+      const etag = (await send('/v1/photos')).headers.get('etag')!
+      expect((await send('/v1/photos', { headers: { 'if-none-match': etag } })).status).toBe(304)
+      const old = await send('/v1/photos', { headers: { 'if-none-match': '"old"' } })
+      expect(old.status).toBe(200)
+      expect(etag).toMatch(/^"[^"]+"$/)
+    }
+
+    expect(await compare('/v1/photos/<id>', {}, 0)).toBe(200)
+    expect(await compare('/v1/photos/<id>/thumbnail', {}, 1)).toBe(200)
+    expect(await compare('/v1/photos/<id>/thumbnail')).toBe(404)
+    expect(await compare('/v1/photos/<id>/focus', focus({ x: 10, y: 90 }), 0)).toBe(200)
+    expect(await compare('/v1/photos/<id>/focus', focus({ x: 101, y: 0 }), 0)).toBe(422)
+    expect(await compare('/v1/photos/<id>/focus', focus({ x: '1', y: 0 }), 0)).toBe(422)
+    expect(await compare('/v1/photos/<id>/focus', focus({ x: 1, y: 1 }))).toBe(404)
+    expect(await compare('/v1/photos')).toBe(200)
+    expect(await compare('/v1/photos/<id>', { method: 'DELETE' }, 0)).toBe(204)
+    expect(await compare('/v1/photos/<id>', { method: 'DELETE' })).toBe(404)
+    expect(await compare('/v1/photos')).toBe(200)
+
+    for (const refusal of [
+      'heic',
+      'unsupported_format',
+      'broken',
+      'too_many_pixels',
+      'too_heavy',
+      'busy',
+    ] as const) {
+      const { answer } = server.images
+      server.images.answer = refusal
+      fake.photosRefusedWith = refusal
+      expect(await upload()).toBe(PHOTO_REFUSALS[refusal])
+      server.images.answer = answer
+      fake.photosRefusedWith = undefined
+    }
+    expect(PHOTO_MAX_BYTES).toBe(maximumPictureBytes)
+    expect(await upload(PHOTO_MAX_BYTES + 1)).toBe(413)
+    server.blockPhotos()
+    fake.photosRefusedWith = 'blocked'
+    expect(await upload()).toBe(403)
+    // After a Lapse those that are there can still be seen and deleted.
+    server.entitlements.revokeComplimentary(server.accountId())
+    plan()
+    expect(await compare('/v1/photos')).toBe(200)
+    expect(await compare('/v1/photos/<id>', { method: 'DELETE' }, 0)).toBe(204)
+  })
+
+  it('has the same limit', async () => {
+    const server = await makeServer({ photos: true })
+    const device = makeDevice(server)
+    await device.signIn()
+    server.entitlements.grantComplimentary(server.accountId())
+    const session = await device.account.session()
+    const fake = fakeAccountServer()
+    fake.setBilling({ entitlement: server.entitlements.view(server.accountId()), preview: false })
+    const init = () => ({ body: new Blob(['a']), method: 'PUT' })
+    for (let photo = 0; photo <= 100; photo += 1) {
+      const one = await device.account.send(session?.token, '/v1/photos', init())
+      const other = await fake.fetch('https://fake.test/v1/photos', init())
+      expect(other.status).toBe(one.status)
+      expect(one.status).toBe(photo < 100 ? 201 : 409)
+      if (photo === 100) expect(await other.json()).toEqual(await one.json())
+    }
   })
 })

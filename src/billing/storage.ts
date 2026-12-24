@@ -1,6 +1,8 @@
 import { storage } from 'wxt/utils/storage'
 
 import type { AccountClient, Session } from '@/account/account'
+import { sameSession } from '@/account/session'
+import { createOwnPhotosStorage } from '@/photos/own/storage'
 import type { ItemStorage } from '@/storage/guard'
 
 import { type Entitlement, isEntitlement } from './shared/entitlement'
@@ -14,6 +16,7 @@ export const isRecord = (value: unknown): value is Record<string, unknown> =>
 export function createBillingStorage(store: ItemStorage = storage) {
   const pending = store.defineItem<unknown>('local:checkoutPending', { fallback: null })
   const item = store.defineItem<unknown>('local:entitlement', { fallback: null })
+  const ownPhotos = createOwnPhotosStorage(store)
   let lastGood: KeptEntitlement | null = null
   const read = async (email: string): Promise<KeptEntitlement | null> => {
     const raw = await item.getValue()
@@ -24,10 +27,12 @@ export function createBillingStorage(store: ItemStorage = storage) {
     return lastGood
   }
   return {
+    /** All that is kept of the account and is not on the page: its own photos go too. */
     clear: async () => {
       lastGood = null
       await item.removeValue()
       await pending.removeValue()
+      await ownPhotos.clear()
     },
     read,
     /** Sync hands on fields without interpreting them. Check the account again after every await. */
@@ -48,6 +53,3 @@ export function createBillingStorage(store: ItemStorage = storage) {
     watch: (callback: () => void) => item.watch(callback),
   }
 }
-
-export const sameSession = (one: Session | null, other: Session) =>
-  one?.token === other.token && one.email === other.email
