@@ -352,6 +352,53 @@ describe('loadConfig', () => {
     })
   })
 
+  describe('for Google', () => {
+    const base = { AUTH_SECRET: 'a'.repeat(32) }
+    // Made up.
+    const google = {
+      GOOGLE_CLIENT_ID: 'made-up.apps.googleusercontent.com',
+      GOOGLE_CLIENT_SECRET: 'made-up-secret',
+      TOKEN_ENCRYPTION_KEY: '0a'.repeat(32),
+    }
+
+    it('is off when nothing is set, or is set to nothing', () => {
+      expect(loadConfig(base).google).toBeUndefined()
+      const blank = Object.fromEntries(Object.keys(google).map((name) => [name, '']))
+      expect(loadConfig({ ...base, ...blank }).google).toBeUndefined()
+    })
+
+    it('has the client and the keys, the newest first', () => {
+      const TOKEN_ENCRYPTION_KEY = `${'0B'.repeat(32)}, ${google.TOKEN_ENCRYPTION_KEY}`
+      expect(loadConfig({ ...base, ...google, TOKEN_ENCRYPTION_KEY }).google).toEqual({
+        clientId: google.GOOGLE_CLIENT_ID,
+        clientSecret: google.GOOGLE_CLIENT_SECRET,
+        tokenKeys: [Buffer.alloc(32, 0x0b), Buffer.alloc(32, 0x0a)],
+      })
+    })
+
+    it.each<[string, Record<string, string>, RegExp]>([
+      ['no client', { GOOGLE_CLIENT_ID: '' }, /set together/],
+      ['no secret', { GOOGLE_CLIENT_SECRET: ' ' }, /set together/],
+      ['no key', { TOKEN_ENCRYPTION_KEY: '' }, /set together/],
+      ['a client of another kind', { GOOGLE_CLIENT_ID: 'made-up' }, /GOOGLE_CLIENT_ID/],
+      ['a key that is too short', { TOKEN_ENCRYPTION_KEY: '0a'.repeat(31) }, /64 hex/],
+      ['a second key that is none', { TOKEN_ENCRYPTION_KEY: `${'0a'.repeat(32)},made-up` }, /64/],
+    ])('refuses %s, and does not repeat what is set', (_name, over, message) => {
+      const load = () => loadConfig({ ...base, ...google, ...over })
+      expect(load).toThrow(message)
+      expect(load).not.toThrow(/made-up|0a0a/)
+    })
+
+    it('is in the example, with no value, and in the README', () => {
+      const example = readFileSync(new URL('../.env.example', import.meta.url), 'utf8').split('\n')
+      const readme = readFileSync(new URL('../README.md', import.meta.url), 'utf8')
+      for (const name of Object.keys(google)) {
+        expect(example).toContain(`${name}=`)
+        expect(readme).toContain(`\`${name}\``)
+      }
+    })
+  })
+
   describe('for own photos', () => {
     const base = { AUTH_SECRET: 'a'.repeat(32) }
     // Made up.

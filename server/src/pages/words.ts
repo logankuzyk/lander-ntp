@@ -91,4 +91,33 @@ export const words = {
   'thanks.title': 'Back to Lander',
   'thanks.heading': 'You can go back to your new tab',
   'thanks.body': 'If anything about your plan has changed, your new tab updates by itself.',
+
+  // Before Google's own page, in a tab that the Calendar widget opens. {account} is the address the
+  // person signed in to Lander with.
+  'google.title': 'Google Calendar',
+  'google.connect.heading': 'Connect Google Calendar',
+  'google.connect.whose': 'Your calendars will show in the Lander account of {account}.',
+  'google.connect.notYou':
+    'If that is not you, close this page: someone else would see your calendars.',
+  'google.connect.reads':
+    'Lander can only read. It cannot change your calendars, and your events do not pass through its server.',
+  'google.connect.continue': 'Continue to Google',
+
+  // What came of it, when Google leads back.
+  'google.connected.heading': 'Google Calendar is connected',
+  'google.connected.body': 'Go back to your new tab. Your events show there by themselves.',
+  'google.denied.heading': 'Not connected',
+  'google.denied.body': 'You did not agree at Google, so nothing was connected.',
+  'google.missing.heading': 'Lander needs both permissions',
+  'google.missing.body':
+    'Tick both boxes on the page of Google: one is for the list of your calendars, the other for their events. Start again from your new tab.',
+  'google.tooMany.heading': 'Not connected',
+  'google.tooMany.body':
+    'You can connect {connections} Google accounts. Disconnect one in Lander first.',
+  'google.notPaid.heading': 'Not connected',
+  'google.notPaid.body': 'Google Calendar is a part of Lander Plus.',
+  'google.expired.heading': 'This page has expired',
+  'google.expired.body': 'Start again from your new tab.',
+  'google.failed.heading': 'Not connected',
+  'google.failed.body': 'Google did not answer as it should. Try again in a few minutes.',
 } as const satisfies Record<string, string>
