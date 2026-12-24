@@ -500,7 +500,8 @@ export class OwnPhotosClient {
       return null
     }
     // What stands before the server gave up waiting for it, and it may still have the photo.
-    if (response.status === 502 || response.status === 504) return 'lost'
+    // Cloudflare's own are 520 and up, 524 for one that took too long.
+    if ([502, 504].includes(response.status) || response.status >= 520) return 'lost'
     const error = isRecord(value) ? value.error : undefined
     if (error === 'device_limit') await this.#account.refresh()
     return typeof error === 'string' && Object.hasOwn(REFUSALS, error)

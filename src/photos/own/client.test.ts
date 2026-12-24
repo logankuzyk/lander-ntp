@@ -488,17 +488,17 @@ describe('uploads', () => {
   })
 
   /** The connection drops during the first upload, which the server may still have taken. */
-  const drop = (isTaken: boolean, how: 'gateway' | 'throws' = 'throws') => {
+  const drop = (isTaken: boolean, how: 'throws' | 502 | 504 | 524 = 'throws') => {
     let count = 0
     server.answer = (request) => {
       if (!isUpload(request) || (count += 1) > 1) return undefined
       if (isTaken) server.addPhoto('taken')
-      if (how === 'gateway') return new Response('<html>', { status: 504 })
+      if (how !== 'throws') return new Response('<html>', { status: how })
       throw new TypeError('Failed to fetch')
     }
   }
 
-  it.each(['throws', 'gateway'] as const)(
+  it.each(['throws', 502, 504, 524] as const)(
     'finds a photo that arrived though its answer did not (%s), and sends it once',
     async (how) => {
       server.addPhoto('before')
