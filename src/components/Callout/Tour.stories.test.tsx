@@ -109,6 +109,11 @@ describe('the tour stories', () => {
     expect(fetchSpy).not.toHaveBeenCalled()
   })
 
+  it('shows the welcome at 1440 and 390', () => {
+    expect(stories.Welcome.globals).toEqual({ viewport: { value: 'laptop1440' } })
+    expect(stories.WelcomePhone.globals).toEqual({ viewport: { value: 'phone390' } })
+  })
+
   it('Add has the menu open by itself', async () => {
     await seed('AddStop')
     render(<App />)

@@ -38,6 +38,10 @@ export const COPY = {
   'news.got-it': 'Got it',
   // Action on an update note with a walk, or one that opens the settings; button-sized.
   'news.show-me': 'Show me',
+  // Welcome dialog's third action, and the later invite's action.
+  'sign-in': 'Sign in',
+  // At Settings after the first change on this device; 16rem maximum.
+  'sign-in-invite.title': 'Sync your layout',
   // New install and update walk, beside the first Add menu item; 16rem maximum.
   'tour-add.body': 'Here you can choose a widget to add.',
   // Appended to the Add stop when a Widget has a Need and shows its Setup button; 16rem maximum.

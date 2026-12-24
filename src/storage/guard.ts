@@ -93,9 +93,10 @@ type GuardedItemOptions<T> = {
   key: `sync:${string}`
   /**
    * What is written for a value, when that is not the value itself. A value that is read as a
-   * checked structure is stored as plain data.
+   * checked structure is stored as plain data. Given the raw value being replaced, under the
+   * write lock, so an item whose fields only gain values can keep them across tabs.
    */
-  serialize?: (value: T) => unknown
+  serialize?: (value: T, before: unknown) => unknown
   storage?: ItemStorage
   /**
    * A stored value of the version this code knows, but of a shape it can make nothing of, which
@@ -135,16 +136,14 @@ export function defineGuardedItem<T>({
   const listeners = new Set<SaveListener>()
   /** Reads what is stored and writes over it, or throws. */
   const replace = (
-    write: () => Promise<void>,
+    write: (before: unknown) => Promise<void>,
     isStill: (stored: unknown) => boolean = () => true,
-    after?: (before: unknown) => Promise<void>,
   ) =>
     exclusively(key, async () => {
       const before = await raw.getValue()
       if (newerThanKnown(before)) throw new NewerVersionError(key)
       if (!isStill(before)) throw new ChangedError(key)
-      await write()
-      await after?.(before)
+      await write(before)
     })
 
   return {
@@ -157,16 +156,12 @@ export function defineGuardedItem<T>({
     read: async () => readOf(await raw.getValue()),
     remove: (isStill) => replace(() => raw.removeValue(), isStill),
     watch: (callback) => raw.watch((stored) => callback(stored === null ? null : readOf(stored))),
-    write: async (value) => {
-      const saved = serialize(value)
-      await replace(
-        () => raw.setValue(saved),
-        undefined,
-        async (before) => {
-          for (const listener of listeners) await listener(saved, before).catch(() => {})
-        },
-      )
-    },
+    write: (value) =>
+      replace(async (before) => {
+        const saved = serialize(value, before)
+        await raw.setValue(saved)
+        for (const listener of listeners) await listener(saved, before).catch(() => {})
+      }),
     writeRaw: (value, isStill) => replace(() => raw.setValue(value), isStill),
   }
 }

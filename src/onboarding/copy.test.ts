@@ -9,6 +9,8 @@ const RELEASE_CHECK =
   process.env.LANDER_RELEASE_CHECK === '1'
 
 const KEYS = [
+  'sign-in',
+  'sign-in-invite.title',
   'welcome.body',
   'welcome.heading-prefix',
   'welcome.skip',
@@ -49,11 +51,17 @@ const UI_FILES = [
   '../components/Callout/Callout.tsx',
   '../components/Callout/PageTour.tsx',
   '../components/Callout/PageNews.tsx',
+  '../components/Callout/PageSignInInvite.tsx',
   '../components/SettingsPanel/SettingsPanel.tsx',
   './callouts.ts',
 ]
 
 describe('onboarding copy', () => {
+  it('uses the owners words for the sign-in offers', () => {
+    expect(COPY['sign-in']).toBe('Sign in')
+    expect(COPY['sign-in-invite.title']).toBe('Sync your layout')
+    expect(COPY['welcome.skip']).toBe('No thanks')
+  })
   it('has the words about accounts exactly as the owner wrote them', () => {
     expect(COPY['news-accounts.title']).toBe('New: accounts')
     expect(COPY['news-accounts.body']).toBe(
