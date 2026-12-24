@@ -166,6 +166,31 @@ describe('Devices', () => {
     expect(devices.list('user-1', 'four').pending).toBe(false)
   })
 
+  it('lets a waiting session in once another device has signed out by itself', () => {
+    const { db, devices } = makeDevices()
+    for (const id of ['one', 'two', 'three', 'four']) {
+      addSession(db, id)
+      devices.admit('user-1', id)
+    }
+    expect(devices.isPending('user-1', 'four')).toBe(true)
+
+    db.prepare('DELETE FROM session WHERE id = ?').run('one')
+    expect(devices.isPending('user-1', 'four')).toBe(false)
+    expect(devices.list('user-1', 'four').pending).toBe(false)
+  })
+
+  it('gives a place that comes free to only one of two waiting sessions', () => {
+    const { db, devices } = makeDevices()
+    for (const id of ['one', 'two', 'three', 'four', 'five']) {
+      addSession(db, id)
+      devices.admit('user-1', id)
+    }
+
+    expect(devices.remove('user-1', 'one', 'two')).toBe(true)
+    expect(devices.list('user-1', 'five').pending).toBe(false)
+    expect(devices.isPending('user-1', 'four')).toBe(true)
+  })
+
   it('keeps a promoted session active for sixty days from admission', () => {
     let currentTime = now
     const { db, devices } = makeDevices({ now: () => currentTime })
@@ -280,13 +305,13 @@ describe('Devices', () => {
     expect(devices.list('user-1', 'new2').mustRemove).toBe(1)
   })
 
-  it('never says less than none when a waiting device fits already', () => {
+  it('lets a waiting device in as soon as the limit has risen', () => {
     let limit = 3
     const { db, devices } = makeDevices(undefined, () => limit)
     signIn(db, devices, 4)
     limit = 10
 
-    expect(devices.list('user-1', 'd4')).toMatchObject({ mustRemove: 0, pending: true })
+    expect(devices.list('user-1', 'd4')).toMatchObject({ mustRemove: 0, pending: false })
   })
 
   it.each([

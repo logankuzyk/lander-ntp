@@ -1,5 +1,6 @@
 import { betterAuth } from 'better-auth'
 import { bearer, emailOTP } from 'better-auth/plugins'
+import { createHmac } from 'node:crypto'
 import type { DatabaseSync } from 'node:sqlite'
 
 import type { ServerConfig } from './config.js'
@@ -125,7 +126,10 @@ export async function createAuth(
           if (isReviewer(config, email)) return
           await mailLimits.send(email, () => sendSignInEmail(mailer, email, otp))
         },
-        storeOTP: 'hashed',
+        // With a key, as anyone with a copy of the database could try all million codes on a plain hash.
+        storeOTP: {
+          hash: async (otp) => createHmac('sha256', config.authSecret).update(otp).digest('hex'),
+        },
       }),
       bearer(),
     ],

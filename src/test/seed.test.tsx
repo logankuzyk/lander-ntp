@@ -1,4 +1,4 @@
-import { fireEvent, render, screen, waitFor } from '@testing-library/preact'
+import { fireEvent, render, screen, waitFor, within } from '@testing-library/preact'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { browser } from 'wxt/browser'
 
@@ -45,6 +45,7 @@ beforeEach(() => {
 })
 
 afterEach(() => {
+  vi.restoreAllMocks()
   vi.unstubAllGlobals()
   document.documentElement.removeAttribute('style')
 })
@@ -115,6 +116,25 @@ describe('the page stories', () => {
     expect(
       await screen.findByRole('dialog', { name: `${COPY['welcome.heading-prefix']}Lander` }),
     ).toBeTruthy()
+    await expectFirstStoryPhoto()
+    expect(
+      within(screen.getByRole('dialog'))
+        .getAllByRole('button')
+        .map((button) => button.textContent),
+    ).toEqual(['No thanks', 'Show me around', 'Sign in'])
+    expect(fetchSpy).not.toHaveBeenCalled()
+  })
+
+  it('give the sign-in invite a locally remembered change beside Settings, with nothing fetched', async () => {
+    vi.spyOn(HTMLElement.prototype, 'getBoundingClientRect').mockImplementation(
+      () => new DOMRect(1376, 834, 40, 40),
+    )
+    await seedPage(PAGE_SEEDS.signInInvite)
+    render(<App />)
+    const note = await screen.findByRole('note')
+    expect(note.textContent).toContain('Sync your layout')
+    expect(within(note).getByRole('button', { name: 'Sign in' })).toBeTruthy()
+    expect(note.dataset.side).toBe('above')
     await expectFirstStoryPhoto()
     expect(fetchSpy).not.toHaveBeenCalled()
   })

@@ -64,7 +64,9 @@ describe('App, with the update note about accounts', () => {
     const settings = await screen.findByRole('dialog', { name: 'Settings' })
     expect(within(settings).getByRole('tab', { name: 'Account', selected: true })).toBeTruthy()
     expect(screen.queryByRole('note')).toBeNull()
-    await waitFor(async () => expect(await dismissed()).toEqual(['layout', 'accounts']))
+    await waitFor(async () =>
+      expect(await dismissed()).toEqual(['layout', 'accounts', 'sign-in-invite']),
+    )
     await settle()
     expect(new Set(set.mock.calls.flatMap(([items]) => Object.keys(items)))).toEqual(
       new Set(['onboarding']),
@@ -98,7 +100,9 @@ describe('App, with the update note about accounts', () => {
     await waitFor(() => expect(screen.queryByRole('note')).toBeNull())
     expect(document.activeElement).toBe(gear())
     expect(screen.queryByRole('dialog')).toBeNull()
-    await waitFor(async () => expect(await dismissed()).toEqual(['layout', 'accounts']))
+    await waitFor(async () =>
+      expect(await dismissed()).toEqual(['layout', 'accounts', 'sign-in-invite']),
+    )
   })
 
   it('comes on a later page than the note about the Layout, for an update from v0.2.3', async () => {
@@ -117,14 +121,14 @@ describe('App, with the update note about accounts', () => {
     expect(await screen.findByText(COPY['news-accounts.title'])).toBeTruthy()
   })
 
-  it('is not shown to someone signed in, and is not used up', async () => {
+  it('is dismissed with the invite for someone signed in', async () => {
     await seedPage({ ...PAGE_SEEDS.accountsNews, account: 'person@example.com' })
     const { container } = render(<App />)
 
     await waitFor(() => expect(container.querySelector('.slots')).not.toBeNull())
     await settle()
     expect(screen.queryByRole('note')).toBeNull()
-    expect(await dismissed()).toEqual(['layout'])
+    expect(await dismissed()).toEqual(['layout', 'accounts', 'sign-in-invite'])
   })
 
   it('waits for the welcome, and for the tour after it', async () => {
