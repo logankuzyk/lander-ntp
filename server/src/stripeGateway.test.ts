@@ -211,6 +211,7 @@ describe('the Stripe adapter', () => {
       () => gateway.findSubscription('pi_made_up'),
       () => gateway.getDispute('dp_made_up'),
       () => gateway.cancelSubscription('sub_made_up'),
+      () => gateway.listSubscriptions(new Date('2027-01-01')),
     ]
     for (const call of calls) {
       const error: unknown = await call().then(
@@ -299,6 +300,35 @@ describe('the Stripe adapter', () => {
     const { gateway } = makeAdapter(async (url) => json(answers[new URL(String(url)).pathname]))
     const { refund } = await gateway.getSubscription('sub_made_up')
     expect(refund).toEqual({ at: new Date('2027-01-01') })
+  })
+
+  it('asks for the subscriptions made since a time, closed ones too, page by page', async () => {
+    const other = { ...stripeObject('subscription'), id: 'sub_other', metadata: {} }
+    const { fetch, gateway } = makeAdapter(
+      vi
+        .fn<Fetch>()
+        .mockResolvedValueOnce(
+          json({ data: [stripeObject('subscription'), other], has_more: true }),
+        )
+        .mockResolvedValueOnce(json({ data: [], has_more: false })),
+    )
+    const since = new Date('2027-01-01')
+    expect(await gateway.listSubscriptions(since)).toEqual({
+      next: 'sub_other',
+      subscriptions: [
+        { accountId: 'account_made_up', id: 'sub_made_up' },
+        { accountId: null, id: 'sub_other' },
+      ],
+    })
+    expect(await gateway.listSubscriptions(since, 'sub_other')).toEqual({
+      next: undefined,
+      subscriptions: [],
+    })
+    const address = `https://api.stripe.com/v1/subscriptions?created[gte]=${since.getTime() / 1000}&limit=100`
+    expect(fetch.mock.calls.map(([url]) => decodeURIComponent(String(url)))).toEqual([
+      `${address}&status=all`,
+      `${address}&starting_after=sub_other&status=all`,
+    ])
   })
 
   /** Answers each list one thing at a time, so that whoever reads one page misses the rest. */

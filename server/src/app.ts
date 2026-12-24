@@ -16,6 +16,9 @@ import type { ObjectStore } from './objectStore.js'
 import { readMark, SettingsStore } from './settingsStore.js'
 import { StripeEvents } from './stripeEvents.js'
 import type { StripeGateway } from './stripeGateway.js'
+import { StripeReconciler } from './stripeReconcile.js'
+import { log, Subscriptions } from './subscriptions.js'
+import type { Sweeps } from './sweeps.js'
 import { pruneExpiredSyncWrites } from './syncWriteLimit.js'
 
 const maximumBodyBytes = 16 * 1024
@@ -33,6 +36,8 @@ export type AppDependencies = {
   objectStore: ObjectStore
   /** Left out when Stripe is not configured. */
   stripe?: StripeGateway
+  /** Where the work for each night is registered. */
+  sweeps?: Sweeps
 }
 
 export async function createApp(dependencies: AppDependencies) {
@@ -69,17 +74,25 @@ export async function createApp(dependencies: AppDependencies) {
     serverUrl,
     stripe: dependencies.stripe,
   })
-  const stripeEvents =
-    dependencies.stripe && billing?.prices && billing.webhookSecret
-      ? new StripeEvents({
-          clock: dependencies.clock,
-          db,
-          devices,
-          entitlements,
-          prices: billing.prices,
-          stripe: dependencies.stripe,
-        })
-      : undefined
+  let stripeEvents: StripeEvents | undefined
+  if (dependencies.stripe && billing?.prices && billing.webhookSecret) {
+    const { clock, stripe } = dependencies
+    // One for the events and the sweep, so that they take turns.
+    const subscriptions = new Subscriptions({
+      clock,
+      db,
+      devices,
+      entitlements,
+      prices: billing.prices,
+      stripe,
+    })
+    stripeEvents = new StripeEvents({ clock, db, entitlements, stripe, subscriptions })
+    const reconciler = new StripeReconciler({ clock, entitlements, stripe, subscriptions })
+    dependencies.sweeps?.register('stripe', async (signal) => {
+      const counts = await reconciler.run({ signal })
+      log('info', { type: 'reconcile' }, 'Reconciled', counts)
+    })
+  }
   const syncWrites = new Map<string, number[]>()
   const ipSends = new Map<string, number[]>()
 

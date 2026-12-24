@@ -63,6 +63,11 @@ export type SubscriptionSnapshot = {
   status: SubscriptionChange['status']
 }
 
+export type SubscriptionPage = {
+  next: string | undefined
+  subscriptions: Pick<SubscriptionSnapshot, 'accountId' | 'id'>[]
+}
+
 export type StripeDispute = {
   lost: boolean
   /** The id of the disputed PaymentIntent. */
@@ -84,6 +89,11 @@ export type StripeGateway = {
   getPrice: (id: string) => Promise<StripePrice>
   /** Fails with a `SubscriptionError` when Stripe has something that this server does not know. */
   getSubscription: (id: string) => Promise<SubscriptionSnapshot>
+  /**
+   * Those made since a time, whatever their status, newest first and a page at a time: `next` is the
+   * `after` of the page behind it.
+   */
+  listSubscriptions: (since: Date, after?: string) => Promise<SubscriptionPage>
   /** Undefined when Stripe did not sign these very bytes, or did so over five minutes ago. */
   verifyEvent: (rawBody: Uint8Array, signature: string | undefined) => StripeEvent | undefined
 }
@@ -224,12 +234,28 @@ export function createStripeAdapter(
       const subscription = await ask(() => stripe.subscriptions.retrieve(id))
       return readSubscription(subscription, await readRefund(id))
     },
+    listSubscriptions: async (since, after) => {
+      const { data, has_more } = await ask(() =>
+        stripe.subscriptions.list({
+          created: { gte: Math.floor(since.getTime() / 1000) },
+          limit: 100,
+          ...(after ? { starting_after: after } : {}),
+          status: 'all',
+        }),
+      )
+      return {
+        next: has_more ? data.at(-1)?.id : undefined,
+        subscriptions: data.map((one) => ({ accountId: accountOf(one), id: one.id })),
+      }
+    },
     verifyEvent: (rawBody, signature) => readEvent(rawBody, signature, options.webhookSecret),
   }
 }
 
 const toDate = (seconds: number) => new Date(seconds * 1000)
 const idOf = (value: { id: string } | string) => (typeof value === 'string' ? value : value.id)
+
+const accountOf = ({ metadata }: Stripe.Subscription) => metadata.accountId || null
 
 const isLost = (status: string) => status === 'lost'
 
@@ -258,7 +284,7 @@ function readSubscription(
   const periodEnd = toDate(item.current_period_end)
   const { cancel_at, cancel_at_period_end, ended_at } = subscription
   return {
-    accountId: subscription.metadata.accountId || null,
+    accountId: accountOf(subscription),
     cancelsAt: cancel_at !== null ? toDate(cancel_at) : cancel_at_period_end ? periodEnd : null,
     closed: closedStatuses.includes(subscription.status),
     customerId: idOf(subscription.customer),
@@ -381,7 +407,10 @@ const fakePrice: StripePrice = {
 
 /** A Stripe in memory, for tests and development, that keeps what it was given. */
 export class FakeStripeGateway implements StripeGateway {
+  /** When a subscription was made, where it is not just now. */
+  readonly created = new Map<string, Date>()
   readonly disputes = new Map<string, StripeDispute>()
+  pageSize = 100
   /** The subscription each payment was for. */
   readonly payments = new Map<string, string>()
   readonly prices = new Map<string, StripePrice>([
@@ -431,6 +460,19 @@ export class FakeStripeGateway implements StripeGateway {
     const subscription = this.subscriptions.get(id)
     if (!subscription) throw new StripeFailure(404)
     return subscription
+  }
+
+  async listSubscriptions(since: Date, after?: string) {
+    const listed = [...this.subscriptions.values()].filter(({ id }) => {
+      const created = this.created.get(id)
+      return !created || created >= since
+    })
+    const start = listed.findIndex(({ id }) => id === after) + 1
+    const page = listed.slice(start, start + this.pageSize)
+    return {
+      next: start + this.pageSize < listed.length ? page.at(-1)?.id : undefined,
+      subscriptions: page.map(({ accountId, id }) => ({ accountId, id })),
+    }
   }
 
   /** Signed as Stripe signs, with the made-up secret of the fake. */

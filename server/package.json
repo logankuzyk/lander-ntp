@@ -15,6 +15,7 @@
     "grant-complimentary": "npm run build:if-source && node dist/accountCli.js grant-complimentary",
     "lint": "eslint .",
     "mark-preview": "npm run build:if-source && node dist/accountCli.js mark-preview",
+    "reconcile-stripe": "npm run build:if-source && node dist/reconcileStripe.js",
     "restore": "npm run build:if-source && node dist/restore.js",
     "revoke-complimentary": "npm run build:if-source && node dist/accountCli.js revoke-complimentary",
     "show-entitlement": "npm run build:if-source && node dist/accountCli.js show-entitlement",

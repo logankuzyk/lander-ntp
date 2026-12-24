@@ -9,6 +9,7 @@ import { describe, expect, it, vi } from 'vitest'
 
 import { fakePrices } from './config.js'
 import { startServer } from './main.js'
+import { Sweeps } from './sweeps.js'
 
 describe('startServer shutdown', () => {
   it.each(['SIGTERM', 'SIGINT'] as const)(
@@ -54,6 +55,101 @@ describe('startServer shutdown', () => {
       }
     },
   )
+})
+
+describe('startServer shutdown and the sweeps', () => {
+  /** A server with a sweep that ends when it is told to, and not when it is stopped. */
+  async function start(shutdownTimeoutMs: number) {
+    const db = new DatabaseSync(':memory:')
+    const sweeps = new Sweeps({ now: () => new Date() })
+    let end = () => undefined as void
+    const ended = new Promise<void>((resolve) => {
+      end = resolve
+    })
+    sweeps.register('slow', () => ended)
+    const server = await startServer({
+      config: {
+        authSecret: 'a'.repeat(32),
+        databasePath: ':memory:',
+        nodeEnv: 'test',
+        port: 0,
+        serverUrl: 'http://localhost:3000',
+        trustAnyExtensionOrigin: false,
+        trustedExtensionIds: [],
+      },
+      db,
+      shutdownTimeoutMs,
+      sweeps,
+    })
+    await once(server, 'listening')
+    return { db, end, server, sweeps }
+  }
+
+  it('starts the sweeps, but not in tests', async () => {
+    const sweeps = new Sweeps({ now: () => new Date() })
+    const start = vi.spyOn(sweeps, 'start')
+    const info = vi.spyOn(console, 'info').mockImplementation(() => undefined)
+    for (const nodeEnv of ['test', 'development'] as const) {
+      expect(start).not.toHaveBeenCalled()
+      const server = await startServer({
+        config: {
+          authSecret: 'a'.repeat(32),
+          databasePath: ':memory:',
+          nodeEnv,
+          port: 0,
+          serverUrl: 'http://localhost:3000',
+          trustAnyExtensionOrigin: false,
+          trustedExtensionIds: [],
+        },
+        db: new DatabaseSync(':memory:'),
+        objectStore: {
+          delete: async () => undefined,
+          get: async () => undefined,
+          // A dump from the future, so that none is made now.
+          list: async () => [{ key: 'dumps/lander-29990101T031700Z.db.gz' }],
+          put: async () => undefined,
+        },
+        sweeps,
+      })
+      await once(server, 'listening')
+      const closed = once(server, 'close')
+      process.emit('SIGTERM')
+      await closed
+    }
+    expect(start).toHaveBeenCalledOnce()
+    info.mockRestore()
+  })
+
+  it.each(['before', 'after'])('closes the database at once %s a sweep', async (when) => {
+    const { db, end, server, sweeps } = await start(10_000)
+    end()
+    if (when === 'after') await sweeps.run()
+    const closed = once(server, 'close')
+    process.emit('SIGTERM')
+    await closed
+    expect(db.isOpen).toBe(false)
+  })
+
+  it('waits for a sweep that is running before it closes the database', async () => {
+    const { db, end, server, sweeps } = await start(10_000)
+    const run = sweeps.run()
+    const closed = once(server, 'close')
+    process.emit('SIGTERM')
+    await closed
+    expect(db.isOpen).toBe(true)
+    end()
+    await run
+    await vi.waitFor(() => expect(db.isOpen).toBe(false))
+  })
+
+  it('waits for a sweep no longer than the shutdown timeout', async () => {
+    const { db, end, sweeps } = await start(25)
+    const run = sweeps.run()
+    process.emit('SIGTERM')
+    await vi.waitFor(() => expect(db.isOpen).toBe(false))
+    end()
+    await run
+  })
 })
 
 describe('startServer', () => {
