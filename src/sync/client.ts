@@ -738,7 +738,7 @@ export class SyncClient {
 
   async #write(pass: Pass, name: string, value: unknown, from: unknown) {
     await this.#check(pass)
-    return this.#items.item(name)!.write(value, from)
+    return this.#items.item(name)!.write(value, from, pass.signal)
   }
 }
 
