@@ -594,7 +594,7 @@ export function SettingsPanel({
           )}
         </div>
       </div>
-      {asking && (
+      {asking && stop && (
         <Welcome
           tourLeave={{
             onLeave: () => {

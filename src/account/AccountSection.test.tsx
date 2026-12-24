@@ -191,6 +191,24 @@ describe('AccountSection', () => {
     deleteAccount.mockRestore()
   })
 
+  it('gives way to the question of a first sign-in, and does not come back after it', () => {
+    const section = (needsChoice: boolean) => (
+      <AccountSection
+        onSignIn={vi.fn()}
+        stateOverride={signedIn}
+        syncOverride={{ lastSyncedAt: null, needsChoice, syncing: false }}
+      />
+    )
+    const { rerender } = render(section(false))
+    fireEvent.click(screen.getByRole('button', { name: 'Delete account' }))
+    expect(screen.getByRole('dialog')).toBeTruthy()
+
+    rerender(section(true))
+    expect(screen.queryByRole('dialog')).toBeNull()
+    rerender(section(false))
+    expect(screen.queryByRole('dialog')).toBeNull()
+  })
+
   it('asks again from the start after Cancel or Escape', () => {
     render(<AccountSection onSignIn={vi.fn()} stateOverride={signedIn} />)
     for (const close of [
