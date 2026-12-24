@@ -49,7 +49,8 @@ export type PhotoRotation = {
   /** Every photo in the manifest; empty until it has loaded. */
   photos: Photo[]
   /** Show a photo picked from the gallery without changing the cycling settings. */
-  select: (id: string) => Promise<void>
+  /** Says whether the photo shows, or will as soon as there are photos. */
+  select: (id: string) => Promise<boolean>
   /** The photo that comes next, for preloading. Null while a photo is pinned, or for an own photo. */
   upcoming: Photo | null
   /** Whether a photo that was asked for is on its way here before it can show. */
@@ -367,27 +368,42 @@ export function usePhotoRotation(settings: PhotoSettings | null): PhotoRotation 
     [bring, firstToShow, idsNow, isReady, manifest, show],
   )
 
-  const next = useCallback(() => advance(), [advance])
+  /** Counts what the person asks to see, as a file for one may come after they asked for another. */
+  const asked = useRef(0)
 
+  const next = useCallback(() => {
+    asked.current += 1
+    // A photo that was asked for before is waited for no more.
+    setWaiting(false)
+    return advance()
+  }, [advance])
+
+  /** Says whether the photo shows, or will as soon as there are photos. */
   const select = useCallback(
-    async (id: string) => {
+    async (id: string): Promise<boolean> => {
+      const mine = (asked.current += 1)
       const manifest = manifestRef.current
       if (!manifest) {
         pendingSelection.current = id
-        return
+        return true
       }
       pendingSelection.current = null
       if (!isReady(id)) {
         setWaiting(true)
         await bring(id)
+        if (mine !== asked.current) return false
         setWaiting(false)
-        if (!isReady(id)) return
-      }
+        if (!isReady(id)) return false
+      } else setWaiting(false)
       const selected = choosePhoto(stateRef.current, id, idsNow(manifest).all, Date.now())
-      if (!selected) return
+      if (!selected) return false
       const picked = { ...selected, pickedByUser: true as const }
-      if (await show(picked)) await photoState.setValue(picked)
-      else miss(id)
+      if (!(await show(picked))) {
+        miss(id)
+        return false
+      }
+      await photoState.setValue(picked)
+      return true
     },
     [bring, idsNow, isReady, miss, show],
   )
@@ -489,7 +505,8 @@ export function usePhotoRotation(settings: PhotoSettings | null): PhotoRotation 
     manifest !== null && own.signedIn === true && (hasOwn || (namesOwn && mayHaveSome))
   useEffect(() => {
     if (readsList) void ownRef.current.refreshIfOld()
-  }, [hasList, readsList])
+    // `attempt` too: a list that could not be had offline is asked for again once online.
+  }, [attempt, hasList, readsList])
 
   const lastOwn = useRef<OwnPhoto | null>(null)
   const listed = currentId === null ? undefined : own.photos?.find(({ id }) => id === currentId)

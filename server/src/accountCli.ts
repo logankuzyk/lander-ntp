@@ -60,6 +60,8 @@ export async function runAccountCommand(args: string[], gateway?: StripeGateway)
           prices && stripe
             ? new Subscriptions({ clock, db, devices, entitlements, prices, stripe })
             : undefined
+        // Its Google connections are left for the server to revoke tonight, as it alone knows whether
+        // someone is connecting the same Google account just now.
         const result = await endAccount({ clock, db, entitlements, photos, subscriptions }, user.id)
         if (result === 'billing_unavailable') {
           throw new Error(

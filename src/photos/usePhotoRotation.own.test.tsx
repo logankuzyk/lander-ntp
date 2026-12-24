@@ -283,16 +283,53 @@ describe('an own photo whose file is not here', () => {
     let answer = () => {}
     server.answer = (request) =>
       isWhole(request) ? new Promise((resolve) => (answer = () => resolve(undefined))) : undefined
-    let selected: Promise<void> | undefined
+    let selected: Promise<boolean> | undefined
     act(() => void (selected = result.current.select('own-3')))
     await quiet()
     expect(result.current.waiting).toBe(true)
     expect(isOwn(id())).toBe(false)
     await act(async () => {
       answer()
-      await selected
+      expect(await selected).toBe(true)
     })
     expect(id()).toBe('own-3')
+    expect(result.current.waiting).toBe(false)
+  })
+
+  it.each(['another photo', 'the next one'])(
+    'does not come over %s that was asked for after it',
+    async (what) => {
+      await has([])
+      const { id, result } = await visit()
+      let answer = () => {}
+      server.answer = (request) =>
+        isWhole(request) ? new Promise((resolve) => (answer = () => resolve(undefined))) : undefined
+      let first: Promise<boolean> | undefined
+      act(() => void (first = result.current.select('own-3')))
+      await quiet()
+      await act(async () => {
+        if (what === 'another photo') expect(await result.current.select('c')).toBe(true)
+        else await result.current.next()
+      })
+      const later = id()
+      expect(LANDER).toContain(later)
+      expect(result.current.waiting).toBe(false)
+      await act(async () => {
+        answer()
+        expect(await first).toBe(false)
+      })
+      await quiet()
+      expect(id()).toBe(later)
+    },
+  )
+
+  it('says when it cannot be had, and leaves what shows', async () => {
+    await has([])
+    const { id, result } = await visit()
+    const before = id()
+    isOnline = false
+    await act(async () => expect(await result.current.select('own-3')).toBe(false))
+    expect(id()).toBe(before)
     expect(result.current.waiting).toBe(false)
   })
 })
@@ -321,6 +358,17 @@ describe('offline', () => {
     expect(LANDER).toContain(id())
     await act(async () => void (await result.current.next()))
     await quiet()
+    expect(LANDER).toContain(id())
+    isOnline = true
+    act(() => void window.dispatchEvent(new Event('online')))
+    await waitFor(() => expect(isOwn(id())).toBe(true))
+  })
+
+  it('asks for the list once the network is back, when this browser has never had it', async () => {
+    await choose('own')
+    await fakeBrowser.storage.local.remove('ownPhotos')
+    for (const one of ['own-1', 'own-2']) server.addPhoto(one)
+    const { id } = await visit()
     expect(LANDER).toContain(id())
     isOnline = true
     act(() => void window.dispatchEvent(new Event('online')))
@@ -447,7 +495,7 @@ describe('the photos change', () => {
         return open(name)
       },
     })
-    let selected: Promise<void> | undefined
+    let selected: Promise<boolean> | undefined
     act(() => void (selected = result.current.select('own-1')))
     await act(async () => {
       const { ownPhotos } = await fakeBrowser.storage.local.get('ownPhotos')

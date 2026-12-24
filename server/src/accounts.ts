@@ -2,6 +2,7 @@ import type { DatabaseSync } from 'node:sqlite'
 
 import { parseUserAgent } from './devices.js'
 import { Entitlements } from './entitlements.js'
+import { GoogleConnections } from './googleConnections.js'
 import { exportIcons } from './icons.js'
 import { Photos } from './photos.js'
 import { isReviewer, type ReviewerSettings } from './reviewers.js'
@@ -36,6 +37,19 @@ export function exportAccount(db: DatabaseSync, email: string) {
       id: session.id,
       lastUsedAt: session.updatedAt,
     })),
+    googleConnections: new GoogleConnections({
+      clock: { now: () => new Date() },
+      db,
+      entitlements,
+    })
+      .list(user.id)
+      // Without its secrets, as the export is sent by mail.
+      .map(({ account, created, id, needsReconnect }) => ({
+        account,
+        created,
+        id,
+        needsReconnect,
+      })),
     photos: new Photos({ db, entitlements }).forExport(user.id),
     settings: {
       ...Object.fromEntries(
