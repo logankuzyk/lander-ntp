@@ -607,7 +607,7 @@ describe('the guide to turning Lander Plus on', { timeout: 30_000 }, () => {
     ).toBe(true)
   })
 
-  it('takes the location for photos from the vhost of stand-up.sh, whole', () => {
+  it('takes the locations for Stripe and photos from the vhost of stand-up.sh, whole', () => {
     const vhost = execFileSync(
       'bash',
       [join(serverDirectory, 'ops/stand-up.sh'), '--print-vhost'],
@@ -615,10 +615,16 @@ describe('the guide to turning Lander Plus on', { timeout: 30_000 }, () => {
         encoding: 'utf8',
       },
     )
-    const [location] = vhost.match(/^ {4}location = \/v1\/photos \{\n[^]*?\n {4}\}\n/m)!
+    const locations = vhost.match(/^ {4}location = \/v1\/[^ ]+ \{\n[^]*?\n {4}\}\n/gm)!
+    const { output } = runStage('photos_server')
 
-    expect(location).toContain('proxy_pass $lander;')
-    expect(runStage('photos_server').output).toContain(location)
+    expect(locations).toHaveLength(2)
+    for (const location of locations) {
+      expect(location).toContain('proxy_pass $lander;')
+      expect(output).toContain(location)
+    }
+    // Of the vhost, nothing else.
+    expect(output).not.toContain('ssl_certificate')
   })
 
   it('takes the tag off once phase 5 is on main', () => {

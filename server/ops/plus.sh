@@ -179,16 +179,18 @@ print_checkout_links() {
   step "Privacy policy: $POLICY_ADDRESS"
 }
 
-# The location alone, so that the certificate lines and Cloudflare's ranges of the vhost stay.
-print_photos_location() { print_vhost | sed -n '/# An own photo/,/^    }/p'; }
+# The two locations alone, so that the certificate lines and Cloudflare's ranges of the vhost stay.
+print_plus_locations() {
+  print_vhost | sed -n -e '/# What Stripe sends/,/^    }/p' -e '/# An own photo/,/^    }/p'
+}
 
-# As print_vhost_trial, but over the vhost that is there, and it looks for the new location.
-print_photos_trial() {
+# As print_vhost_trial, but over the vhost that is there, and it looks for the new locations.
+print_plus_trial() {
   # shellcheck disable=SC2016 # Nothing in it is for this shell.
   printf '%s' 'rm -rf /tmp/trial; cp -R /etc/nginx /tmp/trial && ' \
     "cp /tmp/lander.conf /tmp/trial/conf.d/$LANDER_HOSTNAME.conf && " \
     'sed -i "s|/etc/nginx/conf.d|/tmp/trial/conf.d|g" /tmp/trial/nginx.conf && ' \
-    "nginx -T -c /tmp/trial/nginx.conf | grep \"location = $PHOTOS_PATH\"; " \
+    "nginx -T -c /tmp/trial/nginx.conf | grep \"location = /v1/\"; " \
     'rm -rf /tmp/trial /tmp/lander.conf'
 }
 
@@ -301,12 +303,13 @@ check_selling() {
   return "$is_right"
 }
 
-# check_unsigned_event STATUS... sends an event that Stripe did not sign, which the server refuses.
-# 400 is with Stripe set up, and 503 without.
+# check_unsigned_event STATUS... sends 20 KB that Stripe did not sign, which the server refuses: 400
+# with Stripe set up, and 503 without. Were its location missing, Nginx would refuse it with 413.
 check_unsigned_event() {
   local answer status
   answer=$(curl --silent --show-error --max-time 20 --write-out ' %{http_code}' --request POST \
-    --header 'Content-Type: application/json' --data '{}' "$SERVER_ADDRESS$WEBHOOK_PATH") || return 1
+    --header 'Content-Type: application/json' --data-binary @<(head -c 20480 /dev/zero) \
+    "$SERVER_ADDRESS$WEBHOOK_PATH") || return 1
   status="${answer##* }"
   say "An event with no signature was answered $status."
   case "$answer" in
@@ -521,11 +524,12 @@ stage_photos_server() {
   tickets 'BOT-151'
   seen_by 'nobody. Adding photos needs Lander Plus, which nobody can buy yet.'
   recall_server_ipv4
-  say 'The proxy refuses all over 16 KB. A photo is up to 25 MB, so its address needs a location of its own.'
+  say 'The proxy refuses all over 16 KB. A photo is up to 25 MB, and what Stripe sends can be over 16 KB'
+  say 'too, so each address needs a location of its own.'
   step "In a checkout of the infra repository, open $VHOST_FILE."
-  step 'If it has no location for photos yet, put this above the line location / {'
+  step 'If it has no locations for Stripe and photos yet, put these above the line location / {'
   printf '\n'
-  print_photos_location
+  print_plus_locations
   printf '\n'
   note 'It is from stand-up.sh --print-vhost, which prints the whole file.'
   say 'Test it against a copy first:'
@@ -533,10 +537,10 @@ stage_photos_server() {
     "scp $VHOST_FILE debian@$SERVER_IPV4:/tmp/lander.conf"
   change on_vps 'only /tmp in the container of Nginx.' \
     "cd $INFRA_DIR && docker compose cp /tmp/lander.conf nginx:/tmp/lander.conf"
-  change on_vps "only a copy in /tmp. Good is the line location = $PHOTOS_PATH {, and nothing at all is a failure." \
-    "cd $INFRA_DIR && docker compose exec nginx sh -c '$(print_photos_trial)'"
+  change on_vps "only a copy in /tmp. Good is two lines, location = $WEBHOOK_PATH { and location = $PHOTOS_PATH {. Fewer is a failure." \
+    "cd $INFRA_DIR && docker compose exec nginx sh -c '$(print_plus_trial)'"
   printf '\n'
-  require 'Did it print that line? If not, correct the file: nothing is live yet.'
+  require 'Did it print both lines? If not, correct the file: nothing is live yet.'
   step 'Commit and push the file. Then:'
   change on_vps 'the proxy of every site on the VPS, if the test passes.' \
     "cd $INFRA_DIR && git pull && docker compose exec nginx nginx -t && docker compose exec nginx nginx -s reload"
