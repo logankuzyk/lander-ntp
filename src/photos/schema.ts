@@ -18,6 +18,13 @@ const WeatherSchema = v.object({
   searchUrl: v.optional(HttpsUrlSchema),
 })
 
+/** Which stores' builds may show the Offer; see billing/offer. */
+const PaidSchema = v.object({
+  chrome: v.optional(v.boolean()),
+  edge: v.optional(v.boolean()),
+  firefox: v.optional(v.boolean()),
+})
+
 const Percentage = v.pipe(v.number(), v.minValue(0), v.maxValue(100))
 
 const SizeSchema = v.object({
@@ -62,6 +69,8 @@ const PhotoSchema = v.object({
 /** Manifest v1 served by logankuzyk.com at /new-tab/photos.json. */
 export const ManifestSchema = v.object({
   generatedAt: v.string(),
+  // Added to v1 after it shipped, and dropped when it doesn't parse, like `weather`.
+  paid: v.fallback(v.optional(PaidSchema), undefined),
   photos: v.array(PhotoSchema),
   version: v.literal(1),
   // Added to v1 after it shipped. A block that doesn't parse is dropped rather than taking the

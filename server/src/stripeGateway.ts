@@ -143,10 +143,11 @@ export function createStripeAdapter(
   })
 
   const chargesOf = async (invoiceId: string): Promise<Stripe.Charge[]> => {
-    const { data } = await ask(() =>
+    const data = await askAll(() =>
       stripe.invoicePayments.list({
         expand: ['data.payment.payment_intent.latest_charge'],
         invoice: invoiceId,
+        limit: 100,
       }),
     )
     const charges = data.map(({ payment }) => {
@@ -163,19 +164,19 @@ export function createStripeAdapter(
   }
 
   const readRefund = async (subscriptionId: string): Promise<SubscriptionSnapshot['refund']> => {
-    const invoices = await ask(() =>
+    const invoices = await askAll(() =>
       // A year or two of invoices that credit paid can come after the one that money did.
       stripe.invoices.list({ limit: 100, status: 'paid', subscription: subscriptionId }),
     )
-    const paidFor = latestPeriod(invoices.data)
+    const paidFor = latestPeriod(invoices)
     for (const charge of paidFor ? await chargesOf(paidFor.id) : []) {
       if (charge.amount_captured > 0 && charge.amount_refunded >= charge.amount_captured) {
-        const { data } = await ask(() => stripe.refunds.list({ charge: charge.id }))
+        const data = await askAll(() => stripe.refunds.list({ charge: charge.id, limit: 100 }))
         const times = data.map(({ created }) => created)
         return { at: times.length > 0 ? toDate(Math.max(...times)) : null }
       }
       if (charge.disputed) {
-        const { data } = await ask(() => stripe.disputes.list({ charge: charge.id }))
+        const data = await askAll(() => stripe.disputes.list({ charge: charge.id, limit: 100 }))
         if (data.some(({ status }) => isLost(status))) return { at: null }
       }
     }
@@ -204,9 +205,10 @@ export function createStripeAdapter(
       return { url }
     },
     findSubscription: async (paymentId) => {
-      const { data } = await ask(() =>
+      const data = await askAll(() =>
         stripe.invoicePayments.list({
           expand: ['data.invoice'],
+          limit: 100,
           payment: { payment_intent: paymentId, type: 'payment_intent' },
         }),
       )
@@ -384,6 +386,11 @@ function withoutNotices(fetch: typeof globalThis.fetch): typeof globalThis.fetch
     headers.delete('stripe-notice')
     return new Response(response.body, { headers, status: response.status })
   }
+}
+
+/** Every page: what is left out of a list would look as if it were not there. */
+function askAll<T extends { id: string }>(request: () => Stripe.ApiListPromise<T>): Promise<T[]> {
+  return ask(() => request().autoPagingToArray({ limit: 10_000 }))
 }
 
 async function ask<T>(request: () => Promise<T>): Promise<T> {

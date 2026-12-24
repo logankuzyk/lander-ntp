@@ -47,6 +47,14 @@ _Avoid_: Call to action, CTA, onboarding button
 Where a Widget's data comes from, such as a weather service. One shared loader fetches, caches and refreshes Sources.
 _Avoid_: Provider, feed, data fetcher
 
+**Connection**:
+The link between a Lander account and one Google account, held by Lander's server. An account can have several.
+_Avoid_: Integration, linked account
+
+**Google calendar**:
+A calendar in a person's Google account, read through a Connection. The Widget that shows events from them is the Calendar.
+_Avoid_: Integration, linked account
+
 **Page-wide value**:
 A setting shared by the whole page that Widgets can show as one of their options, such as 12- or 24-hour time. Changing it on one Widget changes it everywhere.
 _Avoid_: Global option, shared option
