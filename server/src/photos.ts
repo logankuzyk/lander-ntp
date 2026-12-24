@@ -173,10 +173,10 @@ export class Photos {
   }
 
   /** Since when the owner has had the account add none, or null. */
-  blockedSince(accountId: string): null | string {
+  blockedSince(accountId: string): string | null {
     const row = this.db
       .prepare('SELECT created_at AS since FROM own_photo_block WHERE user_id = ?')
-      .get(accountId) as undefined | { since: string }
+      .get(accountId) as { since: string } | undefined
     return row?.since ?? null
   }
 

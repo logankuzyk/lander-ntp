@@ -330,6 +330,10 @@ export class GoogleConnections {
     return 'connected'
   }
 
+  private forgetRevocation(id: string): void {
+    this.dependencies.db.prepare('DELETE FROM google_revocation WHERE connection_id = ?').run(id)
+  }
+
   private async revokeOne(
     { connection_id: id, google_account: account, token: sealed }: Revocation,
     google: NonNullable<Dependencies['google']>,
@@ -348,10 +352,6 @@ export class GoogleConnections {
     await google.gateway.revoke(token)
     if (signal.aborted) return
     this.forgetRevocation(id)
-  }
-
-  private forgetRevocation(id: string): void {
-    this.dependencies.db.prepare('DELETE FROM google_revocation WHERE connection_id = ?').run(id)
   }
 
   private row(accountId: string, id: string): Row | undefined {

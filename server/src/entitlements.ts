@@ -141,18 +141,6 @@ export class Entitlements {
     }
   }
 
-  /** All that is on record of the account's subscriptions, for whoever asks for a copy. */
-  subscriptionsForExport(accountId: string) {
-    return this.db
-      .prepare(
-        `SELECT id, customer_id AS customerId, status, plan, period_end AS periodEnd,
-           cancels_at AS cancelsAt, ended_at AS endedAt, refunded_at AS refundedAt,
-           updated_at AS updatedAt
-         FROM subscription WHERE user_id = ? ORDER BY id`,
-      )
-      .all(accountId)
-  }
-
   /** The accounts that have a plan or a preview mark that the reviewer settings gave. */
   givenBySetting(): { accountId: string; email: string }[] {
     return this.db
@@ -336,6 +324,18 @@ export class Entitlements {
           )
           .run(this.clock.now().toISOString(), accountId, Number(bySetting)).changes,
     )
+  }
+
+  /** All that is on record of the account's subscriptions, for whoever asks for a copy. */
+  subscriptionsForExport(accountId: string) {
+    return this.db
+      .prepare(
+        `SELECT id, customer_id AS customerId, status, plan, period_end AS periodEnd,
+           cancels_at AS cancelsAt, ended_at AS endedAt, refunded_at AS refundedAt,
+           updated_at AS updatedAt
+         FROM subscription WHERE user_id = ? ORDER BY id`,
+      )
+      .all(accountId)
   }
 
   /** The subscriptions on record of a customer at Stripe. */
