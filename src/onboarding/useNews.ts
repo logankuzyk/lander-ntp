@@ -1,5 +1,6 @@
-import { useEffect, useState } from 'preact/hooks'
+import { useEffect, useRef, useState } from 'preact/hooks'
 
+import { useSignedIn } from '@/account/useSignedIn'
 import type { Settings } from '@/settings/schema'
 
 import { type CalloutInfo, NEWS } from './callouts'
@@ -10,19 +11,26 @@ import type { Onboarding } from './storage'
  * to point out. Null for `onboarding` or `settings` while they aren't known, and until the
  * welcome has been answered. One whose feature turns out to be unavailable holds the others
  * back rather than being skipped, so they keep their order when it returns.
+ *
+ * One a page load: once the one shown is dismissed, the next waits for a later page.
  */
 export function useNews(
   onboarding: Onboarding | null,
   settings: Settings | null,
 ): CalloutInfo | null {
-  const candidate =
+  const signedIn = useSignedIn()
+  const first =
     (onboarding?.welcomed &&
       settings &&
       NEWS.find(
         (callout) =>
-          !onboarding.dismissed.includes(callout.id) && (callout.relevant?.(settings) ?? true),
+          !onboarding.dismissed.includes(callout.id) &&
+          (callout.relevant?.(settings) ?? true) &&
+          !(callout.signedOut && signedIn),
       )) ||
     null
+  // Not until it is known whether anyone is signed in.
+  const candidate = first?.signedOut && signedIn === null ? null : first
   const [availableId, setAvailableId] = useState<string | null>(null)
 
   useEffect(() => {
@@ -36,5 +44,8 @@ export function useNews(
     }
   }, [candidate])
 
-  return candidate && candidate.id === availableId ? candidate : null
+  const news = candidate && candidate.id === availableId ? candidate : null
+  const shownId = useRef<string | null>(null)
+  if (news) shownId.current ??= news.id
+  return news && news.id === shownId.current ? news : null
 }

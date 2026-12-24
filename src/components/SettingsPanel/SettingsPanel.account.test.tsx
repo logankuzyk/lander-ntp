@@ -3,6 +3,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest'
 import { browser } from 'wxt/browser'
 
 import { account } from '@/account/account'
+import { ACCOUNT_DATA_DISCLOSURE } from '@/account/copy'
 import type { Photo } from '@/photos/schema'
 import { DEFAULT_SETTINGS, type Settings } from '@/settings/schema'
 import { makePhoto } from '@/test/fixtures'
@@ -81,7 +82,7 @@ describe('SettingsPanel accounts', () => {
       vi.stubGlobal('fetch', fetch)
       openAccount()
 
-      const disclosure = screen.getByText(/your email address.*OVH behind Cloudflare.*Resend/i)
+      const disclosure = screen.getByText(ACCOUNT_DATA_DISCLOSURE, { exact: false })
       const policy = screen.getByRole('link', { name: 'Privacy policy' })
       expect(
         disclosure.compareDocumentPosition(policy) & Node.DOCUMENT_POSITION_FOLLOWING,
@@ -291,7 +292,7 @@ describe('account', () => {
     vi.stubGlobal('fetch', fetch)
     openAccount()
 
-    const disclosure = screen.getByText(/your email address.*OVH behind Cloudflare.*Resend/i)
+    const disclosure = screen.getByText(ACCOUNT_DATA_DISCLOSURE, { exact: false })
     const policy = screen.getByRole('link', { name: 'Privacy policy' })
     expect(
       disclosure.compareDocumentPosition(policy) & Node.DOCUMENT_POSITION_FOLLOWING,

@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, it } from 'vitest'
 
-import { findTarget, nextShown, type PageStop } from './target'
+import { findTarget, nextShown, type PageStop, preferredSides } from './target'
 
 /** Something on the page with this callout target, drawn at these edges (the test DOM has no layout). */
 function addTarget(
@@ -84,6 +84,14 @@ describe('findTarget', () => {
     const mine = addTarget('edit', [10, 10, 60, 40], inside)
 
     expect(findTarget('edit', inside)).toBe(mine)
+  })
+})
+
+describe('preferredSides', () => {
+  it('is above first for each button of the Bottom bar', () => {
+    for (const target of ['edit', 'add', 'settings'] as const) {
+      expect(preferredSides(target)[0]).toBe('above')
+    }
   })
 })
 

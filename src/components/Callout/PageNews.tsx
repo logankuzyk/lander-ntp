@@ -4,6 +4,7 @@ import { useEditMode } from '@/components/EditMode/useEditMode'
 import type { Layout } from '@/layout/slots'
 import type { PageCallout, SettingsStop } from '@/onboarding/callouts'
 import { COPY } from '@/onboarding/copy'
+import { findTarget } from '@/onboarding/target'
 
 import { Callout } from './Callout'
 import { PageTour } from './PageTour'
@@ -18,14 +19,14 @@ type PageNewsProps = {
   openInfo?: () => void
   openSettings?: (
     section: SettingsStop['section'],
-    tour: { before: number; stops: readonly SettingsStop[]; total: number },
+    tour: { before: number; stops: readonly SettingsStop[]; total: number } | false,
   ) => void
 }
 
 /**
- * News about a thing on the page, drawn beside it. "Show me" either starts its walk or, for a
- * one-step note with `showMe`, enters edit mode as it dismisses the note. It is drawn inside the
- * edit mode provider, which is why `App` itself cannot draw it.
+ * News about a thing on the page, drawn beside it. "Show me" starts its walk or, for a one-step
+ * note, enters edit mode (`showMe`) or opens a settings section (`opens`) as it dismisses the
+ * note. It is drawn inside the edit mode provider, which is why `App` itself cannot draw it.
  */
 export function PageNews({
   closeInfo,
@@ -45,6 +46,9 @@ export function PageNews({
     onWalkChange?.(false)
     dismiss(news.id)
   }
+  // The note is about to go, with focus on one of its buttons: the keyboard carries on from what
+  // it pointed at.
+  const focusTarget = () => findTarget(news.target)?.focus()
   if (walking && news.walk) {
     return (
       <PageTour
@@ -86,14 +90,27 @@ export function PageNews({
             document.querySelector<HTMLElement>('[data-edit-toggle]')?.focus()
           },
         }
-      : { label: COPY['news.got-it'], onClick: () => finish() }
+      : news.opens !== undefined
+        ? {
+            label: news.actionLabel ?? COPY['news.show-me'],
+            onClick: () => {
+              // Before the settings open: they give focus back to what had it when they close.
+              focusTarget()
+              finish()
+              if (news.opens !== undefined) openSettings?.(news.opens, false)
+            },
+          }
+        : { label: COPY['news.got-it'], onClick: () => finish() }
 
   return (
     <Callout
       action={action}
       body={news.body}
       layout={layout}
-      onDismiss={finish}
+      onDismiss={() => {
+        focusTarget()
+        finish()
+      }}
       target={news.target}
       title={news.title}
     />

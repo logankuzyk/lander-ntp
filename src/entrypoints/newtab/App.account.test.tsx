@@ -321,6 +321,22 @@ describe('the question of a first sign-in', () => {
     vi.restoreAllMocks()
   })
 
+  it('has no note about accounts, during or after it', async () => {
+    vi.spyOn(HTMLElement.prototype, 'getBoundingClientRect').mockImplementation(
+      () => new DOMRect(1100, 834, 40, 40),
+    )
+    await seed(PAGE_SEEDS.accountsNews)
+    render(<App />)
+    await findQuestion()
+    expect(screen.queryByRole('note')).toBeNull()
+
+    press('Use local layout')
+    await waitFor(() => expect(question()).toBeNull())
+    await act(() => new Promise((resolve) => setTimeout(resolve, 50)))
+    expect(screen.queryByRole('note')).toBeNull()
+    vi.restoreAllMocks()
+  })
+
   it('holds the tour back when someone signs in in another tab, and the tour goes on after', async () => {
     vi.spyOn(HTMLElement.prototype, 'getBoundingClientRect').mockImplementation(
       () => new DOMRect(1100, 834, 40, 40),

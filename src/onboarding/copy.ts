@@ -4,6 +4,11 @@ export const placeholder = (key: string) => `[[WRITE ${key}]]`
 export const COPY = {
   // Close control on every callout, including tour and update notes; icon button has fixed size.
   'callout.dismiss': 'Dismiss',
+  // Update note at the Settings button, shown once to people who are signed out; 16rem maximum.
+  'news-accounts.body':
+    "Sign in or create an account to sync your layout across browsers. It's optional, and Lander stores your email address, settings, and layout.",
+  // Update note at the Settings button, shown once to people who are signed out; 16rem maximum.
+  'news-accounts.title': 'New: accounts',
   // Update walk, inside Settings on the Background section; 16rem maximum.
   'news-background.body': 'Photos is now Background. Pick a solid colour instead of a photo.',
   // Update walk, inside Settings on the Background section; 16rem maximum.
@@ -31,7 +36,7 @@ export const COPY = {
   'news-widgets-add.title': 'Four new widgets',
   // Action on a one-step update note; button-sized.
   'news.got-it': 'Got it',
-  // Action on an update note with a walk; button-sized.
+  // Action on an update note with a walk, or one that opens the settings; button-sized.
   'news.show-me': 'Show me',
   // New install and update walk, beside the first Add menu item; 16rem maximum.
   'tour-add.body': 'Here you can choose a widget to add.',

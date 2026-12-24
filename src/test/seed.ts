@@ -316,6 +316,8 @@ const OPTIONS_WEATHER_BESIDE = {
  * the test that checks it cannot drift apart.
  */
 export const PAGE_SEEDS = {
+  /** An update by someone signed out who has seen the note before: the one about accounts. */
+  accountsNews: { onboarding: { dismissed: ['layout'], welcomed: true } },
   /** Eight Widgets, the Widget limit, with room left: the Add menu says why it adds nothing. */
   addMenuAtLimit: {
     layout: EIGHT_WIDGETS,
