@@ -227,7 +227,7 @@ describe('the question of a first sign-in', () => {
     await findQuestion()
     expect(screen.queryByRole('note')).toBeNull()
 
-    press("Keep this browser's")
+    press('Use local layout')
     await waitFor(() => expect(question()).toBeNull())
     await act(() => new Promise((resolve) => setTimeout(resolve, 50)))
     expect(screen.queryByRole('note')).toBeNull()
