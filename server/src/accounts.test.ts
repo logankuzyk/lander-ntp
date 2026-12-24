@@ -2,6 +2,7 @@ import { DatabaseSync } from 'node:sqlite'
 import { afterEach, describe, expect, it } from 'vitest'
 
 import { deleteAccount, deleteInactiveAccounts, exportAccount } from './accounts.js'
+import { Entitlements, type SubscriptionChange } from './entitlements.js'
 import { SettingsStore } from './settingsStore.js'
 
 const databases: DatabaseSync[] = []
@@ -55,6 +56,20 @@ describe('account deletion', () => {
     ])
   })
 
+  it('goes ahead only if it may, as asked where nobody else can write', () => {
+    const db = makeDatabase()
+    db.exec("INSERT INTO user (id, email) VALUES ('u1', 'b@x.com')")
+    const mayDelete = (answer: boolean) => () => {
+      expect(db.isTransaction).toBe(true)
+      return answer
+    }
+    expect(deleteAccount(db, 'u1', now, mayDelete(false))).toBe(false)
+    expect(db.isTransaction).toBe(false)
+    expect(db.prepare('SELECT id FROM user').all()).toEqual([{ id: 'u1' }])
+    expect(db.prepare('SELECT * FROM deleted_account').all()).toEqual([])
+    expect(deleteAccount(db, 'u1', now, mayDelete(true))).toBe(true)
+  })
+
   it('removes accounts unused for over twelve months and exempts the reviewer', () => {
     const db = makeDatabase()
     db.exec('ALTER TABLE session ADD COLUMN updatedAt TEXT')
@@ -81,6 +96,58 @@ describe('account deletion', () => {
       { id: 'recent' },
       { id: 'reviewer' },
     ])
+  })
+
+  it('keeps unused accounts that are paid for or have an open subscription', () => {
+    const db = makeDatabase()
+    db.exec('ALTER TABLE session ADD COLUMN updatedAt TEXT')
+    const entitlements = new Entitlements(db, { now: () => now })
+    const add = (id: string) => {
+      db.prepare('INSERT INTO user (id, email) VALUES (?, ?)').run(id, `${id}@example.test`)
+      db.prepare('INSERT INTO settings_account VALUES (?, 1)').run(id)
+    }
+    const subscribe = (
+      accountId: string,
+      status: SubscriptionChange['status'],
+      { closed = false, refundedAt = null as Date | null, version = 0 } = {},
+    ) =>
+      entitlements.record(
+        {
+          accountId,
+          cancelsAt: null,
+          customerId: 'cus_1',
+          endedAt: status === 'ended' ? now : null,
+          // Long past: whether it is paid for goes by what Stripe said last.
+          periodEnd: new Date('2025-01-01'),
+          plan: 'monthly',
+          refundedAt,
+          status,
+          subscriptionId: `sub_${accountId}`,
+        },
+        { closed, version },
+      )
+    const subscribed = ['active', 'closed', 'incomplete', 'past_due', 'refunded', 'unpaid']
+    for (const id of [...subscribed, 'complimentary', 'free', 'revoked']) add(id)
+    subscribe('active', 'active')
+    subscribe('past_due', 'past_due')
+    subscribe('incomplete', 'incomplete')
+    subscribe('refunded', 'active', { refundedAt: now })
+    subscribe('unpaid', 'ended')
+    subscribe('closed', 'ended', { closed: true })
+    entitlements.grantComplimentary('complimentary')
+    entitlements.grantComplimentary('revoked')
+    entitlements.revokeComplimentary('revoked')
+
+    const left = () =>
+      (db.prepare('SELECT id FROM user ORDER BY id').all() as { id: string }[]).map(({ id }) => id)
+    expect(deleteInactiveAccounts(db, now)).toBe(3)
+    const kept = ['active', 'complimentary', 'incomplete', 'past_due', 'refunded', 'unpaid']
+    expect(left()).toEqual(kept)
+
+    // As the nightly reconcile records it, once Stripe has closed it.
+    subscribe('unpaid', 'ended', { closed: true, version: 1 })
+    expect(deleteInactiveAccounts(db, now)).toBe(1)
+    expect(left()).toEqual(kept.filter((id) => id !== 'unpaid'))
   })
 
   it('keeps accounts without a settings record and accounts exactly at the cutoff', () => {

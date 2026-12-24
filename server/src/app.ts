@@ -3,7 +3,7 @@ import { bodyLimit } from 'hono/body-limit'
 import { cors } from 'hono/cors'
 import type { DatabaseSync } from 'node:sqlite'
 
-import { deleteAccount } from './accounts.js'
+import { endAccount } from './accountDeletion.js'
 import { createAuth, type Mailer } from './auth.js'
 import { publishDeletedIds } from './backups.js'
 import { Checkouts, readPlan } from './checkout.js'
@@ -75,10 +75,11 @@ export async function createApp(dependencies: AppDependencies) {
     stripe: dependencies.stripe,
   })
   let stripeEvents: StripeEvents | undefined
+  let subscriptions: Subscriptions | undefined
   if (dependencies.stripe && billing?.prices && billing.webhookSecret) {
     const { clock, stripe } = dependencies
-    // One for the events and the sweep, so that they take turns.
-    const subscriptions = new Subscriptions({
+    // One for the events, the sweep and deletions, so that they take turns.
+    subscriptions = new Subscriptions({
       clock,
       db,
       devices,
@@ -282,8 +283,13 @@ export async function createApp(dependencies: AppDependencies) {
   })
 
   app.delete('/v1/account', async (context) => {
-    const deleted = deleteAccount(db, context.get('userId'), dependencies.clock.now())
-    if (deleted) {
+    const { clock } = dependencies
+    const result = await endAccount(
+      { clock, db, entitlements, subscriptions },
+      context.get('userId'),
+    )
+    if (result === 'billing_unavailable') return context.json({ error: result }, 503)
+    if (result === 'deleted') {
       const controller = new AbortController()
       let timeout: NodeJS.Timeout | undefined
       try {

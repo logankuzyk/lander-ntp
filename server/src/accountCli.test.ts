@@ -1,6 +1,7 @@
 import { mkdtempSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
+import { fileURLToPath } from 'node:url'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
 import { NO_ENTITLEMENT } from '@/billing/shared/entitlement.js'
@@ -10,16 +11,18 @@ import { openDatabase } from './database.js'
 import { Devices } from './devices.js'
 import { Entitlements } from './entitlements.js'
 import { SettingsStore } from './settingsStore.js'
+import { FakeStripeGateway, StripeFailure } from './stripeGateway.js'
 
 const EMAIL = 'person@example.com'
 const complimentary = { ...NO_ENTITLEMENT, plan: 'complimentary', state: 'active' }
 let directory: string
 let databasePath: string
+let stripe: FakeStripeGateway | undefined
 
 /** Runs one command, and gives what it printed. */
 async function run(...args: string[]): Promise<string> {
   const print = vi.spyOn(console, 'info').mockImplementation(() => undefined)
-  await runAccountCommand(args)
+  await runAccountCommand(args, stripe)
   const printed = print.mock.calls.map(([line]) => String(line)).join('\n')
   print.mockRestore()
   return printed
@@ -37,7 +40,49 @@ function withDatabase<T>(use: (db: ReturnType<typeof openDatabase>) => T): T {
   }
 }
 
+/** An active one, at Stripe and on record. */
+function subscribe(gateway = new FakeStripeGateway()) {
+  const periodEnd = new Date('2027-02-01')
+  const both = { cancelsAt: null, customerId: 'cus_1', endedAt: null, periodEnd }
+  gateway.subscriptions.set('sub_1', {
+    ...both,
+    accountId: 'u1',
+    closed: false,
+    id: 'sub_1',
+    priceId: 'price_made_up_monthly',
+    refund: null,
+    status: 'active',
+  })
+  withDatabase((db) =>
+    new Entitlements(db).record({
+      ...both,
+      accountId: 'u1',
+      plan: 'monthly',
+      refundedAt: null,
+      status: 'active',
+      subscriptionId: 'sub_1',
+    }),
+  )
+  return gateway
+}
+
+function configureStripe() {
+  vi.stubEnv('STRIPE_MODE', 'test')
+  vi.stubEnv('STRIPE_PRICE_MONTHLY', 'price_made_up_monthly')
+  vi.stubEnv('STRIPE_PRICE_YEARLY', 'price_made_up_yearly')
+  // Made up, and shaped like no real ones.
+  vi.stubEnv('STRIPE_SECRET_KEY', 'sk_test_made_up')
+  vi.stubEnv('STRIPE_WEBHOOK_SECRET', 'whsec_made_up')
+}
+
+const listDeleted = () =>
+  withDatabase((db) => db.prepare('SELECT user_id FROM deleted_account').all())
+
 beforeEach(() => {
+  stripe = undefined
+  for (const name of ['SECRET_KEY', 'WEBHOOK_SECRET', 'PRICE_MONTHLY', 'PRICE_YEARLY']) {
+    vi.stubEnv(`STRIPE_${name}`, '')
+  }
   directory = mkdtempSync(join(tmpdir(), 'lander-account-'))
   databasePath = join(directory, 'lander.sqlite')
   vi.stubEnv('AUTH_SECRET', 'a'.repeat(32))
@@ -62,6 +107,7 @@ beforeEach(() => {
 
 afterEach(() => {
   vi.unstubAllEnvs()
+  vi.restoreAllMocks()
   rmSync(directory, { force: true, recursive: true })
 })
 
@@ -150,6 +196,59 @@ describe('account CLI', () => {
     await run('grant-complimentary', EMAIL)
     expect(await run('delete-account', EMAIL)).toBe('Account deleted')
     await expect(run('show-entitlement', EMAIL)).rejects.toThrow('Account not found')
+  })
+
+  it('has Stripe cancel the subscription of the account it deletes', async () => {
+    configureStripe()
+    stripe = subscribe()
+    expect(await run('delete-account', EMAIL)).toBe('Account deleted')
+    expect(stripe.subscriptions.get('sub_1')?.closed).toBe(true)
+    expect(listDeleted()).toEqual([{ user_id: 'u1' }])
+  })
+
+  it('deletes nothing when Stripe does not cancel, says so, and finishes the next time', async () => {
+    configureStripe()
+    stripe = subscribe()
+    const log = vi.spyOn(console, 'error').mockImplementation(() => undefined)
+    vi.spyOn(stripe, 'cancelSubscription').mockRejectedValueOnce(new StripeFailure(500))
+    await expect(run('delete-account', EMAIL)).rejects.toThrow(/^Nothing was deleted/)
+    expect(String(log.mock.calls[0])).toContain('StripeFailure HTTP_500')
+    expect(listDeleted()).toEqual([])
+    expect(await show('export-account')).toMatchObject({
+      entitlement: { state: 'active' },
+      subscriptionIds: ['sub_1'],
+      user: { email: EMAIL },
+    })
+    expect(await run('delete-account', EMAIL)).toBe('Account deleted')
+  })
+
+  it('exits with 1 when it refuses, as with no Stripe settings, and with 0 when it is done', async () => {
+    subscribe()
+    const print = vi.spyOn(console, 'info').mockImplementation(() => undefined)
+    const fail = vi.spyOn(console, 'error').mockImplementation(() => undefined)
+    const { argv, exitCode } = process
+    const start = async (command: string) => {
+      vi.resetModules()
+      process.exitCode = undefined
+      process.argv = [
+        argv[0]!,
+        fileURLToPath(new URL('./accountCli.ts', import.meta.url)),
+        command,
+        EMAIL,
+      ]
+      await import('./accountCli.js')
+      return process.exitCode
+    }
+    try {
+      expect(await start('delete-account')).toBe(1)
+      expect(String(fail.mock.calls.at(-1))).toMatch(/^Nothing was deleted/)
+      expect(listDeleted()).toEqual([])
+      withDatabase((db) => db.exec('UPDATE subscription SET closed = 1'))
+      expect(await start('delete-account')).toBeUndefined()
+      expect(print).toHaveBeenLastCalledWith('Account deleted')
+    } finally {
+      Object.assign(process, { argv, exitCode })
+    }
   })
 
   it.each([

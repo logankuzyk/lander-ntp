@@ -42,6 +42,11 @@ export class Subscriptions {
 
   constructor(private readonly dependencies: SubscriptionsDependencies) {}
 
+  /** Has Stripe cancel one, and records nothing of it. One that is cancelled already is no failure. */
+  async cancel(id: string): Promise<void> {
+    return this.turns.take(id, () => this.dependencies.stripe.cancelSubscription(id))
+  }
+
   /**
    * Asks Stripe about one, and records what it has now. The turns are of this process alone. Against
    * another, such as the owner's command beside the server, an answer is recorded only if nobody

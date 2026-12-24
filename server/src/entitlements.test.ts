@@ -401,7 +401,8 @@ describe('whose rows they are', () => {
       headers: { 'content-type': 'application/json' },
       method: 'PUT',
     })
-    record()
+    // Closed, as this server has no Stripe to cancel it.
+    entitlements.record(change(), { closed: true, version: 0 })
     entitlements.grantComplimentary(account.id)
     entitlements.markPreview(account.id)
     const tables = (

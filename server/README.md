@@ -237,6 +237,8 @@ have the type `reconcile` and the subscription's id instead, and come again each
 - `Asking Stripe to cancel, after a refund or a lost dispute`: refund what was paid since, if anything.
 - `Its accountId is gone`: its metadata was removed. Put the account's id back.
 - `It is over, of an unknown price and not on record`: check its price. Nothing was recorded.
+- `Not deleted, as Stripe did not cancel` and `Not deleted, as Stripe is not configured`: of the type
+  `delete_account`, with the subscription's id. See [deleting an account](#deleting-an-account).
 - `The account is neither here nor deleted`: a restored database may have lost it. Nothing was changed.
 - `The subscription is on record for another account`: its metadata was changed. Nothing was recorded.
 - `Failed`: with the kind of failure. `UNKNOWN_PRICE` is a plan still going, of a price that is in
@@ -259,6 +261,29 @@ docker compose exec server npm run reconcile-stripe -- person@example.com
 
 The second is for one account. It prints how many were checked, how many of them changed and how many
 failed, and exits with 1 when any failed. It can run while the server does.
+
+### Deleting an account
+
+`DELETE /v1/account`, and `npm run delete-account` for the owner, both go through `endAccount` in
+[src/accountDeletion.ts](src/accountDeletion.ts). It first has Stripe cancel, at once, every
+subscription on record that is not closed there, one that is unpaid or not paid yet included. Then it
+deletes the account. Nothing is refunded. An account with no such subscription is deleted without
+asking Stripe.
+
+| Answer                    | When                                                                                        |
+| ------------------------- | ------------------------------------------------------------------------------------------- |
+| 204                       | Deleted                                                                                     |
+| 401 `signed_out`          | No session, as after the account was deleted                                                |
+| 403 `device_limit`        | A device that waits for a place                                                             |
+| 503 `billing_unavailable` | Stripe did not cancel one, or is not configured while there is one. **Nothing was deleted** |
+
+After a 503 the account and its devices are as they were, and asking again carries on. If Stripe
+had cancelled one of several, that one stays cancelled. When it goes on failing, the log says of which
+subscription and how. `HTTP_404` means that Stripe has no such subscription in this mode.
+
+The server remembers a deletion for 30 days only. Within them, an event or the reconcile has a
+subscription that names a deleted account cancelled. After them nothing here would, and the person would go on paying. So
+the cancelling before the deletion is what counts: never delete an account's rows by hand.
 
 ### The device limit
 
@@ -318,14 +343,21 @@ successful dump.
 
 ## What runs each night
 
-| At        | What                                                                                                                                    |
-| --------- | --------------------------------------------------------------------------------------------------------------------------------------- |
-| 03:17 UTC | Accounts that are no longer used and icons that no Layout names are removed, and then the database is [dumped](#nightly-database-dumps) |
-| 08:41 UTC | The sweeps, one after another: the [reconcile with Stripe](#the-reconcile-with-stripe), when Stripe is configured                       |
+| At        | What                                                                                                                                                                         |
+| --------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| 03:17 UTC | Accounts that are [no longer used](#accounts-that-are-no-longer-used) and icons that no Layout names are removed, and then the database is [dumped](#nightly-database-dumps) |
+| 08:41 UTC | The sweeps, one after another: the [reconcile with Stripe](#the-reconcile-with-stripe), when Stripe is configured                                                            |
 
 A sweep that fails is logged with `"source":"sweeps"`, its name and the kind of error, and the others
 go on. One that a restart interrupts is done the next night. A new one is registered with `Sweeps` in
 [src/sweeps.ts](src/sweeps.ts), and must be safe to do twice.
+
+### Accounts that are no longer used
+
+An account that no device has used for 12 months is deleted before the dump, and the reviewer's never.
+One that is paid for, by a complimentary plan too, or that has a subscription still open at Stripe is
+left alone. This job never asks Stripe, so it does the same without it. Once the reconcile
+has recorded that the subscription is closed, the account goes on a later night.
 
 ## Restore a database
 
@@ -374,7 +406,8 @@ since the dump is lost, on the devices too.
 
 The separate `deleted-ids.json` object is kept outside the database so deletion records survive
 restoring an older dump. Entries contain only a random user id and its deletion time and are
-pruned after 30 days.
+pruned after 30 days. The restore needs none of Stripe's settings: those accounts' subscriptions were
+cancelled when they were deleted.
 
 ## Account requests
 
@@ -388,7 +421,9 @@ docker compose exec server npm run delete-account -- person@example.com
 The export prints every synced item, the icons with their pictures included, a reduced device list,
 the entitlement, the preview mark and the Stripe subscription ids. It does not include IP addresses,
 authentication tokens or the note on a complimentary plan. Add `--silent` after `npm run` to save only the export to a
-file. Deletion removes the account and publishes its id to `deleted-ids.json` for restored backups.
+file. Deletion has Stripe [cancel what is still open](#deleting-an-account), removes the account and
+publishes its id to `deleted-ids.json` for restored backups. When a subscription cannot be cancelled it
+says that nothing was deleted, and exits with 1: put right what the line above says, and run it again.
 
 These give an account Lander Plus without payment, or let it see the offer while that is closed for
 everyone else:

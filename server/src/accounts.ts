@@ -48,12 +48,22 @@ export function exportAccount(db: DatabaseSync, email: string) {
   }
 }
 
-export function deleteAccount(db: DatabaseSync, userId: string, now: Date): boolean {
+/**
+ * Only the rows: whoever asks for a deletion goes through `endAccount`, which first ends what is paid
+ * for. `mayDelete` is asked in the transaction, so that nobody else writes between it and the end.
+ * Returns whether it deleted the account.
+ */
+export function deleteAccount(
+  db: DatabaseSync,
+  userId: string,
+  now: Date,
+  mayDelete: () => boolean = () => true,
+): boolean {
   db.exec('BEGIN IMMEDIATE')
   try {
     const user = db.prepare('SELECT email FROM user WHERE id = ?').get(userId) as
       { email: string } | undefined
-    if (!user) {
+    if (!user || !mayDelete()) {
       db.exec('COMMIT')
       return false
     }
@@ -80,6 +90,10 @@ export function deleteAccount(db: DatabaseSync, userId: string, now: Date): bool
   }
 }
 
+/**
+ * It does not ask Stripe anything, so it leaves an account that is paid for or that has an open
+ * subscription. The nightly reconcile records when Stripe has closed that, and a later night deletes.
+ */
 export function deleteInactiveAccounts(
   db: DatabaseSync,
   now: Date,
@@ -115,10 +129,14 @@ export function deleteInactiveAccounts(
         : Date.parse(user.lastSessionUse ?? user.createdAt)
     return lastUsedAt === null || lastUsedAt < cutoff
   })
+  const entitlements = new Entitlements(db, { now: () => now })
   let deletedCount = 0
   for (const account of accounts) {
+    const mayDelete = () =>
+      !entitlements.capabilities(account.id).paid &&
+      entitlements.openSubscriptions(account.id).length === 0
     try {
-      deletedCount += Number(deleteAccount(db, account.id, now))
+      deletedCount += Number(deleteAccount(db, account.id, now, mayDelete))
     } catch (error) {
       onDeleteError?.(account.id, error)
     }
