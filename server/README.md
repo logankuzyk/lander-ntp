@@ -366,12 +366,12 @@ Set all three together, or none: without them no Google account can be connected
 has to be enabled in the same project, and the consent screen has to have both scopes of
 [src/googleGateway.ts](src/googleGateway.ts), which only read.
 
-| Request                      | Answer                                                                                                                       |
-| ---------------------------- | ---------------------------------------------------------------------------------------------------------------------------- |
-| `GET /v1/google`             | `{limit, connections: [{id, account, created, needsReconnect}]}`. `account` is the address of the Google account             |
-| `POST /v1/google/connect`    | `{url}`, a page of this server to open in a tab                                                                              |
-| `POST /v1/google/<id>/token` | `{accessToken, expiresAt}`, with at least five minutes left. `{fresh: true}` asks for another, after Google refused the last |
-| `DELETE /v1/google/<id>`     | 204                                                                                                                          |
+| Request                      | Answer                                                                                                                                                                                      |
+| ---------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `GET /v1/google`             | `{limit, connections: [{id, account, calendarKey, connected, created, needsReconnect}]}`. `account` is the address of the Google account, and `connected` when the person last agreed to it |
+| `POST /v1/google/connect`    | `{url}`, a page of this server to open in a tab                                                                                                                                             |
+| `POST /v1/google/<id>/token` | `{accessToken, expiresAt}`, with at least five minutes left. `{fresh: true}` asks for another, after Google refused the last                                                                |
+| `DELETE /v1/google/<id>`     | 204                                                                                                                                                                                         |
 
 | Refused with             | When                                                                                        |
 | ------------------------ | ------------------------------------------------------------------------------------------- |
@@ -390,7 +390,10 @@ person's calendars. A link works once and for ten
 minutes, and not after a restart of the server.
 
 **What is stored**, in `google_connection`: the account, the Google account's address, and Google's refresh token,
-encrypted with AES-256-GCM. So a dump gives nobody a calendar. Access tokens are in memory only.
+encrypted with AES-256-GCM. So a dump gives nobody a calendar. `calendarKey` is a random secret of the Connection,
+encrypted in the same way. The devices scramble the ids of Google calendars with it before they store them in the
+Layout, as the id of a colleague's calendar is their address. Without the key nobody can try addresses against what
+the Layout holds: not the browser's sync, and not who has a dump. The running server could. Access tokens are in memory only.
 
 **Revoking.** A Connection that is deleted, by the person, with the account, or 30 days after a Lapse, leaves its
 encrypted token in `google_revocation` until Google has revoked it: at once, or in the sweep of each night
@@ -401,6 +404,9 @@ used for six months.
 
 **To turn Google off for good**, delete the Connections first and let a night pass: without the settings the
 server cannot ask Google to revoke, and the tokens and addresses in `google_revocation` stay for 180 days.
+
+`npm run delete-account` leaves its Google connections to that sweep, as only the server knows whether someone
+is connecting the same Google account at that moment.
 
 Lines in the log have `"source":"google"` and the Connection's id, and never an address or a token.
 
@@ -433,20 +439,20 @@ An own photo is one that a person uploaded, shown only to them (see [CONTEXT.md]
 
 An account may have 100. Only one with Lander Plus adds any; after a Lapse it can still see, move and
 delete those it has. A picture may be a JPEG, PNG, WebP or AVIF of 25 MB at most, and of as many
-megapixels as `megapixelLimits` in [src/sharpImages.ts](src/sharpImages.ts) has for its format: 60 for
-each now, with one of its own for a progressive JPEG.
+megapixels as `megapixelLimits` in [src/sharpImages.ts](src/sharpImages.ts) has for its format: 24 for
+an AVIF and 60 for the others.
 What it is goes by its bytes, never by its name, and no other format reaches a decoder. HEIC is
 refused with a reason of its own. A moving picture becomes its first frame. Nobody looks at the
 pictures, and nothing scans them.
 
-| Request                         | Answer                                                                                                    |
-| ------------------------------- | --------------------------------------------------------------------------------------------------------- |
-| `GET /v1/photos`                | `{limit, photos: [{id, width, height, bytes, focus: {x, y}, created}]}`, oldest first, or 304 for its tag |
-| `PUT /v1/photos`                | 201 with the photo, for a body that is the picture itself                                                 |
-| `GET /v1/photos/<id>`           | The photo, as WebP                                                                                        |
-| `GET /v1/photos/<id>/thumbnail` | Its thumbnail                                                                                             |
-| `PUT /v1/photos/<id>/focus`     | 200 `{focus}`, for the point to keep in view, `{x, y}` in percent. 422 `invalid` for any other            |
-| `DELETE /v1/photos/<id>`        | 204                                                                                                       |
+| Request                         | Answer                                                                                                                                                 |
+| ------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| `GET /v1/photos`                | `{limit, photos: [{id, width, height, bytes, focus: {x, y}, created}]}`, oldest first, or 304 for its tag                                              |
+| `PUT /v1/photos?upload=<name>`  | 201 with the photo, for a body that is the picture itself. The photo keeps the name as `upload`, by which a device finds one whose answer it never got |
+| `GET /v1/photos/<id>`           | The photo, as WebP                                                                                                                                     |
+| `GET /v1/photos/<id>/thumbnail` | Its thumbnail                                                                                                                                          |
+| `PUT /v1/photos/<id>/focus`     | 200 `{focus}`, for the point to keep in view, `{x, y}` in percent. 422 `invalid` for any other                                                         |
+| `DELETE /v1/photos/<id>`        | 204                                                                                                                                                    |
 
 A photo that is not there, or is another account's, is 404 `not_found`. All need the session, as each
 `/v1` route does: a photo has no address that works without it. None may be kept by the browser
@@ -521,10 +527,10 @@ This is the most memory it takes, on an Apple silicon Mac, in MB. About 45 of it
 | AVIF, 8-bit 4:4:4, turned                     | 1,393         | 622           |
 | AVIF, 12-bit 4:4:4 with alpha, turned         | 2,233         | 961           |
 
-**The worst of them do not fit in the container's 512 MB**, of which the server itself takes about 130
-and pictures that wait up to 50, so they are refused as `too_heavy`. What fits is about 330 in the
-table: 60 megapixels for a JPEG that is not progressive, 24 for one that is, and 8 for an 8-bit AVIF. A
-12-bit AVIF took 471 at 8 megapixels. For all of them to fit, the container needs 3 GB.
+The container has 1 GB, of which the server itself takes about 130 MB and the pictures it holds up to 75.
+That leaves about 820 in the table, so nearly all that is within the limits fits. **The rarest do not, or only just**:
+a 12-bit AVIF with alpha at 24 megapixels, and an interlaced 16-bit PNG with alpha at 60. One that takes too much is
+refused as `too_heavy`, and the server goes on.
 
 To see what one picture takes, and that sharp works in the container:
 

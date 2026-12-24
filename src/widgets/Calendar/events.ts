@@ -17,6 +17,8 @@ type Shared = {
   place: string | null
   /** Null for an event without one, or that only shows free or busy: the Widget says what to call it. */
   title: string | null
+  /** The invitation's own id, the same on every calendar that has it. */
+  uid?: string | null
 }
 
 /**
@@ -27,7 +29,7 @@ type Shared = {
 export type CalendarEvent = Shared &
   ({ allDay: false; end: number; start: number } | { allDay: true; end: string; start: string })
 
-/** An event with what tells it from its copies on other calendars. `mergeEvents` takes that off. */
+/** An event with what tells which of its copies to show. `mergeEvents` takes that off. */
 export type ReadEvent = CalendarEvent & { accepted: boolean; uid: string | null }
 
 /** Which calendar an event was read from. */
@@ -140,7 +142,7 @@ export function mergeEvents(lists: ReadEvent[][]): CalendarEvent[] {
     const copy = kept.get(key)
     if (!copy || rank(event) > rank(copy)) kept.set(key, event)
   }
-  return [...kept.values()].map(({ accepted: _accepted, uid: _uid, ...event }) => event)
+  return [...kept.values()].map(({ accepted: _accepted, ...event }) => event)
 }
 
 const rank = ({ accepted, title }: ReadEvent) => (accepted ? 2 : 0) + (title === null ? 0 : 1)

@@ -201,7 +201,7 @@ describe('mergeEvents', () => {
     expect(merge([bare], [bare])).toHaveLength(2)
   })
 
-  it('gives events that hold nothing but what the Widget shows', () => {
+  it('gives events that hold only what the Widget shows, and what their copies share', () => {
     expect(Object.keys(merge([makeGoogleEvent()], [])[0]!).sort()).toEqual([
       'allDay',
       'calendarId',
@@ -213,6 +213,7 @@ describe('mergeEvents', () => {
       'place',
       'start',
       'title',
+      'uid',
     ])
   })
 })

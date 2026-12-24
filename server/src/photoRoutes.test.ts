@@ -232,6 +232,24 @@ describe('own photos over the API', () => {
   })
 })
 
+it('gives a photo the name its device gave the upload, on every device, and no other', async () => {
+  const { signIn } = await makeServer()
+  const { list, send } = await signIn()
+  const init = { body: picture, duplex: 'half' } as RequestInit
+  for (const [query, upload] of [
+    ['?upload=made-up_1', 'made-up_1'],
+    ['', undefined],
+    [`?upload=${'x'.repeat(65)}`, undefined],
+    ['?upload=%3Cb%3E', undefined],
+  ]) {
+    const response = await send('PUT', query, init)
+    expect(response.status).toBe(201)
+    expect(((await response.json()) as OwnPhoto).upload).toBe(upload)
+  }
+  const { photos } = (await list()) as { photos: OwnPhoto[] }
+  expect(photos.map(({ upload }) => upload)).toEqual(['made-up_1', undefined, undefined, undefined])
+})
+
 describe('an upload that is refused', () => {
   const bigStream = () => makeStream(1024 * 1024 * 1024)
 

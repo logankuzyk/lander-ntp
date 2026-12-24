@@ -11,6 +11,10 @@ import type { Reading } from '@/widgetSystem/source'
 const ConnectionSchema = v.object({
   /** The address of the Google account. */
   account: v.string(),
+  /** The secret that `calendarCode` takes. Null when the server cannot read it any more. */
+  calendarKey: v.optional(v.nullable(v.string()), null),
+  /** When the person last agreed to it at Google. */
+  connected: v.optional(v.string()),
   created: v.string(),
   id: v.pipe(v.string(), v.minLength(1)),
   needsReconnect: v.boolean(),
@@ -60,6 +64,7 @@ const EventShared = {
   link: LinkSchema,
   place: v.nullable(v.string()),
   title: v.nullable(v.string()),
+  uid: v.optional(v.nullable(v.string())),
 }
 const EventSchema = v.variant('allDay', [
   v.object({ ...EventShared, allDay: v.literal(false), end: v.number(), start: v.number() }),

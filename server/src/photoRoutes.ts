@@ -30,6 +30,9 @@ const refusals = {
   unsupported_format: 415,
 } as const satisfies Record<AddRefusal, number>
 
+/** A device's own name for an upload. Any other is left out. */
+const uploadName = /^[\w-]{1,64}$/
+
 type Account = { Variables: { userId: string } }
 
 type Dependencies = { clock: { now: () => Date }; photos: Photos }
@@ -71,7 +74,12 @@ export function servePhotos<E extends Account & Env>(
     try {
       const picture = await readAtMost(context.req.raw.body, maximumPictureBytes)
       if (!picture) return refuse('too_large')
-      const added = await photos.add(accountId, picture)
+      const upload = context.req.query('upload')
+      const added = await photos.add(
+        accountId,
+        picture,
+        uploadName.test(upload ?? '') ? upload : undefined,
+      )
       return typeof added === 'string' ? refuse(added) : context.json(added, 201)
     } finally {
       uploading.delete(accountId)

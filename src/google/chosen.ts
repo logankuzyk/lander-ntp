@@ -5,7 +5,7 @@ import type { Connection } from './client'
 /** Google's own name for the main calendar of an account, which keeps its address out of the Layout. */
 export const MAIN = 'primary'
 
-/** A Google calendar that was ticked. */
+/** A Google calendar that was ticked: `MAIN`, or its `calendarCode`. Never its id. */
 export type ChosenCalendar = { calendar: string; connection: string }
 
 /**
