@@ -15,7 +15,7 @@ import {
   planFirstSignIn,
   planPull,
 } from './planning'
-import { content } from './shapes'
+import { content, iconIdOf, iconName, isIconNamed } from './shapes'
 import { createSyncState, type SyncRecord } from './state'
 
 const READ_EVERY_MS = 30_000
@@ -68,6 +68,8 @@ type Pass = {
   at?: number
   /** Whether the question of whose page to keep is open. */
   isAsking: boolean
+  /** The account's icons that could not be had or stored, for the passes after this one. */
+  missingIcons: Set<string>
   record: SyncRecord
   /** The items the browser would not store, to be tried again. None of them is sent meanwhile. */
   rejected: Set<string>
@@ -126,6 +128,9 @@ const thisPage: NonNullable<SyncClientOptions['page']> = ({ back, leave }) => {
  * things. A person's edit was saved by the page, which `Edit` records, and is always sent. Any other
  * is an arrival, and may be old: the server refuses it when the account has held it before, and then
  * the account's own is taken here.
+ *
+ * Icons are apart from all this, as one is written once and never edited: those that the Layout names
+ * are sent before it, and stored here before it is.
  */
 export class SyncClient {
   get status(): SyncStatus {
@@ -240,6 +245,7 @@ export class SyncClient {
       known: { ...known, [name]: now },
       refused: { ...refused, [name]: undefined },
       uncommitted: { ...uncommitted, [name]: since },
+      ...(this.#items.item(name)?.namesIcons && { arriving: undefined }),
       ...(earlier && { was: { ...was, [name]: earlier } }),
       ...change,
     })
@@ -282,16 +288,32 @@ export class SyncClient {
 
   /** Whether both sides hold the same, apart from what the account is not to have. */
   async #hasAgreed({ record }: Pass): Promise<boolean> {
-    return Object.entries(await this.#items.read()).every(([name, value]) => {
+    for (const [name, value] of Object.entries(await this.#items.read())) {
       const item = this.#items.item(name)
       const known = record.known[name]
-      return (
-        content(value) === known ||
-        !item?.sendable(value) ||
-        record.notKept?.includes(name) ||
-        !isNews(item, value, known)
-      )
-    })
+      if (content(value) === known) {
+        if (item?.namesIcons && !(await this.#hasIcons(record, value))) return false
+      } else if (
+        item?.sendable(value) &&
+        !record.notKept?.includes(name) &&
+        isNews(item, value, known)
+      ) {
+        return false
+      }
+    }
+    return true
+  }
+
+  /** Whether the icons a Layout names that one side has are on the other too. */
+  async #hasIcons({ icons }: SyncRecord, layout: unknown): Promise<boolean> {
+    if (!icons) return true
+    const here = await this.#items.icons.ids()
+    for (const id of new Set([...here, ...icons])) {
+      if (!isIconNamed(layout, id) || (here.includes(id) && icons.includes(id))) continue
+      if (icons.includes(id)) return false
+      if (this.#items.icons.sendable(await this.#items.icons.read(id))) return false
+    }
+    return true
   }
 
   /**
@@ -373,7 +395,14 @@ export class SyncClient {
     if (!isRecord(snapshot) || !isRecord(snapshot.items) || typeof snapshot.rev !== 'number') {
       throw new Error('The account could not be read')
     }
-    await this.#save(pass, { hasAnswered: true, seen: snapshot.rev })
+    const { icons } = snapshot
+    await this.#save(pass, {
+      hasAnswered: true,
+      icons: Array.isArray(icons)
+        ? icons.flatMap((name) => iconIdOf(String(name)) ?? [])
+        : undefined,
+      seen: snapshot.rev,
+    })
     const remote: SyncValues = {}
     for (const [name, item] of Object.entries(snapshot.items)) {
       if (this.#items.item(name) && isRecord(item)) remote[name] = item.value
@@ -388,6 +417,36 @@ export class SyncClient {
       // Read again in full when something is still to be stored.
       tag: pass.rejected.size === 0 && typeof snapshot.tag === 'string' ? snapshot.tag : undefined,
     })
+  }
+
+  /**
+   * Stores the account's icons that a Layout names and that are missing here. One that cannot be had
+   * or stored holds nothing else up: it is asked for again by the passes after this one.
+   */
+  async #pullIcons(pass: Pass, layout: unknown): Promise<void> {
+    const here = await this.#items.icons.ids()
+    const missing = (pass.record.icons ?? []).filter(
+      (id) => !here.includes(id) && !pass.missingIcons.has(id) && isIconNamed(layout, id),
+    )
+    for (const id of missing) {
+      let item: unknown
+      try {
+        const response = await this.#request(pass, `/v1/sync/${iconName(id)}`)
+        if (response.status === 404) {
+          await this.#save(pass, { icons: pass.record.icons?.filter((other) => other !== id) })
+          continue
+        }
+        item = await response.json()
+      } catch (error) {
+        if (error instanceof Stopped || pass.signal.aborted) throw error
+        // The others would most likely fail too, each after as long a wait.
+        for (const other of missing) pass.missingIcons.add(other)
+        return
+      }
+      await this.#check(pass)
+      const result = await this.#items.icons.write(id, isRecord(item) ? item.value : undefined)
+      if (result === 'rejected') pass.missingIcons.add(id)
+    }
   }
 
   async #pullItem(pass: Pass, name: string, value: unknown): Promise<void> {
@@ -405,6 +464,13 @@ export class SyncClient {
         if (content(mine) !== content(value)) return this.#agree(pass, name, value, 'heard')
         // The same is here already. If this browser did not write it, it came by browser sync.
         return this.#agree(pass, name, value, edit ? written : undefined)
+      }
+      if (this.#items.item(name)?.namesIcons) {
+        // From here on no clean-up takes an icon it names, so what is missing now is all of it.
+        await this.#items.icons.exclusively(() =>
+          this.#save(pass, { arriving: content(plan[name]) }),
+        )
+        await this.#pullIcons(pass, plan[name])
       }
       const result = await this.#write(pass, name, plan[name], mine)
       if (result === 'changed') continue
@@ -430,13 +496,17 @@ export class SyncClient {
       const known = pass.record.known[name]
       const edit = isEdit(value, known, recorded) ? recorded : undefined
       if (!this.#isUnsent(pass, name, value, edit)) {
-        if (recorded && content(value) === known) await this.#state.edits.drop(name, recorded)
+        if (content(value) === known) {
+          if (recorded) await this.#state.edits.drop(name, recorded)
+          if (item?.namesIcons && (await this.#sendIcons(pass, value))) outcome.sent = true
+        }
         continue
       }
       if (pass.rejected.has(name) || (item?.merge && !hasRead)) continue
 
       const { tookAt } = pass.record
       const isEarly = tookAt !== undefined && this.#now() - tookAt < LATE_ARRIVALS_MS
+      if (item?.namesIcons && (edit || !isEarly)) await this.#sendIcons(pass, value)
       let result: Sent
       if (edit) {
         const { base, id, replaced } = edit
@@ -585,6 +655,42 @@ export class SyncClient {
       : result
   }
 
+  /**
+   * Sends the icons a Layout names that the account has not, before the Layout itself. One that the
+   * server will not have holds nothing else up. Says whether any was sent.
+   */
+  async #sendIcons(pass: Pass, layout: unknown): Promise<boolean> {
+    let hasSent = false
+    const here = await this.#items.icons.ids()
+    for (const id of here) {
+      const { icons, known, refusedIcons = {} } = pass.record
+      // A server that says nothing of icons keeps none.
+      if (!icons) return hasSent
+      if (icons.includes(id) || !isIconNamed(layout, id)) continue
+      const value = await this.#items.icons.read(id)
+      if (!this.#items.icons.sendable(value)) continue
+      const now = await contentHash(content([[...icons].sort(), known.layout, layout]))
+      if (refusedIcons[id] === now) continue
+
+      const response = await this.#request(pass, `/v1/sync/${iconName(id)}`, {
+        body: JSON.stringify({ value }),
+        method: 'PUT',
+      })
+      const answer: unknown = await response.json().catch(() => null)
+      const { error, rev } = isRecord(answer) ? answer : {}
+      const others = Object.entries(refusedIcons).filter(([o]) => o !== id && here.includes(o))
+      // With other content it is there all the same, and is never edited.
+      const isThere = response.ok || error === 'other_content'
+      await this.#save(pass, {
+        ...(isThere && { icons: [...icons, id] }),
+        refusedIcons: Object.fromEntries(isThere ? others : [...others, [id, now]]),
+        ...(typeof rev === 'number' && { seen: rev }),
+      })
+      hasSent ||= isThere
+    }
+    return hasSent
+  }
+
   /** Sends once the changes have stopped for a moment. */
   #sendSoon(): void {
     if (!this.#session) return
@@ -698,6 +804,7 @@ export class SyncClient {
     const stored = await this.#state.read(session.email)
     const pass: Pass = {
       isAsking: stored.choice === 'needs-choice',
+      missingIcons: new Set(),
       record: stored.record,
       rejected: new Set(),
       session,
@@ -726,7 +833,10 @@ export class SyncClient {
       const pushed = await this.#push(pass, pulls)
       if (!pass.settled) return
       if (pushed.pulls) await this.#pull(pass)
-      if (pass.rejected.size > 0) return this.#retryLater()
+      for (const [name, value] of Object.entries(await this.#items.read())) {
+        if (this.#items.item(name)?.namesIcons) await this.#pullIcons(pass, value)
+      }
+      if (pass.rejected.size > 0 || pass.missingIcons.size > 0) return this.#retryLater()
       if (pulls || pushed.pulls) this.#clearRetry()
       if ((pulls || pushed.pulls || pushed.sent) && (await this.#hasAgreed(pass))) {
         await this.#save(pass, { lastSyncedAt: this.#now() })

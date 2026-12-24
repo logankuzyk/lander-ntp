@@ -257,6 +257,12 @@ export async function createApp(dependencies: AppDependencies) {
     return context.json({ ...snapshot, tag })
   })
 
+  app.get('/v1/sync/:item', (context) => {
+    context.header('Cache-Control', 'no-store')
+    const item = settings.getOne(context.get('userId'), context.req.param('item'))
+    return item ? context.json(item) : context.json({ error: 'not_found' }, 404)
+  })
+
   app.put('/v1/sync/:item', async (context) => {
     const now = dependencies.clock.now().getTime()
     const sessionId = context.get('sessionId')
@@ -282,14 +288,10 @@ export async function createApp(dependencies: AppDependencies) {
     if (result === 'too_large') return context.json({ error: result }, 413)
     if (result === 'invalid') return context.json({ error: result }, 422)
     if (result === 'older_version') {
-      const storedV = settings.get(context.get('userId')).items[
-        context.req.param('item') as 'layout' | 'onboarding' | 'settings'
-      ]?.v
+      const storedV = settings.getOne(context.get('userId'), context.req.param('item'))?.v
       return context.json({ error: result, storedV }, 409)
     }
-    if (result === 'already_taken' || result === 'held_before') {
-      return context.json({ error: result }, 409)
-    }
+    if (typeof result === 'string') return context.json({ error: result }, 409)
     return context.json({ changed: result.changed, rev: result.rev })
   })
 

@@ -7,6 +7,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest'
 
 import { Backups, publishDeletedIds, restoreDump } from './backups.js'
 import { createDirectoryObjectStore } from './objectStore.js'
+import { SettingsStore } from './settingsStore.js'
 
 const directories: string[] = []
 const databases: DatabaseSync[] = []
@@ -47,6 +48,13 @@ function fixture() {
     userId,
   }
 }
+
+/** The rest of what the nightly maintenance looks at, for the fixture's one account. */
+const ACCOUNT_TABLES = `
+  ALTER TABLE user ADD COLUMN email TEXT;
+  ALTER TABLE user ADD COLUMN createdAt TEXT;
+  CREATE TABLE session (id TEXT PRIMARY KEY, userId TEXT, updatedAt TEXT);
+`
 
 afterEach(() => {
   for (const db of databases.splice(0)) {
@@ -247,6 +255,51 @@ describe('Backups', () => {
       { deletedAt: '2026-02-01T00:00:00.000Z', id: userId },
     ])
     expect(result.deletedAccounts).toBe(1)
+  })
+
+  it('keeps a background, favourites and icons, and drops an unused icon first', async () => {
+    const { databasePath, db, directory, store: objectStore, userId } = fixture()
+    db.exec(ACCOUNT_TABLES)
+    let now = new Date('2026-01-23T03:17:00.000Z')
+    const clock = { now: () => now }
+    const store = new SettingsStore(db, clock)
+    store.touch(userId, now)
+    const icon = { data: 'data:image/webp;base64,YQ==', v: 1 }
+    store.put(userId, 'background', { colour: '#123456', kind: 'colour', v: 1 })
+    store.put(userId, 'favourites', { ids: ['a'], v: 1 })
+    store.put(userId, 'icon:named000', icon)
+    store.put(userId, 'icon:unnamed0', icon)
+    store.put(userId, 'layout', { v: 2, widgets: ['named000'] })
+    now = new Date('2026-01-31T03:17:00.000Z')
+    await new Backups({ clock, databasePath, db, objectStore }).runNightly()
+
+    const targetPath = join(directory, 'with-icons.sqlite')
+    await restoreDump('latest', { liveDatabasePath: databasePath, objectStore, targetPath })
+    const restored = new DatabaseSync(targetPath)
+    databases.push(restored)
+    const { icons, items, rev } = new SettingsStore(restored, clock).get(userId)
+    expect(icons).toEqual(['icon:named000'])
+    expect(items).toMatchObject({
+      background: { value: { colour: '#123456', kind: 'colour', v: 1 } },
+      favourites: { value: { ids: ['a'], v: 1 } },
+    })
+    expect(rev).toBe(6)
+  })
+
+  it('makes the dump when the unused icons cannot be removed', async () => {
+    const { backups, db, store, userId } = fixture()
+    db.exec(ACCOUNT_TABLES)
+    const settings = new SettingsStore(db, { now: () => new Date('2026-01-01T00:00:00.000Z') })
+    settings.touch(userId, new Date('2026-01-01T00:00:00.000Z'))
+    settings.put(userId, 'icon:unnamed0', { data: 'data:image/webp;base64,YQ==', v: 1 })
+    db.exec(`CREATE TRIGGER refuse BEFORE DELETE ON settings_icon
+      BEGIN SELECT RAISE(ABORT, 'simulated'); END`)
+    const error = vi.spyOn(console, 'error').mockImplementation(() => undefined)
+    expect(await store.get(await backups.runNightly())).toBeDefined()
+    expect(error).toHaveBeenCalledWith(
+      'Removing unused icons failed',
+      'Error ERR_SQLITE_ERROR 1811',
+    )
   })
 
   it('refuses to replace the configured live database without explicit replace', async () => {

@@ -6,6 +6,8 @@ import { createEdits } from './edits'
 
 /** What this browser remembers of its account's items. Kept on this device, never synced. */
 export type SyncRecord = {
+  /** The content of the account's Layout while it is being taken here, for its icons' sake. */
+  arriving?: string
   /** When the server was last asked for changes, whether or not it answered. */
   checkedAt?: number
   email: string
@@ -16,6 +18,8 @@ export type SyncRecord = {
    * of which there is no record, has been looked at.
    */
   hasReturned?: boolean
+  /** The ids of the icons the account has. Not there for a server that keeps none. */
+  icons?: string[]
   /** The content of each item when it was last known to be on the server, by name. */
   known: Record<string, string>
   lastSyncedAt?: number
@@ -23,6 +27,11 @@ export type SyncRecord = {
   notKept?: string[]
   /** Content the server would not take, by name. It is not sent again until it changes. */
   refused: Record<string, string | undefined>
+  /**
+   * The icons the server would not take, by id, with a hash of how things were. They are sent again
+   * once that is different: another Layout may have made room, or an icon that went.
+   */
+  refusedIcons?: Record<string, string>
   /** The latest revision the server has named in any answer. */
   seen?: number
   /** The server's tag of the revision that `known` is up to date with. */
@@ -42,6 +51,15 @@ export type SyncRecord = {
 
 /** Whether the first sign-in to an account has been settled, or waits for an answer. */
 type SyncChoiceRecord = { email: string; state: 'complete' | 'needs-choice'; v: 1 }
+
+/**
+ * The account's Layouts that this browser's may give way to: the one last known, and one on its way.
+ * They stay known while signed out, as the next sign-in may be to the same account.
+ */
+export async function accountLayouts(store: ItemStorage): Promise<string[]> {
+  const record = await store.getItem<SyncRecord>('local:sync')
+  return [record?.known.layout, record?.arriving].filter((layout) => layout !== undefined)
+}
 
 /** The stored state of the account sync, for one account at a time. */
 export function createSyncState(store: ItemStorage = storage) {

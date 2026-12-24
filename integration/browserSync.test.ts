@@ -1,16 +1,40 @@
 import { describe, expect, it } from 'vitest'
 
 import { DEFAULT_SETTINGS } from '../src/settings/schema.js'
-import { accountItems, type Device, makeDevice, makeServer, pass, puts, quiet } from './devices.js'
+import {
+  accountIcons,
+  accountItems,
+  type Device,
+  dials,
+  makeDevice,
+  makeServer,
+  pass,
+  picture,
+  puts,
+  quiet,
+} from './devices.js'
 import { FakeBrowserSync, type SyncedArea } from './fakeStorage.js'
 
 // A and B share a browser sync, which carries the same items as the account, late. C is apart. An
 // edit is told by its font: `edit(device, '1')` is a person choosing the font called 1.
 
+const COLOUR = { colour: '#000000', favouritesOnly: false, kind: 'colour', v: 1 }
 const font = (name: string) => ({ ...DEFAULT_SETTINGS, font: name })
 const edit = (device: Device, name: string) => device.edit({ settings: font(name) })
 const shown = async (device: Device) =>
   ((await device.page()).settings as { font: string } | undefined)?.font
+
+/** No favourites are drawn as none stored, and are not sent to an account that has none. */
+const asDrawn = ({ favourites, ...page }: Record<string, unknown>) =>
+  (favourites as { ids: string[] } | undefined)?.ids.length ? { favourites, ...page } : page
+
+/** All that a device draws: its page, and of its icons the ones that its Layout names. */
+async function drawn(device: Device) {
+  const page = asDrawn(await device.page())
+  const layout = JSON.stringify(page.layout ?? null)
+  const icons = Object.entries(await device.icons.all()).filter(([id]) => layout.includes(id))
+  return { icons: Object.fromEntries(icons), ...page }
+}
 
 /** With `sibling`, D is on the browser sync of A and B too, and signed out: an older Lander is alike. */
 async function household({ sibling = false } = {}) {
@@ -30,6 +54,8 @@ async function household({ sibling = false } = {}) {
     all.push(makeDevice(server, areas.at(-1)))
   }
   const pages = () => Promise.all(all.map(shown))
+  const everything = async () =>
+    JSON.stringify([await Promise.all(all.map(drawn)), puts(server).length])
   /** Leaves everyone alone with their pages open until nothing more happens. */
   const settle = async () => {
     server.isUp = true
@@ -39,9 +65,9 @@ async function household({ sibling = false } = {}) {
       isMoving = false
       for (const area of areas) isMoving = area.deliver() || isMoving
       await quiet(server)
-      const before = [...(await pages()), puts(server).length].join()
+      const before = await everything()
       for (const device of all) await device.view()
-      const after = [...(await pages()), puts(server).length].join()
+      const after = await everything()
       isMoving = isMoving || before !== after
       // What they wrote as they opened is still to be delivered.
       for (const area of areas) isMoving = area.deliver() || isMoving
@@ -236,6 +262,78 @@ describe('an old page that comes just after a first sign-in', () => {
   })
 })
 
+describe('the other items on one browser sync', () => {
+  const colour = (value: string) => ({ colour: value, favouritesOnly: false, kind: 'colour', v: 1 })
+  const hearts = (...ids: string[]) => ({ ids, v: 1 })
+
+  it.each([
+    ['background', colour('#111111'), colour('#222222')],
+    ['favourites', hearts('a'), hearts()],
+  ])('a %s that comes late does not go over one saved apart', async (name, one, two) => {
+    const { a, all, areaB, b, c, server, settle } = await household()
+    b.stop()
+    await a.edit({ [name]: one })
+    await quiet(server)
+    areaB.deliver()
+    await c.view()
+    await c.edit({ [name]: two })
+    await quiet(server)
+    await b.view()
+    expect((await b.page())[name]).toEqual(two)
+    await settle()
+    for (const device of all) expect((await device.page())[name]).toEqual(two)
+  })
+
+  it('an icon reaches everyone, whichever of it and its Layout browser sync brings first', async () => {
+    const { a, all, areaA, areaB, c, server, settle } = await household()
+    for (const [turn, order] of (['icon first', 'Layout first'] as const).entries()) {
+      // The server does not hear of it from A, which closes at once.
+      server.isUp = false
+      const data = picture(order)
+      const id = `${turn}`.padStart(8, 'x')
+      const items: [string, unknown][] = [
+        [`icon:${id}`, { data, v: 1 }],
+        ['layout', dials(id)],
+      ]
+      for (const [name, value] of turn === 0 ? items : items.reverse()) areaA.set(name, value)
+      await quiet(server)
+      a.stop()
+      server.isUp = true
+      areaB.deliver(1)
+      await quiet(server)
+      await c.view()
+      areaB.deliver(1)
+      await settle()
+      for (const device of all) {
+        expect(await drawn(device), order).toMatchObject({ icons: { [id]: data } })
+      }
+      expect(await accountIcons(c)).toContain(`icon:${id}`)
+    }
+  })
+
+  it('an icon that a signed-out sibling lets go of stays for the page that still names it', async () => {
+    const { a, all, c, server, settle } = await household({ sibling: true })
+    const sibling = all[3]!
+    const one = await a.icons.save(picture('one'))
+    await a.edit({ layout: dials(one) })
+    await settle()
+    // Its browser sync takes the icon away from the others, whose page is changed last and names it.
+    const two = await sibling.icons.save(picture('two'))
+    await sibling.edit({ layout: dials(two) })
+    await sibling.icons.release(one)
+    await settle()
+    await c.edit({ layout: { ...dials(one), later: true } })
+    await quiet(server)
+    await settle()
+    for (const device of all) {
+      expect(await drawn(device)).toMatchObject({
+        icons: { [one]: picture('one') },
+        layout: { ...dials(one), later: true },
+      })
+    }
+  })
+})
+
 /** Mulberry32, so that a seed that fails can be run again. */
 const randomFrom = (seed: number) => () => {
   seed = (seed + 0x6d2b79f5) | 0
@@ -260,6 +358,54 @@ describe('three devices and a signed-out sibling, whatever happens', () => {
         fonts.push(String(fonts.length))
         return fonts.at(-1)!
       }
+      let icons = 0
+      /** A person changes the font, and at times something else too. Says what. */
+      const change = async (device: Device, name: string) => {
+        await edit(device, name)
+        const { layout } = (await device.page()) as { layout?: ReturnType<typeof dials> }
+        const old = layout?.widgets[0]?.options.icon
+        const turn = random()
+        if (turn < 0.2) {
+          await device.edit({ background: { ...COLOUR, colour: `#00${name.padStart(4, '0')}` } })
+          return `${name} and the colour`
+        }
+        if (turn < 0.4) {
+          await device.edit({ favourites: { ids: random() < 0.3 ? [] : [name], v: 1 } })
+          return `${name} and the favourites`
+        }
+        if (turn < 0.65) {
+          const id = await device.icons.save(picture(`${(icons += 1)}`))
+          await device.edit({ layout: dials(id) })
+          if (old) await device.icons.release(old)
+          return `${name} and the icon ${old} to ${id}`
+        }
+        if (turn < 0.72 && old) {
+          await device.edit({ layout: dials() })
+          await device.icons.release(old)
+          return `${name} and takes the icon ${old} away`
+        }
+        if (turn < 0.8 && layout) {
+          await device.edit({ layout: { ...layout, label: name } })
+          return `${name} and the Layout, with the icon ${old}`
+        }
+        return name
+      }
+      /** Everyone draws the same, and an icon that is anywhere at all is everywhere. */
+      const check = async () => {
+        const [first, ...others] = await Promise.all(all.map(drawn))
+        for (const other of others) expect(other, log.join('\n')).toEqual(first)
+        const held = asDrawn(await accountItems(c))
+        const { icons: here, ...page } = first!
+        expect(held, log.join('\n')).toEqual(page)
+        const layout = JSON.stringify(held.layout ?? null)
+        const there = (await accountIcons(c)).filter((name) => layout.includes(name.slice(5)))
+        expect(there.sort(), log.join('\n')).toEqual(
+          Object.keys(here)
+            .map((id) => `icon:${id}`)
+            .sort(),
+        )
+        return { icons: Object.keys(here), layout }
+      }
       const nameOf = (device: Device) => 'ABCD'[all.indexOf(device)]
 
       for (let epoch = 0; epoch < 3; epoch += 1) {
@@ -269,8 +415,7 @@ describe('three devices and a signed-out sibling, whatever happens', () => {
           if (turn < 0.35) {
             device.open()
             const name = someFont()
-            log.push(`${nameOf(device)} edits ${name}`)
-            await edit(device, name)
+            log.push(`${nameOf(device)} edits ${await change(device, name)}`)
             if (random() < 0.3) device.stop()
           } else if (turn < 0.45) {
             log.push(`${nameOf(device)} closes`)
@@ -297,26 +442,30 @@ describe('three devices and a signed-out sibling, whatever happens', () => {
         await settle()
         const [first, ...others] = await pages()
         expect(others, log.join('\n')).toEqual([first, first, first])
+        await check()
 
         // In quiet conditions: everyone agrees, and for a while has, and one person makes one change.
         pass(11)
         await settle()
         const device = pick(all)
         const name = someFont()
-        log.push(`${nameOf(device)} edits ${name}, in quiet`)
-        await edit(device, name)
+        log.push(`${nameOf(device)} edits ${await change(device, name)}, in quiet`)
+        const mine = await drawn(device)
         if (random() < 0.5) device.stop()
         await settle()
         expect(await pages(), log.join('\n')).toEqual([name, name, name, name])
-        expect(((await accountItems(c)).settings as { font: string }).font).toBe(name)
+        await check()
+        // Nothing of it was lost on the way, its icon included.
+        expect(await drawn(c), log.join('\n')).toEqual(mine)
 
         // The next day, with no tab opened in between, someone goes back on the signed-out browser.
         for (const other of all) other.stop()
-        pass(24 * 60)
+        pass(3 * 24 * 60)
         log.push(`D goes back to ${first}`)
         await edit(sibling, first!)
         await settle()
         expect(await pages(), log.join('\n')).toEqual([first, first, first, first])
+        await check()
       }
     },
   )

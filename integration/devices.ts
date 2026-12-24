@@ -9,9 +9,13 @@ import { createApp } from '../server/src/app.js'
 import type { ServerConfig } from '../server/src/config.js'
 import type { ObjectStore } from '../server/src/objectStore.js'
 import { AccountClient } from '../src/account/account.js'
+import { createFavouritesItem, type Favourites } from '../src/backdrop/favourites.js'
+import { type Background, createBackgroundItem } from '../src/backdrop/storage.js'
 import { checkLayout } from '../src/layout/slots/index.js'
 import { createLayoutItem } from '../src/layout/storage.js'
 import { createOnboardingItem, type Onboarding } from '../src/onboarding/storage.js'
+import { createIcons } from '../src/quickDial/iconStorage.js'
+import { createUnusedIcons } from '../src/quickDial/unusedIcons.js'
 import type { Settings } from '../src/settings/schema.js'
 import { createSettingsItem } from '../src/settings/storage.js'
 import { SyncClient } from '../src/sync/client.js'
@@ -118,10 +122,14 @@ export function makeDevice(server: Server, area?: FakeArea) {
   }
   const account = new AccountClient({ fetch: send, storage })
   const page = {
+    background: createBackgroundItem(storage),
+    favourites: createFavouritesItem(storage),
+    icons: createIcons(storage),
     layout: createLayoutItem(storage),
     onboarding: createOnboardingItem(storage),
     settings: createSettingsItem(storage),
   }
+  const unused = createUnusedIcons(storage, page.icons)
   let look = () => {}
   let lockTail: Promise<unknown> = Promise.resolve()
   const sync = new SyncClient({
@@ -152,9 +160,21 @@ export function makeDevice(server: Server, area?: FakeArea) {
     },
     /** Saves items as the page does when a person changes them. */
     edit: async (items: Record<string, unknown>) => {
+      if ('background' in items) await page.background.setValue(items.background as Background)
+      if ('favourites' in items) await page.favourites.setValue(items.favourites as Favourites)
       if ('layout' in items) await page.layout.setValue(checkLayout(items.layout))
       if ('onboarding' in items) await page.onboarding.setValue(items.onboarding as Onboarding)
       if ('settings' in items) await page.settings.setValue(items.settings as Settings)
+    },
+    /** The icons this browser has, by id, and how the page stores one and lets go of one. */
+    icons: {
+      all: async () => {
+        const ids = (await page.icons.ids()).sort()
+        const values = await Promise.all(ids.map((id) => storage.getItem(`sync:icon:${id}`)))
+        return Object.fromEntries(ids.map((id, at) => [id, (values[at] as { data: string }).data]))
+      },
+      release: unused.releaseIcon,
+      save: page.icons.saveIcon,
     },
     isOpen: true,
     /** Whether the answer to the next thing it sends is lost, though the server has taken it. */
@@ -165,7 +185,13 @@ export function makeDevice(server: Server, area?: FakeArea) {
     },
     /** The page as this browser has it stored. */
     page: async () => {
-      const items = { layout: null, onboarding: null, settings: null } as Record<string, unknown>
+      const items: Record<string, unknown> = {
+        background: null,
+        favourites: null,
+        layout: null,
+        onboarding: null,
+        settings: null,
+      }
       for (const name of Object.keys(items)) items[name] = await storage.getItem(`sync:${name}`)
       return Object.fromEntries(Object.entries(items).filter(([, value]) => value !== null))
     },
@@ -191,11 +217,28 @@ export function makeDevice(server: Server, area?: FakeArea) {
       if (device.isOpen) look()
       else device.open()
       await quiet(server)
+      // As the page does when it opens, and when its Layout changes.
+      await unused.pruneIcons(now())
     },
   }
   devices.push(device)
   return device
 }
+
+/** A picture that differs by name. No test looks into one. */
+export const picture = (name: string) =>
+  `data:image/webp;base64,${Buffer.from(name.padEnd(12)).toString('base64')}`
+
+/** A Layout of Quick dials, each with its icon's id. */
+export const dials = (...ids: string[]) => ({
+  v: 2,
+  widgets: ids.map((icon, at) => ({
+    id: `dial000${at}`,
+    options: { icon, label: '', url: 'https://example.com' },
+    slot: 'bottom-centre',
+    type: 'quick-dial',
+  })),
+})
 
 /** Waits until nothing has been asked of the server for a moment, so that what is not sent can be told. */
 export async function quiet(server: Server) {
@@ -213,6 +256,13 @@ export async function accountItems(device: Device) {
   const response = await device.account.send(session?.token, '/v1/sync')
   const { items } = (await response.json()) as { items: Record<string, { value: unknown }> }
   return Object.fromEntries(Object.entries(items).map(([name, { value }]) => [name, value]))
+}
+
+/** The names of the account's icons, as another browser would read them. */
+export async function accountIcons(device: Device) {
+  const session = await device.account.session()
+  const response = await device.account.send(session?.token, '/v1/sync')
+  return ((await response.json()) as { icons: string[] }).icons
 }
 
 export const puts = ({ requests }: { requests: Request[] }) =>

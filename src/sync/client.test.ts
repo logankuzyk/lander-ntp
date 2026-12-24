@@ -4,8 +4,12 @@ import { browser } from 'wxt/browser'
 import { fakeBrowser } from 'wxt/testing/fake-browser'
 
 import { AccountClient } from '@/account/account'
+import { favouritesItem } from '@/backdrop/favourites'
+import { backgroundItem, DEFAULT_BACKGROUND } from '@/backdrop/storage'
 import { exampleLayout } from '@/layout/fixtures'
 import { layoutItem } from '@/layout/storage'
+import { iconItem, saveIcon } from '@/quickDial/iconStorage'
+import { releaseIcon } from '@/quickDial/unusedIcons'
 import { DEFAULT_SETTINGS } from '@/settings/schema'
 import { settingsItem } from '@/settings/storage'
 import { fakeAccountServer } from '@/test/accountServer'
@@ -434,7 +438,7 @@ describe('reading', () => {
 
   it('leaves an item it does not know, and an answer it cannot read, alone', async () => {
     const { comeBack } = await syncedTab()
-    server.put('background', { kind: 'colour' })
+    server.put('made-up', { kind: 'colour' })
     await comeBack()
     expect(Object.keys(await synced())).toEqual(['layout'])
 
@@ -1002,6 +1006,390 @@ describe('edits and arrivals', () => {
       expect(sync.status.needsChoice).toBe(false)
       expect(held()).toBe('late')
     })
+  })
+})
+
+describe('the background and the favourites', () => {
+  const COLOUR = { colour: '#1d3557', favouritesOnly: false, kind: 'colour', v: 1 } as const
+  const hearts = (...ids: string[]) => ({ ids, v: 1 as const })
+
+  it('go to the account as edits, and come from it without being sent back', async () => {
+    const { comeBack } = await syncedTab()
+    await backgroundItem.setValue(COLOUR)
+    await favouritesItem.setValue(hearts('a'))
+    await settle()
+    expect(server.items.background?.value).toEqual(COLOUR)
+    expect(server.items.favourites?.value).toEqual(hearts('a'))
+    for (const { body } of puts()) expect(body).toHaveProperty('edit.id')
+
+    server.requests.length = 0
+    const theirs = { ...COLOUR, colour: '#e63946', future: { kept: true } }
+    server.put('background', theirs)
+    server.put('favourites', hearts('b', 'c'))
+    await vi.advanceTimersByTimeAsync(MINUTE)
+    await comeBack()
+    expect(await synced()).toMatchObject({ background: theirs, favourites: hearts('b', 'c') })
+    expect(puts()).toEqual([])
+  })
+
+  it('follow the later save, so a favourite removed elsewhere stays removed', async () => {
+    const { comeBack } = await syncedTab({ favourites: hearts('a', 'b') })
+    server.put('favourites', hearts('b'))
+    await comeBack()
+    await favouritesItem.setValue(hearts('c', 'b'))
+    await settle()
+    expect(server.items.favourites?.value).toEqual(hearts('c', 'b'))
+  })
+
+  it.each([
+    ['background', DEFAULT_BACKGROUND, COLOUR],
+    ['favourites', hearts(), hearts('a')],
+  ])('raise no question with a %s as it comes, and one when both differ', async (...row) => {
+    const [name, plain, arranged] = row
+    await save({ [name]: plain })
+    server.put(name, arranged)
+    await signIn()
+    const { stop, sync } = await openTab()
+    expect(sync.status.needsChoice).toBe(false)
+    expect((await synced())[name]).toEqual(arranged)
+
+    stop()
+    await fakeBrowser.storage.local.clear()
+    await save({ [name]: name === 'background' ? { ...COLOUR, colour: '#e63946' } : hearts('z') })
+    await signIn()
+    expect((await openTab()).sync.status.needsChoice).toBe(true)
+  })
+
+  it('go with the page that gives way at a first sign-in, though the other has none', async () => {
+    await save({ background: COLOUR, favourites: hearts('a') })
+    server.put('layout', SYNC_LAYOUT)
+    await signIn()
+    const { sync } = await openTab()
+    await sync.choose('account')
+    await settle()
+    expect(await synced()).toEqual({ layout: SYNC_LAYOUT })
+    expect(puts()).toEqual([])
+    expect(await backgroundItem.getValue()).toEqual(DEFAULT_BACKGROUND)
+
+    await fakeBrowser.storage.local.clear()
+    server.put('background', COLOUR)
+    server.put('favourites', hearts('a'))
+    await save({ layout: OTHER_LAYOUT })
+    await signIn()
+    const second = await openTab()
+    await second.sync.choose('browser')
+    await settle()
+    expect(server.items.background?.value).toEqual(DEFAULT_BACKGROUND)
+    expect(server.items.favourites?.value).toEqual(hearts())
+  })
+
+  it('leave the page and the last sync alone when the account has no room for the favourites', async () => {
+    const { comeBack, sync } = await syncedTab({ favourites: hearts('a') })
+    const { lastSyncedAt } = sync.status
+    // The page's browser would refuse these too, at the same size; the test's does not.
+    const many = hearts(...Array.from({ length: 303 }, (_, at) => String(at).padStart(24, '0')))
+    await favouritesItem.setValue(many)
+    await settle()
+    for (let turn = 0; turn < 3; turn += 1) {
+      await vi.advanceTimersByTimeAsync(MINUTE)
+      await comeBack()
+    }
+    expect((await synced()).favourites).toEqual(many)
+    expect(server.items.favourites?.value).toEqual(hearts('a'))
+    expect(puts('favourites')).toHaveLength(1)
+    expect(sync.status.lastSyncedAt).toBe(lastSyncedAt)
+
+    await favouritesItem.setValue({ ...many, ids: many.ids.slice(1) })
+    await settle()
+    expect((server.items.favourites?.value as typeof many).ids).toHaveLength(302)
+    expect(sync.status.lastSyncedAt).toBeGreaterThan(lastSyncedAt!)
+  })
+})
+
+describe('icons', () => {
+  const icon = (base64 = 'YQ==') => ({ data: `data:image/webp;base64,${base64}`, v: 1 })
+  /** A Layout of Quick dials with these icons. */
+  const dials = (...ids: string[]) => ({
+    v: 2,
+    widgets: ids.map((id) => ({ id: `dial-${id}`, options: { icon: id }, type: 'quick-dial' })),
+  })
+  const [ONE, TWO, THREE] = ['one00000', 'two00000', 'three000'] as const
+  const here = async () =>
+    Object.keys(await synced())
+      .filter((key) => key.startsWith('icon:'))
+      .sort()
+  const there = () => Object.keys(server.icons).sort()
+  const names = (...ids: string[]) => ids.map((id) => `icon:${id}`).sort()
+  const paths = () => puts().map(({ path }) => path.replace('/v1/sync/', ''))
+  const record = async () => (await fakeBrowser.storage.local.get('sync')).sync as SyncRecord
+  /** A browser and an account that agree on a page of Quick dials. */
+  const dialsTab = async (...ids: string[]) => {
+    for (const id of ids) {
+      await save({ [`icon:${id}`]: icon() })
+      server.putIcon(`icon:${id}`, icon())
+    }
+    return syncedTab({ layout: dials(...ids) })
+  }
+
+  it('are sent before the Layout that names them, once, and no others', async () => {
+    const { comeBack, sync } = await dialsTab()
+    await save({ [`icon:${THREE}`]: icon() })
+    const id = await saveIcon(icon('Yg==').data)
+    await save({ layout: dials(id) })
+    await settle()
+    expect(paths()).toEqual([`icon:${id}`, 'layout'])
+    expect(puts()[0]?.body).toEqual({ value: icon('Yg==') })
+    expect(sync.status.lastSyncedAt).toBe(Date.now() - 1)
+
+    await vi.advanceTimersByTimeAsync(MINUTE)
+    await comeBack()
+    expect(paths()).toHaveLength(2)
+    expect(there()).toEqual(names(id))
+  })
+
+  it('are stored before the Layout that names them, and no others', async () => {
+    const { comeBack } = await dialsTab()
+    server.putIcon(`icon:${ONE}`, icon())
+    server.putIcon(`icon:${TWO}`, icon('Yg=='))
+    server.putIcon(`icon:${THREE}`, icon())
+    server.put('layout', dials(ONE, TWO))
+    const set = vi.spyOn(fakeBrowser.storage.sync, 'set')
+    await comeBack()
+    expect(set.mock.calls.flatMap(([items]) => Object.keys(items))).toEqual([
+      `icon:${ONE}`,
+      `icon:${TWO}`,
+      'layout',
+    ])
+    expect((await synced())[`icon:${TWO}`]).toEqual(icon('Yg=='))
+    expect(server.of('GET', '/v1/sync/icon:')).toHaveLength(2)
+    expect(puts()).toEqual([])
+  })
+
+  it.each([
+    ['the server fails to give', () => new Response(null, { status: 503 })],
+    ['a request does not get through for', () => Promise.reject(new TypeError('Failed to fetch'))],
+  ])('hold no Layout up that %s one, and are asked for again', async (_name, fail) => {
+    const { comeBack, sync } = await dialsTab()
+    const { lastSyncedAt } = sync.status
+    for (const id of [ONE, TWO]) server.putIcon(`icon:${id}`, icon())
+    server.put('layout', dials(ONE, TWO))
+    server.answer = ({ path }) => (path.startsWith('/v1/sync/icon:') ? fail() : undefined)
+    await comeBack()
+    expect((await synced()).layout).toEqual(dials(ONE, TWO))
+    expect(await here()).toEqual([])
+    // The second would only fail as well.
+    expect(server.of('GET', '/v1/sync/icon:')).toHaveLength(1)
+    expect(sync.status.lastSyncedAt).toBe(lastSyncedAt)
+
+    up()
+    await vi.advanceTimersByTimeAsync(MINUTE)
+    expect(await here()).toEqual(names(ONE, TWO))
+    expect(sync.status.lastSyncedAt).toBeGreaterThan(lastSyncedAt!)
+    expect(puts()).toEqual([])
+  })
+
+  it('that the browser has no room for hold no Layout up, nor the ones it has room for', async () => {
+    const { comeBack, sync } = await dialsTab()
+    const { lastSyncedAt } = sync.status
+    for (const id of [ONE, TWO]) server.putIcon(`icon:${id}`, icon())
+    server.put('layout', dials(ONE, TWO))
+    const area = fakeBrowser.storage.sync
+    const set = area.set.bind(area) as (items: object) => Promise<void>
+    const full = vi.spyOn(area, 'set').mockImplementation(async (items) => {
+      if (`icon:${ONE}` in items) throw new Error('QUOTA_BYTES')
+      return set(items)
+    })
+    await comeBack()
+    expect((await synced()).layout).toEqual(dials(ONE, TWO))
+    expect(await here()).toEqual(names(TWO))
+    expect(sync.status.lastSyncedAt).toBe(lastSyncedAt)
+
+    full.mockRestore()
+    await vi.advanceTimersByTimeAsync(MINUTE)
+    expect(await here()).toEqual(names(ONE, TWO))
+  })
+
+  it('that reach the account after their Layout are taken by a later pass', async () => {
+    const { comeBack } = await dialsTab()
+    server.put('layout', dials(ONE))
+    await comeBack()
+    expect((await synced()).layout).toEqual(dials(ONE))
+    expect(await here()).toEqual([])
+
+    server.putIcon(`icon:${ONE}`, icon())
+    await vi.advanceTimersByTimeAsync(MINUTE)
+    await comeBack()
+    expect(await here()).toEqual(names(ONE))
+  })
+
+  it('that browser sync brings after their Layout are sent by a later pass', async () => {
+    const { comeBack } = await dialsTab()
+    await save({ layout: dials(ONE) })
+    await settle()
+    expect(paths()).toEqual(['layout'])
+    await save({ [`icon:${ONE}`]: icon() })
+    await vi.advanceTimersByTimeAsync(MINUTE)
+    await comeBack()
+    expect(there()).toEqual(names(ONE))
+    expect(paths()).toEqual(['layout', `icon:${ONE}`])
+  })
+
+  it('hold the Layout back while they cannot be sent for now', async () => {
+    await dialsTab()
+    server.answer = ({ path }) =>
+      path === `/v1/sync/icon:${ONE}` ? new Response(null, { status: 503 }) : undefined
+    await save({ [`icon:${ONE}`]: icon(), layout: dials(ONE) })
+    await settle()
+    expect(paths()).toEqual([`icon:${ONE}`])
+    up()
+    await vi.advanceTimersByTimeAsync(MINUTE)
+    expect(paths()).toEqual([`icon:${ONE}`, `icon:${ONE}`, 'layout'])
+  })
+
+  it.each([
+    [409, 'too_many_icons'],
+    [413, 'too_large'],
+    [422, 'invalid'],
+  ])('refused with a %i let the Layout go, and wait for a change', async (status, error) => {
+    const { comeBack, sync } = await dialsTab()
+    const { lastSyncedAt } = sync.status
+    server.answer = ({ method, path }) =>
+      method === 'PUT' && path.startsWith('/v1/sync/icon:')
+        ? new Response(JSON.stringify({ error }), { status })
+        : undefined
+    await save({ [`icon:${ONE}`]: icon(), layout: dials(ONE) })
+    await settle()
+    expect(server.items.layout?.value).toEqual(dials(ONE))
+    // Once more, as the account's Layout is another now, and may name less.
+    for (let turn = 0; turn < 4; turn += 1) {
+      await vi.advanceTimersByTimeAsync(20 * MINUTE)
+      await comeBack()
+    }
+    await openTab()
+    expect(puts(`icon:${ONE}`)).toHaveLength(2)
+    expect(sync.status.lastSyncedAt).toBe(lastSyncedAt)
+
+    up()
+    server.putIcon(`icon:${THREE}`, icon())
+    await vi.advanceTimersByTimeAsync(MINUTE)
+    await comeBack()
+    expect(there()).toEqual(names(ONE, THREE))
+    expect(sync.status.lastSyncedAt).toBeGreaterThan(lastSyncedAt!)
+    expect((await record()).refusedIcons).toEqual({})
+  })
+
+  it('are sent again when the account has let them go and the Layout names them after all', async () => {
+    const { comeBack } = await dialsTab(ONE)
+    server.put('layout', dials())
+    await comeBack()
+    delete server.icons[`icon:${ONE}`]
+    server.rev += 1
+    await save({ layout: { ...dials(ONE), edited: true } })
+    await vi.advanceTimersByTimeAsync(MINUTE)
+    await comeBack()
+    expect(there()).toEqual(names(ONE))
+    expect(server.items.layout?.value).toEqual({ ...dials(ONE), edited: true })
+  })
+
+  it('stay when they are let go of while a Layout that names them is on its way', async () => {
+    const { comeBack } = await dialsTab(TWO)
+    await save({ [`icon:${ONE}`]: icon() })
+    server.putIcon(`icon:${ONE}`, icon())
+    server.putIcon(`icon:${THREE}`, icon())
+    server.put('layout', dials(ONE, THREE))
+    server.answer = async ({ path }) => {
+      if (path !== `/v1/sync/icon:${THREE}`) return undefined
+      // The Layout that names it is not stored yet.
+      expect((await synced()).layout).toEqual(dials(TWO))
+      await releaseIcon(ONE)
+      return undefined
+    }
+    await comeBack()
+    expect(await here()).toEqual(names(ONE, THREE, TWO))
+    expect((await record()).arriving).toBeUndefined()
+  })
+
+  it('of a newer version are stored as they are, and never sent', async () => {
+    const { comeBack } = await dialsTab()
+    const newer = { ...icon(), v: 2 }
+    server.putIcon(`icon:${ONE}`, newer)
+    server.put('layout', dials(ONE, TWO))
+    await save({ [`icon:${TWO}`]: newer })
+    await comeBack()
+    expect((await synced())[`icon:${ONE}`]).toEqual(newer)
+    expect((await iconItem(ONE).read()).newer).toBe(true)
+    expect(puts()).toEqual([])
+  })
+
+  it('are left out with a server that keeps none', async () => {
+    const { comeBack, sync } = await dialsTab()
+    server.answer = async (request) => {
+      if (request.method !== 'GET') return undefined
+      return new Response(JSON.stringify({ items: server.items, rev: server.rev, tag: 'old' }))
+    }
+    await vi.advanceTimersByTimeAsync(MINUTE)
+    await comeBack()
+    await save({ [`icon:${ONE}`]: icon(), layout: dials(ONE) })
+    await settle()
+    expect(paths()).toEqual(['layout'])
+    expect(sync.status.lastSyncedAt).toBe(Date.now() - 1)
+  })
+
+  it('are neither sent nor asked for by a browser where nobody is signed in', async () => {
+    await save({ [`icon:${ONE}`]: icon(), layout: dials(ONE) })
+    server.putIcon(`icon:${TWO}`, icon())
+    const { comeBack } = await openTab()
+    await comeBack()
+    await vi.advanceTimersByTimeAsync(60 * MINUTE)
+    expect(server.requests).toEqual([])
+  })
+
+  describe('at a first sign-in', () => {
+    const both = async () => {
+      await save({ [`icon:${ONE}`]: icon(), layout: dials(ONE) })
+      server.putIcon(`icon:${TWO}`, icon())
+      server.put('layout', dials(TWO))
+      await signIn()
+      return openTab()
+    }
+
+    it('go nowhere while the question is open', async () => {
+      const { sync } = await both()
+      expect(sync.status.needsChoice).toBe(true)
+      expect(await here()).toEqual(names(ONE))
+      expect(there()).toEqual(names(TWO))
+      expect(server.of('GET', '/v1/sync/icon:')).toEqual([])
+    })
+
+    it.each([
+      ['account', [ONE, TWO], [TWO]],
+      ['browser', [ONE], [ONE, TWO]],
+    ] as const)('come with the page of the %s', async (choice, onBrowser, onAccount) => {
+      const { sync } = await both()
+      await sync.choose(choice)
+      await settle()
+      expect(await here()).toEqual(names(...onBrowser))
+      expect(there()).toEqual(names(...onAccount))
+      expect(sync.status.lastSyncedAt).not.toBeNull()
+    })
+
+    it('go nowhere with this browser’s own page when it arrives within the hour', async () => {
+      server.put('layout', dials())
+      await signIn()
+      const { sync } = await openTab()
+      await save({ [`icon:${ONE}`]: icon(), layout: dials(ONE) })
+      await settle()
+      expect(sync.status.needsChoice).toBe(true)
+      expect(there()).toEqual([])
+    })
+  })
+
+  it('stay with the page at a sign-out', async () => {
+    const { stop } = await dialsTab(ONE)
+    await signOut()
+    await settle()
+    stop()
+    expect(await synced()).toEqual({ [`icon:${ONE}`]: icon(), layout: dials(ONE) })
   })
 })
 

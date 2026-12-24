@@ -52,6 +52,22 @@ describe('PhotoInfo', () => {
     })
   })
 
+  it('takes the heart back and says so when the browser has no room for one more', async () => {
+    await fakeBrowser.storage.sync.clear()
+    await favouritesItem.setValue({ ids: ['older'], v: 1 })
+    const onRejected = vi.fn()
+    render(<PhotoInfo onClose={vi.fn()} photo={makePhoto('heart')} saveOutcome={{ onRejected }} />)
+    const heart = await screen.findByRole('button', { name: 'Favourite' })
+    await waitFor(() => expect((heart as HTMLButtonElement).disabled).toBe(false))
+    vi.spyOn(fakeBrowser.storage.sync, 'set').mockRejectedValueOnce(
+      new Error('QUOTA_BYTES_PER_ITEM quota exceeded'),
+    )
+    fireEvent.click(heart)
+    await waitFor(() => expect(onRejected).toHaveBeenCalledOnce())
+    await waitFor(() => expect(heart.getAttribute('aria-pressed')).toBe('false'))
+    expect((await favouritesItem.getValue()).ids).toEqual(['older'])
+  })
+
   it('does not offer a heart for the bundled fallback photo', async () => {
     await fakeBrowser.storage.sync.clear()
     renderInfo(makePhoto('fallback'))

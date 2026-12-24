@@ -1,4 +1,5 @@
-// Frozen from 018e19f. Only the settings check and the Slot box scale for valid v2 Widgets.
+// Frozen from 018e19f. Only the settings check, the Slot box scale for valid v2 Widgets, and the checks
+// of a background, favourites and an icon.
 import * as v from 'valibot'
 import { fakeBrowser } from 'wxt/testing/fake-browser'
 
@@ -62,4 +63,43 @@ export async function saveFont030(font: string) {
   const { settings } = await fakeBrowser.storage.sync.get('settings')
   const checked = { v: 1, ...v.parse(SettingsSchema, settings) }
   await fakeBrowser.storage.sync.set({ settings: { ...checked, font } })
+}
+
+const isRecord = (value: unknown): value is Record<string, unknown> =>
+  typeof value === 'object' && value !== null && !Array.isArray(value)
+
+/** What 0.3.0 draws of a background, or null when it would be read-only there. */
+export function readBackground030(raw: unknown) {
+  if (!isRecord(raw) || (raw.v ?? 1) !== 1 || typeof raw.kind !== 'string') return null
+  return {
+    ...raw,
+    colour:
+      typeof raw.colour === 'string' && /^#[0-9a-fA-F]{6}$/.test(raw.colour)
+        ? raw.colour
+        : '#ffffff',
+    favouritesOnly: typeof raw.favouritesOnly === 'boolean' ? raw.favouritesOnly : false,
+    kind: raw.kind,
+    v: 1,
+  }
+}
+
+/** What 0.3.0 draws of favourites, or null when they would be read-only there. */
+export function readFavourites030(raw: unknown) {
+  if (!isRecord(raw) || (raw.v ?? 1) !== 1) return null
+  const ids = Array.isArray(raw.ids)
+    ? [...new Set(raw.ids.filter((id): id is string => typeof id === 'string'))]
+    : []
+  return { ...raw, ids, v: 1 }
+}
+
+/** What 0.3.0 draws of an uploaded icon, or null when it draws none. */
+export function readIcon030(raw: unknown): string | null {
+  if (!isRecord(raw) || (raw.v ?? 1) !== 1) return null
+  const { data } = raw
+  return typeof data === 'string' &&
+    data.length <= 6_000 &&
+    /^data:image\/(?:webp|png);base64,/i.test(data) &&
+    /^(?:[a-z\d+/]{4})*(?:[a-z\d+/]{2}==|[a-z\d+/]{3}=)?$/i.test(data.slice(data.indexOf(',') + 1))
+    ? data
+    : null
 }

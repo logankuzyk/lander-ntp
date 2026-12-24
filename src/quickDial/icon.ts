@@ -1,4 +1,5 @@
-export const ICON_DATA_URL_LIMIT = 6_000
+import { ICON_DATA_URL_LIMIT } from '@/sync/shapes'
+
 export const ICON_SIZE = 64
 
 export type IconEncoder = {

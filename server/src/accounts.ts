@@ -1,6 +1,7 @@
 import type { DatabaseSync } from 'node:sqlite'
 
 import { parseUserAgent } from './devices.js'
+import { exportIcons } from './icons.js'
 
 export const inactiveAccountAgeMs = 365 * 24 * 60 * 60 * 1000
 
@@ -30,9 +31,12 @@ export function exportAccount(db: DatabaseSync, email: string) {
       id: session.id,
       lastUsedAt: session.updatedAt,
     })),
-    settings: Object.fromEntries(
-      items.map(({ item, v, value }) => [item, { v, value: JSON.parse(value) as unknown }]),
-    ),
+    settings: {
+      ...Object.fromEntries(
+        items.map(({ item, v, value }) => [item, { v, value: JSON.parse(value) as unknown }]),
+      ),
+      ...exportIcons(db, user.id),
+    },
     user: {
       createdAt: user.createdAt,
       email: user.email,
