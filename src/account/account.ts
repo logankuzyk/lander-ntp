@@ -307,6 +307,8 @@ export class AccountClient {
     if (signal?.aborted) {
       // Given up during that very write.
       if ((await this.#item.getValue())?.token === token) await this.#item.setValue(before)
+      // Another tab may have asked with it.
+      await this.#billing.clear()
       return this.#discard(token)
     }
     this.#setState(state)

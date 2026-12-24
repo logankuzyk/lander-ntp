@@ -185,6 +185,24 @@ describe('in the account section', () => {
     )
   })
 
+  it('asks for a plan that is not known yet as the deletion opens', async () => {
+    const refresh = vi.fn(async () => ({ ok: true }) as const)
+    const draw = (entitlement: Entitlement | null) =>
+      renderWithBilling(
+        <AccountContext.Provider value={signedIn as never}>
+          <AccountSection onSignIn={() => {}} />
+        </AccountContext.Provider>,
+        { entitlement, overrides: { refresh }, signedIn: true },
+      )
+    const { unmount } = draw(plan())
+    await press('Delete account')
+    expect(refresh).not.toHaveBeenCalled()
+    unmount()
+    draw(null)
+    await press('Delete account')
+    expect(refresh).toHaveBeenCalledTimes(1)
+  })
+
   it('has one Upgrade button', () => {
     section(NO_ENTITLEMENT)
     expect(screen.getAllByRole('button', { name: 'Upgrade' })).toHaveLength(1)

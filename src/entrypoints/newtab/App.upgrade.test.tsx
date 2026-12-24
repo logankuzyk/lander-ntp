@@ -53,6 +53,13 @@ it('has no Plus content on the page or in Settings with the Offer closed', async
   expect(screen.queryByRole('button', { name: 'Upgrade' })).toBeNull()
   expect(view.container.textContent).not.toContain('Lander Plus')
 })
+it('opens though nothing is on record of the welcome', async () => {
+  await seedPage({})
+  draw(true)
+  await screen.findByRole('button', { name: 'Settings' })
+  act(() => openUpgrade('account'))
+  expect(await screen.findByRole('dialog', { name: 'Lander Plus' })).toBeTruthy()
+})
 it('makes way for signing in, and comes back only to someone who has', async () => {
   let state: AccountState = { notice: 'none', status: 'signed-out' }
   const ui = () => (

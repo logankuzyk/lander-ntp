@@ -493,7 +493,7 @@ export function App() {
             />
           )}
           <UpgradeDialog
-            blocked={needsChoice || signingIn || hearing || !onboarding?.welcomed}
+            blocked={needsChoice || signingIn || hearing || onboarding?.welcomed === false}
             onSignIn={signIn}
           />
           {onboarding && !onboarding.welcomed && !needsChoice && !signingIn && !hearing && (
