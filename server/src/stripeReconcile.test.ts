@@ -50,6 +50,8 @@ async function makeServer({ isConfigured = true } = {}) {
   db.exec('PRAGMA foreign_keys = ON')
   databases.push(db)
   const mail: string[] = []
+  const mailTo: string[] = []
+  let mailFailure: boolean | Promise<void> = false
   const stripe = new FakeStripeGateway()
   const sweeps = new Sweeps(clock)
   const app = await createApp({
@@ -69,6 +71,7 @@ async function makeServer({ isConfigured = true } = {}) {
           }
         : {}),
       databasePath: ':memory:',
+      mailReplyTo: 'owner@example.com',
       nodeEnv: 'test',
       port: 3000,
       serverUrl: 'https://lander.example.com',
@@ -79,8 +82,11 @@ async function makeServer({ isConfigured = true } = {}) {
     db,
     getClientAddress: () => undefined,
     mailer: {
-      send: async ({ text }) => {
+      send: async ({ text, to }) => {
+        if (typeof mailFailure === 'object') await mailFailure
+        else if (mailFailure) throw new Error('No mail')
         mail.push(text)
+        mailTo.push(to)
       },
     },
     objectStore: {
@@ -154,7 +160,11 @@ async function makeServer({ isConfigured = true } = {}) {
     change,
     db,
     entitlements,
+    failMail: (how: typeof mailFailure) => {
+      mailFailure = how
+    },
     forget: () => asked.mockClear(),
+    mail: () => mail.filter((_text, index) => mailTo[index] === 'owner@example.com'),
     send,
     signIn,
     stripe,
@@ -301,6 +311,179 @@ describe('what the webhook missed', () => {
   })
 })
 
+describe('a dispute whose event was missed', () => {
+  const lose = (stripe: FakeStripeGateway, count = 1) => {
+    stripe.created.set('dp_1', day(count))
+    stripe.disputes.set('dp_1', { lost: true, paymentId: 'pi_1' })
+    stripe.payments.set('pi_1', 'sub_1')
+  }
+
+  it('ends the plan when it was lost, once, though Stripe has the plan as paid', async () => {
+    const { asked, forget, stripe, sweep, tag, view } = await makePaid()
+    lose(stripe)
+    vi.setSystemTime(day(3))
+    await sweep()
+    expect(view().state).toBe('ended')
+    expect(stripe.subscriptions.get('sub_1')?.closed).toBe(true)
+    expect(counts()).toEqual({ changed: 1, checked: 2, failed: 0 })
+    const before = await tag()
+    forget()
+    await sweep()
+    expect(asked()).toEqual([])
+    expect(await tag()).toBe(before)
+  })
+
+  it.each([
+    ['won', { lost: false, paymentId: 'pi_1' }],
+    ['over a payment of something else', { lost: true, paymentId: 'pi_other' }],
+  ])('changes nothing when it was %s', async (_how, dispute) => {
+    const { stripe, sweep, view } = await makePaid()
+    lose(stripe)
+    stripe.disputes.set('dp_1', dispute)
+    await sweep()
+    expect(view().state).toBe('active')
+  })
+
+  it('leaves a subscription that is not on record', async () => {
+    const { change, stripe, sweep } = await makePaid()
+    change({ accountId: null }, 'sub_other')
+    lose(stripe)
+    stripe.payments.set('pi_1', 'sub_other')
+    await sweep()
+    expect(stripe.subscriptions.get('sub_other')?.closed).toBe(false)
+    expect(counts()).toMatchObject({ checked: 1 })
+  })
+
+  it.each([
+    [179, 'ended'],
+    [181, 'active'],
+  ])('looks 180 days back: %i days', async (count, state) => {
+    const { stripe, sweep, view } = await makePaid()
+    lose(stripe, 0)
+    vi.setSystemTime(day(count))
+    await sweep()
+    expect(view().state).toBe(state)
+  })
+
+  it('leaves that of another account when only one is asked about', async () => {
+    const { account, change, db, entitlements, send, signIn, stripe, view } = await makePaid()
+    const other = await signIn('other@example.com')
+    change({ accountId: other.id, customerId: 'cus_2' }, 'sub_2')
+    await send('sub_2')
+    lose(stripe)
+    const devices = new Devices(db, () => 3, clock)
+    const subscriptions = new Subscriptions({
+      clock,
+      db,
+      devices,
+      entitlements,
+      prices: fakePrices,
+      stripe,
+    })
+    const reconciler = new StripeReconciler({ clock, entitlements, stripe, subscriptions })
+    await finish(reconciler.run({ accountId: other.id }))
+    expect(view().state).toBe('active')
+    await finish(reconciler.run({ accountId: account.id }))
+    expect(view().state).toBe('ended')
+  })
+
+  it.each([
+    ['listLostPayments', 'The list of lost disputes failed'],
+    ['findSubscription', 'What a lost dispute was over could not be found'],
+  ] as const)('counts and logs a failure of %s', async (method, message) => {
+    const { stripe, sweep } = await makePaid()
+    lose(stripe)
+    vi.spyOn(stripe, method).mockRejectedValue(new StripeFailure(500))
+    await sweep()
+    expect(counts()).toEqual({ changed: 0, checked: 1, failed: 1 })
+    expect(errors().join()).toContain(message)
+  })
+})
+
+describe('an account that pays twice', () => {
+  const payAgain = async () => {
+    const server = await makePaid()
+    server.change({ accountId: server.account.id }, 'sub_2')
+    return server
+  }
+
+  it('is told to the owner by email, once, and nothing is cancelled', async () => {
+    const { mail, send, stripe, sweep } = await payAgain()
+    await Promise.all([send('sub_2'), send()])
+    await sweep()
+    expect(mail()).toHaveLength(1)
+    expect(mail()[0]).toContain('https://dashboard.stripe.com/subscriptions/sub_1')
+    expect(mail()[0]).toContain('https://dashboard.stripe.com/subscriptions/sub_2')
+    expect(mail()[0]).not.toContain(EMAIL)
+    expect([...stripe.subscriptions.values()].some(({ closed }) => closed)).toBe(false)
+  })
+
+  it('is as the email says once one is refunded', async () => {
+    const { change, send, stripe, view } = await payAgain()
+    await send('sub_2')
+    change({ refund: { at: day(0) } }, 'sub_1')
+    await send()
+    expect(stripe.subscriptions.get('sub_1')?.closed).toBe(true)
+    expect(stripe.subscriptions.get('sub_2')?.closed).toBe(false)
+    expect(view().state).toBe('active')
+  })
+
+  it('is told again when a third is paid for', async () => {
+    const { account, change, mail, send } = await payAgain()
+    await send('sub_2')
+    change({ accountId: account.id }, 'sub_3')
+    await send('sub_3')
+    expect(mail()).toHaveLength(2)
+    expect(mail()[1]).toContain('sub_3')
+  })
+
+  it('takes its event though the email fails, and is told of at night', async () => {
+    const { failMail, mail, send, sweep } = await payAgain()
+    failMail(true)
+    expect(await send('sub_2')).toBe(200)
+    expect(mail()).toEqual([])
+    expect(errors().join()).toContain('The email about it failed')
+    failMail(false)
+    await sweep()
+    expect(mail()).toHaveLength(1)
+  })
+
+  it('takes its event though the email does not end, after five seconds', async () => {
+    const limit = new AbortController()
+    const timeout = vi.spyOn(AbortSignal, 'timeout').mockReturnValue(limit.signal)
+    const { failMail, mail, send, sweep } = await payAgain()
+    let release = () => undefined as void
+    failMail(
+      new Promise((resolve) => {
+        release = resolve
+      }),
+    )
+    let status: number | undefined
+    const sent = send('sub_2').then((value) => {
+      status = value
+    })
+    await vi.advanceTimersByTimeAsync(1000)
+    expect(status).toBeUndefined()
+    expect(timeout).toHaveBeenCalledWith(5000)
+    limit.abort(new Error('Timed out'))
+    await sent
+    expect(status).toBe(200)
+    // It arrives after all, and is not sent again.
+    release()
+    await sweep()
+    expect(mail()).toHaveLength(1)
+  })
+
+  it('leaves nothing of itself when the account is deleted', async () => {
+    const { account, db, send } = await payAgain()
+    await send('sub_2')
+    const count = () => db.prepare('SELECT count(*) AS n FROM paid_twice_email').get()
+    expect(count()).toEqual({ n: 1 })
+    deleteAccount(db, account.id, day(1))
+    expect(count()).toEqual({ n: 0 })
+  })
+})
+
 describe('a sweep with nothing to do', () => {
   it('changes nothing the second time, and no sync tag', async () => {
     const { change, db, sweep, tag } = await makePaid()
@@ -384,7 +567,9 @@ describe('the pace', () => {
     change({ accountId: account.id }, 'sub_2')
     change({ accountId: account.id }, 'sub_3')
     stripe.pageSize = 2
-    const { getSubscription, listSubscriptions } = stripe
+    stripe.disputes.set('dp_1', { lost: true, paymentId: 'pi_1' })
+    stripe.payments.set('pi_1', 'sub_1')
+    const { findSubscription, getSubscription, listLostPayments, listSubscriptions } = stripe
     const at = () => (Date.now() - START) / 1000
     stripe.getSubscription = async (id) => {
       times.push(`${id} ${at()}`)
@@ -394,8 +579,26 @@ describe('the pace', () => {
       times.push(`list ${at()}`)
       return listSubscriptions.call(stripe, since, after)
     }
+    stripe.listLostPayments = async (since) => {
+      times.push(`lost ${at()}`)
+      return listLostPayments.call(stripe, since)
+    }
+    stripe.findSubscription = async (id) => {
+      times.push(`find ${at()}`)
+      return findSubscription.call(stripe, id)
+    }
     await finish(sweeps.run())
-    expect(times).toEqual(['sub_1 1', 'list 2', 'sub_2 3', 'list 4', 'sub_3 5'])
+    // The last is asked about twice, as the dispute ends it.
+    expect(times.filter((_time, index) => index < 8)).toEqual([
+      'sub_1 1',
+      'list 2',
+      'sub_2 3',
+      'list 4',
+      'sub_3 5',
+      'lost 6',
+      'find 7',
+      'sub_1 8',
+    ])
   })
 })
 
@@ -544,6 +747,30 @@ describe('stopping a sweep', () => {
     await sweeps.stop()
     await run
     expect(errors()).toEqual([])
+  })
+
+  it('ends at once while it waits for an email to go', async () => {
+    const { account, change, db, failMail, send, sweeps } = await makePaid()
+    change({ accountId: account.id }, 'sub_2')
+    failMail(true)
+    await send('sub_2')
+    logged = []
+    let release = () => undefined as void
+    failMail(
+      new Promise((resolve) => {
+        release = resolve
+      }),
+    )
+    const run = sweeps.run()
+    // It logs that there are two, and then has the email sent.
+    while (errors().length === 0) await vi.advanceTimersByTimeAsync(1000)
+    await sweeps.stop()
+    await run
+    expect(errors()).toHaveLength(1)
+    const prepare = vi.spyOn(db, 'prepare')
+    release()
+    await vi.advanceTimersByTimeAsync(0)
+    expect(prepare).not.toHaveBeenCalled()
   })
 
   it('ends at once while it waits for its turn behind an event', async () => {

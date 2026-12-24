@@ -91,6 +91,8 @@ export type StripeGateway = {
   getPrice: (id: string) => Promise<StripePrice>
   /** Fails with a `SubscriptionError` when Stripe has something that this server does not know. */
   getSubscription: (id: string) => Promise<SubscriptionSnapshot>
+  /** The payments, by the ids of their PaymentIntents, of the disputes opened since a time and lost. */
+  listLostPayments: (since: Date) => Promise<string[]>
   /**
    * Those made since a time, whatever their status, newest first and a page at a time: `next` is the
    * `after` of the page behind it.
@@ -241,6 +243,17 @@ export function createStripeAdapter(
     getSubscription: async (id) => {
       const subscription = await ask(() => stripe.subscriptions.retrieve(id))
       return readSubscription(subscription, await readRefund(id))
+    },
+    listLostPayments: async (since) => {
+      const data = await askAll(() =>
+        stripe.disputes.list({
+          created: { gte: Math.floor(since.getTime() / 1000) },
+          limit: 100,
+        }),
+      )
+      return data.flatMap(({ payment_intent, status }) =>
+        isLost(status) && payment_intent ? [idOf(payment_intent)] : [],
+      )
     },
     listSubscriptions: async (since, after) => {
       const { data, has_more } = await ask(() =>
@@ -415,7 +428,7 @@ const fakePrice: StripePrice = {
 
 /** A Stripe in memory, for tests and development, that keeps what it was given. */
 export class FakeStripeGateway implements StripeGateway {
-  /** When a subscription was made, where it is not just now. */
+  /** When a subscription or a dispute was made, where it is not just now. */
   readonly created = new Map<string, Date>()
   readonly disputes = new Map<string, StripeDispute>()
   pageSize = 100
@@ -474,6 +487,13 @@ export class FakeStripeGateway implements StripeGateway {
     const subscription = this.subscriptions.get(id)
     if (!subscription) throw new StripeFailure(404)
     return subscription
+  }
+
+  async listLostPayments(since: Date) {
+    return [...this.disputes].flatMap(([id, { lost, paymentId }]) => {
+      const created = this.created.get(id)
+      return lost && paymentId && (!created || created >= since) ? [paymentId] : []
+    })
   }
 
   async listSubscriptions(since: Date, after?: string) {
