@@ -279,8 +279,8 @@ describe('the Stripe adapter', () => {
     expect(fetch.mock.calls.map(([url]) => decodeURIComponent(String(url)))).toEqual([
       'https://api.stripe.com/v1/subscriptions/sub_made_up',
       'https://api.stripe.com/v1/invoices?limit=100&status=paid&subscription=sub_made_up',
-      'https://api.stripe.com/v1/invoice_payments?expand[0]=data.payment.payment_intent.latest_charge&invoice=in_made_up',
-      'https://api.stripe.com/v1/disputes?charge=ch_made_up',
+      'https://api.stripe.com/v1/invoice_payments?expand[0]=data.payment.payment_intent.latest_charge&invoice=in_made_up&limit=100',
+      'https://api.stripe.com/v1/disputes?charge=ch_made_up&limit=100',
     ])
   })
 
@@ -301,13 +301,84 @@ describe('the Stripe adapter', () => {
     expect(refund).toEqual({ at: new Date('2027-01-01') })
   })
 
+  /** Answers each list one thing at a time, so that whoever reads one page misses the rest. */
+  const inPages =
+    (
+      answers: Record<
+        string,
+        { [field: string]: unknown; id: string }[] | (object & { id: string })
+      >,
+    ): Fetch =>
+    async (url) => {
+      const { pathname, searchParams } = new URL(String(url))
+      const answer = answers[pathname]
+      if (!Array.isArray(answer)) return json(answer)
+      const start = answer.findIndex(({ id }) => id === searchParams.get('starting_after')) + 1
+      return json({ data: answer.slice(start, start + 1), has_more: start + 1 < answer.length })
+    }
+  const payment = (id: string, charge: object) => ({
+    ...stripeObject('invoicePayment'),
+    id,
+    payment: {
+      payment_intent: { ...stripeObject('paymentIntent'), latest_charge: charge },
+      type: 'payment_intent',
+    },
+  })
+  const charge = { ...stripeObject('charge'), id: 'ch_made_up' }
+  const dispute = { ...stripeObject('dispute'), id: 'dp_1', status: 'won' }
+  const lists = {
+    '/v1/invoice_payments': [
+      payment('inpay_1', { ...charge, id: 'ch_1' }),
+      payment('inpay_2', { ...charge, amount_refunded: 300 }),
+    ],
+    '/v1/invoices': [
+      { ...stripeObject('invoice'), amount_paid: 0, id: 'in_1' },
+      { ...stripeObject('invoice'), id: 'in_2' },
+    ],
+    '/v1/refunds': [
+      { ...stripeObject('refund'), created: Date.UTC(2027, 0, 1) / 1000, id: 're_1' },
+      { ...stripeObject('refund'), created: Date.UTC(2027, 0, 5) / 1000, id: 're_2' },
+    ],
+    '/v1/subscriptions/sub_made_up': { ...stripeObject('subscription'), id: 'sub_made_up' },
+  }
+
+  it('finds a refund wherever it is in long lists', async () => {
+    const { gateway } = makeAdapter(inPages(lists))
+    const { refund } = await gateway.getSubscription('sub_made_up')
+    expect(refund).toEqual({ at: new Date('2027-01-05') })
+  })
+
+  it('finds a lost dispute wherever it is in a long list', async () => {
+    const { gateway } = makeAdapter(
+      inPages({
+        ...lists,
+        '/v1/disputes': [dispute, { ...dispute, id: 'dp_2', status: 'lost' }],
+        '/v1/invoice_payments': [payment('inpay_1', { ...charge, disputed: true })],
+      }),
+    )
+    expect((await gateway.getSubscription('sub_made_up')).refund).toEqual({ at: null })
+  })
+
+  it('finds what a payment was for wherever it is in a long list', async () => {
+    const other = { ...stripeObject('invoice'), id: 'in_other', parent: null }
+    const { gateway } = makeAdapter(
+      inPages({
+        '/v1/invoice_payments': [
+          { ...stripeObject('invoicePayment'), id: 'inpay_1', invoice: other },
+          { ...stripeObject('invoicePayment'), id: 'inpay_2', invoice: stripeObject('invoice') },
+        ],
+      }),
+    )
+    expect(await gateway.findSubscription('pi_made_up')).toBe('sub_made_up')
+  })
+
   it('asks which subscription a payment was for', async () => {
     const { gateway, request } = makeAdapter(async () =>
       json({ data: [{ ...stripeObject('invoicePayment'), invoice: stripeObject('invoice') }] }),
     )
     expect(await gateway.findSubscription('pi_made_up')).toBe('sub_made_up')
     expect(decodeURIComponent(String(request().url))).toBe(
-      'https://api.stripe.com/v1/invoice_payments?expand[0]=data.invoice&payment[payment_intent]=pi_made_up&payment[type]=payment_intent',
+      'https://api.stripe.com/v1/invoice_payments?expand[0]=data.invoice&limit=100&payment[payment_intent]=pi_made_up&payment[type]=payment_intent',
     )
   })
 
