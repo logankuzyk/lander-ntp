@@ -37,7 +37,7 @@ export function SignInDialog({ onClose, preview }: SignInDialogProps) {
   const [asking, setAsking] = useState(preview?.asking ?? false)
   // What was running when it was given up has nothing left to say.
   const gone = useRef(false)
-  const gaveUp = useRef(false)
+  const attempts = useRef(new AbortController())
   useEffect(() => () => void (gone.current = true), [])
 
   // Here, in another tab, or by a place that came free.
@@ -71,18 +71,17 @@ export function SignInDialog({ onClose, preview }: SignInDialogProps) {
 
   const verify = async (digits: string) => {
     if (sentTo === null || digits.length !== CODE_LENGTH) return
-    const verified = await attempt(async () => {
-      const result = await account.verify(sentTo, digits)
-      // Given up while the server was still answering.
-      if (result.ok && gaveUp.current) await account.signOut()
-      return result
-    }, 'Couldn’t sign in. Try again.')
+    const verified = await attempt(
+      () => account.verify(sentTo, digits, attempts.current.signal),
+      'Couldn’t sign in. Try again.',
+    )
     // The next digits typed are another try.
     if (!verified && !gone.current) setCode('')
   }
 
   const giveUp = () => {
-    gaveUp.current = true
+    // The server may still be answering.
+    attempts.current.abort()
     // It has a session already, so that it can wait for a place.
     if (state.status === 'pending-device') void account.signOut()
     onClose()

@@ -517,7 +517,7 @@ describe('the sign-in invite after a change', () => {
         account: { email: 'person@example.com', token: 'token' },
       })
     })
-    await screen.findByRole('dialog', { name: 'Choose which page to keep' })
+    await screen.findByRole('dialog', { name: 'Choose which layout to keep' })
     expect(screen.queryByRole('note')).toBeNull()
     await waitFor(async () =>
       expect((await onboardingItem.getValue())?.dismissed).toEqual([

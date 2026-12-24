@@ -240,7 +240,8 @@ export class AccountClient {
     return () => this.#listeners.delete(listener)
   }
 
-  async verify(email: string, code: string): Promise<AccountResult> {
+  /** Signs in. Given up with `signal`, the session is ended again and never becomes this browser's. */
+  async verify(email: string, code: string, signal?: AbortSignal): Promise<AccountResult> {
     const guard = await this.#consentGuard()
     if (!guard.ok) return guard
     const result = await this.#request('/api/auth/sign-in/email-otp', {
@@ -256,10 +257,12 @@ export class AccountClient {
       typeof data.token === 'string' ? data.token : result.response.headers.get('set-auth-token')
     const signedInEmail = typeof data.user?.email === 'string' ? data.user.email : email
     if (!token) return { error: 'invalid-response', ok: false }
+    if (signal?.aborted) return this.#discard(signedInEmail, token)
 
     await this.revokeStale()
     // Before it is stored, as it says whether the device is pending, which must not sync.
     const state = await this.#load(token, signedInEmail)
+    if (signal?.aborted) return this.#discard(signedInEmail, token)
     if (!state) {
       this.#setState(signedOutElsewhere())
       return { error: 'signed-out', ok: false }
@@ -299,6 +302,14 @@ export class AccountClient {
     }
     this.#setState({ notice: 'paused-no-consent', status: 'signed-out' })
     return { error: 'consent-refused', ok: false }
+  }
+
+  /** Ends a session nobody wants, at the next chance if not now, and leaves the one there is. */
+  async #discard(email: string, token: string): Promise<AccountResult> {
+    const stored = await this.#item.getValue()
+    if (!stored?.staleToken) await this.#item.setValue({ email, ...stored, staleToken: token })
+    await this.#revoke(token)
+    return { error: 'signed-out', ok: false }
   }
 
   /**

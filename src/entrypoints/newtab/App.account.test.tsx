@@ -19,8 +19,8 @@ import { App } from './App'
 
 let server: ReturnType<typeof fakeAccountServer>
 
-const question = () => screen.queryByRole('dialog', { name: 'Choose which page to keep' })
-const findQuestion = () => screen.findByRole('dialog', { name: 'Choose which page to keep' })
+const question = () => screen.queryByRole('dialog', { name: 'Choose which layout to keep' })
+const findQuestion = () => screen.findByRole('dialog', { name: 'Choose which layout to keep' })
 const press = (name: string) => fireEvent.click(screen.getByRole('button', { name }))
 const layout = async () => (await fakeBrowser.storage.sync.get('layout')).layout
 const signIn = () =>
@@ -243,10 +243,10 @@ describe('the question of a first sign-in', () => {
     press('Settings')
     fireEvent.click(await screen.findByRole('tab', { name: 'Account' }))
 
-    expect(await screen.findByText('Sync is paused until you choose a page.')).toBeTruthy()
-    expect(screen.getAllByRole('dialog', { name: 'Choose which page to keep' })).toHaveLength(1)
+    expect(await screen.findByText('Sync is paused until you choose a layout.')).toBeTruthy()
+    expect(screen.getAllByRole('dialog', { name: 'Choose which layout to keep' })).toHaveLength(1)
     // A press on it is not a press outside the panel.
-    fireEvent.pointerDown(screen.getByText('This choice covers every setting and the Layout.'))
+    fireEvent.pointerDown(screen.getByText(/^This includes your background and settings/))
     expect(screen.getByRole('dialog', { name: 'Settings' })).toBeTruthy()
   })
 
