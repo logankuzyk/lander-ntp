@@ -265,8 +265,12 @@ export class GoogleClient {
       behind[connectionId] = since
       for (const event of before?.data.events ?? []) {
         const isIts = event.connectionId === connectionId && calendarIds.includes(event.calendarId)
-        if (isIts && !events.some(({ id, start }) => id === event.id && start === event.start))
-          all.push(event)
+        // A calendar that did answer may have the same invitation, under another id.
+        const isThere = events.some(
+          ({ id, start, uid }) =>
+            start === event.start && (id === event.id || (!!uid && uid === event.uid)),
+        )
+        if (isIts && !isThere) all.push(event)
       }
     }
     return { behind, events: all }
@@ -575,11 +579,8 @@ export class GoogleClient {
       }
       if (!listed) return false
       const connections = listed
-      const isReconnecting = (await this.#store.connecting.read(session.email)) !== null
       const isWritten = await this.#store.change(this.#account, session, (kept) =>
-        (kept?.rev ?? 0) === rev
-          ? withList(kept, session.email, connections, isReconnecting)
-          : null,
+        (kept?.rev ?? 0) === rev ? withList(kept, session.email, connections) : null,
       )
       if (isWritten) {
         await this.#dropEventsOfOthers(session)
@@ -672,10 +673,16 @@ function withList(
   kept: KeptConnections | null,
   email: string,
   connections: ListedConnection[],
-  isReconnecting: boolean,
 ): KeptConnections {
   const before = kept ?? { connections: [], refused: {}, restored: {}, rev: 0 }
-  const refused = isReconnecting ? {} : before.refused
+  // Google's word counts until the person has agreed again, for that Google account alone.
+  const hasAgreedAgain = (id: string) => {
+    const [was, is] = [before.connections, connections].map((list) =>
+      list.find((one) => one.id === id),
+    )
+    return !!was && !!is && was.connected !== is.connected
+  }
+  const refused = only(before.refused, (id) => !hasAgreedAgain(id)) ?? before.refused
   const restored = { ...before.restored }
   for (const connection of connections) {
     const was = before.connections.find(({ id }) => id === connection.id)

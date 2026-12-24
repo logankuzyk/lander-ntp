@@ -155,6 +155,21 @@ describe('the size', () => {
     )
   }, 30_000)
 
+  it('may be 24 megapixels as an AVIF, and not one more', async () => {
+    // The owner's limits: an AVIF takes far more memory than the others.
+    expect(megapixelLimits).toEqual({
+      avif: 24,
+      jpeg: 60,
+      png: 60,
+      progressiveJpeg: 60,
+      webp: 60,
+    })
+    const avif = (width: number, height: number) =>
+      plain(width, height).avif({ effort: 0 }).toBuffer()
+    expect(await convert(await avif(6000, 4000))).toMatchObject({ width: 2560 })
+    expect(await images.convert(await avif(6000, 4002))).toBe('too_many_pixels')
+  }, 30_000)
+
   it('has a limit of its own for each format, and for a progressive JPEG', async () => {
     const picture = plain(1000, 1000)
     const kinds = {

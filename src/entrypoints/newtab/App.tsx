@@ -242,8 +242,8 @@ export function App() {
   // appear only in this tab and the next tab would restore the held `pinnedId`.
   const selectPhoto = (id: string) => {
     void (async () => {
-      await select(id)
-      if (settingsReadOnly) return
+      // A photo that cannot be had leaves the one that is held.
+      if (!(await select(id)) || settingsReadOnly) return
       const latest = await settingsItem.getValue()
       if (latest.photos.mode === 'pinned') {
         setSettings({ ...latest, photos: { ...latest.photos, mode: 'cycle' } })

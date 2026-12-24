@@ -472,7 +472,9 @@ describe('events', () => {
                 { id: EMAIL, primary: true, summary: 'Mine' },
                 { id: colleague, summary: 'Theirs' },
               ])
-            : makeEventsPage([makeGoogleEvent({ iCalUID: what, id: what, summary: 'Lunch' })]),
+            : makeEventsPage([
+                makeGoogleEvent({ iCalUID: `of ${what.length}`, id: what, summary: 'Lunch' }),
+              ]),
         )
       const { calendars } = await google.listCalendars(home)
       ticked = calendars.map(({ id }) => ({ calendar: id, connection: home }))
@@ -541,6 +543,27 @@ describe('events', () => {
     expect(await kept('calendarEvents')).toMatchObject({ email: EMAIL })
     await flush()
     expect(heard).toHaveBeenCalledTimes(1)
+  })
+
+  it('has an invitation once that a calendar which fails had under another id', async () => {
+    const both = main(home, work)
+    const isHome = (token: string) => token.includes(`-${home}-`)
+    const invitation = (id: string, accepted: boolean) =>
+      makeGoogleEvent({
+        attendees: [{ responseStatus: accepted ? 'accepted' : 'needsAction', self: true }],
+        iCalUID: 'the-same',
+        id,
+        summary: 'Lunch',
+      })
+    answerGoogle = (_what, token) =>
+      Response.json(
+        makeEventsPage([isHome(token) ? invitation('mine', true) : invitation('theirs', false)]),
+      )
+    expect((await load(both))?.events.map(({ id }) => id)).toEqual(['mine'])
+    const before = answerGoogle
+    answerGoogle = (what, token) =>
+      isHome(token) ? new Response('', { status: 500 }) : before(what, token)
+    expect((await load(both))?.events).toHaveLength(1)
   })
 
   it('writes over what is left of another account, and keeps none of it', async () => {
@@ -728,6 +751,25 @@ describe('connecting', () => {
     expect(key()).not.toBe(before)
     expect(await google.takeConnected()).toBeNull()
   })
+})
+
+it('believes nothing of a Google account while another one is connected', async () => {
+  const { id } = server.addConnection('home@example.com')
+  google.watch()
+  await flush()
+  answerGoogle = () => Response.json(makeGoogleError(401, 'authError'), { status: 401 })
+  await load()
+  await google.connect('w')
+  const before = key()
+  server.addConnection('work@example.com')
+  await look()
+  expect(google.state.connections).toMatchObject([{ id, needsReconnect: true }, {}])
+  expect(google.state.connections?.map(({ needsReconnect }) => needsReconnect)).toEqual([
+    true,
+    false,
+  ])
+  // Nothing was read anew for the one that was refused.
+  expect(key([{ calendar: 'primary', connection: id }])).toBe(before)
 })
 
 describe('disconnecting', () => {

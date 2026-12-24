@@ -464,6 +464,25 @@ describe('uploads', () => {
     expect(server.photos).toHaveLength(PAID.photos)
   })
 
+  it('shows a photo again that could not be deleted to make room, and says so', async () => {
+    for (let at = 0; at < PAID.photos; at += 1) server.addPhoto(`photo-${at}`)
+    await own.refresh()
+    await own.remove('photo-7')
+    server.answer = ({ method }) => {
+      if (method === 'DELETE') throw new TypeError('offline')
+      return undefined
+    }
+    own.add([picture('new.jpg')])
+    await flush()
+    expect(own.state).toMatchObject({
+      deleted: null,
+      deleteFailed: true,
+      failed: [{ reason: 'too-many-photos' }],
+    })
+    expect(ids()).toHaveLength(PAID.photos)
+    expect(uploads()).toEqual([])
+  })
+
   it('tries a busy server again after some seconds, a few times', async () => {
     server.photosRefusedWith = 'busy'
     own.add([picture('one.jpg')])
@@ -492,7 +511,7 @@ describe('uploads', () => {
     let count = 0
     server.answer = (request) => {
       if (!isUpload(request) || (count += 1) > 1) return undefined
-      if (isTaken) server.addPhoto('taken')
+      if (isTaken) server.addPhoto('taken', request.query.get('upload')!)
       if (how !== 'throws') return new Response('<html>', { status: how })
       throw new TypeError('Failed to fetch')
     }
@@ -522,11 +541,27 @@ describe('uploads', () => {
     expect(own.state).toMatchObject({ added: 1, failed: [] })
   })
 
+  it('does not take another device’s photo for one that never arrived', async () => {
+    server.addPhoto('before')
+    let isFirst = true
+    server.answer = (request) => {
+      if (!isUpload(request) || !isFirst) return undefined
+      isFirst = false
+      server.addPhoto('of-another-device', 'another-upload')
+      throw new TypeError('Failed to fetch')
+    }
+    own.add([picture('one.jpg')])
+    await vi.advanceTimersByTimeAsync(3_100)
+    expect(uploads()).toEqual(['one.jpg', 'one.jpg'])
+    expect(server.photos).toHaveLength(3)
+    expect(own.state).toMatchObject({ added: 1, failed: [] })
+  })
+
   it('looks once more after the last try', async () => {
     await own.refresh()
     server.answer = (request) => {
       if (!isUpload(request)) return undefined
-      if (uploads().length === 4) server.addPhoto('at-last')
+      if (uploads().length === 4) server.addPhoto('at-last', request.query.get('upload')!)
       throw new TypeError('Failed to fetch')
     }
     own.add([picture('one.jpg')])
@@ -543,7 +578,7 @@ describe('uploads', () => {
       count += 1
       if (count === 1) throw new TypeError('Failed to fetch')
       // It ends right after it turned the second away.
-      server.addPhoto('slow')
+      server.addPhoto('slow', request.query.get('upload')!)
       return Response.json({ error: 'busy' }, { status: 503 })
     }
     own.add([picture('one.jpg')])
@@ -661,10 +696,42 @@ describe('deleting', () => {
     openTab()
     await flush()
     expect(deletes()).toEqual([])
-    await vi.advanceTimersByTimeAsync(60_000)
+    await vi.advanceTimersByTimeAsync(149_000)
+    openTab()
+    await flush()
+    expect(deletes()).toEqual([])
+    await vi.advanceTimersByTimeAsync(1_000)
     openTab()
     await flush()
     expect(deletes()).toEqual(['two'])
+  })
+
+  it('leaves an Undo alone that someone is still at in another tab, however long', async () => {
+    await own.remove('two')
+    await vi.advanceTimersByTimeAsync(10 * 60_000)
+    openTab()
+    await flush()
+    expect(deletes()).toEqual([])
+    expect(own.state.deleted?.id).toBe('two')
+    await own.undoDelete()
+    expect(ids()).toEqual(['one', 'two', 'three'])
+  })
+
+  it('keeps a deletion when an older list comes late to another tab', async () => {
+    await fakeBrowser.storage.local.remove('ownPhotos')
+    await flush()
+    const answers = hold(({ method, path }) => method === 'GET' && path === '/v1/photos')
+    const tab = openTab()
+    const late = tab.refresh()
+    await flush()
+    server.answer = undefined
+    await own.refresh()
+    await own.remove('two')
+    answers[0]!(Response.json({ photos: [] }))
+    await late
+    await flush()
+    expect(own.state.deleted?.id).toBe('two')
+    expect(ids()).toEqual(['one', 'three'])
   })
 })
 

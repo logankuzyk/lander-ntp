@@ -15,6 +15,8 @@ const OwnPhotoSchema = v.looseObject({
   focus: v.object({ x: v.number(), y: v.number() }),
   height: v.number(),
   id: v.pipe(v.string(), v.minLength(1)),
+  /** The name this or another device gave its upload. */
+  upload: v.optional(v.string()),
   width: v.number(),
 })
 

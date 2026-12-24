@@ -372,7 +372,7 @@ describe('the contract of Google calendars', () => {
     const alike = (body: string) =>
       body
         .replace(
-          /"(accessToken|calendarKey|created|expiresAt|id)":"[^"]+"/g,
+          /"(accessToken|calendarKey|connected|created|expiresAt|id)":"[^"]+"/g,
           (_, name: string) => `"${name}":""`,
         )
         .replace(/link=[\w-]+/, 'link=')

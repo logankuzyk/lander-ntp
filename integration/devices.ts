@@ -235,7 +235,8 @@ export function makeNetwork(server: Server) {
   /** The text of every answer that is no picture. */
   const answers: string[] = []
   const send = async (input: RequestInfo | URL, init: RequestInit = {}): Promise<Response> => {
-    const request = { method: init.method ?? 'GET', path: new URL(String(input)).pathname }
+    const { pathname, search } = new URL(String(input))
+    const request = { method: init.method ?? 'GET', path: pathname }
     requests.push(request)
     if (!server.isUp) throw new TypeError('Failed to fetch')
     server.requests.push(request)
@@ -247,7 +248,7 @@ export function makeNetwork(server: Server) {
       if (server.isOlder && /^\/v1\/(billing|google|photos)\b/.test(request.path)) {
         return Response.json({ error: 'not_found' }, { status: 404 })
       }
-      const response = await fetch(`${server.url}${request.path}`, { ...init, headers })
+      const response = await fetch(`${server.url}${pathname}${search}`, { ...init, headers })
       keepOutOfLogs(response.headers.get('set-auth-token'))
       if (response.headers.get('content-type')?.startsWith('image/')) return response
       const text = await response.text()
