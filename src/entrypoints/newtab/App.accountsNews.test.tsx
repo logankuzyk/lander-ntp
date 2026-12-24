@@ -54,15 +54,14 @@ describe('App, with the update note about accounts', () => {
     expect(fetch).not.toHaveBeenCalled()
   })
 
-  it('opens Settings at Account with its button, and is not shown again', async () => {
+  it('opens signing in with its button, and is not shown again', async () => {
     await seedPage(PAGE_SEEDS.accountsNews)
     const set = vi.spyOn(fakeBrowser.storage.sync, 'set')
     const { unmount } = render(<App />)
 
-    pressIn(await screen.findByRole('note'), COPY['news.show-me'])
+    pressIn(await screen.findByRole('note'), COPY['sign-in'])
 
-    const settings = await screen.findByRole('dialog', { name: 'Settings' })
-    expect(within(settings).getByRole('tab', { name: 'Account', selected: true })).toBeTruthy()
+    expect(await screen.findByRole('dialog', { name: 'Sign in/sign up' })).toBeTruthy()
     expect(screen.queryByRole('note')).toBeNull()
     await waitFor(async () =>
       expect(await dismissed()).toEqual(['layout', 'accounts', 'sign-in-invite']),
@@ -78,14 +77,15 @@ describe('App, with the update note about accounts', () => {
     expect(screen.queryByRole('note')).toBeNull()
   })
 
-  it('leaves focus in the settings, and then on the Settings button', async () => {
+  it('leaves focus in the dialog, and on the Settings button once it is given up', async () => {
     await seedPage(PAGE_SEEDS.accountsNews)
     render(<App />)
-    pressIn(await screen.findByRole('note'), COPY['news.show-me'])
+    pressIn(await screen.findByRole('note'), COPY['sign-in'])
 
-    const settings = await screen.findByRole('dialog', { name: 'Settings' })
-    await waitFor(() => expect(settings.contains(document.activeElement)).toBe(true))
-    fireEvent.keyDown(document.activeElement!, { key: 'Escape' })
+    const dialog = await screen.findByRole('dialog', { name: 'Sign in/sign up' })
+    expect(document.activeElement).toBe(within(dialog).getByLabelText('Email'))
+    pressIn(dialog, 'Close')
+    pressIn(dialog, 'Cancel sign-in')
 
     await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull())
     expect(document.activeElement).toBe(gear())

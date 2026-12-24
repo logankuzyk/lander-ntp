@@ -4,7 +4,6 @@ import { vi } from 'vitest'
 import { account } from './account'
 import type { AccountState, Device } from './account'
 import { AccountSection } from './AccountSection'
-import { ACCOUNT_DATA_DISCLOSURE } from './copy'
 
 const devices: Device[] = [
   {
@@ -50,18 +49,22 @@ describe('AccountSection', () => {
   })
   afterEach(() => vi.useRealTimers())
 
-  it('says what Lander stores, with the policy, directly above Send code', () => {
-    render(<AccountSection stateOverride={{ notice: 'none', status: 'signed-out' }} />)
+  it('leaves signing in to the page', () => {
+    const onSignIn = vi.fn()
+    render(
+      <AccountSection
+        onSignIn={onSignIn}
+        stateOverride={{ notice: 'none', status: 'signed-out' }}
+      />,
+    )
+    fireEvent.click(screen.getByRole('button', { name: 'Sign in' }))
 
-    // The owner's words.
-    expect(ACCOUNT_DATA_DISCLOSURE).toBe('Lander stores your email address, settings, and layout.')
-    const sentence = screen.getByText(ACCOUNT_DATA_DISCLOSURE, { exact: false })
-    expect(sentence.textContent).toBe(`${ACCOUNT_DATA_DISCLOSURE} Privacy policy`)
-    expect(sentence.nextElementSibling).toBe(screen.getByRole('button', { name: 'Send code' }))
+    expect(onSignIn).toHaveBeenCalledOnce()
+    expect(screen.queryByLabelText('Email')).toBeNull()
   })
 
   it('lists devices and identifies this device', () => {
-    render(<AccountSection stateOverride={signedIn} />)
+    render(<AccountSection onSignIn={vi.fn()} stateOverride={signedIn} />)
 
     expect(screen.getByText('Up to 3 devices')).toBeTruthy()
     expect(screen.getByText('Firefox on Windows, 3 weeks ago')).toBeTruthy()
@@ -76,7 +79,7 @@ describe('AccountSection', () => {
     const removeDevice = vi
       .spyOn(account, 'removeDevice')
       .mockResolvedValue({ ok: true, value: undefined })
-    render(<AccountSection stateOverride={signedIn} />)
+    render(<AccountSection onSignIn={vi.fn()} stateOverride={signedIn} />)
     fireEvent.click(screen.getAllByRole('button', { name: 'Sign out' })[0]!)
 
     expect(removeDevice).toHaveBeenCalledWith('old-device')
@@ -85,7 +88,7 @@ describe('AccountSection', () => {
   })
 
   it('asks before deleting the account and explains what stays on this device', () => {
-    render(<AccountSection stateOverride={signedIn} />)
+    render(<AccountSection onSignIn={vi.fn()} stateOverride={signedIn} />)
     fireEvent.click(screen.getByRole('button', { name: 'Delete account' }))
 
     expect(screen.getByRole('dialog', { name: 'Delete account' })).toBeTruthy()
@@ -99,6 +102,7 @@ describe('AccountSection', () => {
   it('offers a device picker only to a pending device, with a cancel action', () => {
     render(
       <AccountSection
+        onSignIn={vi.fn()}
         stateOverride={{
           devices,
           email: 'person@example.com',
@@ -128,6 +132,7 @@ describe('AccountSection', () => {
     const lastSyncedAt = ago === null ? null : Date.now() - ago
     render(
       <AccountSection
+        onSignIn={vi.fn()}
         stateOverride={signedIn}
         syncOverride={{ lastSyncedAt, needsChoice: false, syncing: false }}
       />,
@@ -139,19 +144,21 @@ describe('AccountSection', () => {
   it('says sync is paused while the question is open, and leaves asking it to the page', () => {
     render(
       <AccountSection
+        onSignIn={vi.fn()}
         stateOverride={signedIn}
         syncOverride={{ lastSyncedAt: null, needsChoice: true, syncing: false }}
       />,
     )
 
-    expect(screen.getByRole('status').textContent).toBe('Sync is paused until you choose a page.')
-    expect(screen.queryByRole('dialog', { name: 'Choose which page to keep' })).toBeNull()
+    expect(screen.getByRole('status').textContent).toBe('Sync is paused until you choose a layout.')
+    expect(screen.queryByRole('dialog', { name: 'Choose which layout to keep' })).toBeNull()
   })
 
   it('cancels the pending device by signing it out', () => {
     const signOut = vi.spyOn(account, 'signOut').mockResolvedValue({ ok: true, value: undefined })
     render(
       <AccountSection
+        onSignIn={vi.fn()}
         stateOverride={{
           devices,
           email: 'person@example.com',
@@ -170,7 +177,7 @@ describe('AccountSection', () => {
     const deleteAccount = vi
       .spyOn(account, 'deleteAccount')
       .mockResolvedValue({ ok: true, value: undefined })
-    render(<AccountSection stateOverride={signedIn} />)
+    render(<AccountSection onSignIn={vi.fn()} stateOverride={signedIn} />)
     fireEvent.click(screen.getByRole('button', { name: 'Delete account' }))
 
     for (const typed of ['', 'other@example.com', 'person@example.co']) {
@@ -185,7 +192,7 @@ describe('AccountSection', () => {
   })
 
   it('asks again from the start after Cancel or Escape', () => {
-    render(<AccountSection stateOverride={signedIn} />)
+    render(<AccountSection onSignIn={vi.fn()} stateOverride={signedIn} />)
     for (const close of [
       () => fireEvent.click(screen.getByRole('button', { name: 'Cancel' })),
       () => fireEvent(screen.getByRole('dialog'), new Event('cancel', { cancelable: true })),
@@ -203,7 +210,7 @@ describe('AccountSection', () => {
     const deleteAccount = vi
       .spyOn(account, 'deleteAccount')
       .mockResolvedValue({ error: 'network-error', ok: false })
-    render(<AccountSection stateOverride={signedIn} />)
+    render(<AccountSection onSignIn={vi.fn()} stateOverride={signedIn} />)
     fireEvent.click(screen.getByRole('button', { name: 'Delete account' }))
     confirmDelete('person@example.com')
 
@@ -217,7 +224,7 @@ describe('AccountSection', () => {
     const deleteAccount = vi
       .spyOn(account, 'deleteAccount')
       .mockResolvedValue({ ok: true, value: undefined })
-    render(<AccountSection stateOverride={signedIn} />)
+    render(<AccountSection onSignIn={vi.fn()} stateOverride={signedIn} />)
     fireEvent.click(screen.getByRole('button', { name: 'Delete account' }))
     confirmDelete('person@example.com')
 
@@ -231,7 +238,9 @@ describe('AccountSection', () => {
       ...devices[0]!,
       lastUsedAt: new Date(Date.now() - 6 * 24 * 60 * 60 * 1000).toISOString(),
     }
-    render(<AccountSection stateOverride={{ ...signedIn, devices: [sixDaysAgo] }} />)
+    render(
+      <AccountSection onSignIn={vi.fn()} stateOverride={{ ...signedIn, devices: [sixDaysAgo] }} />,
+    )
 
     expect(screen.getByText('Firefox on Windows, 6 days ago')).toBeTruthy()
   })

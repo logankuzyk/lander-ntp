@@ -10,7 +10,13 @@ describe('first sign-in choice', () => {
   it('asks in the page’s dialog, with focus on neither answer', () => {
     render(<FirstSignInChoice choose={never} signOut={never} />)
 
-    expect(screen.getByRole('dialog', { name: 'Choose which page to keep' })).toBeTruthy()
+    expect(screen.getByRole('dialog', { name: 'Choose which layout to keep' })).toBeTruthy()
+    // The owner's words.
+    expect(
+      screen.getByText(
+        "This includes your background and settings. The other one will be replaced, and you can't undo this.",
+      ),
+    ).toBeTruthy()
     expect(document.activeElement).toBe(screen.getByRole('heading'))
     expect(screen.queryByRole('button', { name: 'Sign out' })).toBeNull()
   })
@@ -79,7 +85,7 @@ describe('first sign-in choice', () => {
       const { rerender } = render(page(false))
       button('A Widget').focus()
       rerender(page(true))
-      expect(focused()).toBe('Choose which page to keep')
+      expect(focused()).toBe('Choose which layout to keep')
       rerender(page(false))
       expect(focused()).toBe('A Widget')
     })

@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'preact/hooks'
 
 import { account } from '@/account/account'
+import { SignInDialog } from '@/account/SignInDialog'
 import { useSignedIn } from '@/account/useSignedIn'
 import { readableInk } from '@/backdrop/readableInk'
 import { displayKind } from '@/backdrop/storage'
@@ -123,6 +124,8 @@ export function App() {
       .then((stored) => stored?.welcomed && recordSeen(['accounts', 'sign-in-invite']))
       .catch(saveRejected)
   }, [onboarding, saveRejected, signedIn])
+  const [signingIn, setSigningIn] = useState(false)
+  const signIn = useCallback(() => setSigningIn(true), [])
   const [popover, setPopover] = useState<Popover>(null)
   const [entry, setEntry] = useState<SettingsEntry>(FROM_GEAR)
   const [photoLoading, setPhotoLoading] = useState(false)
@@ -327,6 +330,7 @@ export function App() {
                 setPopover('info')
               }}
               openSettings={(section, tour) => openSettings({ section, tour })}
+              signIn={signIn}
             />
           )}
           {/*
@@ -376,8 +380,8 @@ export function App() {
             <PageSignInInvite
               dismiss={dismiss}
               layout={layout}
-              openSettings={() => openSettings({ section: 'account', tour: false })}
               ready={inviteReady}
+              signIn={signIn}
             />
             <RemovalProvider value={removal.controls}>
               {settingsLoaded && layoutLoaded && (
@@ -406,6 +410,7 @@ export function App() {
               onClose={close}
               onPreviewColour={setPreviewColour}
               onSelectPhoto={selectPhoto}
+              onSignIn={signIn}
               photos={availablePhotos}
               readOnly={settingsReadOnly}
               returnTo={() => findTarget('settings')}
@@ -432,7 +437,7 @@ export function App() {
             <Welcome
               onSignIn={() => {
                 setOnboarding(dismissNews(answerWelcome(onboarding), 'sign-in-invite'))
-                openSettings({ section: 'account', tour: false })
+                signIn()
               }}
               onSkip={() => setOnboarding(answerWelcome(onboarding))}
               onTour={() => {
@@ -441,6 +446,7 @@ export function App() {
               }}
             />
           )}
+          {signingIn && !needsChoice && <SignInDialog onClose={() => setSigningIn(false)} />}
           {/* One notice, one live region: a refused save outranks a Widget that can be put back. */}
           <Notice
             {...(saveFailed || removal.notice === null

@@ -1,8 +1,12 @@
 import type { ComponentChildren } from 'preact'
 import { useEffect, useLayoutEffect, useRef } from 'preact/hooks'
 
+import { CloseIcon } from '@/components/Popover/CloseIcon'
+
 type DialogProps = {
   children: ComponentChildren
+  /** A Close button in the top right corner. */
+  close?: { label: string; onPress: () => void }
   /** Its name, for a dialog with no heading that says it. Otherwise `labelledBy`. */
   label?: string
   labelledBy?: string
@@ -10,8 +14,12 @@ type DialogProps = {
   leaving?: boolean
   /** Escape. Without it the dialog stays until it is answered. */
   onEscape?: () => void
+  /** A press on the page around it. */
+  onPressOutside?: () => void
   /** Where focus goes when the dialog does and what had focus before it is gone. */
   returnTo?: () => HTMLElement | null
+  /** Which of its steps is up, for one that has them: focus starts again on each. */
+  step?: string
 }
 
 /**
@@ -21,11 +29,14 @@ type DialogProps = {
  */
 export function Dialog({
   children,
+  close,
   label,
   labelledBy,
   leaving = false,
   onEscape,
+  onPressOutside,
   returnTo,
+  step,
 }: DialogProps) {
   const dialog = useRef<HTMLDialogElement>(null)
   const gone = useRef(false)
@@ -52,7 +63,7 @@ export function Dialog({
     if (!dialog.current?.open) dialog.current?.showModal()
     dialog.current?.querySelector<HTMLElement>('[data-dialog-focus]')?.focus()
   }
-  useEffect(show, [])
+  useEffect(show, [step])
 
   return (
     <dialog
@@ -75,8 +86,27 @@ export function Dialog({
       onKeyDown={(event) => {
         if (event.key === 'Escape') event.stopPropagation()
       }}
+      // On press, so that selecting text and letting go outside is not one. The page around it is the
+      // dialog's own backdrop.
+      onPointerDown={(event) => {
+        const box = dialog.current
+        if (event.button !== 0 || !box || event.target !== box) return
+        const { bottom, left, right, top } = box.getBoundingClientRect()
+        const { clientX: x, clientY: y } = event
+        if (x < left || x > right || y < top || y > bottom) onPressOutside?.()
+      }}
       ref={dialog}
     >
+      {close && (
+        <button
+          aria-label={close.label}
+          class="popover__close dialog__close"
+          onClick={close.onPress}
+          type="button"
+        >
+          <CloseIcon />
+        </button>
+      )}
       {children}
     </dialog>
   )

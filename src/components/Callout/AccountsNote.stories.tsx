@@ -25,11 +25,11 @@ export const Phone: Story = {
   globals: { viewport: { value: 'phone390' } },
 }
 
-/** After "Show me": the settings at Account, with the sign-in form. */
+/** After its button: the first step of signing in. */
 export const SignInForm: Story = {
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement)
-    await userEvent.click(await canvas.findByRole('button', { name: COPY['news.show-me'] }))
+    await userEvent.click(await canvas.findByRole('button', { name: COPY['sign-in'] }))
     await expect(await canvas.findByRole('button', { name: 'Send code' })).toBeInTheDocument()
   },
 }

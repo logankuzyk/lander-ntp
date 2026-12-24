@@ -33,9 +33,12 @@ export function FirstSignInChoice({ choose, signOut }: FirstSignInChoiceProps) {
     >
       {/* Not on a button: a key meant for the page would answer, and there is no undo. */}
       <h2 data-dialog-focus id="first-sign-in-choice-title" tabIndex={-1}>
-        Choose which page to keep
+        Choose which layout to keep
       </h2>
-      <p>This choice covers every setting and the Layout.</p>
+      <p>
+        This includes your background and settings. The other one will be replaced, and you can't
+        undo this.
+      </p>
       <div class="dialog__actions">
         <button
           class="dialog__button"

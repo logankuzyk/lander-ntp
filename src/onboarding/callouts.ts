@@ -36,10 +36,10 @@ export type SettingsStop = CalloutBase & {
  * ones behind it back (like one that is `available`), so that they keep their order.
  */
 export type PageCallout = CalloutBase & {
-  /** Label for starting a walk attached to this note, or for the section it opens. */
+  /** Label for starting a walk attached to this note, or for what it opens. */
   actionLabel?: string
-  /** The settings section its action opens, as it dismisses the note. */
-  opens?: SectionId
+  /** What its action opens, as it dismisses the note. */
+  opens?: 'sign-in'
   section?: undefined
   /** For a one-step note, "Show me" goes into edit mode as it dismisses the note. */
   showMe?: 'edit'
@@ -192,10 +192,10 @@ export const NEWS: readonly CalloutInfo[] = [
     walk: NEWS_WALK,
   },
   {
-    actionLabel: COPY['news.show-me'],
+    actionLabel: COPY['sign-in'],
     body: COPY['news-accounts.body'],
     id: 'accounts',
-    opens: 'account',
+    opens: 'sign-in',
     signedOut: true,
     target: 'settings',
     title: COPY['news-accounts.title'],
