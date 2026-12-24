@@ -16,9 +16,7 @@ export async function runBillingCheck(gateway?: StripeGateway): Promise<void> {
   const { billing } = loadConfig()
   const stripe = gateway ?? createStripeGateway(billing)
   if (!billing?.prices || !stripe) {
-    throw new Error(
-      'Set STRIPE_SECRET_KEY, STRIPE_PRICE_MONTHLY and STRIPE_PRICE_YEARLY to check them',
-    )
+    throw new Error('Set STRIPE_SECRET_KEY, both prices and STRIPE_WEBHOOK_SECRET to check them')
   }
   console.info(`Mode: ${billing.fakeStripe ? 'fake, with no key' : billing.stripeMode}`)
   console.info(`API version: ${STRIPE_API_VERSION}`)

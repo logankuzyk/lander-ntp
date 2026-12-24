@@ -1,0 +1,20 @@
+{
+  "id": "inpay_made_up",
+  "object": "invoice_payment",
+  "amount_paid": 300,
+  "amount_requested": 300,
+  "created": 1798761600,
+  "currency": "usd",
+  "invoice": "in_made_up",
+  "is_default": true,
+  "livemode": false,
+  "payment": {
+    "type": "payment_intent",
+    "payment_intent": "pi_made_up"
+  },
+  "status": "paid",
+  "status_transitions": {
+    "canceled_at": null,
+    "paid_at": 1798761600
+  }
+}

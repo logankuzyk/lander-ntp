@@ -1,0 +1,56 @@
+{
+  "id": "in_made_up",
+  "object": "invoice",
+  "amount_due": 300,
+  "amount_paid": 300,
+  "billing_reason": "subscription_cycle",
+  "created": 1798761600,
+  "currency": "usd",
+  "customer": "cus_made_up",
+  "customer_email": "payer@example.com",
+  "customer_name": "Pat Payer",
+  "lines": {
+    "object": "list",
+    "data": [
+      {
+        "id": "il_made_up",
+        "object": "line_item",
+        "amount": 300,
+        "currency": "usd",
+        "parent": {
+          "type": "subscription_item_details",
+          "invoice_item_details": null,
+          "subscription_item_details": {
+            "invoice_item": null,
+            "proration": false,
+            "proration_details": null,
+            "subscription": "sub_made_up",
+            "subscription_item": "si_made_up"
+          }
+        },
+        "period": {
+          "end": 1801440000,
+          "start": 1798761600
+        },
+        "subscription": "sub_made_up"
+      }
+    ],
+    "has_more": false,
+    "url": "/v1/invoices/in_made_up/lines"
+  },
+  "livemode": false,
+  "parent": {
+    "type": "subscription_details",
+    "quote_details": null,
+    "subscription_details": {
+      "metadata": {
+        "accountId": "account_made_up"
+      },
+      "subscription": "sub_made_up"
+    }
+  },
+  "period_end": 1798761600,
+  "period_start": 1798761600,
+  "status": "paid",
+  "total": 300
+}

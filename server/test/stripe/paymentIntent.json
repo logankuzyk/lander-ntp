@@ -1,0 +1,11 @@
+{
+  "id": "pi_made_up",
+  "object": "payment_intent",
+  "amount": 300,
+  "currency": "usd",
+  "customer": "cus_made_up",
+  "latest_charge": "ch_made_up",
+  "livemode": false,
+  "receipt_email": "payer@example.com",
+  "status": "succeeded"
+}

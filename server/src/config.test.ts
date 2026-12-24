@@ -192,7 +192,14 @@ describe('loadConfig', () => {
       STRIPE_PRICE_MONTHLY: 'price_made_up_monthly',
       STRIPE_PRICE_YEARLY: 'price_made_up_yearly',
     }
-    const stripe = { ...base, ...prices, STRIPE_MODE: 'test', STRIPE_SECRET_KEY: key }
+    const secret = 'whsec_made_up'
+    const stripe = {
+      ...base,
+      ...prices,
+      STRIPE_MODE: 'test',
+      STRIPE_SECRET_KEY: key,
+      STRIPE_WEBHOOK_SECRET: secret,
+    }
     const names = [
       'CHECKOUT_TAX_MODE',
       'FAKE_STRIPE',
@@ -201,6 +208,7 @@ describe('loadConfig', () => {
       'STRIPE_PRICE_MONTHLY',
       'STRIPE_PRICE_YEARLY',
       'STRIPE_SECRET_KEY',
+      'STRIPE_WEBHOOK_SECRET',
     ]
     const nothingSold = {
       checkoutTaxMode: 'managed_payments',
@@ -219,7 +227,12 @@ describe('loadConfig', () => {
 
     it('reads each setting', () => {
       expect(
-        loadConfig({ ...stripe, CHECKOUT_TAX_MODE: 'stripe_tax', SELLING_ENABLED: 'true' }).billing,
+        loadConfig({
+          ...stripe,
+          CHECKOUT_TAX_MODE: 'stripe_tax',
+          SELLING_ENABLED: 'true',
+          STRIPE_WEBHOOK_SECRET: secret,
+        }).billing,
       ).toEqual({
         checkoutTaxMode: 'stripe_tax',
         fakeStripe: false,
@@ -227,11 +240,16 @@ describe('loadConfig', () => {
         secretKey: key,
         sellingEnabled: true,
         stripeMode: 'test',
+        webhookSecret: secret,
       })
     })
 
-    it('has prices of its own with the fake Stripe', () => {
-      const { billing } = loadConfig({ ...base, FAKE_STRIPE: 'true' })
+    it('has prices and a webhook secret of its own with the fake Stripe', () => {
+      const { billing } = loadConfig({
+        ...base,
+        FAKE_STRIPE: 'true',
+      })
+      expect(billing?.webhookSecret).toBe('whsec_fake')
       expect(billing?.fakeStripe).toBe(true)
       expect(billing?.secretKey).toBeUndefined()
       expect(Object.keys(billing?.prices ?? {}).sort()).toEqual(['monthly', 'yearly'])
@@ -263,6 +281,7 @@ describe('loadConfig', () => {
       ['a key alone', { ...base, STRIPE_SECRET_KEY: key }, /set together/],
       ['no key', { ...stripe, STRIPE_SECRET_KEY: undefined }, /set together/],
       ['no monthly price', { ...stripe, STRIPE_PRICE_MONTHLY: '' }, /set together/],
+      ['no webhook secret', { ...stripe, STRIPE_WEBHOOK_SECRET: '' }, /set together/],
       ['no yearly price', { ...stripe, STRIPE_PRICE_YEARLY: ' ' }, /set together/],
       ['selling, without Stripe', { ...base, SELLING_ENABLED: 'true' }, /SELLING_ENABLED needs/],
       [
@@ -272,7 +291,7 @@ describe('loadConfig', () => {
       ],
       [
         'a test key in production, with the mode left out',
-        { ...production, ...prices, STRIPE_SECRET_KEY: key },
+        { ...production, ...prices, STRIPE_SECRET_KEY: key, STRIPE_WEBHOOK_SECRET: secret },
         /STRIPE_SECRET_KEY.*STRIPE_MODE/,
       ],
       ['test mode in production', { ...production, STRIPE_MODE: 'test' }, /STRIPE_MODE/],
@@ -283,6 +302,11 @@ describe('loadConfig', () => {
       ],
       ['the fake in production', { ...production, FAKE_STRIPE: 'true' }, /FAKE_STRIPE.*production/],
       ['the fake beside a key', { ...stripe, FAKE_STRIPE: 'true' }, /FAKE_STRIPE.*KEY/],
+      [
+        'a webhook secret that is something else',
+        { ...stripe, STRIPE_WEBHOOK_SECRET: key },
+        /STRIPE_WEBHOOK_SECRET is not/,
+      ],
     ])('refuses %s', (_name, environment, message) => {
       const load = () => loadConfig(environment)
       expect(load).toThrow(message)

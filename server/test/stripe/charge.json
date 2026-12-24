@@ -1,0 +1,24 @@
+{
+  "id": "ch_made_up",
+  "object": "charge",
+  "amount": 300,
+  "amount_captured": 300,
+  "amount_refunded": 0,
+  "billing_details": {
+    "address": null,
+    "email": "payer@example.com",
+    "name": "Pat Payer",
+    "phone": null,
+    "tax_id": null
+  },
+  "captured": true,
+  "created": 1798761600,
+  "currency": "usd",
+  "customer": "cus_made_up",
+  "disputed": false,
+  "livemode": false,
+  "paid": true,
+  "payment_intent": "pi_made_up",
+  "refunded": false,
+  "status": "succeeded"
+}

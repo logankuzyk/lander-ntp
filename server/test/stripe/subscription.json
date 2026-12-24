@@ -1,0 +1,48 @@
+{
+  "id": "sub_made_up",
+  "object": "subscription",
+  "cancel_at": null,
+  "cancel_at_period_end": false,
+  "canceled_at": null,
+  "collection_method": "charge_automatically",
+  "created": 1798761600,
+  "currency": "usd",
+  "customer": "cus_made_up",
+  "ended_at": null,
+  "items": {
+    "object": "list",
+    "data": [
+      {
+        "id": "si_made_up",
+        "object": "subscription_item",
+        "created": 1798761600,
+        "current_period_end": 1801440000,
+        "current_period_start": 1798761600,
+        "metadata": {},
+        "price": {
+          "id": "price_made_up_monthly",
+          "object": "price",
+          "currency": "usd",
+          "recurring": {
+            "interval": "month",
+            "interval_count": 1
+          },
+          "unit_amount": 300
+        },
+        "quantity": 1,
+        "subscription": "sub_made_up"
+      }
+    ],
+    "has_more": false,
+    "url": "/v1/subscription_items?subscription=sub_made_up"
+  },
+  "latest_invoice": "in_made_up",
+  "livemode": false,
+  "metadata": {
+    "accountId": "account_made_up"
+  },
+  "pause_collection": null,
+  "start_date": 1798761600,
+  "status": "active",
+  "trial_end": null
+}

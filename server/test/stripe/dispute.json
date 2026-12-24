@@ -1,0 +1,12 @@
+{
+  "id": "dp_made_up",
+  "object": "dispute",
+  "amount": 300,
+  "charge": "ch_made_up",
+  "created": 1798761600,
+  "currency": "usd",
+  "livemode": false,
+  "payment_intent": "pi_made_up",
+  "reason": "fraudulent",
+  "status": "lost"
+}

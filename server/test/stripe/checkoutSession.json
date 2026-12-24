@@ -1,0 +1,18 @@
+{
+  "id": "cs_made_up",
+  "object": "checkout.session",
+  "client_reference_id": "account_made_up",
+  "customer": "cus_made_up",
+  "customer_email": "payer@example.com",
+  "customer_details": {
+    "email": "payer@example.com",
+    "name": "Pat Payer"
+  },
+  "amount_total": 300,
+  "currency": "usd",
+  "mode": "subscription",
+  "payment_status": "paid",
+  "status": "complete",
+  "subscription": "sub_made_up",
+  "metadata": {}
+}
