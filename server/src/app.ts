@@ -16,6 +16,7 @@ import { MailLimits } from './mailLimits.js'
 import type { ObjectStore } from './objectStore.js'
 import { servePages } from './pages/pages.js'
 import { PaidTwice } from './paidTwice.js'
+import { photosPath, servePhotos } from './photoRoutes.js'
 import { Photos } from './photos.js'
 import { Portal } from './portal.js'
 import { giveToReviewer, isReviewer, reviewerKind, takeBackFromReviewers } from './reviewers.js'
@@ -88,7 +89,7 @@ export async function createApp(dependencies: AppDependencies) {
   })
   if (photos.isOn) {
     dependencies.sweeps?.register('photos', async (signal) => {
-      await photos.removeFiles(signal)
+      await photos.sweep(signal)
     })
   }
   const checkouts = new Checkouts({
@@ -189,12 +190,15 @@ export async function createApp(dependencies: AppDependencies) {
     }),
   )
 
-  app.use(
-    '*',
-    bodyLimit({
-      maxSize: maximumBodyBytes,
-      onError: (context) => context.json({ error: 'too_large' }, 413),
-    }),
+  const limitBody = bodyLimit({
+    maxSize: maximumBodyBytes,
+    onError: (context) => context.json({ error: 'too_large' }, 413),
+  })
+  // A picture is longer, and its route limits it once it is known who sends it.
+  app.use('*', (context, next) =>
+    context.req.method === 'PUT' && context.req.path === photosPath
+      ? next()
+      : limitBody(context, next),
   )
 
   app.get('/health', (context) => {
@@ -438,6 +442,8 @@ export async function createApp(dependencies: AppDependencies) {
     if (result === 'billing_unavailable') return context.json({ error: result }, 503)
     return context.json({ url: result.url })
   })
+
+  servePhotos(app, { clock: dependencies.clock, photos })
 
   app.notFound((context) => context.json({ error: 'not_found' }, 404))
   app.onError((error, context) => {

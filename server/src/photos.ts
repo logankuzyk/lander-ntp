@@ -62,6 +62,9 @@ const fileKeys = (id: string): Record<PhotoSize, string> => ({
   thumbnail: `${id}.thumbnail.webp`,
 })
 
+/** Of a file that is one of ours, with the photo's id. */
+const filePattern = /^(own-[0-9a-f-]{36})(?:\.thumbnail)?\.webp$/
+
 /** Where the settings say that the files are, or undefined when own photos are off. */
 export function createPhotoStore(config: PhotosConfig | undefined): ObjectStore | undefined {
   if (!config) return undefined
@@ -122,11 +125,10 @@ export class Photos {
 
   /** The account may change while the picture is converted and stored, so it is asked about twice. */
   async add(accountId: string, picture: Uint8Array): Promise<AddRefusal | OwnPhoto> {
-    const { images, store } = this.dependencies
-    if (!images || !store) return 'photos_unavailable'
     const refusal = this.refusal(accountId)
     if (refusal) return refusal
-    if (!this.hasRoom(1)) return 'storage_full'
+    const { images, store } = this.dependencies
+    if (!images || !store) return 'photos_unavailable'
     const converted = await images.convert(picture)
     if (typeof converted === 'string') return converted
 
@@ -198,8 +200,7 @@ export class Photos {
       log('Reading a photo failed', { error: errorKind(error) })
       return 'photos_unavailable'
     }
-    // As after a restore of a database from before the photo was deleted. The row stays, as with the
-    // wrong bucket in the settings every photo would look like this.
+    // As after a restore of a database from before the photo was deleted. The sweep sees to it.
     if (!bytes) log('A photo has no file', { photo: id })
     return bytes && { bytes, contentType }
   }
@@ -208,6 +209,13 @@ export class Photos {
   async purge(accountId: string): Promise<{ deleted: number; waiting: number }> {
     const { changes } = this.db.prepare('DELETE FROM own_photo WHERE user_id = ?').run(accountId)
     return { deleted: Number(changes), waiting: await this.removeFiles() }
+  }
+
+  /** Why the account cannot add one now, before its picture is known. */
+  refusal(accountId: string): 'photos_unavailable' | 'storage_full' | AccountRefusal | undefined {
+    const { images, store } = this.dependencies
+    if (!images || !store) return 'photos_unavailable'
+    return this.accountRefusal(accountId) ?? (this.hasRoom(1) ? undefined : 'storage_full')
   }
 
   /** The photo is gone at once. Its files are too, or go at a later sweep if the store fails. */
@@ -269,11 +277,62 @@ export class Photos {
     return Number(changes) > 0
   }
 
+  /**
+   * Has the photos and the files agree again, as after a restore they may not: it deletes files that
+   * no photo has, and photos that lack a file. When that would be more than half of either, it is
+   * more likely that the bucket or the database is the wrong one, and it only says so.
+   */
+  async sweep(signal: AbortSignal): Promise<void> {
+    const { store } = this.dependencies
+    if (!store) return
+    const ids = (table: 'own_photo_file' | 'own_photo', column: 'id' | 'photo_id') =>
+      (this.db.prepare(`SELECT ${column} AS id FROM ${table}`).all() as { id: string }[]).map(
+        ({ id }) => id,
+      )
+    // Before the list, as a photo that is added meanwhile is not in it.
+    const photos = ids('own_photo', 'id')
+    const keys = new Set((await orAborted(store.list(), signal)).map(({ key }) => key))
+    // After it, as an upload is noted before its files are stored.
+    const known = new Set([...ids('own_photo', 'id'), ...ids('own_photo_file', 'photo_id')])
+
+    const stored = new Set([...keys].flatMap((key) => key.match(filePattern)?.[1] ?? []))
+    const unknown = [...stored].filter((id) => !known.has(id))
+    if (unknown.length * 2 > stored.size) {
+      log('Most files are of no photo here. None was deleted', { photos: unknown.length })
+    } else {
+      const note = this.db.prepare(
+        'INSERT OR IGNORE INTO own_photo_file (photo_id, bytes, due) VALUES (?, 0, 0)',
+      )
+      for (const id of unknown) note.run(id)
+    }
+
+    const lacking = photos.filter((id) => Object.values(fileKeys(id)).some((key) => !keys.has(key)))
+    if (lacking.length * 2 > photos.length) {
+      log('Most photos have no file. None was deleted', { photos: lacking.length })
+    } else {
+      const remove = this.db.prepare('DELETE FROM own_photo WHERE id = ?')
+      for (const id of lacking) remove.run(id)
+    }
+    await this.removeFiles(signal)
+  }
+
   unblock(accountId: string): boolean {
     const { changes } = this.db
       .prepare('DELETE FROM own_photo_block WHERE user_id = ?')
       .run(accountId)
     return Number(changes) > 0
+  }
+
+  /** Why the account may add none now. One that is deleted has not paid either. */
+  private accountRefusal(accountId: string): AccountRefusal | undefined {
+    if (this.db.prepare('SELECT 1 FROM own_photo_block WHERE user_id = ?').get(accountId)) {
+      return 'blocked'
+    }
+    if (!this.dependencies.entitlements.capabilities(accountId).canUpload) return 'not_paid'
+    const { count } = this.db
+      .prepare('SELECT COUNT(*) AS count FROM own_photo WHERE user_id = ?')
+      .get(accountId) as { count: number }
+    return count >= PAID.photos ? 'too_many_photos' : undefined
   }
 
   /** Files that are still to be deleted, or on their way, take up room like any other. */
@@ -295,7 +354,7 @@ export class Photos {
     { height, width }: ConvertedPhoto,
   ): 'photos_unavailable' | AccountRefusal | OwnPhoto {
     return this.write(() => {
-      const refusal = this.refusal(accountId)
+      const refusal = this.accountRefusal(accountId)
       if (refusal) {
         this.db.prepare('UPDATE own_photo_file SET due = 0 WHERE photo_id = ?').run(id)
         return refusal
@@ -314,18 +373,6 @@ export class Photos {
         .get(id, accountId, bytes, width, height, now.toISOString()) as PhotoRow
       return viewPhoto(row)
     })
-  }
-
-  /** Why the account may add none now. One that is deleted has not paid either. */
-  private refusal(accountId: string): AccountRefusal | undefined {
-    if (this.db.prepare('SELECT 1 FROM own_photo_block WHERE user_id = ?').get(accountId)) {
-      return 'blocked'
-    }
-    if (!this.dependencies.entitlements.capabilities(accountId).canUpload) return 'not_paid'
-    const { count } = this.db
-      .prepare('SELECT COUNT(*) AS count FROM own_photo WHERE user_id = ?')
-      .get(accountId) as { count: number }
-    return count >= PAID.photos ? 'too_many_photos' : undefined
   }
 
   /** Takes up the room before anything is stored, so that a crash leaves no file unheard of. */

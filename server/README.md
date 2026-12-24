@@ -367,7 +367,7 @@ A Lapse signs nobody out. Devices over the limit stay until they are signed out 
 ### Own photos
 
 An own photo is one that a person uploaded, shown only to them (see [CONTEXT.md](../CONTEXT.md)).
-`Photos` in [src/photos.ts](src/photos.ts) keeps them. No route uses it yet.
+`Photos` in [src/photos.ts](src/photos.ts) keeps them, and [src/photoRoutes.ts](src/photoRoutes.ts) has the routes.
 
 | Name                                                     | Is                                                                                                                                                                                    |
 | -------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
@@ -384,6 +384,36 @@ What it is goes by its bytes, never by its name, and no other format reaches a d
 refused with a reason of its own. A moving picture becomes its first frame. Nobody looks at the
 pictures, and nothing scans them.
 
+| Request                         | Answer                                                                                                    |
+| ------------------------------- | --------------------------------------------------------------------------------------------------------- |
+| `GET /v1/photos`                | `{limit, photos: [{id, width, height, bytes, focus: {x, y}, created}]}`, oldest first, or 304 for its tag |
+| `PUT /v1/photos`                | 201 with the photo, for a body that is the picture itself                                                 |
+| `GET /v1/photos/<id>`           | The photo, as WebP                                                                                        |
+| `GET /v1/photos/<id>/thumbnail` | Its thumbnail                                                                                             |
+| `PUT /v1/photos/<id>/focus`     | 200 `{focus}`, for the point to keep in view, `{x, y}` in percent. 422 `invalid` for any other            |
+| `DELETE /v1/photos/<id>`        | 204                                                                                                       |
+
+A photo that is not there, or is another account's, is 404 `not_found`. All need the session, as each
+`/v1` route does: a photo has no address that works without it. None may be kept by the browser
+(`no-store`), as signing out has to remove them all; the extension keeps its own copies.
+
+| An upload is refused with                            | When                                                                       |
+| ---------------------------------------------------- | -------------------------------------------------------------------------- |
+| 402 `not_paid`                                       | The account has no Lander Plus, or it has lapsed                           |
+| 403 `blocked`                                        | The owner [stopped it](#account-requests) from adding any                  |
+| 409 `too_many_photos`                                | It has 100                                                                 |
+| 413 `too_large`                                      | More than 25 MB. It is not read to its end                                 |
+| 415 `heic`, 415 `unsupported_format`                 | It is a HEIC, or none of the four formats                                  |
+| 422 `broken`, 422 `too_many_pixels`, 422 `too_heavy` | It cannot be read, has too many pixels, or takes too much memory           |
+| 429 `rate_limited`                                   | 200 uploads of the account in an hour. For opening files it is 3,000       |
+| 503 `busy`                                           | One of the account's is on its way, or three of all accounts. Try it again |
+| 503 `photos_unavailable`                             | Own photos are off, or the bucket does not answer                          |
+| 507 `storage_full`                                   | All accounts together are at `PHOTOS_TOTAL_GB`                             |
+
+**The edge proxy refuses a body over 16 KB**, except for `/v1/photos`, which has a location of its own in
+the vhost that `ops/stand-up.sh --print-vhost` prints. A server that was stood up before own photos needs
+that location added.
+
 What is kept, and where:
 
 - In the bucket, two WebP files: `<id>.webp`, 2560 pixels wide and 3840 tall at most, and
@@ -397,6 +427,11 @@ What is kept, and where:
 A photo is in the database only after both its files are in the bucket, and its row goes before they
 do. So a failure at any step leaves files without a photo, which nobody can open, and never the other
 way round. A sweep each night deletes those that are due; an upload's are due after an hour.
+
+After a restore the two may not agree: the database is older than the bucket. The same sweep compares
+them, and deletes files that no photo has and photos that lack a file. When either would be more than
+half of all, the bucket or the database is more likely the wrong one, so it deletes none of those and logs
+`Most files are of no photo here` or `Most photos have no file`. If the settings are right, delete them by hand.
 
 **There is no second backup of the photos.** The dumps have only the rows. A file that is deleted from
 the bucket is gone for good.
@@ -485,10 +520,10 @@ successful dump.
 
 ## What runs each night
 
-| At        | What                                                                                                                                                                                     |
-| --------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| 03:17 UTC | Accounts that are [no longer used](#accounts-that-are-no-longer-used) and icons that no Layout names are removed, and then the database is [dumped](#nightly-database-dumps)             |
-| 08:41 UTC | The sweeps, one after another: the files of deleted [own photos](#own-photos), when those are on, and the [reconcile with Stripe](#the-reconcile-with-stripe), when Stripe is configured |
+| At        | What                                                                                                                                                                                                                      |
+| --------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| 03:17 UTC | Accounts that are [no longer used](#accounts-that-are-no-longer-used) and icons that no Layout names are removed, and then the database is [dumped](#nightly-database-dumps)                                              |
+| 08:41 UTC | The sweeps, one after another: the [own photos](#own-photos) and their files are compared and deleted files go, when those are on, and the [reconcile with Stripe](#the-reconcile-with-stripe), when Stripe is configured |
 
 A sweep that fails is logged with `"source":"sweeps"`, its name and the kind of error, and the others
 go on. One that a restart interrupts is done the next night. A new one is registered with `Sweeps` in

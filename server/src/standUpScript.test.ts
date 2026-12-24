@@ -337,6 +337,17 @@ describe('server stand-up guide', () => {
     ]) {
       expect(vhost).toContain(line)
     }
+    // Nginx takes none of these from the location beside it.
+    const lines = (from: string) => {
+      const [body = ''] = vhost.slice(vhost.indexOf(from)).split('\n    }')
+      return body.split('\n').filter((line) => /^ +(proxy|resolver|set)/.test(line))
+    }
+    expect(lines('location / {').length).toBeGreaterThan(5)
+    expect(lines('location = /v1/photos {')).toEqual(expect.arrayContaining(lines('location / {')))
+    expect(vhost.match(/client_max_body_size \w+;/g)).toEqual([
+      'client_max_body_size 16k;',
+      'client_max_body_size 25m;',
+    ])
     expect(vhost).not.toMatch(/proxy_set_header CF-Connecting-IP/i)
     // A link to Cloudflare's ranges, not a copy that goes out of date.
     expect(vhost).not.toMatch(/\d+\.\d+\.\d+\.\d+\/\d+/)
