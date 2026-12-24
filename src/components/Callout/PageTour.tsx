@@ -32,6 +32,8 @@ type PageTourProps = {
   /** Whether a stray press asks before ending it: the new install's tour, and not an update's walk. */
   asks?: boolean
   closeInfo?: () => void
+  /** Counts the Layout changes made on this page, to tell an added Widget from one that arrives. */
+  edits?: { current: number }
   /** The Layout, for placing a note again when it moves a widget. */
   layout: Layout
   /** The run is over, without the settings panel's stops: dismissed, or ended by hand. */
@@ -62,6 +64,7 @@ export function PageTour({
   after = 0,
   asks = true,
   closeInfo,
+  edits,
   layout,
   onEnd,
   onFinish,
@@ -80,6 +83,7 @@ export function PageTour({
   const sawEditing = useRef(false)
   // The Widgets there were, to tell when the person has added one at the stop that says so.
   const widgets = useRef(widgetIds(layout))
+  const edited = useRef(edits?.current)
 
   // The latest of everything the callbacks below use; they run later than the render they are in.
   const latest = useRef({ closeInfo, editing, enter, leave, menu, onEnd, onFinish, openInfo, plan })
@@ -192,7 +196,9 @@ export function PageTour({
   useEffect(() => {
     const had = widgets.current
     widgets.current = widgetIds(layout)
-    const added = widgets.current.some((id) => !had.includes(id))
+    const isOwn = edits?.current !== edited.current
+    edited.current = edits?.current
+    const added = isOwn && widgets.current.some((id) => !had.includes(id))
     if (added && plan?.page[index]?.show.adding && plan.page[index + 1]?.afterAdding) {
       go(index + 1, { added })
     }

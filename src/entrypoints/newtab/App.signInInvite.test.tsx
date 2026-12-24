@@ -128,12 +128,14 @@ describe('the welcome sign-in offer', () => {
     await seedPage(PAGE_SEEDS.newInstall)
     render(<App />)
     await welcome()
+    // Whether it is up at any time once signed in.
     const seen: boolean[] = []
-    await signIn()
-    const watching = new MutationObserver(() =>
-      seen.push(screen.queryByRole('dialog', { name: 'Welcome to Lander' }) !== null),
-    )
+    const watching = new MutationObserver(() => {
+      if (account.state.status !== 'signed-in') return
+      seen.push(screen.queryByRole('dialog', { name: 'Welcome to Lander' }) !== null)
+    })
     watching.observe(document.body, { childList: true, subtree: true })
+    await signIn()
     await waitFor(async () => expect((await onboardingItem.getValue())?.welcomed).toBe(true))
     await settle()
     watching.disconnect()

@@ -3,6 +3,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { browser } from 'wxt/browser'
 import { fakeBrowser } from 'wxt/testing/fake-browser'
 
+import { layoutItem } from '@/layout/storage'
 import { MARKS, NEWS } from '@/onboarding/callouts'
 import { COPY } from '@/onboarding/copy'
 import { onboardingItem } from '@/onboarding/storage'
@@ -480,6 +481,21 @@ describe('the guided tour, from the welcome of a new install', () => {
       expect(screen.queryByRole('dialog')).toBeNull()
     })
 
+    it('does not take a Widget that arrives from elsewhere for one', async () => {
+      await startTour()
+      await nextUntil(COPY['tour-add.title'])
+      await act(async () => {
+        await layoutItem.setRemoteValue({
+          v: 2,
+          widgets: [{ id: 'date0001', options: {}, slot: 'top-left', type: 'date' }],
+        })
+      })
+      await screen.findByRole('group', { name: 'Date' })
+
+      expect(title()).toBe(COPY['tour-add.title'])
+      expect(addMenu()).not.toBeNull()
+    })
+
     it('leaves the Widgets and their options to the person, and stays', async () => {
       await addDate()
       const date = screen.getByRole('group', { name: 'Date' })
@@ -625,6 +641,9 @@ describe('the guided tour, from the welcome of a new install', () => {
       await act(async () => {})
       expect(title()).toBe(COPY['sign-in-invite.title'])
       expect(progress()).toBe('4 of 4')
+      expect(document.activeElement).toBe(
+        within(note()).getByRole('button', { name: COPY['sign-in'] }),
+      )
     })
 
     it('does not, once the tour was dismissed in the settings', async () => {

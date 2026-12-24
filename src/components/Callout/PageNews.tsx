@@ -117,6 +117,7 @@ export function PageNews({
         finish()
       }}
       progress={progress}
+      takesFocus={progress !== undefined}
       target={news.target}
       title={news.title}
     />

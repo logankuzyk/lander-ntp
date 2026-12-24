@@ -379,6 +379,7 @@ export function App() {
                 setQuietInfo(false)
                 setPopover((open) => (open === 'info' ? null : open))
               }}
+              edits={edits}
               layout={layout}
               onEnd={() => setTouring(false)}
               onFinish={(plan) => {
