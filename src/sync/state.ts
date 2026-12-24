@@ -11,6 +11,8 @@ export type SyncRecord = {
   /** When the server was last asked for changes, whether or not it answered. */
   checkedAt?: number
   email: string
+  /** The icons stored here for the Layout that is arriving. The account still has each of them. */
+  fetched?: string[]
   /** Whether the server answered when it was last asked. */
   hasAnswered?: boolean
   /**

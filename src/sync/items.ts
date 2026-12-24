@@ -24,6 +24,7 @@ import {
   content,
   hasNewerVersion,
   iconName,
+  isIconNamed,
   syncedIcon,
   type SyncedItemKey,
   syncedShapes,
@@ -61,6 +62,8 @@ export type PullResult = 'changed' | 'refused' | 'rejected' | 'saved'
 
 /** What the account sync knows of the icons, which are written once and never edited. */
 export type SyncedIcons = Pick<Icons, 'exclusively' | 'ids'> & {
+  /** Deletes an icon that the account has too, unless the Layout stored here names it; `signal` as above. */
+  drop: (id: string, signal?: AbortSignal) => Promise<void>
   read: (id: string) => Promise<unknown>
   sendable: (value: unknown) => boolean
   /** Writes an account's icon through its guarded item, where there is none; `signal` as above. */
@@ -243,6 +246,11 @@ export function createSyncedItems(
 
   return {
     icons: {
+      drop: (id, signal) =>
+        icons.exclusively(async () => {
+          const isNamed = isIconNamed(await store.getItem('sync:layout'), id)
+          if (!isNamed && !signal?.aborted) await icons.deleteIcon(id)
+        }),
       exclusively: icons.exclusively,
       ids: icons.ids,
       read: (id) => store.getItem<unknown>(`sync:${iconName(id)}`),

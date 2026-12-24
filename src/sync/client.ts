@@ -245,7 +245,10 @@ export class SyncClient {
       known: { ...known, [name]: now },
       refused: { ...refused, [name]: undefined },
       uncommitted: { ...uncommitted, [name]: since },
-      ...(this.#items.item(name)?.namesIcons && { arriving: undefined }),
+      ...(this.#items.item(name)?.namesIcons && {
+        arriving: undefined,
+        fetched: undefined,
+      }),
       ...(earlier && { was: { ...was, [name]: earlier } }),
       ...change,
     })
@@ -275,6 +278,25 @@ export class SyncClient {
   #clearSend(): void {
     clearTimeout(this.#sendTimer)
     this.#sendTimer = undefined
+  }
+
+  /**
+   * Takes away again the icons that were stored here for a Layout there was then no room for. They are
+   * fetched once more when it is in place. One that does not fit beside the icons of the page before
+   * comes when the usual clean-up has taken those away. Says whether there were any.
+   */
+  async #dropFetched(pass: Pass): Promise<boolean> {
+    const { fetched = [], icons = [] } = pass.record
+    const here = await this.#items.icons.ids()
+    const again = fetched.filter((id) => here.includes(id) && icons.includes(id))
+    if (again.length === 0) return false
+    for (const id of again) {
+      await this.#check(pass)
+      // One that the browser will not delete now is as if it had not been tried.
+      await this.#items.icons.drop(id, pass.signal).catch(() => {})
+    }
+    pass.missingIcons.clear()
+    return true
   }
 
   async #followSession(): Promise<void> {
@@ -443,6 +465,8 @@ export class SyncClient {
         for (const other of missing) pass.missingIcons.add(other)
         return
       }
+      const { arriving, fetched = [] } = pass.record
+      if (arriving) await this.#save(pass, { fetched: [...new Set([...fetched, id])] })
       await this.#check(pass)
       const result = await this.#items.icons.write(
         id,
@@ -476,7 +500,10 @@ export class SyncClient {
         )
         await this.#pullIcons(pass, plan[name])
       }
-      const result = await this.#write(pass, name, plan[name], mine)
+      let result = await this.#write(pass, name, plan[name], mine)
+      if (result === 'rejected' && (await this.#dropFetched(pass))) {
+        result = await this.#write(pass, name, plan[name], mine)
+      }
       if (result === 'changed') continue
       // What is here is still the older one, and must not look like a change to send.
       if (result === 'rejected') pass.rejected.add(name)
