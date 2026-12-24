@@ -545,8 +545,8 @@ describe('account', () => {
         known: { layout: '{"v":2}' },
         lastSyncedAt: 5,
         refused: {},
-        rev: 3,
         seen: 3,
+        tag: 'one.3',
         v: 1,
       },
       'sync-choice': { email: 'person@example.com', state: 'complete', v: 1 },
@@ -591,7 +591,7 @@ describe('account', () => {
       const { email, known, lastSyncedAt, refused, v } = SYNCED.sync
       expect(await syncState()).toEqual({
         ...SYNCED,
-        sync: { email, known, lastSyncedAt, refused, v },
+        sync: { email, hasReturned: true, known, lastSyncedAt, refused, v },
       })
     })
 

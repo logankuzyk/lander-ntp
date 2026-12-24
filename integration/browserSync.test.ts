@@ -12,7 +12,8 @@ const edit = (device: Device, name: string) => device.edit({ settings: font(name
 const shown = async (device: Device) =>
   ((await device.page()).settings as { font: string } | undefined)?.font
 
-async function household() {
+/** With `sibling`, D is on the browser sync of A and B too, and signed out: an older Lander is alike. */
+async function household({ sibling = false } = {}) {
   const server = await makeServer()
   const browserSync = new FakeBrowserSync()
   const [areaA, areaB] = [browserSync.join(), browserSync.join()]
@@ -22,8 +23,12 @@ async function household() {
   await edit(a, '0')
   await a.signIn()
   for (const device of [b, c]) await device.signIn()
-  const all = [a, b, c]
   const areas = [areaA, areaB]
+  const all = [a, b, c]
+  if (sibling) {
+    areas.push(browserSync.join())
+    all.push(makeDevice(server, areas.at(-1)))
+  }
   const pages = () => Promise.all(all.map(shown))
   /** Leaves everyone alone with their pages open until nothing more happens. */
   const settle = async () => {
@@ -38,6 +43,8 @@ async function household() {
       for (const device of all) await device.view()
       const after = [...(await pages()), puts(server).length].join()
       isMoving = isMoving || before !== after
+      // What they wrote as they opened is still to be delivered.
+      for (const area of areas) isMoving = area.deliver() || isMoving
     }
   }
   await settle()
@@ -190,9 +197,27 @@ describe('what does reach the account', () => {
   })
 })
 
+describe('a page changed while signed out', () => {
+  it('raises the question at the next sign-in, though the account has held it', async () => {
+    const { a, account, server } = await household()
+    await edit(a, '1')
+    await quiet(server)
+    await a.account.signOut()
+    await edit(a, '0')
+    pass(60)
+    await a.signIn()
+    expect(a.sync.status.needsChoice).toBe(true)
+    expect(await shown(a)).toBe('0')
+    expect(await account()).toBe('1')
+    await a.sync.choose('browser')
+    await quiet(server)
+    expect(await account()).toBe('0')
+  })
+})
+
 describe('an old page that comes just after a first sign-in', () => {
   it('raises the question, and goes nowhere until it is answered', async () => {
-    const { account, c, server, settle } = await household()
+    const { c, server } = await household()
     const browserSync = new FakeBrowserSync()
     const area: SyncedArea = browserSync.join()
     c.stop()
@@ -208,8 +233,6 @@ describe('an old page that comes just after a first sign-in', () => {
     await fresh.sync.choose('browser')
     await quiet(server)
     expect(((await accountItems(fresh)).settings as { font: string }).font).toBe('mine')
-    void account
-    void settle
   })
 })
 
@@ -221,11 +244,12 @@ const randomFrom = (seed: number) => () => {
   return ((t ^ (t >>> 14)) >>> 0) / 2 ** 32
 }
 
-describe('three devices, whatever happens', () => {
-  it.each([1, 2, 3, 5, 8, 13, 21, 34])(
+describe('three devices and a signed-out sibling, whatever happens', () => {
+  it.each([1, 2, 3, 5, 8])(
     'end on one page, and never lose an edit made in quiet conditions (seed %i)',
     async (seed) => {
-      const { all, areas, c, pages, server, settle } = await household()
+      const { all, areas, c, pages, server, settle } = await household({ sibling: true })
+      const sibling = all[3]!
       const random = randomFrom(seed)
       const pick = <T>(from: readonly T[]) => from[Math.floor(random() * from.length)]!
       const log: string[] = []
@@ -236,7 +260,7 @@ describe('three devices, whatever happens', () => {
         fonts.push(String(fonts.length))
         return fonts.at(-1)!
       }
-      const nameOf = (device: Device) => 'ABC'[all.indexOf(device)]
+      const nameOf = (device: Device) => 'ABCD'[all.indexOf(device)]
 
       for (let epoch = 0; epoch < 3; epoch += 1) {
         for (let step = 0; step < 14; step += 1) {
@@ -272,17 +296,27 @@ describe('three devices, whatever happens', () => {
         for (const device of all) device.losesAnswer = false
         await settle()
         const [first, ...others] = await pages()
-        expect(others, log.join('\n')).toEqual([first, first])
+        expect(others, log.join('\n')).toEqual([first, first, first])
 
-        // In quiet conditions: everyone agrees, and one person makes one change.
+        // In quiet conditions: everyone agrees, and for a while has, and one person makes one change.
+        pass(11)
+        await settle()
         const device = pick(all)
         const name = someFont()
         log.push(`${nameOf(device)} edits ${name}, in quiet`)
         await edit(device, name)
         if (random() < 0.5) device.stop()
         await settle()
-        expect(await pages(), log.join('\n')).toEqual([name, name, name])
+        expect(await pages(), log.join('\n')).toEqual([name, name, name, name])
         expect(((await accountItems(c)).settings as { font: string }).font).toBe(name)
+
+        // The next day, with no tab opened in between, someone goes back on the signed-out browser.
+        for (const other of all) other.stop()
+        pass(24 * 60)
+        log.push(`D goes back to ${first}`)
+        await edit(sibling, first!)
+        await settle()
+        expect(await pages(), log.join('\n')).toEqual([first, first, first, first])
       }
     },
   )

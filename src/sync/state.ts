@@ -11,6 +11,11 @@ export type SyncRecord = {
   email: string
   /** Whether the server answered when it was last asked. */
   hasAnswered?: boolean
+  /**
+   * Set at a sign-in to the same account as before, until what was changed here while signed out,
+   * of which there is no record, has been looked at.
+   */
+  hasReturned?: boolean
   /** The content of each item when it was last known to be on the server, by name. */
   known: Record<string, string>
   lastSyncedAt?: number
@@ -18,19 +23,21 @@ export type SyncRecord = {
   notKept?: string[]
   /** Content the server would not take, by name. It is not sent again until it changes. */
   refused: Record<string, string | undefined>
-  /** The server's revision that `known` is up to date with. */
-  rev?: number
   /** The latest revision the server has named in any answer. */
   seen?: number
+  /** The server's tag of the revision that `known` is up to date with. */
+  tag?: string
   /** When a first sign-in took the account's page without a question. */
   tookAt?: number
   /**
-   * Since when `known` has not been sure to be in browser sync, by name: this browser wrote it then,
-   * or only heard of it. An item is taken out once `known` has been stored here for long enough, or
-   * came by browser sync. What arrives after that is later than `known`.
+   * When this browser wrote what is `known` of an item, by name and by the server's clock, for as long
+   * as browser sync is not sure to have it. `heard` is for what was never stored here. An item is
+   * taken out once `known` has been seen in place for long enough, or came by browser sync.
    */
-  uncommitted?: Record<string, number | undefined>
+  uncommitted?: Record<string, 'heard' | number | undefined>
   v: 1
+  /** Hashes of what was both here and on the account before `known`, the last 50 by name. */
+  was?: Record<string, string[]>
 }
 
 /** Whether the first sign-in to an account has been settled, or waits for an answer. */
@@ -65,8 +72,7 @@ export function createSyncState(store: ItemStorage = storage) {
     saveRecord: (record: SyncRecord) => recordItem.setValue(record),
     /**
      * Someone is signing in. Another account starts from nothing. The same one goes on from what is
-     * known, but reads in full: the account may have been deleted and made again since, and its
-     * revisions started over.
+     * known, once what was changed here meanwhile has been looked at.
      */
     startFor: async (email: string) => {
       const [record, choice] = await Promise.all([recordItem.getValue(), choiceItem.getValue()])
@@ -75,8 +81,9 @@ export function createSyncState(store: ItemStorage = storage) {
         await recordItem.setValue({
           ...record,
           checkedAt: undefined,
-          rev: undefined,
+          hasReturned: record.hasReturned || choice?.state === 'complete',
           seen: undefined,
+          tag: undefined,
         })
       }
     },

@@ -74,7 +74,7 @@ export async function createApp(dependencies: AppDependencies) {
     cors({
       allowHeaders: ['authorization', 'content-type', 'if-none-match'],
       allowMethods: ['GET', 'POST', 'PUT', 'DELETE', 'OPTIONS'],
-      exposeHeaders: ['etag', 'set-auth-token'],
+      exposeHeaders: ['date', 'etag', 'set-auth-token'],
       maxAge: 600,
       origin: '*',
     }),
@@ -178,6 +178,8 @@ export async function createApp(dependencies: AppDependencies) {
   )
 
   app.use('/v1/*', async (context, next) => {
+    // Devices go by this and not by their own clocks, which can be wrong.
+    context.header('Date', dependencies.clock.now().toUTCString())
     devices?.pruneExpired()
     const session = await auth.api.getSession({ headers: context.req.raw.headers })
     if (!session) return context.json({ error: 'signed_out' }, 401)
@@ -247,11 +249,12 @@ export async function createApp(dependencies: AppDependencies) {
 
   app.get('/v1/sync', (context) => {
     const snapshot = settings.get(context.get('userId'))
-    const etag = `"${snapshot.rev}"`
+    const tag = settings.tag(snapshot.rev)
+    const etag = `"${tag}"`
     context.header('Cache-Control', 'no-store')
     context.header('ETag', etag)
     if (context.req.header('If-None-Match') === etag) return context.body(null, 304)
-    return context.json(snapshot)
+    return context.json({ ...snapshot, tag })
   })
 
   app.put('/v1/sync/:item', async (context) => {
