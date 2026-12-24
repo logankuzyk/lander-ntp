@@ -439,8 +439,8 @@ An own photo is one that a person uploaded, shown only to them (see [CONTEXT.md]
 
 An account may have 100. Only one with Lander Plus adds any; after a Lapse it can still see, move and
 delete those it has. A picture may be a JPEG, PNG, WebP or AVIF of 25 MB at most, and of as many
-megapixels as `megapixelLimits` in [src/sharpImages.ts](src/sharpImages.ts) has for its format: 60 for
-each now, with one of its own for a progressive JPEG.
+megapixels as `megapixelLimits` in [src/sharpImages.ts](src/sharpImages.ts) has for its format: 24 for
+an AVIF and 60 for the others.
 What it is goes by its bytes, never by its name, and no other format reaches a decoder. HEIC is
 refused with a reason of its own. A moving picture becomes its first frame. Nobody looks at the
 pictures, and nothing scans them.
@@ -527,10 +527,10 @@ This is the most memory it takes, on an Apple silicon Mac, in MB. About 45 of it
 | AVIF, 8-bit 4:4:4, turned                     | 1,393         | 622           |
 | AVIF, 12-bit 4:4:4 with alpha, turned         | 2,233         | 961           |
 
-**The worst of them do not fit in the container's 512 MB**, of which the server itself takes about 130
-and pictures that wait up to 50, so they are refused as `too_heavy`. What fits is about 330 in the
-table: 60 megapixels for a JPEG that is not progressive, 24 for one that is, and 8 for an 8-bit AVIF. A
-12-bit AVIF took 471 at 8 megapixels. For all of them to fit, the container needs 3 GB.
+The container has 1 GB, of which the server itself takes about 130 MB and the pictures it holds up to 75.
+That leaves about 820 in the table, so nearly all that is within the limits fits. **The rarest do not, or only just**:
+a 12-bit AVIF with alpha at 24 megapixels, and an interlaced 16-bit PNG with alpha at 60. One that takes too much is
+refused as `too_heavy`, and the server goes on.
 
 To see what one picture takes, and that sharp works in the container:
 
