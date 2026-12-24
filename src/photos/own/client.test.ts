@@ -667,3 +667,270 @@ describe('deleting', () => {
     expect(deletes()).toEqual(['two'])
   })
 })
+
+describe('whole photos', () => {
+  const WHOLE = 'own-photos'
+  const whole = () => server.requests.filter(({ path }) => /^\/v1\/photos\/[^/]+$/.test(path))
+
+  it('are fetched once, with the token, and are here from then on, offline too', async () => {
+    server.addPhoto('own-1')
+    await own.refresh()
+    expect(await own.photo('own-1')).toBeNull()
+    expect(await own.bringPhoto('own-1')).toBe('here')
+    expect(whole()).toHaveLength(1)
+    expect(whole()[0]!.headers.get('authorization')).toBe(`Bearer ${EMAIL}`)
+    server.answer = () => {
+      throw new TypeError('offline')
+    }
+    expect(await own.bringPhoto('own-1')).toBe('here')
+    expect((await own.photo('own-1'))?.size).toBe(900)
+    expect(await own.storedPhotos()).toEqual(['own-1'])
+    expect(whole()).toHaveLength(1)
+  })
+
+  it.each<[string, () => Promise<Response> | Response, string]>([
+    ['not there', () => Response.json({ error: 'not_found' }, { status: 404 }), 'gone'],
+    ['no picture', () => new Response('<html>'), 'gone'],
+    ['an error', () => new Response('', { status: 503 }), 'offline'],
+    [
+      'no connection',
+      () => {
+        throw new TypeError('offline')
+      },
+      'offline',
+    ],
+  ])('say what is wrong: %s', async (_name, answer, result) => {
+    server.answer = answer
+    expect(await own.bringPhoto('own-1')).toBe(result)
+    expect(await own.storedPhotos()).toEqual([])
+  })
+
+  it('are given up on when they take too long', async () => {
+    hold(({ path }) => path === '/v1/photos/own-1')
+    const brought = own.bringPhoto('own-1')
+    await vi.advanceTimersByTimeAsync(20_000)
+    expect(await brought).toBe('offline')
+  })
+
+  it('are of this tab alone where nothing can be kept', async () => {
+    vi.stubGlobal('caches', undefined)
+    server.addPhoto('own-1')
+    await own.refresh()
+    expect(await own.bringPhoto('own-1')).toBe('here')
+    expect((await own.photo('own-1'))?.size).toBe(900)
+    expect(await own.storedPhotos()).toEqual(['own-1'])
+    await own.keepPhotos({ next: 'own-2' })
+    expect(await own.photo('own-1')).toBeNull()
+  })
+
+  it('stay while they show, come next, are held or were among the last 30, and no others', async () => {
+    const all = Array.from({ length: 40 }, (_, at) => `own-${at}`)
+    for (const id of all) server.addPhoto(id)
+    await own.refresh()
+    for (const showing of all.slice(0, 35)) {
+      await own.bringPhoto(showing)
+      await own.keepPhotos({ showing })
+    }
+    // It is only looked at, so a look at the same one writes nothing.
+    const set = vi.spyOn(fakeBrowser.storage.local, 'set')
+    await own.keepPhotos({ showing: 'own-34' })
+    expect(set).not.toHaveBeenCalled()
+    expect(caches.ids(WHOLE).sort()).toEqual(all.slice(5, 35).sort())
+    for (const id of ['own-0', 'own-39']) await own.bringPhoto(id)
+    const left = await own.keepPhotos({ held: 'own-0', next: 'own-39', showing: 'own-34' })
+    expect(left.sort()).toEqual(['own-0', ...all.slice(5, 35), 'own-39'].sort())
+    await own.keepPhotos({})
+    expect(caches.ids(WHOLE)).toHaveLength(30)
+  })
+
+  it('go with the photo, deleted here or on another device', async () => {
+    for (const id of ['own-1', 'own-2']) {
+      server.addPhoto(id)
+      await own.bringPhoto(id)
+    }
+    await own.refresh()
+    await own.remove('own-1')
+    await own.endUndo()
+    expect(caches.ids(WHOLE)).toEqual(['own-2'])
+    server.photos.splice(0)
+    server.answer = ({ path }) =>
+      path === '/v1/photos' ? Response.json({ photos: [] }) : undefined
+    await own.refresh()
+    expect(caches.ids(WHOLE)).toEqual([])
+  })
+
+  it('leave with a sign-out, one on its way too', async () => {
+    server.addPhoto('own-1')
+    server.addPhoto('own-2')
+    await own.refresh()
+    await own.bringPhoto('own-1')
+    const answers = hold(({ path }) => path === '/v1/photos/own-2')
+    const brought = own.bringPhoto('own-2')
+    await flush()
+    await account.signOut()
+    expect(await own.photo('own-1')).toBeNull()
+    answers[0]!()
+    expect(await brought).toBe('offline')
+    expect(await own.storedPhotos()).toEqual([])
+    expect(caches.ids(WHOLE)).toEqual([])
+    expect(own.state).toMatchObject({ photos: null, signedIn: false })
+  })
+
+  it('do not stay when the sign-out came as they were kept', async () => {
+    const open = caches.open.bind(caches)
+    let go = () => {}
+    vi.stubGlobal('caches', {
+      ...caches,
+      open: async (name: string) => {
+        await new Promise<void>((resolve) => (go = resolve))
+        return open(name)
+      },
+    })
+    server.addPhoto('own-1')
+    const brought = own.bringPhoto('own-1')
+    await flush()
+    vi.stubGlobal('caches', caches)
+    await account.signOut()
+    go()
+    expect(await brought).toBe('offline')
+    expect(caches.ids(WHOLE)).toEqual([])
+  })
+
+  it('are asked for once by two at the same time', async () => {
+    await Promise.all([own.thumbnail('one'), own.thumbnail('one')])
+    expect(server.requests.filter(({ path }) => path.endsWith('/thumbnail'))).toHaveLength(1)
+  })
+})
+
+describe('the list for a new tab', () => {
+  it('is read again only once it is six hours old, as Lander’s is', async () => {
+    server.addPhoto('own-1')
+    await own.refreshIfOld()
+    expect(lists()).toBe(1)
+    await vi.advanceTimersByTimeAsync(6 * 60 * 60_000 - 1000)
+    await openTab().refreshIfOld()
+    expect(lists()).toBe(1)
+    await vi.advanceTimersByTimeAsync(1000)
+    await own.refreshIfOld()
+    // It had not changed, and that counts as read.
+    await own.refreshIfOld()
+    expect(lists()).toBe(2)
+  })
+
+  it('is never asked for signed out', async () => {
+    await account.signOut()
+    server.requests.length = 0
+    await own.refreshIfOld()
+    expect(server.requests).toEqual([])
+  })
+})
+
+describe('the point to keep in view', () => {
+  const focus = (client = own) => client.state.photos?.[0]?.focus
+  const sent = () => server.of('PUT', '/v1/photos/').map(({ body }) => body)
+  beforeEach(async () => {
+    server.addPhoto('own-1')
+    await own.refresh()
+  })
+
+  it('moves at once in every tab, and is saved with the photo', async () => {
+    const tab = openTab()
+    const answers = hold(({ method }) => method === 'PUT')
+    const saved = own.setFocus('own-1', { x: 10, y: 90 })
+    await flush()
+    expect([focus(), focus(tab)]).toEqual([
+      { x: 10, y: 90 },
+      { x: 10, y: 90 },
+    ])
+    answers[0]!()
+    expect(await saved).toBe(true)
+    expect(server.photos[0]!.focus).toEqual({ x: 10, y: 90 })
+    await tab.refresh()
+    expect(focus(tab)).toEqual({ x: 10, y: 90 })
+  })
+
+  it.each<[string, () => Response]>([
+    ['refused', () => Response.json({ error: 'invalid' }, { status: 422 })],
+    [
+      'offline',
+      () => {
+        throw new TypeError('offline')
+      },
+    ],
+  ])('goes back when it is %s', async (_name, answer) => {
+    server.answer = answer
+    expect(await own.setFocus('own-1', { x: 10, y: 90 })).toBe(false)
+    expect(focus()).toEqual({ x: 50, y: 50 })
+  })
+
+  it('sends one at a time and only the last, and goes back to the last that was saved', async () => {
+    const answers = hold(({ method }) => method === 'PUT')
+    const saves = [1, 2, 3].map((x) => own.setFocus('own-1', { x, y: 0 }))
+    await flush()
+    // The three were asked for at once, so the last is all there is to send.
+    expect(sent()).toEqual([{ x: 3, y: 0 }])
+    saves.push(own.setFocus('own-1', { x: 4, y: 0 }))
+    await flush()
+    expect(sent()).toHaveLength(1)
+    answers[0]!()
+    await flush()
+    expect(sent()).toEqual([
+      { x: 3, y: 0 },
+      { x: 4, y: 0 },
+    ])
+    expect(focus()).toEqual({ x: 4, y: 0 })
+    answers[1]!(new Response('', { status: 503 }))
+    expect(await Promise.all(saves)).toEqual([true, true, true, false])
+    expect(focus()).toEqual({ x: 3, y: 0 })
+  })
+
+  it('is not undone by a list from before it', async () => {
+    const answers = hold(({ method }) => method === 'PUT')
+    const saved = own.setFocus('own-1', { x: 10, y: 90 })
+    await flush()
+    await own.refresh()
+    answers[0]!()
+    await saved
+    expect(focus()).toEqual({ x: 10, y: 90 })
+  })
+})
+
+describe('the first photo', () => {
+  const onFirstPhoto = vi.fn(async () => {})
+  let first: OwnPhotosClient
+  beforeEach(async () => {
+    onFirstPhoto.mockClear()
+    first = new OwnPhotosClient({ account, onFirstPhoto })
+    stops.push(first.start())
+    await flush()
+  })
+  const add = async (...names: string[]) => {
+    first.add(names.map((name) => picture(name)))
+    await vi.advanceTimersByTimeAsync(100)
+  }
+
+  it('is told of once it is there, and no later one is', async () => {
+    const answers = hold(isUpload)
+    await add('one.jpg', 'two.jpg')
+    expect(onFirstPhoto).not.toHaveBeenCalled()
+    answers[0]!()
+    await flush()
+    expect(onFirstPhoto).toHaveBeenCalledOnce()
+    server.answer = undefined
+    answers[1]!()
+    await flush()
+    await add('three.jpg')
+    expect(first.state.photos).toHaveLength(3)
+    expect(onFirstPhoto).toHaveBeenCalledOnce()
+  })
+
+  it('is not one that was refused, nor one on top of what another device added', async () => {
+    server.photosRefusedWith = 'broken'
+    await add('one.jpg')
+    server.photosRefusedWith = undefined
+    server.addPhoto('own-other')
+    await add('two.jpg')
+    expect(first.state.photos).toHaveLength(2)
+    expect(onFirstPhoto).not.toHaveBeenCalled()
+  })
+})

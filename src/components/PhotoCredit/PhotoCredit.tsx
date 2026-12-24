@@ -1,16 +1,17 @@
 import { Fragment } from 'preact'
 
-import type { Photo } from '@/photos/schema'
+import type { ShownPhoto } from '@/photos/schema'
 
 type PhotoCreditProps = {
-  photo: Photo
+  photo: ShownPhoto
 }
 
 /**
  * Bottom-left: location · Buy a print (when available). The link through to the photo's page
- * on logankuzyk.com lives in the photo details panel, not here.
+ * on logankuzyk.com lives in the photo details panel, not here. An own photo has no credit.
  */
 export function PhotoCredit({ photo }: PhotoCreditProps) {
+  if (photo.own) return null
   const items = [
     photo.location && <span key="location">{photo.location}</span>,
     photo.printUrl && (

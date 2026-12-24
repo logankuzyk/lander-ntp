@@ -44,4 +44,10 @@ describe('PhotoCredit', () => {
 
     expect(container.querySelector('.credit')).toBeNull()
   })
+
+  it('has nothing for an own photo, whatever it has', () => {
+    const photo = { ...makePhoto('own-1', { location: 'Tofino' }), own: true as const }
+    const { container } = render(<PhotoCredit photo={photo} />)
+    expect(container.innerHTML).toBe('')
+  })
 })

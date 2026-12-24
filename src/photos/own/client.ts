@@ -4,7 +4,9 @@ import { PAID, PHOTO_MAX_BYTES } from '@/billing/shared/plans'
 import { isRecord } from '@/billing/storage'
 import { exclusively, type ItemStorage } from '@/storage/guard'
 
-import { type PhotoCache, thumbnailCache } from './cache'
+import { MAX_AGE_MS } from '../manifest'
+import { type PhotoCache, thumbnailCache, wholePhotoCache } from './cache'
+import type { BroughtPhoto } from './context'
 import {
   createOwnPhotosStorage,
   type KeptPhotos,
@@ -45,6 +47,8 @@ export type OwnPhotosState = {
   failed: readonly FailedUpload[]
   /** The oldest first, or null while they are not known. */
   photos: readonly OwnPhoto[] | null
+  /** Null until what this browser has is known. A device that waits for a place is not signed in. */
+  signedIn: boolean | null
   /** The list is not known, and the last try to get it failed. */
   unread: boolean
   uploading: { name: string; number: number; total: number } | null
@@ -56,6 +60,7 @@ export const unknownOwnPhotos: OwnPhotosState = {
   deleteFailed: false,
   failed: [],
   photos: null,
+  signedIn: null,
   unread: false,
   uploading: null,
 }
@@ -67,6 +72,10 @@ type Batch = { abort: AbortController; added: number; files: File[]; number: num
 const RETRY_MS = [3_000, 6_000, 12_000]
 /** Longer than an Undo can last: whichever tab offered it is gone. */
 const LEFT_BEHIND_MS = 60_000
+/** How many of the photos shown last keep their whole file here. */
+const RECENT_PHOTOS = 30
+/** A whole photo that takes longer is as good as none. */
+const PHOTO_TIMEOUT_MS = 20_000
 /** How often a list is read again when it was changed here meanwhile. */
 const READS = 3
 
@@ -74,9 +83,12 @@ type OwnPhotosClientOptions = {
   account: AccountClient
   /** Runs one upload at a time over all tabs, as the server takes one from an account. */
   lock?: <T>(run: () => Promise<T>) => Promise<T>
+  /** Called when an upload has given the account its first photo. */
+  onFirstPhoto?: () => Promise<void>
   retryMs?: readonly number[]
   storage?: ItemStorage
   thumbnails?: PhotoCache
+  wholePhotos?: PhotoCache
 }
 
 /** Internal controller of own photos. Pages use `useOwnPhotos`. */
@@ -91,9 +103,16 @@ export class OwnPhotosClient {
   #deleted: OwnPhotosState['deleted'] = null
   #deleteFailed = false
   #failed: readonly FailedUpload[] = []
+  /** By photo, the points on their way to the server: how many, and the last one it had. */
+  #focusing = new Map<string, { saved: OwnPhoto['focus']; turn: number }>()
+  #focusTail: Promise<unknown> = Promise.resolve()
   #kept: KeptPhotos | null = null
   #listeners = new Set<() => void>()
   #lock
+  #looked = false
+  /** Whole photos that Cache Storage would not keep, for this tab. */
+  #loose = new Map<string, Blob>()
+  #onFirstPhoto
   #refreshing: Promise<boolean> | undefined
   #retryMs
   #session: Session | null = null
@@ -101,21 +120,28 @@ export class OwnPhotosClient {
   #store
   #thumbnails
   #turn = 0
+  /** Files on their way, which may be asked for in two places at once. */
+  #underWay = new Map<string, Promise<'gone' | 'offline' | Blob>>()
   #unread = false
   #watching = new Set<symbol>()
+  #wholePhotos
 
   constructor({
     account,
     lock = (run) => exclusively('own-photo-upload', run),
+    onFirstPhoto = async () => {},
     retryMs = RETRY_MS,
     storage,
     thumbnails = thumbnailCache,
+    wholePhotos = wholePhotoCache,
   }: OwnPhotosClientOptions) {
     this.#account = account
     this.#lock = lock
+    this.#onFirstPhoto = onFirstPhoto
     this.#retryMs = retryMs
     this.#store = createOwnPhotosStorage(storage)
     this.#thumbnails = thumbnails
+    this.#wholePhotos = wholePhotos
   }
 
   /** Uploads these after any still on their way. It goes on when the settings close. */
@@ -132,9 +158,35 @@ export class OwnPhotosClient {
     void this.#run(this.#batch)
   }
 
+  /** Gets a whole photo into this browser, if it is not here yet. */
+  bringPhoto = async (id: string): Promise<BroughtPhoto> => {
+    const session = await this.#account.session()
+    if (!session) return 'offline'
+    if (this.#loose.has(id)) return 'here'
+    const timeout = new AbortController()
+    const timer = setTimeout(() => timeout.abort(), PHOTO_TIMEOUT_MS)
+    try {
+      const path = `/v1/photos/${encodeURIComponent(id)}`
+      const file = await this.#file(this.#wholePhotos, id, path, timeout.signal)
+      if (typeof file === 'string') return file
+      const isKept = (await this.#wholePhotos.get(id)) !== undefined
+      if (!(await this.#isStill(session))) return 'offline'
+      if (!isKept) this.#loose.set(id, file)
+      return 'here'
+    } finally {
+      clearTimeout(timer)
+    }
+  }
+
   clearFailed = () => {
     this.#failed = []
     this.#publish()
+  }
+
+  /** Forgets the file of a whole photo that cannot be drawn. */
+  dropPhoto = async (id: string): Promise<void> => {
+    this.#loose.delete(id)
+    await this.#wholePhotos.remove(id)
   }
 
   /** The Undo has passed: the server deletes the photo now. */
@@ -151,6 +203,40 @@ export class OwnPhotosClient {
     await this.#look()
   }
 
+  /**
+   * Keeps the whole photos the page has use for and drops all others: the one showing, the next, the
+   * one kept on screen, and those shown most recently. Gives the ids of those that are here.
+   */
+  keepPhotos = async ({
+    held,
+    next,
+    showing,
+  }: Partial<Record<'held' | 'next' | 'showing', string>>): Promise<string[]> => {
+    const session = await this.#account.session()
+    if (!session) return []
+    let shown: readonly string[] = []
+    await this.#store.change(this.#account, session, (kept) => {
+      shown = kept?.shown ?? []
+      if (!kept || showing === undefined || shown[0] === showing) return null
+      shown = [showing, ...shown.filter((id) => id !== showing)].slice(0, RECENT_PHOTOS)
+      return { ...kept, shown: [...shown] }
+    })
+    const wanted = [held, next, showing, ...shown].filter((id) => id !== undefined)
+    for (const id of this.#loose.keys()) {
+      if (id !== held && id !== next && id !== showing) this.#loose.delete(id)
+    }
+    await this.#wholePhotos.keepOnly(wanted)
+    return this.storedPhotos()
+  }
+
+  /** The whole photo, if it is in this browser. */
+  photo = async (id: string): Promise<Blob | null> => {
+    const session = await this.#account.session()
+    if (!session) return null
+    const file = this.#loose.get(id) ?? (await this.#wholePhotos.get(id))
+    return file && (await this.#isStill(session)) ? file : null
+  }
+
   /** Says whether the list is up to date. What cannot be had or read changes nothing. */
   refresh = (): Promise<boolean> => {
     if (!this.#refreshing) {
@@ -160,6 +246,13 @@ export class OwnPhotosClient {
       this.#refreshing = mine
     }
     return this.#refreshing
+  }
+
+  /** For a new tab: reads the list as seldom as the page reads that of Lander's photos. */
+  refreshIfOld = async (): Promise<void> => {
+    const session = await this.#account.session()
+    const readAt = session && (await this.#store.read(session.email))?.readAt
+    if (!readAt || Date.now() - readAt >= MAX_AGE_MS) await this.refresh()
   }
 
   /** Takes a photo away, and offers its Undo in place of the last one's. */
@@ -181,6 +274,36 @@ export class OwnPhotosClient {
     await this.#look()
   }
 
+  /**
+   * Moves the point to keep in view, here at once and then for every device. Says whether it was
+   * saved: when it was not, the photo is back at the last point that was.
+   */
+  setFocus = async (id: string, focus: OwnPhoto['focus']): Promise<boolean> => {
+    const session = await this.#account.session()
+    const photo = session && (await this.#photoOf(session, id))
+    if (!photo) return false
+    const before = this.#focusing.get(id)
+    const mine = { saved: before?.saved ?? photo.focus, turn: (before?.turn ?? 0) + 1 }
+    this.#focusing.set(id, mine)
+    await this.#storeFocus(session, id, focus)
+    const sent = this.#focusTail.then(async () => {
+      // A later one is on its way, and says how it went.
+      if (this.#focusing.get(id)?.turn !== mine.turn) return true
+      const isSaved = await this.#sendFocus(session, id, focus)
+      const latest = this.#focusing.get(id)
+      if (latest && latest.turn !== mine.turn) {
+        if (isSaved) latest.saved = focus
+        return true
+      }
+      this.#focusing.delete(id)
+      // Once saved it is stored again, as a list that was read meanwhile has the point from before.
+      await this.#storeFocus(session, id, isSaved ? focus : mine.saved)
+      return isSaved
+    })
+    this.#focusTail = sent.catch(() => {})
+    return sent
+  }
+
   start = () => {
     document.addEventListener('visibilitychange', this.#visibility)
     const stops = [
@@ -192,12 +315,19 @@ export class OwnPhotosClient {
       stops.forEach((stop) => stop())
       document.removeEventListener('visibilitychange', this.#visibility)
       this.#turn += 1
+      this.#looked = false
       this.#session = null
       this.#kept = null
       this.#forget()
       this.#publish()
     }
   }
+
+  /** The ids of the whole photos in this browser. */
+  storedPhotos = async (): Promise<string[]> =>
+    (await this.#account.session())
+      ? [...new Set([...(await this.#wholePhotos.ids()), ...this.#loose.keys()])]
+      : []
 
   subscribe = (listener: () => void) => {
     this.#listeners.add(listener)
@@ -208,24 +338,9 @@ export class OwnPhotosClient {
 
   /** The photo's thumbnail, from this browser if it is here, or null when it cannot be had. */
   thumbnail = async (id: string): Promise<Blob | null> => {
-    const session = await this.#account.session()
-    if (!session) return null
-    const kept = await this.#thumbnails.get(id)
-    if (kept) return (await this.#isStill(session)) ? kept : null
-    let file: Blob
-    try {
-      const path = `/v1/photos/${encodeURIComponent(id)}/thumbnail`
-      const response = await this.#account.send(session.token, path)
-      if (!response.ok || !response.headers.get('content-type')?.startsWith('image/')) return null
-      file = await response.blob()
-    } catch {
-      return null
-    }
-    if (!(await this.#isStill(session))) return null
-    await this.#thumbnails.keep(id, file)
-    if (await this.#isStill(session)) return file
-    await this.#thumbnails.remove(id)
-    return null
+    const path = `/v1/photos/${encodeURIComponent(id)}/thumbnail`
+    const file = await this.#file(this.#thumbnails, id, path)
+    return typeof file === 'string' ? null : file
   }
 
   undoDelete = async (): Promise<void> => {
@@ -268,7 +383,7 @@ export class OwnPhotosClient {
         }
       )
     })
-    await this.#thumbnails.remove(id)
+    await Promise.all([this.#thumbnails.remove(id), this.dropPhoto(id)])
     return true
   }
 
@@ -280,6 +395,49 @@ export class OwnPhotosClient {
     }
   }
 
+  async #fetchFile(
+    cache: PhotoCache,
+    id: string,
+    path: string,
+    session: Session,
+    signal?: AbortSignal,
+  ): Promise<'gone' | 'offline' | Blob> {
+    let file: Blob
+    try {
+      const response = await this.#account.send(session.token, path, { signal })
+      if (response.status === 404) return 'gone'
+      if (!response.ok) return 'offline'
+      if (!response.headers.get('content-type')?.startsWith('image/')) return 'gone'
+      file = await response.blob()
+    } catch {
+      return 'offline'
+    }
+    if (!(await this.#isStill(session))) return 'offline'
+    await cache.keep(id, file)
+    if (await this.#isStill(session)) return file
+    await cache.remove(id)
+    return 'offline'
+  }
+
+  /** A picture of a photo from its cache, or else from the server and then kept there. */
+  async #file(
+    cache: PhotoCache,
+    id: string,
+    path: string,
+    signal?: AbortSignal,
+  ): Promise<'gone' | 'offline' | Blob> {
+    const session = await this.#account.session()
+    if (!session) return 'offline'
+    const kept = await cache.get(id)
+    if (kept) return (await this.#isStill(session)) ? kept : 'offline'
+    const key = `${session.token} ${path}`
+    const mine =
+      this.#underWay.get(key) ??
+      this.#fetchFile(cache, id, path, session, signal).finally(() => this.#underWay.delete(key))
+    this.#underWay.set(key, mine)
+    return mine
+  }
+
   /** What was of the account that is no longer signed in. An upload on its way ends. */
   #forget() {
     this.#batch?.abort.abort()
@@ -289,6 +447,8 @@ export class OwnPhotosClient {
     this.#deleted = null
     this.#deleteFailed = false
     this.#failed = []
+    this.#focusing.clear()
+    this.#loose.clear()
     this.#unread = false
   }
 
@@ -305,6 +465,7 @@ export class OwnPhotosClient {
     const hasChanged = session ? !sameSession(before, session) : before !== null
     if (hasChanged && before) this.#forget()
     this.#session = session
+    this.#looked = true
     this.#kept = kept
     // Another tab has deleted it, or has it back.
     if (this.#deleted && !kept?.removing.some(({ id }) => id === this.#deleted?.id))
@@ -314,6 +475,11 @@ export class OwnPhotosClient {
       this.#endLeftBehind(session)
       if (this.#watching.size > 0) void this.refresh()
     }
+  }
+
+  async #photoOf(session: Session, id: string): Promise<OwnPhoto | undefined> {
+    const kept = await this.#store.read(session.email)
+    return kept?.photos.find((photo) => photo.id === id)
   }
 
   #publish() {
@@ -327,6 +493,7 @@ export class OwnPhotosClient {
       deleteFailed: this.#deleteFailed,
       failed: this.#failed,
       photos: this.#kept?.photos.filter(({ id }) => !removing.has(id)) ?? null,
+      signedIn: this.#looked ? this.#session !== null : null,
       unread: this.#unread && !this.#kept,
       uploading:
         name === undefined ? null : { name, number: Math.max(number, 1), total: files.length },
@@ -355,7 +522,14 @@ export class OwnPhotosClient {
       const before = await this.#store.read(session.email)
       const headers: HeadersInit = before?.etag ? { 'if-none-match': before.etag } : {}
       const response = await this.#account.send(session.token, '/v1/photos', { headers })
-      if (response.status === 304) return true
+      if (response.status === 304) {
+        await this.#store.change(
+          this.#account,
+          session,
+          (kept) => kept && { ...kept, readAt: Date.now() },
+        )
+        return true
+      }
       if (response.status === 403) await this.#refuseDevice(response)
       // A server from before there were own photos.
       const photos =
@@ -374,12 +548,15 @@ export class OwnPhotosClient {
           email: session.email,
           etag,
           photos,
+          readAt: Date.now(),
           removing: kept?.removing.filter(({ id }) => ids.has(id)) ?? [],
           rev: kept?.rev ?? 0,
+          shown: kept?.shown?.filter((id) => ids.has(id)) ?? [],
         }
       })
       if (isKept) {
-        await this.#thumbnails.keepOnly(photos.map(({ id }) => id))
+        const ids = photos.map(({ id }) => id)
+        await Promise.all([this.#thumbnails.keepOnly(ids), this.#wholePhotos.keepOnly(ids)])
         return true
       }
       if (!(await this.#isStill(session))) return false
@@ -402,9 +579,14 @@ export class OwnPhotosClient {
       const file = batch.files[batch.number]!
       batch.number += 1
       this.#publish()
-      const reason = await this.#lock(() => this.#upload(session, file, batch.abort.signal)).catch(
-        () => 'unavailable' as const,
-      )
+      const reason = await this.#lock(async () => {
+        const count = async () => (await this.#store.read(session.email))?.photos.length ?? 0
+        const before = await count()
+        const refused = await this.#upload(session, file, batch.abort.signal)
+        if (!refused && before === 0 && (await count()) === 1)
+          await this.#onFirstPhoto().catch(() => {})
+        return refused
+      }).catch(() => 'unavailable' as const)
       if (!isCurrent()) return
       if (!(await this.#isStill(session))) break
       if (reason) {
@@ -415,6 +597,35 @@ export class OwnPhotosClient {
     this.#added = batch.added
     this.#batch = undefined
     this.#publish()
+  }
+
+  async #sendFocus(session: Session, id: string, { x, y }: OwnPhoto['focus']): Promise<boolean> {
+    try {
+      const path = `/v1/photos/${encodeURIComponent(id)}/focus`
+      const response = await this.#account.send(session.token, path, {
+        body: JSON.stringify({ x, y }),
+        method: 'PUT',
+      })
+      if (response.status === 404) void this.refresh()
+      return response.ok
+    } catch {
+      return false
+    }
+  }
+
+  async #storeFocus(session: Session, id: string, focus: OwnPhoto['focus']) {
+    await this.#store.change(
+      this.#account,
+      session,
+      (kept) =>
+        kept && {
+          ...kept,
+          etag: null,
+          photos: kept.photos.map((photo) => (photo.id === id ? { ...photo, focus } : photo)),
+          rev: kept.rev + 1,
+        },
+    )
+    await this.#look()
   }
 
   /** Why the photo was not added, or null once it was. Nobody hears of it after an abort. */

@@ -1,6 +1,7 @@
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/preact'
 import { fakeBrowser } from 'wxt/testing/fake-browser'
 
+import { backgroundItem, DEFAULT_BACKGROUND } from '@/backdrop/storage'
 import { NO_ENTITLEMENT } from '@/billing/shared/entitlement'
 import { fakeAccountServer, type ServerRequest } from '@/test/accountServer'
 import { fakeCaches } from '@/test/fakeCaches'
@@ -153,4 +154,90 @@ it('takes the photos away at a sign-out in another tab', async () => {
   await act(() => fakeBrowser.storage.local.remove('account'))
   await waitFor(() => expect(screen.queryByText('Your photos')).toBeNull())
   await waitFor(async () => expect(await fakeBrowser.storage.local.get('ownPhotos')).toEqual({}))
+})
+
+describe('an own photo on the page', () => {
+  beforeEach(async () => {
+    server.photos.splice(0)
+    for (const id of ['own-1', 'own-2']) server.addPhoto(id)
+    await backgroundItem.setValue({ ...DEFAULT_BACKGROUND, photos: 'own' })
+  })
+  /** Of the photo on top, as nothing is loaded here. */
+  const address = (container: Element) =>
+    [...container.querySelectorAll('.background__full')].at(-1)?.getAttribute('src')
+  const shown = async () => {
+    const view = render(<App />)
+    await waitFor(() => expect(address(view.container)).toBe('blob:'))
+    return view
+  }
+  const current = async () =>
+    (await fakeBrowser.storage.local.get('photoState')).photoState as { currentId: string }
+
+  it('has no credit, and its details have what can be done with it', async () => {
+    const { container } = await shown()
+    expect(container.querySelector('.credit')).toBeNull()
+    fireEvent.click(screen.getByRole('button', { name: /photo details/i }))
+    expect(screen.getByText('Your photo')).toBeTruthy()
+    fireEvent.click(screen.getByRole('button', { name: 'Choose what stays in view' }))
+    await act(async () => {
+      fireEvent.keyDown(screen.getByRole('button', { name: 'Point to keep in view' }), {
+        key: 'ArrowRight',
+      })
+    })
+    await waitFor(() =>
+      expect(
+        [...container.querySelectorAll<HTMLElement>('.background__full')].at(-1)?.style
+          .objectPosition,
+      ).toBe('55% 50%'),
+    )
+    await waitFor(() => expect(server.photos.map(({ focus }) => focus.x).sort()).toEqual([50, 55]))
+  })
+
+  it('is deleted from its details: another shows, and Undo is in the page’s notice', async () => {
+    await shown()
+    const { currentId } = await current()
+    fireEvent.click(screen.getByRole('button', { name: /photo details/i }))
+    await press(screen.getByRole('button', { name: 'Delete' }))
+    await screen.findByText('Photo deleted.')
+    expect(screen.queryByText('Your photo')).toBeNull()
+    await waitFor(async () => expect((await current()).currentId).not.toBe(currentId))
+    expect((await current()).currentId).toMatch(/^own-/)
+    expect(deletes()).toEqual([])
+    await press(undo())
+    await waitFor(() => expect(screen.queryByText('Photo deleted.')).toBeNull())
+    expect(server.photos).toHaveLength(2)
+  })
+
+  it('makes way for one of Lander’s at a sign-out, with no fade from it', async () => {
+    const { container } = await shown()
+    await act(() => fakeBrowser.storage.local.remove('account'))
+    await waitFor(() => expect(address(container)).not.toBe('blob:'))
+    expect(container.querySelectorAll('.background__layer')).toHaveLength(1)
+    expect(container.querySelector('[src^="blob:"]')).toBeNull()
+    expect((await backgroundItem.getValue()).photos).toBe('own')
+  })
+})
+
+it('has the first upload cycle with Lander’s photos, and a later one change nothing', async () => {
+  server.photos.splice(0)
+  const { container } = render(<App />)
+  fireEvent.click(await screen.findByRole('button', { name: 'Settings' }))
+  await screen.findByText('0 of 100')
+  expect(screen.queryByText('Cycle through')).toBeNull()
+  const add = (name: string) => {
+    const input = container.querySelector<HTMLInputElement>('input[type="file"]')!
+    Object.defineProperty(input, 'files', { configurable: true, value: [new File(['a'], name)] })
+    fireEvent.change(input)
+  }
+  add('one.jpg')
+  await screen.findByText('1 of 100')
+  await waitFor(async () => expect((await backgroundItem.getValue()).photos).toBe('both'))
+  await screen.findByText('Cycle through')
+  await act(async () => {
+    await backgroundItem.setValue({ ...(await backgroundItem.getValue()), photos: 'lander' })
+  })
+  add('two.jpg')
+  await screen.findByText('2 of 100')
+  await act(() => new Promise((resolve) => setTimeout(resolve, 20)))
+  expect((await backgroundItem.getValue()).photos).toBe('lander')
 })

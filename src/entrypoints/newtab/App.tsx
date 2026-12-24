@@ -143,9 +143,8 @@ export function App() {
   // Wait for the stored settings: the fallback is every-visit, which would move the photo on
   // in every new tab regardless of the setting.
   const photoBackground = background.loaded && displayKind(background.value) === 'photo'
-  const { next, photo, photos, select, upcoming } = usePhotoRotation(
-    settingsLoaded && photoBackground ? settings.photos : null,
-  )
+  const { next, onSettled, onUnreadable, photo, photos, select, upcoming, waiting } =
+    usePhotoRotation(settingsLoaded && photoBackground ? settings.photos : null)
   const catalog = usePhotoCatalog(popover === 'settings' && !photoBackground)
   const availablePhotos = photoBackground ? photos : catalog
 
@@ -285,6 +284,8 @@ export function App() {
                 if (upcoming) preloadNext(upcoming)
               }}
               onLoadingChange={setPhotoLoading}
+              onSettled={onSettled}
+              onUnreadable={onUnreadable}
               photo={photo}
             />
           )}
@@ -454,7 +455,7 @@ export function App() {
               : undoNotice)}
           />
           <Controls
-            busy={photoLoading}
+            busy={photoLoading || waiting}
             hasRoom={hasRoom}
             infoOpen={popover === 'info'}
             layout={layout}

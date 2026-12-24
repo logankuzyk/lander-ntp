@@ -8,6 +8,8 @@ export type Background = {
   colour: string
   favouritesOnly: boolean
   kind: string
+  /** Which photos cycle, as `photoChoice` reads it. None is stored until there is an own photo. */
+  photos?: unknown
   v: 1
 }
 

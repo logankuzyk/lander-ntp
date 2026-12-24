@@ -113,6 +113,10 @@ describe('synced stored shapes', () => {
       v: 1,
     })
     expect(favourites.check({ future: 1, ids: ['a', 7] })).toEqual({ ok: true, v: 1 })
+    // Which photos cycle, one that a later version may add included.
+    for (const photos of ['lander', 'own', 'both', 'friends', 7]) {
+      expect(background.check({ kind: 'photo', photos, v: 1 })).toEqual({ ok: true, v: 1 })
+    }
     for (const value of [{ v: 1 }, { kind: 7 }, { kind: 'photo', v: 2 }, null, []]) {
       expect(background.check(value)).toEqual({ ok: false })
     }

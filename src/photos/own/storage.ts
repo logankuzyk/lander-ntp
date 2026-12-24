@@ -29,10 +29,14 @@ const KeptPhotosSchema = v.object({
   etag: v.nullable(v.string()),
   /** The oldest first, with those of `removing`. */
   photos: v.array(OwnPhotoSchema),
+  /** Epoch ms at which the server last said what the list is. */
+  readAt: v.optional(v.number()),
   /** Photos that were deleted, and since when, whose Undo has not passed. No tab shows them. */
   removing: v.array(v.object({ at: v.number(), id: v.string() })),
   /** Goes up with each change this browser makes, so that a list read before it is told apart. */
   rev: v.number(),
+  /** The photos this browser showed most recently, the latest first. Their files are kept. */
+  shown: v.optional(v.array(v.string())),
 })
 
 /** The account's own photos as this browser last knew them. */

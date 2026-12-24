@@ -2,7 +2,7 @@ import { beforeEach, expect, it, vi } from 'vitest'
 
 import type { OwnPhotosClient } from '../src/photos/own/client.js'
 import { fakeCaches } from '../src/test/fakeCaches.js'
-import { type Device, EMAIL, makeDevice, makeServer, quiet, type Server } from './devices.js'
+import { type Device, EMAIL, makeDevice, makeServer, puts, quiet, type Server } from './devices.js'
 
 const THUMBNAILS = 'own-photo-thumbnails'
 let server: Server
@@ -69,7 +69,9 @@ it('adds photos on one device, lists them on another, and deletes one on both', 
   expect(caches.ids(THUMBNAILS)).toEqual([])
 
   // Nothing of them is synced, by the account or the browser.
-  expect(await two.page()).toEqual({})
+  for (const device of [one, two]) {
+    expect(JSON.stringify(await device.page())).not.toContain('own-')
+  }
   // The kept list is up to date, and the server says no more than that.
   const send = vi.spyOn(two.account, 'send')
   await there.refresh()
@@ -135,4 +137,55 @@ it('takes every copy from this browser at a sign-out, and none from the account'
   await one.account.signOut()
   await one.signIn()
   await vi.waitFor(() => expect(ids(here)).toEqual([id]))
+})
+
+it('has the first upload cycle own photos on both devices, and keeps a later choice', async () => {
+  const photosOf = async (device: Device) =>
+    ((await device.page()).background as { photos?: string } | undefined)?.photos
+  const here = one.openPhotos()
+  await quiet(server)
+  await add(here, 'one.jpg')
+  expect(await photosOf(one)).toBe('both')
+  await vi.waitFor(async () => expect(puts(one)).toContain('/v1/sync/background'))
+  await quiet(server)
+  await two.view()
+  expect(await photosOf(two)).toBe('both')
+
+  await two.edit({ background: { ...((await two.page()).background as object), photos: 'own' } })
+  await quiet(server)
+  await one.view()
+  expect(await photosOf(one)).toBe('own')
+  await add(here, 'two.jpg')
+  expect(await photosOf(one)).toBe('own')
+})
+
+it('shows a whole photo and its point to keep in view on both, after a Lapse too', async () => {
+  const here = one.openPhotos()
+  const there = two.openPhotos()
+  await quiet(server)
+  await add(here, 'one.jpg')
+  await there.refresh()
+  const [id] = ids(here)!
+  expect(id).toMatch(/^own-/)
+  server.entitlements.revokeComplimentary(server.accountId())
+
+  expect(await there.bringPhoto(id!)).toBe('here')
+  expect((await there.photo(id!))?.size).toBe(900)
+  expect(await there.bringPhoto('own-none')).toBe('gone')
+
+  expect(await there.setFocus(id!, { x: 12.5, y: 80 })).toBe(true)
+  await here.refresh()
+  expect(here.state.photos?.[0]?.focus).toEqual({ x: 12.5, y: 80 })
+  expect(await there.setFocus(id!, { x: 101, y: 0 })).toBe(false)
+  expect(there.state.photos?.[0]?.focus).toEqual({ x: 12.5, y: 80 })
+
+  server.isUp = false
+  expect(await there.setFocus(id!, { x: 1, y: 1 })).toBe(false)
+  expect((await there.photo(id!))?.size).toBe(900)
+  expect(there.state.photos?.[0]?.focus).toEqual({ x: 12.5, y: 80 })
+  server.isUp = true
+
+  await one.account.signOut()
+  expect(await here.photo(id!)).toBeNull()
+  expect(await caches.has('own-photos')).toBe(false)
 })

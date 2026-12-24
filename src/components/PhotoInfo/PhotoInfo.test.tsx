@@ -1,11 +1,14 @@
-import { fireEvent, render, screen, waitFor } from '@testing-library/preact'
+import { act, fireEvent, render, screen, waitFor } from '@testing-library/preact'
 import { describe, expect, it, vi } from 'vitest'
 import { fakeBrowser } from 'wxt/testing/fake-browser'
 
 import { favouritesItem } from '@/backdrop/favourites'
 import { onboardingItem } from '@/onboarding/storage'
-import type { Photo } from '@/photos/schema'
+import type { OwnPhotos } from '@/photos/own'
+import { toPhoto } from '@/photos/own/toPhoto'
+import type { Photo, ShownPhoto } from '@/photos/schema'
 import { makePhoto } from '@/test/fixtures'
+import { makeOwnPhotos, OwnPhotosTestProvider } from '@/test/ownPhotos'
 
 import { PhotoInfo } from './PhotoInfo'
 
@@ -208,5 +211,96 @@ describe('PhotoInfo', () => {
     fireEvent.pointerDown(screen.getByRole('button', { name: 'Toggle' }))
 
     expect(onClose).not.toHaveBeenCalled()
+  })
+})
+
+describe('the details of an own photo', () => {
+  const [own] = makeOwnPhotos(1)
+  const photo = toPhoto({ ...own!, focus: { x: 20, y: 60 } }, 'blob:one')
+  const draw = (value: Partial<OwnPhotos> = {}, shown: ShownPhoto = photo) => {
+    const onClose = vi.fn()
+    const view = render(
+      <OwnPhotosTestProvider value={value}>
+        <PhotoInfo locale="en-GB" onClose={onClose} photo={shown} />
+      </OwnPhotosTestProvider>,
+    )
+    return { ...view, onClose }
+  }
+  const button = (name: string) => screen.getByRole('button', { name })
+
+  it('says whose it is, with the heart and nothing of the site', async () => {
+    const { container } = draw()
+    expect(screen.getByText('Your photo')).toBeTruthy()
+    expect(screen.queryByText('No camera details for this photo.')).toBeNull()
+    expect(container.querySelector('a')).toBeNull()
+    const heart = button('Favourite') as HTMLButtonElement
+    await waitFor(() => expect(heart.disabled).toBe(false))
+    fireEvent.click(heart)
+    await waitFor(async () => expect((await favouritesItem.getValue()).ids).toEqual(['own-0']))
+  })
+
+  it('shows the details that a photo has, as of any other', () => {
+    const { container } = draw({}, { ...photo, exif: FULL_EXIF, location: 'Tofino' })
+    expect(rows(container)).toContainEqual(['Camera', 'Canon, EOS R5'])
+    expect(rows(container)).toContainEqual(['Location', 'Tofino'])
+  })
+
+  it('has none of it for one of Lander’s', () => {
+    draw({}, makePhoto('a'))
+    for (const name of ['Delete', 'Choose what stays in view']) {
+      expect(screen.queryByRole('button', { name })).toBeNull()
+    }
+    expect(screen.queryByText('Your photo')).toBeNull()
+  })
+
+  it('deletes it, and closes', () => {
+    const remove = vi.fn(async () => {})
+    const { onClose } = draw({ remove })
+    fireEvent.click(button('Delete'))
+    expect(remove).toHaveBeenCalledExactlyOnceWith('own-0')
+    expect(onClose).toHaveBeenCalledOnce()
+  })
+
+  describe('choosing what stays in view', () => {
+    const open = (setFocus: OwnPhotos['setFocus']) => {
+      draw({ setFocus })
+      fireEvent.click(button('Choose what stays in view'))
+      const target = button('Point to keep in view')
+      target.getBoundingClientRect = () =>
+        ({ height: 100, left: 50, top: 10, width: 200 }) as DOMRect
+      return target
+    }
+
+    it('takes the point that is clicked, in percent of the photo', () => {
+      const setFocus = vi.fn(async () => true)
+      const target = open(setFocus)
+      expect(screen.getByRole('status').textContent).toBe('20% from the left, 60% from the top')
+      fireEvent.click(target, { clientX: 100, clientY: 85, detail: 1 })
+      expect(setFocus).toHaveBeenLastCalledWith('own-0', { x: 25, y: 75 })
+      // Just outside, as a rounded edge allows.
+      fireEvent.click(target, { clientX: 49, clientY: 111, detail: 1 })
+      expect(setFocus).toHaveBeenLastCalledWith('own-0', { x: 0, y: 100 })
+    })
+
+    it('moves it with the arrow keys, and not with Enter', () => {
+      const setFocus = vi.fn(async () => true)
+      const target = open(setFocus)
+      fireEvent.click(target, { clientX: 0, clientY: 0, detail: 0 })
+      fireEvent.keyDown(target, { key: 'a' })
+      expect(setFocus).not.toHaveBeenCalled()
+      fireEvent.keyDown(target, { key: 'ArrowRight' })
+      expect(setFocus).toHaveBeenLastCalledWith('own-0', { x: 25, y: 60 })
+      fireEvent.keyDown(target, { key: 'ArrowUp' })
+      expect(setFocus).toHaveBeenLastCalledWith('own-0', { x: 20, y: 55 })
+    })
+
+    it('says when it could not be saved, until the next that is', async () => {
+      const setFocus = vi.fn(async () => true).mockResolvedValueOnce(false)
+      const target = open(setFocus)
+      await act(async () => void fireEvent.keyDown(target, { key: 'ArrowUp' }))
+      expect(screen.getByRole('alert').textContent).toMatch(/^Couldn’t save that/)
+      await act(async () => void fireEvent.keyDown(target, { key: 'ArrowUp' }))
+      expect(screen.queryByRole('alert')).toBeNull()
+    })
   })
 })

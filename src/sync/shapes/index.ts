@@ -62,6 +62,8 @@ const BackgroundSchema = v.looseObject({
   favouritesOnly: v.fallback(v.boolean(), false),
   // A kind this version does not know is kept.
   kind: v.string(),
+  // Which photos cycle. One this version does not know is kept, and `photoChoice` counts it as none.
+  photos: v.optional(v.unknown()),
   v: v.optional(v.number()),
 })
 

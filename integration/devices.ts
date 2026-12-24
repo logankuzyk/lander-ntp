@@ -14,6 +14,7 @@ import type { ObjectStore } from '../server/src/objectStore.js'
 import { FakeStripeGateway } from '../server/src/stripeGateway.js'
 import { AccountClient } from '../src/account/account.js'
 import { createFavouritesItem, type Favourites } from '../src/backdrop/favourites.js'
+import { includeOwnPhotos } from '../src/backdrop/photoChoice.js'
 import { type Background, createBackgroundItem } from '../src/backdrop/storage.js'
 import { checkLayout } from '../src/layout/slots/index.js'
 import { createLayoutItem } from '../src/layout/storage.js'
@@ -235,7 +236,12 @@ export function makeDevice(server: Server, area?: FakeArea) {
     },
     /** A tab with the settings open on the account's own photos. */
     openPhotos: () => {
-      const photos = new OwnPhotosClient({ account, retryMs: [1, 1, 1], storage })
+      const photos = new OwnPhotosClient({
+        account,
+        onFirstPhoto: () => includeOwnPhotos(page.background),
+        retryMs: [1, 1, 1],
+        storage,
+      })
       const stops = [photos.start(), photos.watch()]
       devices.push({ stop: () => stops.forEach((stop) => stop()) })
       return photos

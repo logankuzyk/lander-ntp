@@ -1,11 +1,12 @@
-import { useEffect, useRef, useState } from 'preact/hooks'
+import { useEffect, useRef } from 'preact/hooks'
 
 import { useBilling } from '@/billing'
 import { billingWords as w } from '@/billing/copy'
 import { PAID } from '@/billing/shared/plans'
-import { CloseIcon } from '@/components/Popover/CloseIcon'
 import { openUpgrade } from '@/components/UpgradeDialog/UpgradeDialog'
 import { type OwnPhotos, useOwnPhotos } from '@/photos/own'
+
+import { DeleteOwnPhoto, useFocusAfterDelete, useThumbnail } from './ownPhotoTiles'
 
 /** HEIC too, so that it can be picked and is answered with what to do, and not greyed out. */
 const PICKED = 'image/jpeg,image/png,image/webp,image/avif,image/heic,image/heif,.heic,.heif'
@@ -24,7 +25,7 @@ export function OwnPhotosSection() {
   const mayHaveSome = canAdd || capabilities?.lapsed === true
   const hasList = canAdd || (mayHaveSome && (photos.length > 0 || failed.length > 0))
   const section = useRef<HTMLElement>(null)
-  const deleted = useFocusAfterDelete(own)
+  const deleted = useFocusAfterDelete(own, '.own-photos')
 
   useEffect(() => {
     if (mayHaveSome) return watch()
@@ -80,18 +81,14 @@ export function OwnPhotosSection() {
                       name={w('photos.photo', place)}
                       open={own.openThumbnail}
                     />
-                    <button
-                      aria-label={w('photos.delete', place)}
-                      class="gallery__favourite own-photos__delete"
-                      data-own-photo={id}
-                      onClick={() => {
+                    <DeleteOwnPhoto
+                      id={id}
+                      label={w('photos.delete', place)}
+                      onDelete={() => {
                         deleted.current = { id, next: photos[index + 1]?.id }
                         void own.remove(id)
                       }}
-                      type="button"
-                    >
-                      <CloseIcon />
-                    </button>
+                    />
                   </li>
                 )
               })}
@@ -197,21 +194,7 @@ type ThumbnailProps = {
 
 /** An empty tile while the picture is on its way, and when it cannot be had. */
 function Thumbnail({ focus, id, name, open }: ThumbnailProps) {
-  const [url, setUrl] = useState<string>()
-  useEffect(() => {
-    let isOver = false
-    let release = () => {}
-    void open(id).then((opened) => {
-      if (isOver) return opened?.release()
-      if (!opened) return
-      release = opened.release
-      setUrl(opened.url)
-    })
-    return () => {
-      isOver = true
-      release()
-    }
-  }, [id, open])
+  const url = useThumbnail(id, open)
   return (
     <div
       aria-label={name}
@@ -221,41 +204,4 @@ function Thumbnail({ focus, id, name, open }: ThumbnailProps) {
       {url && <img alt="" src={url} style={{ objectPosition: `${focus.x}% ${focus.y}%` }} />}
     </div>
   )
-}
-
-/**
- * Takes focus on from a photo that was deleted: to the next one, or else the button above them. It
- * goes to the photo itself when its Undo brings that back.
- */
-function useFocusAfterDelete({ deleted: offered, photos }: OwnPhotos) {
-  const deleted = useRef<{
-    hadUndo?: boolean
-    id: string
-    isGone?: boolean
-    next: string | undefined
-  } | null>(null)
-  // After every render, as focus is lost by the photo's going and by its Undo's.
-  useEffect(() => {
-    const last = deleted.current
-    if (!last || !photos) return
-    const isThere = photos.some(({ id }) => id === last.id)
-    if (isThere && !last.isGone) return
-    last.isGone = true
-    if (isThere) focusOn(last.id)
-    else if (document.activeElement === document.body) focusOn(last.next)
-    if (offered?.id === last.id) last.hadUndo = true
-    else if (last.hadUndo || isThere) deleted.current = null
-  })
-  return deleted
-}
-
-/** The photo with this id, or what is there without it. */
-function focusOn(id: string | undefined) {
-  const photos = [...document.querySelectorAll<HTMLElement>('.own-photos__delete')]
-  const target =
-    photos.find((button) => button.dataset.ownPhoto === id) ??
-    document.querySelector<HTMLElement>('.own-photos .settings__button') ??
-    photos.at(-1) ??
-    document.querySelector<HTMLElement>('.settings [role="tab"][aria-selected="true"]')
-  target?.focus()
 }

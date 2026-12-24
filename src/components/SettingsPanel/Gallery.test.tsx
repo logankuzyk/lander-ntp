@@ -1,10 +1,12 @@
-import { fireEvent, render, screen, waitFor, within } from '@testing-library/preact'
+import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/preact'
 import { describe, expect, it, vi } from 'vitest'
 import { fakeBrowser } from 'wxt/testing/fake-browser'
 
 import { favouritesItem } from '@/backdrop/favourites'
+import type { OwnPhotos } from '@/photos/own'
 import type { Photo } from '@/photos/schema'
 import { makePhoto } from '@/test/fixtures'
+import { makeOwnPhotos, OwnPhotosTestProvider } from '@/test/ownPhotos'
 
 import { Gallery } from './Gallery'
 
@@ -249,5 +251,81 @@ describe('Gallery', () => {
     renderGallery({ photos: [makePhoto('a'), makePhoto('b')] })
 
     expect(screen.queryByRole('group', { name: 'Filter photos' })).toBeNull()
+  })
+})
+
+describe('own photos in the gallery', () => {
+  const draw = (own: Partial<OwnPhotos>, mineFirst = false) => {
+    const onSelect = vi.fn()
+    render(
+      <OwnPhotosTestProvider value={own}>
+        <Gallery
+          currentId="own-1"
+          initialTag={null}
+          mineFirst={mineFirst}
+          onSelect={onSelect}
+          photos={PHOTOS}
+        />
+      </OwnPhotosTestProvider>,
+    )
+    return onSelect
+  }
+  const names = () => photoButtons().map((button) => button.getAttribute('aria-label'))
+  const chip = (name: string) => filters().getByRole('button', { name })
+  const deletes = () => screen.queryAllByRole('button', { name: /^Delete/ })
+
+  it.each([null, []])('has no chip for them with none (%j)', (photos) => {
+    draw({ photos }, true)
+    expect(filters().queryByRole('button', { name: 'Mine' })).toBeNull()
+    expect(pressed()).toBe('All')
+    expect(names()).toHaveLength(3)
+  })
+
+  it('has them in All, and alone under Mine with a button to delete each', () => {
+    const onSelect = draw({ photos: makeOwnPhotos(2) })
+    expect(names()).toEqual([
+      'Your photo 1 of 2',
+      'Your photo 2 of 2',
+      'Waterfall',
+      'Tide pools',
+      'Old growth',
+    ])
+    expect(deletes()).toEqual([])
+    fireEvent.click(chip('Mine'))
+    expect(pressed()).toBe('Mine')
+    expect(names()).toEqual(['Your photo 1 of 2', 'Your photo 2 of 2'])
+    expect(deletes()).toHaveLength(2)
+    expect(photoButtons()[1]!.getAttribute('aria-current')).toBe('true')
+    fireEvent.click(photoButtons()[0]!)
+    expect(onSelect).toHaveBeenCalledExactlyOnceWith('own-0')
+    fireEvent.click(chip('Forest'))
+    expect(names()).toEqual(['Waterfall', 'Old growth'])
+  })
+
+  it('has the favourites of both sets in their order', async () => {
+    await favouritesItem.setValue({ ids: ['own-1', 'a', 'own-gone'], v: 1 })
+    draw({ photos: makeOwnPhotos(2) }, true)
+    fireEvent.click(await screen.findByRole('button', { name: 'Favourites' }))
+    expect(names()).toEqual(['Your photo 2 of 2', 'Waterfall'])
+    fireEvent.click(
+      screen.getByRole('button', { name: 'Remove Your photo 2 of 2 from favourites' }),
+    )
+    await waitFor(async () =>
+      expect((await favouritesItem.getValue()).ids).toEqual(['a', 'own-gone']),
+    )
+  })
+
+  it('gives focus to the next photo after a delete, and to All after the last', async () => {
+    draw({ photos: makeOwnPhotos(2) }, true)
+    const press = async () => {
+      const [first] = deletes()
+      first!.focus()
+      await act(async () => void fireEvent.click(first!))
+    }
+    await press()
+    expect(document.activeElement?.getAttribute('data-own-photo')).toBe('own-1')
+    await press()
+    expect(document.activeElement).toBe(chip('All'))
+    expect(names()).toHaveLength(3)
   })
 })

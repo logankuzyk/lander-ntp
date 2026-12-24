@@ -1,3 +1,5 @@
+import { isOwnId } from './own/id'
+
 /** How often cycling moves on to a new photo. */
 export const FREQUENCIES = [
   'every-visit',
@@ -39,6 +41,8 @@ export type PhotoState = {
    */
   bag: string[]
   currentId: string | null
+  /** The own photos that have been in the bag, and whether Lander's were with them. */
+  dealt?: { mixed: boolean; own: string[] }
   /** A gallery selection stays visible until its scheduled advance, even outside the pool. */
   pickedByUser?: true
   /** Epoch ms when the current photo was first shown. */
@@ -106,27 +110,85 @@ function refill(ids: readonly string[], last: string | null, random: () => numbe
   return bag
 }
 
+/** What a draw needs to know of own photos, whose files have to be here before they can show. */
+export type DrawOptions = {
+  isReady?: (id: string) => boolean
+  /** Drawn from while no photo in the pool is ready. */
+  standIn?: readonly string[]
+}
+
+const always = () => true
+
+/**
+ * The bag for these ids. An own photo that is new to it goes to a place at random among those still
+ * to come, and Lander's photos, too many to do that with, have the bag dealt again.
+ */
+function deal(
+  state: PhotoState | null,
+  ids: readonly string[],
+  random: () => number,
+): Pick<PhotoState, 'bag' | 'dealt'> {
+  const available = new Set(ids)
+  const pending = (state?.bag ?? []).filter((id) => available.has(id))
+  const own = ids.filter(isOwnId)
+  if (own.length === 0) {
+    return { bag: pending.length > 0 ? pending : refill(ids, state?.currentId ?? null, random) }
+  }
+  const dealt = { mixed: own.length < ids.length, own }
+  if (pending.length === 0 || (dealt.mixed && state?.dealt?.mixed === false)) {
+    return { bag: refill(ids, state?.currentId ?? null, random), dealt }
+  }
+  const known = new Set([...(state?.dealt?.own ?? []), ...pending, state?.currentId])
+  for (const id of own) {
+    if (!known.has(id)) pending.splice(Math.floor(random() * (pending.length + 1)), 0, id)
+  }
+  return { bag: pending, dealt }
+}
+
 /**
  * Draw the next photo from the shuffle bag: no repeats until every photo has been shown.
- * Ids no longer in the manifest are skipped.
+ * Ids no longer in the manifest are skipped. One that is not ready is passed over and keeps its
+ * place, so that it has its turn once it is.
  */
 export function nextPhoto(
   state: PhotoState | null,
   ids: readonly string[],
   now: number,
   random: () => number = Math.random,
+  { isReady = always, standIn = [] }: DrawOptions = {},
 ): PhotoState {
-  const available = new Set(ids)
-  const pending = (state?.bag ?? []).filter((id) => available.has(id))
-  const [next = null, ...rest] =
-    pending.length > 0 ? pending : refill(ids, state?.currentId ?? null, random)
+  const { bag, ...dealt } = deal(state, ids, random)
+  const next = bag.find(isReady)
+  if (next === undefined) {
+    const last = state?.currentId ?? null
+    const ready = ids.filter(isReady)
+    const from = [ready.filter((id) => id !== last), ready, standIn].find(
+      ({ length }) => length > 0,
+    )
+    return { ...dealt, bag, currentId: from ? shuffle(from, random)[0]! : null, shownAt: now }
+  }
+  const rest = bag.filter((id) => id !== next)
 
   return {
+    ...dealt,
     bag: rest.length > 0 ? rest : refill(ids, next, random),
     currentId: next,
     shownAt: now,
   }
 }
+
+/** Whether the photo showing may stay: it is of these, or stands in while none of them is ready. */
+const isOfPool = (
+  id: string,
+  ids: readonly string[],
+  { isReady = always, standIn = [] }: DrawOptions,
+) => (ids.includes(id) && isReady(id)) || (standIn.includes(id) && !ids.some(isReady))
+
+/** The state as it is, its bag dealt if it has none of these photos to come. */
+const staying = (state: PhotoState, ids: readonly string[], random: () => number): PhotoState =>
+  ids.some(isOwnId) && !state.bag.some((id) => ids.includes(id))
+    ? { ...state, ...deal(state, ids, random) }
+    : state
 
 /**
  * The photo to show when a new tab opens. Keeps the current photo unless the frequency says
@@ -138,15 +200,16 @@ export function photoForVisit(
   ids: readonly string[],
   now: number,
   random: () => number = Math.random,
+  options: DrawOptions = {},
 ): PhotoState {
   if (
     state?.currentId != null &&
-    ids.includes(state.currentId) &&
+    isOfPool(state.currentId, ids, options) &&
     !shouldAdvance(frequency, state, now)
   ) {
-    return state
+    return staying(state, ids, random)
   }
-  return nextPhoto(state, ids, now, random)
+  return nextPhoto(state, ids, now, random, options)
 }
 
 /**
@@ -163,12 +226,19 @@ export function choosePhoto(
   const available = new Set(ids)
   if (!available.has(id)) return state
   const bag = (state?.bag ?? []).filter((queued) => queued !== id && available.has(queued))
-  return { bag: bag.length > 0 ? bag : refill(ids, id, random), currentId: id, shownAt: now }
+  return {
+    ...(state?.dealt && { dealt: state.dealt }),
+    bag: bag.length > 0 ? bag : refill(ids, id, random),
+    currentId: id,
+    shownAt: now,
+  }
 }
 
-export type PhotoIds = {
-  /** Every photo in the manifest. */
+export type PhotoIds = DrawOptions & {
+  /** Every photo in the manifest, and every own photo. */
   all: readonly string[]
+  /** What to draw from when the photo that is held is not to be had; `all` when left out. */
+  held?: readonly string[]
   /** The photos being cycled: those with one of the chosen tags, or all of them. */
   pool: readonly string[]
 }
@@ -178,7 +248,7 @@ export type PhotoIds = {
  * settings change in an open one.
  *
  * - Pinned to a photo in the manifest: that photo.
- * - Pinned otherwise (no photo named, or it has left): the photo already showing.
+ * - Pinned otherwise (no photo named, or it has left or is not ready): the photo already showing.
  * - Cycling, on a visit: whatever the frequency says, drawn from the pool.
  * - Cycling, on a change: the photo showing, unless the pool no longer has it.
  */
@@ -192,23 +262,28 @@ export function photoForSettings(
 ): PhotoState {
   if (photos.mode === 'pinned') {
     const { pinnedId } = photos
-    if (pinnedId !== null && ids.all.includes(pinnedId)) {
+    const { isReady = always } = ids
+    if (pinnedId !== null && ids.all.includes(pinnedId) && isReady(pinnedId)) {
       if (state?.currentId === pinnedId) return state
       return choosePhoto(state, pinnedId, ids.all, now, random) ?? nextPhoto(state, ids.all, now)
     }
-    return photoForVisit('off', state, ids.all, now, random)
+    if (state?.currentId != null && ids.all.includes(state.currentId) && isReady(state.currentId)) {
+      return state
+    }
+    return nextPhoto(state, ids.held ?? ids.all, now, random, ids)
   }
   if (
     state?.pickedByUser &&
     state.currentId !== null &&
     ids.all.includes(state.currentId) &&
+    (ids.isReady ?? always)(state.currentId) &&
     (!visit || !shouldAdvance(photos.frequency, state, now))
   ) {
     return state
   }
-  if (visit) return photoForVisit(photos.frequency, state, ids.pool, now, random)
+  if (visit) return photoForVisit(photos.frequency, state, ids.pool, now, random, ids)
   const current = state?.currentId
-  return state && current != null && ids.pool.includes(current)
-    ? state
-    : nextPhoto(state, ids.pool, now, random)
+  return state && current != null && isOfPool(current, ids.pool, ids)
+    ? staying(state, ids.pool, random)
+    : nextPhoto(state, ids.pool, now, random, ids)
 }

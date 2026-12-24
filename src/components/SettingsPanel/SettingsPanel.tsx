@@ -4,8 +4,10 @@ import { useEffect, useId, useMemo, useRef, useState } from 'preact/hooks'
 import type { AccountState } from '@/account/account'
 import { AccountSection } from '@/account/AccountSection'
 import { presentFavourites } from '@/backdrop/favourites'
+import { PHOTO_CHOICES, type PhotoChoice, photoChoice } from '@/backdrop/photoChoice'
 import { type Background, DEFAULT_BACKGROUND, displayKind } from '@/backdrop/storage'
 import { useFavourites } from '@/backdrop/useFavourites'
+import { billingWords as w } from '@/billing/copy'
 import type { BookmarksPort } from '@/bookmarks/types'
 import { Callout } from '@/components/Callout/Callout'
 import { ColourPicker } from '@/components/ColourPicker/ColourPicker'
@@ -19,6 +21,7 @@ import { COPY } from '@/onboarding/copy'
 import { NewMark } from '@/onboarding/NewMark'
 import { useSeen } from '@/onboarding/useSeen'
 import { useStrayPress } from '@/onboarding/useStrayPress'
+import { useOwnPhotos } from '@/photos/own'
 import { poolFor } from '@/photos/pool'
 import { FREQUENCIES, type Frequency, type PhotoSettings } from '@/photos/rotation'
 import type { Photo } from '@/photos/schema'
@@ -156,13 +159,19 @@ function PhotosSection({
   const pinned = cycling.mode === 'pinned'
   const tags = useMemo(() => availableTags(photos), [photos])
   const favourites = useFavourites(saveOutcome)
+  const own = useOwnPhotos().photos ?? []
+  const ownIds = own.map(({ id }) => id)
+  // Without an own photo there is nothing to choose between.
+  const choice = own.length > 0 ? photoChoice(background) : 'lander'
   const fallback = photos.length === 1 && photos[0]?.id === 'fallback'
   const hasFavourite = fallback
     ? favourites.value.ids.length > 0
-    : presentFavourites(favourites.value.ids, photos).length > 0
+    : presentFavourites(favourites.value.ids, [...photos, ...own]).length > 0
   const pool = poolFor({
+    choice,
     favourites: favourites.value.ids,
     favouritesOnly: background.favouritesOnly,
+    own: ownIds,
     photos,
     tags: cycling.tags,
   })
@@ -190,8 +199,16 @@ function PhotosSection({
           }
           value={pinned ? NEVER : cycling.frequency}
         />
+        {!pinned && !background.favouritesOnly && own.length > 0 && (
+          <Choice<PhotoChoice>
+            choices={PHOTO_CHOICES.map((id) => ({ label: w(`photos.cycle.${id}`), value: id }))}
+            label={w('photos.cycle')}
+            onChange={(chosen) => onBackgroundChange({ ...background, photos: chosen })}
+            value={choice}
+          />
+        )}
         {/* Tags are kept while a photo is held with Never, for when cycling resumes. */}
-        {!pinned && !background.favouritesOnly && tags.length > 0 && (
+        {!pinned && !background.favouritesOnly && choice !== 'own' && tags.length > 0 && (
           <div class="settings__row settings__row--wrap">
             <span id={tagsLabel}>Tags</span>
             <MultiSelect
@@ -222,9 +239,11 @@ function PhotosSection({
         )}
         {favouritesGone && (
           <p class="settings__note">
-            {pool.source === 'tags'
-              ? 'None of your favourites are on the site right now, so photos matching your selected Tags are cycled.'
-              : 'None of your favourites are on the site right now, so every photo is cycled.'}
+            {pool.source === 'own'
+              ? w('photos.favouritesGone')
+              : pool.source === 'tags'
+                ? 'None of your favourites are on the site right now, so photos matching your selected Tags are cycled.'
+                : 'None of your favourites are on the site right now, so every photo is cycled.'}
           </p>
         )}
         <Switch
@@ -237,12 +256,13 @@ function PhotosSection({
       <OwnPhotosSection />
 
       {photos.length === 0 && <p class="settings__note">Loading photos…</p>}
-      {photos.length > 1 && (
+      {(photos.length > 1 || own.length > 0) && (
         <Gallery
           currentId={currentId}
           initialTag={cycling.tags.length === 1 ? (cycling.tags[0] ?? null) : null}
-          // Remounted when the cycled tags change, so the filter follows them.
-          key={cycling.tags.join(' ')}
+          // Remounted when the cycled photos change, so the filter follows them.
+          key={`${choice} ${cycling.tags.join(' ')}`}
+          mineFirst={choice === 'own'}
           onSelect={onSelectPhoto}
           photos={photos}
           saveOutcome={saveOutcome}

@@ -80,4 +80,6 @@ export const ManifestSchema = v.object({
 
 export type Manifest = v.InferOutput<typeof ManifestSchema>
 export type Photo = Manifest['photos'][number]
+/** A photo as the page shows it: one of Lander's, or an own photo, which has no page on the site. */
+export type ShownPhoto = Omit<Photo, 'pageUrl'> & { own?: true; pageUrl: string | null }
 export type Tag = Photo['tags'][number]

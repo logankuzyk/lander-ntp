@@ -2,7 +2,7 @@ import { useCallback, useEffect, useRef, useState } from 'preact/hooks'
 import { browser } from 'wxt/browser'
 
 import { buildSrcSet, largestUrl, objectPosition, SIZES, thumbnailUrl } from '@/photos/image'
-import type { Photo } from '@/photos/schema'
+import type { ShownPhoto } from '@/photos/schema'
 
 /** Keep in sync with `--photo-fade` in entrypoints/newtab/style.css. */
 const FADE_MS = 1200
@@ -17,11 +17,19 @@ type PhotoLayerProps = {
   layerKey: number
   onLoad?: () => void
   onReveal: (key: number) => void
-  photo: Photo
+  onUnreadable?: (photo: ShownPhoto) => void
+  photo: ShownPhoto
 }
 
 /** One photo, stacked over whatever came before it. */
-function PhotoLayer({ covering, layerKey, onLoad, onReveal, photo }: PhotoLayerProps) {
+function PhotoLayer({
+  covering,
+  layerKey,
+  onLoad,
+  onReveal,
+  onUnreadable,
+  photo,
+}: PhotoLayerProps) {
   const [loaded, setLoaded] = useState(false)
   const [failed, setFailed] = useState(false)
   const style = { objectPosition: objectPosition(photo) }
@@ -57,6 +65,7 @@ function PhotoLayer({ covering, layerKey, onLoad, onReveal, photo }: PhotoLayerP
         // A cached manifest can outlive the images it points at.
         setFailed(true)
         setLoaded(false)
+        onUnreadable?.(photo)
       }}
       onLoad={() => {
         setLoaded(true)
@@ -85,7 +94,7 @@ type Layer = {
   covering: boolean
   /** Photos can repeat, so layers carry their own key. */
   key: number
-  photo: Photo
+  photo: ShownPhoto
 }
 
 type PhotoBackgroundProps = {
@@ -99,7 +108,11 @@ type PhotoBackgroundProps = {
    * otherwise look like nothing happened. Must be a stable reference.
    */
   onLoadingChange?: (loading: boolean) => void
-  photo: Photo
+  /** Called once only the photo on top is left. */
+  onSettled?: () => void
+  /** Called with a photo whose image could not be drawn. */
+  onUnreadable?: (photo: ShownPhoto) => void
+  photo: ShownPhoto
 }
 
 /**
@@ -109,7 +122,14 @@ type PhotoBackgroundProps = {
  *
  * Under prefers-reduced-motion the swap is instant.
  */
-function PhotoBackground({ dim, onLoad, onLoadingChange, photo }: PhotoBackgroundProps) {
+function PhotoBackground({
+  dim,
+  onLoad,
+  onLoadingChange,
+  onSettled,
+  onUnreadable,
+  photo,
+}: PhotoBackgroundProps) {
   const [layers, setLayers] = useState<Layer[]>(() => [{ covering: false, key: 0, photo }])
   const [revealedKey, setRevealedKey] = useState(0)
   const nextKey = useRef(0)
@@ -119,7 +139,9 @@ function PhotoBackground({ dim, onLoad, onLoadingChange, photo }: PhotoBackgroun
   useEffect(() => {
     setLayers((current) => {
       const top = current[current.length - 1]
-      if (top?.photo.id === photo.id) return current
+      if (top?.photo === photo) return current
+      // The same photo, whose point to keep in view may have moved.
+      if (top?.photo.id === photo.id) return [...current.slice(0, -1), { ...top, photo }]
       nextKey.current += 1
       return [...current, { covering: true, key: nextKey.current, photo }]
     })
@@ -128,6 +150,8 @@ function PhotoBackground({ dim, onLoad, onLoadingChange, photo }: PhotoBackgroun
   useEffect(() => () => clearTimeout(settling.current), [])
 
   /** Once the top layer has finished fading in, the ones under it can go. */
+  const settled = useRef(onSettled)
+  settled.current = onSettled
   const settle = useCallback((key: number) => {
     // Only the top layer settles the stack. The incoming photo is usually preloaded, so it
     // can land before the one it was stacked on: letting that straggler through would cancel
@@ -140,6 +164,7 @@ function PhotoBackground({ dim, onLoad, onLoadingChange, photo }: PhotoBackgroun
         const top = current[current.length - 1]
         return current.length > 1 && top?.key === key ? [top] : current
       })
+      settled.current?.()
     }, FADE_MS)
   }, [])
 
@@ -165,6 +190,7 @@ function PhotoBackground({ dim, onLoad, onLoadingChange, photo }: PhotoBackgroun
           layerKey={layer.key}
           onLoad={onLoad}
           onReveal={settle}
+          onUnreadable={onUnreadable}
           photo={layer.photo}
         />
       ))}
