@@ -7,6 +7,7 @@ import { join } from 'node:path'
 import { DatabaseSync } from 'node:sqlite'
 import { describe, expect, it, vi } from 'vitest'
 
+import { fakePrices } from './config.js'
 import { startServer } from './main.js'
 
 describe('startServer shutdown', () => {
@@ -86,6 +87,61 @@ describe('startServer', () => {
     } finally {
       warn.mockRestore()
       rmSync(directory, { force: true, recursive: true })
+    }
+  })
+
+  it('sells through the Stripe that its settings name', async () => {
+    const db = new DatabaseSync(':memory:')
+    const reviewer = { reviewerCode: '123456', reviewerEmail: 'reviewer@example.com' }
+    const server = await startServer({
+      config: {
+        ...reviewer,
+        authSecret: 'a'.repeat(32),
+        billing: {
+          checkoutTaxMode: 'managed_payments',
+          fakeStripe: true,
+          prices: fakePrices,
+          sellingEnabled: true,
+          stripeMode: 'test',
+        },
+        databasePath: ':memory:',
+        nodeEnv: 'test',
+        port: 0,
+        serverUrl: 'http://localhost:3000',
+        trustAnyExtensionOrigin: true,
+        trustedExtensionIds: [],
+      },
+      db,
+    })
+    await once(server, 'listening')
+    const address = server.address()
+    if (!address || typeof address === 'string') throw new Error('Expected a TCP listener')
+    const post = (path: string, body: object, token = '') =>
+      fetch(`http://127.0.0.1:${address.port}${path}`, {
+        body: JSON.stringify(body),
+        headers: {
+          authorization: `Bearer ${token}`,
+          'content-type': 'application/json',
+          origin: 'chrome-extension://ocglhjclnhfbgbccffinhioaangigioa',
+        },
+        method: 'POST',
+      })
+    try {
+      const email = reviewer.reviewerEmail
+      await post('/api/auth/email-otp/send-verification-otp', { email, type: 'sign-in' })
+      const signedIn = await post('/api/auth/sign-in/email-otp', {
+        email,
+        otp: reviewer.reviewerCode,
+      })
+      const token = signedIn.headers.get('set-auth-token') ?? ''
+      const checkout = await post('/v1/billing/checkout', { plan: 'yearly' }, token)
+      expect(checkout.status).toBe(200)
+      expect(await checkout.json()).toEqual({ url: 'https://checkout.stripe.invalid/1' })
+    } finally {
+      const closed = once(server, 'close')
+      process.emit('SIGTERM')
+      server.closeAllConnections()
+      await closed
     }
   })
 })

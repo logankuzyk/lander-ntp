@@ -62,7 +62,7 @@ export function createStripeAdapter(
 ): StripeGateway {
   const stripe = new Stripe(secretKey, {
     apiVersion: STRIPE_API_VERSION,
-    httpClient: Stripe.createFetchHttpClient(options.fetch),
+    httpClient: Stripe.createFetchHttpClient(withoutNotices(options.fetch ?? globalThis.fetch)),
     maxNetworkRetries: retries,
     telemetry: false,
     timeout: options.timeoutMs ?? timeoutMs,
@@ -88,6 +88,16 @@ export function createStripeAdapter(
         taxCode: typeof taxCode === 'string' ? taxCode : (taxCode?.id ?? null),
       }
     },
+  }
+}
+
+/** The SDK prints what Stripe puts in this header, and nothing Stripe writes belongs in our log. */
+function withoutNotices(fetch: typeof globalThis.fetch): typeof globalThis.fetch {
+  return async (input, init) => {
+    const response = await fetch(input, init)
+    const headers = new Headers(response.headers)
+    headers.delete('stripe-notice')
+    return new Response(response.body, { headers, status: response.status })
   }
 }
 

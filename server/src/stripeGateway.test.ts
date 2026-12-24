@@ -30,7 +30,11 @@ type Fetch = typeof globalThis.fetch
 const json = (body: unknown, status = 200) =>
   new Response(JSON.stringify(body), {
     // Stripe's word for not asking again, so that these tests do not wait to.
-    headers: { 'content-type': 'application/json', 'stripe-should-retry': 'false' },
+    headers: {
+      'content-type': 'application/json',
+      'stripe-notice': `A notice for ${EMAIL} with ${KEY}`,
+      'stripe-should-retry': 'false',
+    },
     status,
   })
 
@@ -101,6 +105,19 @@ describe('the Stripe adapter', () => {
       mode: 'subscription',
       'subscription_data[metadata][accountId]': 'account-1',
     })
+  })
+
+  it('prints nothing that Stripe says beside its answer', async () => {
+    const { gateway } = makeAdapter(async () => json({ url: 'https://checkout.example' }))
+    await gateway.createCheckoutSession(params, 'one-key')
+    expect(logged).toEqual([])
+  })
+
+  it('gives up on a try after ten seconds', async () => {
+    const wait = vi.spyOn(globalThis, 'setTimeout')
+    const { gateway } = makeAdapter(async () => json({ url: 'https://checkout.example' }))
+    await gateway.createCheckoutSession(params, 'one-key')
+    expect(wait.mock.calls.map(([, delay]) => delay)).toEqual([10_000])
   })
 
   it('sends Stripe no measurements of the request before', async () => {

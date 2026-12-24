@@ -270,6 +270,11 @@ describe('loadConfig', () => {
         { ...base, FAKE_STRIPE: 'true', SELLING_ENABLED: 'true' },
         /SELLING_ENABLED needs/,
       ],
+      [
+        'a test key in production, with the mode left out',
+        { ...production, ...prices, STRIPE_SECRET_KEY: key },
+        /STRIPE_SECRET_KEY.*STRIPE_MODE/,
+      ],
       ['test mode in production', { ...production, STRIPE_MODE: 'test' }, /STRIPE_MODE/],
       [
         'test mode in production, with a key',

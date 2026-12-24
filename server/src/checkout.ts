@@ -7,6 +7,8 @@ import type { CheckoutParams, StripeGateway } from './stripeGateway.js'
 const windowMs = 60 * 60 * 1000
 const sessionLimit = 10
 const sameSessionMs = 5 * 60 * 1000
+/** Stripe takes no less than 30 minutes. The one more is for a clock that differs from Stripe's. */
+const openForMs = 31 * 60 * 1000
 
 type Dependencies = {
   billing?: BillingConfig
@@ -39,6 +41,7 @@ export class Checkouts {
       billing.prices[buyer.plan],
       billing.checkoutTaxMode,
       serverUrl,
+      now,
     )
     try {
       return await stripe.createCheckoutSession(params, idempotencyKey(buyer, now))
@@ -62,9 +65,21 @@ export class Checkouts {
   }
 }
 
-/** A second click, or a second tab, gets the session that the first one started. */
+const sameSessionWindow = (now: number) => Math.floor(now / sameSessionMs)
+
+/**
+ * A second click, or a second tab, mostly gets the session that the first one started: not for the
+ * other plan, nor when a window ends between the two. Such an account can pay twice.
+ */
 const idempotencyKey = ({ accountId, plan }: Buyer, now: number) =>
-  `checkout:${accountId}:${plan}:${Math.floor(now / sameSessionMs)}`
+  `checkout:${accountId}:${plan}:${sameSessionWindow(now)}`
+
+/**
+ * When the page at Stripe closes, in seconds. Left alone it could be paid on for a day, by when the
+ * account may have paid elsewhere or be gone. It goes by the window and not by the time, as Stripe
+ * refuses a key it knows with anything else changed.
+ */
+const expiresAt = (now: number) => ((sameSessionWindow(now) + 1) * sameSessionMs + openForMs) / 1000
 
 /**
  * Managed Payments refuses a session that has any of many other fields, so check Stripe's list
@@ -75,11 +90,13 @@ function sessionParams(
   price: string,
   taxMode: BillingConfig['checkoutTaxMode'],
   serverUrl: string,
+  now: number,
 ): CheckoutParams {
   return {
     cancel_url: `${serverUrl}/pricing`,
     client_reference_id: accountId,
     customer_email: email,
+    expires_at: expiresAt(now),
     line_items: [{ price, quantity: 1 }],
     mode: 'subscription',
     subscription_data: { metadata: { accountId } },

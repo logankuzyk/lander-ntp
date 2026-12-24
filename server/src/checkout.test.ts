@@ -242,6 +242,7 @@ describe('the session', () => {
     cancel_url: 'https://lander.example.com/pricing',
     client_reference_id: accountId,
     customer_email: EMAIL,
+    expires_at: (START + 36 * MINUTE) / 1000,
     line_items: [{ price, quantity: 1 }],
     mode: 'subscription',
     subscription_data: { metadata: { accountId } },
@@ -261,6 +262,17 @@ describe('the session', () => {
     expect(stripe.sessions.map(({ params }) => params)).toStrictEqual([
       { ...session(account.id, `price_made_up_${plan}`), ...tax },
     ])
+  })
+
+  it('closes no sooner than Stripe allows, and is the same to the letter while the key is', async () => {
+    const { signIn, stripe, time } = await makeServer()
+    const account = await signIn()
+    await account.buy()
+    time.now += 5 * MINUTE - 1
+    await account.buy()
+    const [first, last] = stripe.sessions
+    expect(last).toStrictEqual(first)
+    expect(Number(last?.params.expires_at) * 1000 - time.now).toBeGreaterThan(31 * MINUTE)
   })
 
   it('is the same one for five minutes, for one account and plan', async () => {

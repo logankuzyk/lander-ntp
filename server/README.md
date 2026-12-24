@@ -173,7 +173,7 @@ when an amount, currency or interval is not what the page says, and when a produ
 
 `POST /v1/billing/checkout` takes `{plan}`, `monthly` or `yearly`, and answers `{url}`, the page at
 Stripe where the person pays. Asked again within the same five minutes, for the same account and
-plan, it gives the same page. It refuses for the first of these that holds:
+plan, it gives the same page, which closes after about half an hour. It refuses for the first of these that holds:
 
 | Answer                    | When                                                                                       |
 | ------------------------- | ------------------------------------------------------------------------------------------ |
