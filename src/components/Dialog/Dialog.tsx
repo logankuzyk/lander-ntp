@@ -65,6 +65,18 @@ export function Dialog({
   }
   useEffect(show, [step])
 
+  // Focus can be on nothing, in Firefox past the last control or after a press on the words, and a key
+  // then goes to the page: its shortcuts, or the Escape of what is open behind this. It is kept from
+  // them, and not from the browser, whose own Escape still cancels the dialog. A layout effect, so that
+  // the page has its keys back at once.
+  useLayoutEffect(() => {
+    const onKeyDown = (event: KeyboardEvent) => {
+      if (!dialog.current?.contains(event.target as Node | null)) event.stopPropagation()
+    }
+    window.addEventListener('keydown', onKeyDown, true)
+    return () => window.removeEventListener('keydown', onKeyDown, true)
+  }, [])
+
   return (
     <dialog
       aria-label={label}

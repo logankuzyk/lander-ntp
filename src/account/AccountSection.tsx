@@ -42,6 +42,12 @@ export function AccountSection({
   const [deleteOpen, setDeleteOpen] = useState(deleteOpenInitially)
   const [deleted, setDeleted] = useState(false)
 
+  // The question of a first sign-in may arrive at any time, and one dialog is up at once.
+  const { needsChoice } = syncStatus
+  useEffect(() => {
+    if (needsChoice) setDeleteOpen(false)
+  }, [needsChoice])
+
   useEffect(() => {
     if (state.status === 'pending-device') setDevices(state.devices)
     if (state.status === 'signed-in' && state.devices) setDevices(state.devices)
@@ -149,7 +155,7 @@ export function AccountSection({
       )}
       {error && !deleteOpen && <p role="alert">{error}</p>}
       {deleted && <p role="status">Your account has been deleted.</p>}
-      {deleteOpen && state.status === 'signed-in' && (
+      {deleteOpen && !needsChoice && state.status === 'signed-in' && (
         <DeleteAccountDialog
           cancelsPlan={entitlement !== null && isCharged(entitlement)}
           email={state.email}
