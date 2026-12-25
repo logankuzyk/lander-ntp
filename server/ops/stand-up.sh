@@ -260,7 +260,24 @@ server {
     # allow <range>;
     # deny all;
 
-    # An own photo is uploaded whole. A location of its own needs the lines of the one below again.
+    # What Stripe sends is longer than what devices send. A location of its own needs the lines of the
+    # last one again.
+    location = /v1/stripe/webhook {
+        client_max_body_size 256k;
+
+        resolver 127.0.0.11 valid=30s;
+        set $lander http://lander-server:3000;
+        proxy_pass $lander;
+
+        proxy_http_version 1.1;
+        proxy_set_header Host $host;
+        proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
+        proxy_set_header X-Forwarded-Proto $scheme;
+
+        proxy_cache off;
+    }
+
+    # An own photo is uploaded whole, and needs those lines again too.
     location = /v1/photos {
         client_max_body_size 25m;
         # On to the server as it comes: it refuses most uploads before their picture has arrived.
