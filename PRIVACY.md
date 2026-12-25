@@ -6,10 +6,11 @@ Lander is a browser extension that replaces your new tab page with photography f
 
 ## In short
 
-An account is optional. This policy has two parts:
+An account is optional. This policy has three parts:
 
 - **[Without an account](#without-an-account)**, Lander has no copy of your page and stores nothing about you. Your settings and Layout are kept in your browser, and in its own sync if you use it. Lander loads its photos from logankuzyk.com, and the icons of the sites on your Quick dials and Bookmarks from those sites. If you add the Weather Widget, it sends the place you choose to Open-Meteo to get a forecast and, if it follows your location, sends your rounded position to Open-Meteo and to BigDataCloud (for the name of the town).
 - **[If you sign in](#if-you-sign-in)**, Lander's server stores your email address, your settings and your Layout, to keep them the same in the browsers you sign in on. You can delete them at any time.
+- **[If your account has Lander Plus](#if-your-account-has-lander-plus)**, the server also stores the state of your plan, the photos you add as backgrounds, and what it needs to show your Google calendars. Your calendar's events never reach it, and neither do your card details.
 
 With or without an account, Lander has no analytics, advertising or tracking, and never sells your information.
 
@@ -38,7 +39,7 @@ All of this stays on your device (and in your browser's sync, if you use it). Un
 
 Without an account, Lander makes only these requests:
 
-- It **downloads the photo list** from `https://logankuzyk.com/new-tab/photos.json`, at most about every six hours.
+- It **downloads the photo list** from `https://logankuzyk.com/new-tab/photos.json`, at most about every six hours. The list also says which features are switched on, and whether Lander Plus is on offer.
 - It **loads photo images** from the addresses in that list, which are hosted by logankuzyk.com.
 - When a **Quick dial Widget** is on the page, it may load its site's icon from `https://<site-host>/favicon.ico`, directly and without a referrer. It does not if you upload an icon or turn the icon off.
 - When the **Bookmarks Widget** is on the page, it may load each bookmark site's icon from `https://<site-host>/favicon.ico`, directly and without a referrer. Lander reads bookmarks on this device only after you grant the optional `bookmarks` permission, and uses them to show the links and to load their icons. Asking a site for its icon tells that site that your browser asked for it. Your list of bookmarks is not sent anywhere. No host permission or third-party icon service is used. If no icon is available, Lander draws a letter instead.
@@ -74,13 +75,13 @@ Nothing in this part happens until you choose to sign in, enter your email addre
 
 ### What Lander's server stores
 
-- **Your email address**, to send you a sign-in code and to know your account by. It receives sign-in codes and nothing else.
+- **Your email address**, to send you a sign-in code and to know your account by. It receives sign-in codes and nothing else from Lander.
 - **Your page**: the settings, Layout, Background choice, favourite photos, uploaded Quick dial icons and the notes you have seen, all as described above. The Layout includes the options of your Widgets, such as the place you picked for the Weather (its name and coordinates), the web addresses and names of your Quick dials, and the name of the bookmark folder you chose. The bookmarks themselves are never sent, and neither is your device's position. If you set up the weather in an earlier version, the place you picked then is part of your settings and is sent too, even with no Weather on your page.
-- **Each browser you are signed in on**: its user agent (a line your browser sends that names the browser, its version and your operating system), when it signed in and when it was last used, and the token that keeps it signed in. No IP address is stored. A fourth browser that waits for a place is stored in the same way for up to 15 minutes.
+- **Each browser you are signed in on**: its user agent (a line your browser sends that names the browser, its version and your operating system), when it signed in and when it was last used, and the token that keeps it signed in. No IP address is stored. A browser over the limit that waits for a place is stored in the same way for up to 15 minutes.
 - **The sign-in code**, scrambled with a key only the server has, beside your email address. It works once, for five minutes. If you do not use it, it is cleared the next night.
 - **Fingerprints of earlier versions of your page**: one-way hashes and random ids of recent changes, kept so that an old copy does not replace a newer one. Your page cannot be read back from them.
 
-It does not store passwords (there are none), your name or your browsing, and nothing about how you use the extension beyond what is listed here. For each request, the server's log has the kind of request, the result and how long it took, and nothing that identifies you.
+It does not store passwords (there are none), your name or your browsing, and nothing about how you use the extension beyond what is listed here. For each request, the server's log has the kind of request, the result and how long it took, and nothing that identifies you. What it can have for an account with Lander Plus is [below](#the-servers-log).
 
 ### What your browser keeps
 
@@ -90,9 +91,11 @@ Your other signed-in browsers show the same page, so they also ask for the forec
 
 ### What it is used for
 
-Only to sign you in, to keep your page the same in your browsers, to show and remove the browsers you are signed in on, and to keep to the limit of three. It is not used for advertising, is not sold, and is shared only with the services below.
+Only to sign you in, to keep your page the same in your browsers, to show and remove the browsers you are signed in on, and to keep to the limit on how many (three, or ten with Lander Plus). It is not used for advertising, is not sold, and is shared only with the services below and, with Lander Plus, with those in [its own part](#if-your-account-has-lander-plus).
 
 ### Who receives it
+
+With Lander Plus, Stripe and Google too, as [its own part](#if-your-account-has-lander-plus) says.
 
 - **[OVH](https://www.ovhcloud.com/)** hosts the server, in Canada.
 - **[Cloudflare](https://www.cloudflare.com/)** stands in front of the server and so handles every request to it, including your IP address, and stores the nightly backups in [[R2 LOCATION]].
@@ -101,7 +104,7 @@ Only to sign you in, to keep your page the same in your browsers, to show and re
 
 ### How long it is kept
 
-- Your account and page, until you delete the account. An account that no browser has used for 12 months is deleted, without a warning.
+- Your account and page, until you delete the account. An account that no browser has used for 12 months is deleted, without a warning, unless it has Lander Plus.
 - A browser you are signed in on, until you sign out there, remove it from another browser, or do not open a new tab in it for 60 days.
 - **If you uninstall the extension while signed in**, that browser stays on your list, and keeps its place, for up to 60 days. Your account is not deleted. To remove your data, delete the account first.
 - An uploaded icon, for 7 days after your Layout stops using it.
@@ -124,9 +127,52 @@ Every request to the server is encrypted (https). There is no password to steal:
 
 The use of information received from Google APIs will adhere to the [Chrome Web Store User Data Policy](https://developer.chrome.com/docs/webstore/program-policies/user-data-faq), including the Limited Use requirements.
 
+## If your account has Lander Plus
+
+[[THIS PART WAITS FOR LOGAN'S APPROVAL]]
+
+Lander Plus is the paid plan of Lander. This part is about an account that has it or had it, and comes on top of the part above. For any other account nothing in it happens, except that Stripe is told who you are as soon as you press **Continue to Stripe**.
+
+### Paying
+
+You pay on Stripe's own page, and [Link](https://link.com/), which is part of [Stripe](https://stripe.com/), is the seller. **Your card details go to Stripe. Lander never receives them.**
+
+- **What Stripe gets from Lander**, when you press **Continue to Stripe**: your email address, the plan you chose and the random id of your Lander account. What you enter on Stripe's page goes to Stripe alone, under [its own privacy policy](https://stripe.com/privacy).
+- **What Lander's server stores**: which plan it is, whether it is paid, late or ended, the dates it renews, ends or was refunded, and the ids that Stripe has for you and your subscription. If you were given Lander Plus without paying, it stores that and why. If an account pays for two subscriptions, the owner of Lander gets an email with the ids of both, to refund one, and the server stores that it was sent. All of this is deleted with your account. An account with a subscription is deleted only once Stripe has cancelled it.
+- **What your browser keeps**: which plan it is and its dates, until you sign out.
+- **What the owner of Lander can see at Stripe**: your payments and the details that Stripe shows to sellers, to answer you and to give refunds.
+- **What stays at Stripe**: deleting your Lander account ends the subscription, and Stripe keeps its own records of your payments.
+
+### Your own photos
+
+- **What is stored**: two smaller copies of each photo you add, one for the page and one for the list. Everything a camera writes into the file, such as where and when the photo was taken, is left out of them. The file you uploaded is not kept. Beside them are the photo's size, the day you added it and the point of it to keep in view.
+- **Where**: at Cloudflare, in private storage in [[PHOTOS R2 LOCATION]]. A photo has no public address.
+- **Who sees them**: only you, in the browsers you are signed in on. Nobody looks at them and nothing scans them. The owner of Lander opens one only to handle a report about it, or when the law requires it, and can then delete it and stop the account from adding more.
+- **How long**: until you delete the photo or your account. If your plan ends, your photos stay, until you delete them or the account is deleted because no browser has used it for 12 months. A photo you delete is gone from the server within a minute, or if you close the tab before that, soon after you next open one. There is no backup of the pictures. Its size and date can remain in the nightly backups of the server for 30 days.
+- **In your browser**: the list of your photos, their small copies and some of the photos themselves, so that they show at once and offline. Signing out removes them.
+
+### Google Calendar
+
+When you add the Google Calendar Widget and connect a Google account, Google asks you to let Lander see your list of calendars and see the events in them. Lander only reads them. It cannot change anything in your calendar.
+
+- **Your events go straight from Google to your browser.** They never pass through Lander's server, which never asks Google for them. Google sees the request, with your IP address, as it does when you open Google Calendar.
+- **What the server stores**: the address of each Google account you connect, when you connected it, whether it has to be connected again, and the token from Google that lets Lander read your calendars, which is encrypted. Your browser gets a pass from the server that lasts an hour.
+- **Which calendars you ticked** are part of your Layout, and so are kept in your browser's sync and on the server. Your own main calendar is stored as the word "primary". The id of another calendar can be someone's email address, so a scrambled code is stored in its place. Neither your browser's sync nor anyone with a copy of the server's database can turn the code back into the address without a key. The server has that key, encrypted, so the code is not anonymous.
+- **In your browser**: the addresses of the Google accounts, the key to those codes, and the events last read, so that they show at once and offline. They are not synced. Signing out removes them, and so does the end of the connection. The events also go when you disconnect that Google account or remove the Widget.
+- **While you connect**, Lander's server sets one cookie in your browser, to make sure that the person who agrees at Google is the one who started. It lasts ten minutes.
+- **How long**: until you disconnect the Google account, in Settings under Account or in the Widget's options, or delete your Lander account. If your plan ends, the Widget stops reading at once, and the connection is deleted after 30 days. Lander then asks Google to end its access, unless another Lander account still uses the same Google account. If Google does not answer, the encrypted token and the address stay until it does, for about 180 days at most. Both can also remain in the nightly backups for 30 days. You can also end the access yourself in [your Google account](https://myaccount.google.com/connections).
+
+What Lander gets from Google is used only to show you your events. It is not sold, not used for advertising, not used to train any AI, and not given to anyone. Lander's use and transfer of information received from Google APIs to any other app will adhere to the [Google API Services User Data Policy](https://developers.google.com/terms/api-services-user-data-policy), including the Limited Use requirements.
+
+### The server's log
+
+When something goes wrong with a payment, a photo or a Google account, the server's log can have its random id beside what went wrong. It never has your email address, a card, an event or a token. The log is small, and new lines push out the oldest.
+
+For help with a payment or to report a photo, write to [support@logankuzyk.com](mailto:support@logankuzyk.com).
+
 ## Links
 
-The photo details include a link to the photo's page on logankuzyk.com. Some photos also have a link, there and under the photo, to a page where you can buy a print. The Weather Widget's options show a "Weather data by Open-Meteo.com" link to the Open-Meteo website. Nothing is sent until you click one of these links. Once you do, you are on that website and its own privacy policy applies.
+The photo details include a link to the photo's page on logankuzyk.com. Some photos also have a link, there and under the photo, to a page where you can buy a print. The Weather Widget's options show a "Weather data by Open-Meteo.com" link to the Open-Meteo website. The Google Calendar Widget's events link to Google Calendar, and its Join button opens the address of the meeting. Nothing is sent until you click one of these links. Once you do, you are on that website and its own privacy policy applies.
 
 ## Children
 

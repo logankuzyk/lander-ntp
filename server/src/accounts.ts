@@ -29,6 +29,7 @@ export function exportAccount(db: DatabaseSync, email: string) {
     userAgent: string | null
   }[]
   const entitlements = new Entitlements(db)
+  const photos = new Photos({ db, entitlements })
   return {
     ...entitlements.forExport(user.id),
     devices: sessions.map((session) => ({
@@ -44,19 +45,22 @@ export function exportAccount(db: DatabaseSync, email: string) {
     })
       .list(user.id)
       // Without its secrets, as the export is sent by mail.
-      .map(({ account, created, id, needsReconnect }) => ({
+      .map(({ account, connected, created, id, needsReconnect }) => ({
         account,
+        connected,
         created,
         id,
         needsReconnect,
       })),
-    photos: new Photos({ db, entitlements }).forExport(user.id),
+    photos: photos.list(user.id),
+    photosBlockedSince: photos.blockedSince(user.id),
     settings: {
       ...Object.fromEntries(
         items.map(({ item, v, value }) => [item, { v, value: JSON.parse(value) as unknown }]),
       ),
       ...exportIcons(db, user.id),
     },
+    subscriptions: entitlements.subscriptionsForExport(user.id),
     user: {
       createdAt: user.createdAt,
       email: user.email,

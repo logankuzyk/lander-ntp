@@ -172,15 +172,12 @@ export class Photos {
     return Number(changes) > 0
   }
 
-  /** What the account's export says of its photos. */
-  forExport(accountId: string) {
-    return this.list(accountId).map(({ bytes, created, height, id, width }) => ({
-      bytes,
-      created,
-      height,
-      id,
-      width,
-    }))
+  /** Since when the owner has had the account add none, or null. */
+  blockedSince(accountId: string): string | null {
+    const row = this.db
+      .prepare('SELECT created_at AS since FROM own_photo_block WHERE user_id = ?')
+      .get(accountId) as { since: string } | undefined
+    return row?.since ?? null
   }
 
   /** The oldest first. */
