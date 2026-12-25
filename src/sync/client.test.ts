@@ -458,6 +458,18 @@ describe('reading', () => {
       expect(await asked).toBe('failed')
     })
 
+    it('gives one answer to all who ask while it is slow', async () => {
+      const { sync } = await syncedTab()
+      server.answer = () => new Promise((resolve) => setTimeout(() => resolve(undefined), 15_000))
+      const first = sync.syncNow()
+      await vi.advanceTimersByTimeAsync(SYNC_NOW_EVERY_MS + 1000)
+      const second = sync.syncNow()
+      await vi.advanceTimersByTimeAsync(4000)
+      down()
+      expect(await Promise.all([first, second])).toEqual(['synced', 'synced'])
+      expect(gets()).toHaveLength(1)
+    })
+
     it('makes no request when it is asked for again too soon', async () => {
       const { sync } = await syncedTab()
       await sync.syncNow()
