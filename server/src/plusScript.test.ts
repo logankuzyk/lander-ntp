@@ -193,9 +193,9 @@ beforeAll(async () => {
     'list-on': paidBlock(true, true, true),
     'pricing-off': await off('/pricing', 200),
     'pricing-on': await on('/pricing', 200),
+    privacy: await off('/privacy', 200),
     'terms-off': await off('/terms', 200),
     'terms-on': await on('/terms', 200),
-    privacy: await off('/privacy', 200),
     thanks: await off('/thanks', 200),
     // As with own photos off, and longer than any other body may be.
     upload: await off(photosPath, 401, { body: new Uint8Array(20 * 1024), method: 'PUT' }),
