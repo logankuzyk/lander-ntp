@@ -104,8 +104,8 @@ case "$*" in
     if bad upload; then printf '<html>413 Request Entity Too Large</html> 413'; else answer upload; printf ' 401'; fi ;;
   */new-tab/photos.json*)
     echo >> "$FAKE_DIR/turns-list"
-    if [ -n "$FAKE_PAID" ]; then printf '%s' "$FAKE_PAID"
-    elif [ "$(wc -l < "$FAKE_DIR/turns-list")" -eq 1 ]; then answer list-off
+    if [ "$(wc -l < "$FAKE_DIR/turns-list")" -le "$FAKE_STORES_AFTER" ]; then answer list-off
+    elif [ -n "$FAKE_PAID" ]; then printf '%s' "$FAKE_PAID"
     else answer list-on; fi ;;
   *) echo "$*" >> "$FAKE_DIR/unexpected.log"; exit 6 ;;
 esac`,
@@ -220,6 +220,8 @@ type Options = {
   saved?: string
   /** How often each page still says that selling is off. */
   sellingAfter?: number
+  /** How often the photo list still says that every store is off. */
+  storesAfter?: number
 }
 
 /** Runs the script in a copy of what it needs of the server's directory. */
@@ -268,6 +270,7 @@ ${body}
       FAKE_NO_STRIPE: options.noStripe ? '1' : '',
       FAKE_PAID: options.paid ?? '',
       FAKE_SELLING_AFTER: String(options.sellingAfter ?? 1000),
+      FAKE_STORES_AFTER: String(options.storesAfter ?? 3),
       HOME: home,
       PATH: `${join(home, 'bin')}:${process.env.PATH}`,
     },
@@ -772,7 +775,7 @@ describe('the guide to turning Lander Plus on', { timeout: 30_000 }, () => {
     ['a store too few', JSON.stringify({ paid: { chrome: true, edge: true } })],
     ['no answer', ' '],
   ])('does not take a photo list with %s', (_name, paid) => {
-    const { output, status } = runStage('selling', { paid })
+    const { output, status } = runStage('selling', { paid, storesAfter: 0 })
 
     expect(status).toBe(1)
     expect(output).toContain('each a plain true or false')
@@ -800,10 +803,31 @@ describe('the guide to turning Lander Plus on', { timeout: 30_000 }, () => {
     expect(none.status).toBe(1)
   })
 
+  it('does not have the server sell while a store is on already', () => {
+    const { output, status } = runStage('selling', {
+      paid: paidBlock(false, true, false),
+      storesAfter: 0,
+    })
+
+    expect(status).toBe(1)
+    expect(output).toContain('A store is on already')
+    expect(output).not.toContain('SELLING_ENABLED=true')
+  })
+
+  it('says how to stop the sale, on the running server too', () => {
+    const [, stop = ''] = runStage('selling').output.split('To stop,')
+
+    expect(stop).toContain('take SELLING_ENABLED out of .env')
+    expect(stop).toContain('docker compose up -d')
+    expect(stop).toContain('/pricing says that it is not on sale')
+  })
+
   it('goes on with the stores when the server sells already', () => {
     const { output, status } = runStage('selling', {
       input: ['', 'y', 'y', 'y', 'y', 'y', 'y', 'y', '', 'n', 'n'],
+      paid: paidBlock(true, false, false),
       sellingAfter: 0,
+      storesAfter: 0,
     })
 
     expect(status).toBe(0)

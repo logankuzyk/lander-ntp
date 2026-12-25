@@ -349,6 +349,9 @@ check_paid_block() {
   done
   return "$is_right"
 }
+check_no_store_on() {
+  check_paid_block && [[ "$(paid_block)" != *':true'* ]]
+}
 check_paid_store() {
   check_paid_block && [[ "$(paid_block)" =~ \"$1\":true[,}] ]]
 }
@@ -765,6 +768,8 @@ stage_selling() {
   if check_selling on; then
     say 'That is done already.'
   else
+    # One that is on already would offer it before its listing is looked at in step 3.
+    until_ok 'A store is on already. Untick it in the setting of BOT-152 first.' check_no_store_on
     change on_vps 'the settings, once the server starts again.' "nano $DEPLOY_DIR/.env"
     say 'Add this line. It is no secret:'
     printf '    SELLING_ENABLED=true\n'
@@ -794,7 +799,9 @@ stage_selling() {
 
   printf '\n'
   say "On sale: ${stores[*]}."
-  say 'To stop: untick the store, and take SELLING_ENABLED out of .env. Whoever has paid keeps Lander Plus.'
+  say 'To stop, untick the store. To stop at once, for every store, take SELLING_ENABLED out of .env too, and:'
+  printf '    cd %s && docker compose up -d\n' "$DEPLOY_DIR"
+  say "It has stopped once $SERVER_ADDRESS/pricing says that it is not on sale. Whoever has paid keeps Lander Plus."
   look on_vps 'lines for you to act on. README.md says what each means.' \
     "cd $DEPLOY_DIR && docker compose logs server | grep '\"source\":\"stripe\"' | grep '\"level\":\"error\"'"
   printf '\n'
