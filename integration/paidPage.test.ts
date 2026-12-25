@@ -6,6 +6,7 @@ import { h } from 'preact'
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import { fakeBrowser } from 'wxt/testing/fake-browser'
 
+import { account } from '../src/account/account.js'
 import accountConfig from '../src/account/config.js'
 import { App } from '../src/entrypoints/newtab/App.js'
 import { layoutItem } from '../src/layout/storage.js'
@@ -44,10 +45,12 @@ beforeEach(async () => {
   fakeGoogleApi()
   await seedPage(PAGE_SEEDS.addMenuAtLimit)
 })
-afterEach(() => {
+afterEach(async () => {
   // Before the server goes, and the network that the page has.
   act(cleanup)
   fakeBrowser.reset()
+  // The next page has the same account client.
+  await account.refresh()
   vi.unstubAllEnvs()
 })
 
@@ -100,6 +103,7 @@ const type = async (label: string, value: string) => {
 async function signIn() {
   await press('Settings')
   await press(/^Account/, 'tab')
+  await press('Sign in')
   await type('Email', EMAIL)
   await type('Code', codeFor(server, EMAIL))
 }
@@ -249,9 +253,10 @@ it('says how many devices to sign out to one that comes after a Lapse', async ()
   await refund(server, subscription)
   pass(13)
   await signIn()
-  expect(screen.getByText('Sign out 3 devices so this one can sync')).toBeTruthy()
+  const dialog = within(document.querySelector('dialog')!)
+  expect(dialog.getByText('Sign out 3 devices so this one can sync')).toBeTruthy()
   for (let left = 5; left > 2; left -= 1) {
-    const buttons = screen.getAllByRole('button', { name: 'Sign out' })
+    const buttons = dialog.getAllByRole('button', { name: 'Sign out' })
     expect(buttons).toHaveLength(left)
     await act(async () => void fireEvent.click(buttons[0]!))
     await settled()
@@ -269,14 +274,20 @@ it('tells a person whose subscription could not be cancelled that nothing was de
   await signIn()
   await look()
   await press('Delete account')
+  const dialog = within(document.querySelector('dialog')!)
+  const confirm = () =>
+    act(async () => void fireEvent.click(dialog.getByRole('button', { name: 'Delete account' })))
+  await act(
+    async () => void fireEvent.input(dialog.getByRole('textbox'), { target: { value: EMAIL } }),
+  )
   expect(screen.getByText(/^This also cancels your Lander Plus subscription\./)).toBeTruthy()
   vi.spyOn(server.stripe, 'cancelSubscription').mockRejectedValueOnce(new Error(EMAIL))
-  await press('Confirm delete account')
+  await confirm()
   await settled()
   expect(screen.getByRole('alert').textContent).toMatch(/^Your account was not deleted, because/)
   expect(takeErrors()).toEqual(['Not deleted, as Stripe did not cancel'])
   expect(server.accountId()).toBeTruthy()
-  await press('Confirm delete account')
+  await confirm()
   await settled()
   expect(screen.getByText('Your account has been deleted.')).toBeTruthy()
   expect(() => server.accountId()).toThrow()

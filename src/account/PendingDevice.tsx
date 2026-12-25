@@ -3,8 +3,8 @@ import { useState } from 'preact/hooks'
 import { billingWords } from '@/billing/copy'
 
 import { account, type AccountState } from './account'
+import { ERROR_COPY } from './copy'
 import { DeviceList } from './DeviceList'
-import { ERROR_COPY } from './errors'
 
 /** The same device choice in Account and while signing in to upgrade. */
 export function PendingDevice({

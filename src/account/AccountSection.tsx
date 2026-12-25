@@ -6,39 +6,38 @@ import type { Entitlement } from '@/billing/shared/entitlement'
 import { FREE } from '@/billing/shared/plans'
 import { openUpgrade } from '@/components/UpgradeDialog/UpgradeDialog'
 import { type SyncStatus, useSyncStatus } from '@/sync/client'
+import { SyncNow } from '@/sync/SyncNow'
 
 import { account, useAccount } from './account'
 import type { AccountState } from './account'
+import { ERROR_COPY } from './copy'
+import { DeleteAccountDialog } from './DeleteAccountDialog'
 import { DeviceList, timeAgo } from './DeviceList'
-import { ERROR_COPY } from './errors'
 import { GoogleAccounts } from './GoogleAccounts'
 import { PendingDevice } from './PendingDevice'
 import { PlanRow } from './PlanRow'
-import { SignInForm } from './SignInForm'
 
 type AccountSectionProps = {
-  codeSentInitially?: boolean
   deleteOpenInitially?: boolean
   errorInitially?: string
+  onSignIn: () => void
   stateOverride?: AccountState
   syncOverride?: SyncStatus
 }
 
 export function AccountSection({
-  codeSentInitially = false,
   deleteOpenInitially = false,
   errorInitially = '',
+  onSignIn,
   stateOverride,
   syncOverride,
-}: AccountSectionProps = {}) {
-  const { capabilities, entitlement, offer } = useBilling()
+}: AccountSectionProps) {
+  const { capabilities, entitlement, offer, refresh } = useBilling()
   const currentState = useAccount()
   const state = stateOverride ?? currentState
   const currentSyncStatus = useSyncStatus()
   const syncStatus = syncOverride ?? currentSyncStatus
-  const [error, setError] = useState(
-    state.status === 'signed-out' ? '' : (ERROR_COPY[errorInitially] ?? errorInitially),
-  )
+  const [error, setError] = useState(ERROR_COPY[errorInitially] ?? errorInitially)
   const [devices, setDevices] = useState(state.status === 'signed-in' ? (state.devices ?? []) : [])
   const [deleteOpen, setDeleteOpen] = useState(deleteOpenInitially)
   const [deleted, setDeleted] = useState(false)
@@ -94,15 +93,18 @@ export function AccountSection({
           ) : (
             <>
               {syncStatus.needsChoice ? (
-                <p role="status">Sync is paused until you choose a page.</p>
+                <p role="status">Sync is paused until you choose a layout.</p>
               ) : (
-                <p>
-                  {syncStatus.syncing
-                    ? 'Syncing…'
-                    : syncStatus.lastSyncedAt === null
-                      ? 'Not synced yet'
-                      : `Last synced ${syncedAgo(syncStatus.lastSyncedAt)}`}
-                </p>
+                <div class="account-settings__sync">
+                  <p>
+                    {syncStatus.syncing
+                      ? 'Syncing…'
+                      : syncStatus.lastSyncedAt === null
+                        ? 'Not synced yet'
+                        : `Last synced ${syncedAgo(syncStatus.lastSyncedAt)}`}
+                  </p>
+                  <SyncNow />
+                </div>
               )}
               <PlanRow />
               <p>
@@ -115,7 +117,16 @@ export function AccountSection({
               <button class="settings__button" onClick={signOut} type="button">
                 Sign out
               </button>
-              <button class="settings__link" onClick={() => setDeleteOpen(true)} type="button">
+              <button
+                class="settings__link"
+                onClick={() => {
+                  setError('')
+                  setDeleteOpen(true)
+                  // The dialog says what else goes with a plan, once that is known.
+                  if (entitlement === null) void refresh()
+                }}
+                type="button"
+              >
                 Delete account
               </button>
             </>
@@ -131,24 +142,24 @@ export function AccountSection({
               Sync is paused: Lander needs your OK to send your email and settings
             </p>
           )}
-          <SignInForm codeSentInitially={codeSentInitially} errorInitially={errorInitially} />
+          <button class="settings__button" onClick={onSignIn} type="button">
+            Sign in
+          </button>
         </>
       )}
-      {error && <p role="alert">{error}</p>}
+      {error && !deleteOpen && <p role="alert">{error}</p>}
       {deleted && <p role="status">Your account has been deleted.</p>}
       {deleteOpen && state.status === 'signed-in' && (
-        <dialog aria-labelledby="delete-account-title" open>
-          <h2 id="delete-account-title">Delete account</h2>
-          <p>This removes the server’s copy of your email, settings and device list.</p>
-          <p>Your page and browser sync stay on every device.</p>
-          {entitlement && isCharged(entitlement) && <p>{billingWords('delete.subscription')}</p>}
-          <button class="settings__button" onClick={deleteAccount} type="button">
-            Confirm delete account
-          </button>
-          <button class="settings__link" onClick={() => setDeleteOpen(false)} type="button">
-            Cancel
-          </button>
-        </dialog>
+        <DeleteAccountDialog
+          cancelsPlan={entitlement !== null && isCharged(entitlement)}
+          email={state.email}
+          error={error}
+          onCancel={() => {
+            setDeleteOpen(false)
+            setError('')
+          }}
+          onDelete={deleteAccount}
+        />
       )}
     </section>
   )
@@ -160,6 +171,8 @@ const isCharged = ({ plan, state }: Entitlement) =>
 
 /** The devices' words, with the hours of the last day: a device's own time is only good to the day. */
 function syncedAgo(at: number): string {
-  const hours = Math.floor((Date.now() - at) / 3_600_000)
+  const elapsed = Date.now() - at
+  if (elapsed < 60_000) return 'just now'
+  const hours = Math.floor(elapsed / 3_600_000)
   return hours >= 1 && hours < 24 ? `${hours} ${hours === 1 ? 'hour' : 'hours'} ago` : timeAgo(at)
 }

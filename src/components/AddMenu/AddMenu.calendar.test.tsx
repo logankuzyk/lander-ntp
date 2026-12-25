@@ -18,7 +18,7 @@ function draw(fixture: BillingFixture) {
   const view = renderWithBilling(
     <>
       <AddMenu layout={EMPTY} loaded onCommit={onCommit} onOpenChange={onOpenChange} open />
-      <UpgradeDialog />
+      <UpgradeDialog blocked={false} onSignIn={() => {}} />
     </>,
     { signedIn: true, ...fixture },
   )

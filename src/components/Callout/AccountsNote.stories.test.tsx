@@ -30,7 +30,7 @@ describe('the accounts note stories', () => {
     render(<App />)
 
     expect((await screen.findByRole('note')).textContent).toContain(COPY['news-accounts.body'])
-    fireEvent.click(screen.getByRole('button', { name: COPY['news.show-me'] }))
+    fireEvent.click(screen.getByRole('button', { name: COPY['sign-in'] }))
 
     expect(await screen.findByRole('button', { name: 'Send code' })).toBeTruthy()
     expect(screen.getByText(ACCOUNT_DATA_DISCLOSURE, { exact: false })).toBeTruthy()

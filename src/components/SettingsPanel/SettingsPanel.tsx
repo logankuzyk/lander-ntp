@@ -1,5 +1,4 @@
-import type { ComponentChildren } from 'preact'
-import { useEffect, useId, useMemo, useRef, useState } from 'preact/hooks'
+import { useCallback, useEffect, useId, useMemo, useRef, useState } from 'preact/hooks'
 
 import type { AccountState } from '@/account/account'
 import { AccountSection } from '@/account/AccountSection'
@@ -314,7 +313,6 @@ function useKnownTags(settings: Settings, photos: readonly Photo[]): Settings {
 type SettingsPanelProps = {
   /** Seeded account presentation for Storybook; production pages leave these unset. */
   accountPreview?: {
-    codeSent?: boolean
     deleteOpen?: boolean
     error?: string
     state?: AccountState
@@ -331,17 +329,14 @@ type SettingsPanelProps = {
   onClose: () => void
   onPreviewColour?: (colour: string | null) => void
   onSelectPhoto?: (id: string) => void
+  /** Signing in is the page's: it covers the settings too. */
+  onSignIn?: () => void
   permissionsBookmarks?: BookmarksPort
   permissionsConsentState?: boolean
   permissionsFirefox?: boolean
   permissionsLocationState?: PermissionState
   /** Every photo in the manifest, for the gallery. */
   photos: readonly Photo[]
-  /**
-   * The question of a first sign-in, while it is open. It is the panel's to place, as only the panel
-   * knows whether there is room beside it.
-   */
-  question?: ComponentChildren
   /**
    * The settings were written by a newer version of the page, which would lose something if
    * this one saved over them: they can be looked at and not changed.
@@ -361,6 +356,11 @@ type SettingsPanelProps = {
    * the panel's stops are counted alone.
    */
   tourProgress?: { before: number; total: number }
+  /**
+   * What the tour has after its last stop here, instead of ending. Closing the panel at that stop
+   * goes there too.
+   */
+  tourThen?: () => void
   /** The Widgets on the page, for their section. */
   widgets?: WidgetsSectionProps
 }
@@ -378,12 +378,12 @@ export function SettingsPanel({
   onClose,
   onPreviewColour,
   onSelectPhoto = () => {},
+  onSignIn = () => {},
   permissionsBookmarks,
   permissionsConsentState,
   permissionsFirefox,
   permissionsLocationState,
   photos,
-  question,
   readOnly = false,
   returnTo,
   saveOutcome,
@@ -391,6 +391,7 @@ export function SettingsPanel({
   tour = [],
   tourAsks = true,
   tourProgress,
+  tourThen,
   widgets,
 }: SettingsPanelProps) {
   const known = useKnownTags(settings, photos)
@@ -399,7 +400,13 @@ export function SettingsPanel({
   // Carrying on from the tour on the page, focus is on the note's button, where the last stop had
   // it, and not on Close, which one more Enter would press.
   const carryingOn = tourProgress !== undefined && tour.length > 0
-  const { close, container } = usePopover(onClose, { keepFocus: carryingOn, returnTo })
+  // Read as it closes, by when the step below is known.
+  const goesOn = useRef(false)
+  const closePanel = useCallback(
+    () => (goesOn.current && tourThen ? tourThen() : onClose()),
+    [onClose, tourThen],
+  )
+  const { close, container } = usePopover(closePanel, { keepFocus: carryingOn, returnTo })
   const body = useRef<HTMLDivElement>(null)
   const tabs = useRef<(HTMLButtonElement | null)[]>([])
   const [section, setSection] = useState<SectionId>(tour[0]?.section ?? initialSection)
@@ -448,11 +455,12 @@ export function SettingsPanel({
   // The tour ends with Done, or Dismiss: focus was on the note's button, which goes, so it goes to
   // the panel's Close button and not the page behind it.
   const endTour = () => {
-    if (document.activeElement?.closest('.callout, .welcome')) close.current?.focus()
+    if (document.activeElement?.closest('.callout, .dialog')) close.current?.focus()
     setStep(null)
   }
 
   const nextStop = step === null ? undefined : tour[step + 1]
+  goesOn.current = stop !== undefined && nextStop === undefined
   // "Next" acts after its note has faded: not if a section was opened by hand meanwhile.
   const latestSection = useRef(section)
   latestSection.current = section
@@ -479,7 +487,6 @@ export function SettingsPanel({
 
   return (
     <div aria-label="Settings" class="popover settings" ref={container} role="dialog">
-      {question}
       {/* Inside the panel, so a press on it isn't a click outside. */}
       {stop && step !== null && (
         <Callout
@@ -491,7 +498,9 @@ export function SettingsPanel({
                     if (latestSection.current === section) show(nextStop.section)
                   },
                 }
-              : { label: COPY['tour.done'], onClick: endTour }
+              : tourThen
+                ? { label: COPY['tour.next'], onClick: tourThen }
+                : { label: COPY['tour.done'], onClick: endTour }
           }
           body={stop.body}
           class="callout--tour"
@@ -505,7 +514,7 @@ export function SettingsPanel({
         <button
           aria-label="Close settings"
           class="popover__close"
-          onClick={onClose}
+          onClick={closePanel}
           ref={close}
           type="button"
         >
@@ -571,9 +580,9 @@ export function SettingsPanel({
           )}
           {section === 'account' && (
             <AccountSection
-              codeSentInitially={accountPreview?.codeSent}
               deleteOpenInitially={accountPreview?.deleteOpen}
               errorInitially={accountPreview?.error}
+              onSignIn={onSignIn}
               stateOverride={accountPreview?.state}
               syncOverride={accountPreview?.sync}
             />

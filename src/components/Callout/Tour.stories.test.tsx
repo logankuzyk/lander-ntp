@@ -54,14 +54,15 @@ async function takeTour(stop?: string) {
 }
 
 const STOPS = [
-  ['Edit', COPY['tour-edit.title'], COPY['tour-edit.body'], '1 of 3'],
-  ['EditInFirefox', COPY['tour-edit.title'], COPY['tour-edit.body'], '1 of 3'],
-  ['AddStop', COPY['tour-add.title'], COPY['tour-add.body'], '2 of 3'],
-  ['BackgroundStop', COPY['tour-photos.title'], COPY['tour-photos.body'], '3 of 3'],
-  ['Setup', COPY['tour-add.title'], COPY['tour-add.body'], '2 of 3'],
-  ['ClockAndWeather', COPY['tour-add.title'], COPY['tour-add.body'], '2 of 3'],
-  ['EmptyPage', COPY['tour-add.title'], COPY['tour-add.body'], '2 of 3'],
-  ['NewerLayout', COPY['tour-edit.title'], COPY['tour-edit.read-only-body'], '1 of 2'],
+  ['Edit', COPY['tour-edit.title'], COPY['tour-edit.body'], '1 of 4'],
+  ['EditInFirefox', COPY['tour-edit.title'], COPY['tour-edit.body'], '1 of 4'],
+  ['AddStop', COPY['tour-add.title'], COPY['tour-add.body'], '2 of 4'],
+  ['BackgroundStop', COPY['tour-photos.title'], COPY['tour-photos.body'], '3 of 4'],
+  ['SignInStop', COPY['sign-in-invite.title'], COPY['news-accounts.body'], '4 of 4'],
+  ['Setup', COPY['tour-add.title'], COPY['tour-add.body'], '2 of 4'],
+  ['ClockAndWeather', COPY['tour-add.title'], COPY['tour-add.body'], '2 of 4'],
+  ['EmptyPage', COPY['tour-add.title'], COPY['tour-add.body'], '2 of 4'],
+  ['NewerLayout', COPY['tour-edit.title'], COPY['tour-edit.read-only-body'], '1 of 3'],
 ] as const
 
 describe('the tour stories', () => {
@@ -127,7 +128,7 @@ describe('the tour stories', () => {
     await seed('SkippedWelcome')
     render(<App />)
 
-    fireEvent.click(await screen.findByRole('button', { name: COPY['welcome.skip'] }))
+    fireEvent.click(await screen.findByRole('button', { name: COPY['welcome.close'] }))
 
     await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull())
     expect(screen.queryByRole('note')).toBeNull()

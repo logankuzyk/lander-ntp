@@ -32,7 +32,7 @@ it('provides every state without storage or network, and uses every suggested wo
       fireEvent.click(screen.getByRole('button', { name: 'Continue to Stripe' }))
     await act(async () => {})
     const dialog = screen.getByRole('dialog', { name: 'Lander Plus' })
-    seen += dialog.textContent
+    seen += dialog.textContent + dialog.querySelector('.dialog__close')!.getAttribute('aria-label')!
     if (name === 'Waiting') {
       fireEvent.click(screen.getByRole('button', { name: "I've paid, check again" }))
       await act(async () => {})

@@ -121,7 +121,7 @@ describe('the page stories', () => {
       within(screen.getByRole('dialog'))
         .getAllByRole('button')
         .map((button) => button.textContent),
-    ).toEqual(['No thanks', 'Show me around', 'Sign in'])
+    ).toEqual(['', 'Show me around', 'Sign in/sign up'])
     expect(fetchSpy).not.toHaveBeenCalled()
   })
 
@@ -203,7 +203,9 @@ describe('the first sign-in stories’ seeds', () => {
       const restore = stubAccount({ email: seed.account, layout: SYNC_LAYOUT })
       const { container } = render(<App />)
 
-      expect(await screen.findByRole('region', { name: 'Choose which page to keep' })).toBeTruthy()
+      expect(
+        await screen.findByRole('dialog', { name: 'Choose which layout to keep' }),
+      ).toBeTruthy()
       await waitFor(() =>
         expect(boxes(container)).toEqual([
           ['weather', 'top-left', 'M'],

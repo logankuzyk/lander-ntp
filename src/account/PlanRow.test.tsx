@@ -1,4 +1,4 @@
-import { act, fireEvent, render, screen } from '@testing-library/preact'
+import { act, fireEvent, render, screen, within } from '@testing-library/preact'
 import { fakeBrowser } from 'wxt/testing/fake-browser'
 
 import type { Billing } from '@/billing/context'
@@ -162,7 +162,7 @@ describe('in the account section', () => {
   const section = (entitlement: Entitlement | null, offer = true) =>
     renderWithBilling(
       <AccountContext.Provider value={signedIn as never}>
-        <AccountSection deleteOpenInitially />
+        <AccountSection deleteOpenInitially onSignIn={() => {}} />
       </AccountContext.Provider>,
       { entitlement, offer, signedIn: true },
     )
@@ -173,10 +173,34 @@ describe('in the account section', () => {
       ok: false,
     })
     section(plan())
-    await press('Confirm delete account')
+    const dialog = screen.getByRole('dialog')
+    fireEvent.input(within(dialog).getByRole('textbox'), {
+      target: { value: 'person@example.com' },
+    })
+    await act(async () => {
+      fireEvent.click(within(dialog).getByRole('button', { name: 'Delete account' }))
+    })
     expect(screen.getByRole('alert').textContent).toBe(
       'Your account was not deleted, because your subscription could not be cancelled. Try again later, or write to support@logankuzyk.com.',
     )
+  })
+
+  it('asks for a plan that is not known yet as the deletion opens', async () => {
+    const refresh = vi.fn(async () => ({ ok: true }) as const)
+    const draw = (entitlement: Entitlement | null) =>
+      renderWithBilling(
+        <AccountContext.Provider value={signedIn as never}>
+          <AccountSection onSignIn={() => {}} />
+        </AccountContext.Provider>,
+        { entitlement, overrides: { refresh }, signedIn: true },
+      )
+    const { unmount } = draw(plan())
+    await press('Delete account')
+    expect(refresh).not.toHaveBeenCalled()
+    unmount()
+    draw(null)
+    await press('Delete account')
+    expect(refresh).toHaveBeenCalledTimes(1)
   })
 
   it('has one Upgrade button', () => {

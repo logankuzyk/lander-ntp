@@ -24,6 +24,8 @@ type CalloutProps = {
   onEscape?: () => void
   /** Where this is in a run of them, e.g. "2 of 4". */
   progress?: string
+  /** Focus goes to the button when the note is drawn: the next stop, from one somewhere else. */
+  takesFocus?: boolean
   /**
    * For a run of them: focus goes to the button when the note is drawn and nothing has it. A note is
    * taken away while its target is, and the button that had focus with it.
@@ -57,6 +59,7 @@ export function Callout({
   onDismiss,
   onEscape,
   progress,
+  takesFocus = false,
   takesLostFocus = false,
   target,
   title,
@@ -66,9 +69,9 @@ export function Callout({
   const button = useRef<HTMLButtonElement>(null)
   useEffect(() => {
     const focused = document.activeElement
-    if (present && takesLostFocus && (!focused || focused === document.body))
-      button.current?.focus()
-  }, [present, takesLostFocus])
+    const isLost = !focused || focused === document.body
+    if (present && (takesFocus || (takesLostFocus && isLost))) button.current?.focus()
+  }, [present, takesFocus, takesLostFocus])
   if (!present) return null
   const classes = [
     'callout',

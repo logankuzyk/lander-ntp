@@ -30,7 +30,7 @@ function draw(layout: Layout, fixture: BillingFixture) {
   const view = renderWithBilling(
     <>
       <AddMenu layout={layout} loaded onCommit={onCommit} onOpenChange={onOpenChange} open />
-      <UpgradeDialog />
+      <UpgradeDialog blocked={false} onSignIn={() => {}} />
     </>,
     { signedIn: true, ...fixture },
   )

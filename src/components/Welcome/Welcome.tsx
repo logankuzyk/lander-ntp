@@ -1,19 +1,19 @@
-import { useEffect, useRef } from 'preact/hooks'
-
+import { Dialog } from '@/components/Dialog/Dialog'
 import { Wordmark } from '@/components/Wordmark/Wordmark'
 import { COPY } from '@/onboarding/copy'
 import { useLeave } from '@/onboarding/useLeave'
 
 type WelcomeProps =
   | {
-      /** The warning shown when a stray press would end the new-install tour. */
-      tourLeave: { onLeave: () => void; onStay: () => void }
-    }
-  | {
-      onSignIn: () => void
-      /** Closed without the tour: Skip or Escape. */
+      /** Left out for someone who is signed in already. */
+      onSignIn?: () => void
+      /** Closed without the tour: Close or Escape. */
       onSkip: () => void
       onTour: () => void
+    }
+  | {
+      /** The warning shown when a stray press would end the new-install tour. */
+      tourLeave: { onLeave: () => void; onStay: () => void }
     }
 
 /**
@@ -25,33 +25,15 @@ export function Welcome(props: WelcomeProps) {
   const onSkip = 'onSkip' in props ? props.onSkip : undefined
   const onTour = 'onTour' in props ? props.onTour : undefined
   const onSignIn = 'onSignIn' in props ? props.onSignIn : undefined
-  const dialog = useRef<HTMLDialogElement>(null)
   const { leave, leaving } = useLeave()
-  const stay = useRef(tourLeave?.onStay)
-  stay.current = tourLeave?.onStay
   const answer = tourLeave?.onStay ?? onSkip
 
-  // As a modal, so focus stays inside and the page behind is out of reach until it is answered.
-  useEffect(() => {
-    dialog.current?.showModal()
-    if (stay.current) dialog.current?.querySelector<HTMLButtonElement>('button')?.focus()
-  }, [])
-
   return (
-    <dialog
-      aria-label={tourLeave ? 'Leave the tour?' : `${COPY['welcome.heading-prefix']}Lander`}
-      class={leaving ? 'welcome welcome--leaving' : 'welcome'}
-      // Escape would close a modal dialog on the spot: held back, so it fades like a skip.
-      onCancel={(event) => {
-        event.preventDefault()
-        if (answer) leave(answer)
-      }}
-      // The browser closes it regardless on a second Escape.
-      onClose={tourLeave ? tourLeave.onStay : onSkip}
-      onKeyDown={(event) => {
-        if (tourLeave && event.key === 'Escape') event.stopPropagation()
-      }}
-      ref={dialog}
+    <Dialog
+      close={onSkip && { label: COPY['welcome.close'], onPress: () => leave(onSkip) }}
+      label={tourLeave ? 'Leave the tour?' : `${COPY['welcome.heading-prefix']}Lander`}
+      leaving={leaving}
+      onEscape={() => answer && leave(answer)}
     >
       <h1 id="welcome-heading">
         {!tourLeave && <span class="welcome__greeting">{COPY['welcome.heading-prefix']}</span>}
@@ -60,11 +42,16 @@ export function Welcome(props: WelcomeProps) {
       {tourLeave ? (
         <>
           <p>{COPY['tour-leave.body']}</p>
-          <div class="welcome__actions">
-            <button class="callout__action" onClick={() => leave(tourLeave.onStay)} type="button">
+          <div class="dialog__actions">
+            <button
+              class="dialog__button"
+              data-dialog-focus
+              onClick={() => leave(tourLeave.onStay)}
+              type="button"
+            >
               {COPY['tour-leave.stay']}
             </button>
-            <button class="welcome__skip" onClick={() => leave(tourLeave.onLeave)} type="button">
+            <button class="dialog__link" onClick={() => leave(tourLeave.onLeave)} type="button">
               {COPY['tour-leave.leave']}
             </button>
           </div>
@@ -72,19 +59,23 @@ export function Welcome(props: WelcomeProps) {
       ) : (
         <>
           <p>{COPY['welcome.body']}</p>
-          <div class="welcome__actions">
-            <button class="welcome__skip" onClick={() => onSkip && leave(onSkip)} type="button">
-              {COPY['welcome.skip']}
-            </button>
-            <button class="callout__action" onClick={() => onTour && leave(onTour)} type="button">
+          <div class="dialog__actions dialog__actions--stacked">
+            <button
+              class="dialog__button"
+              data-dialog-focus
+              onClick={() => onTour && leave(onTour)}
+              type="button"
+            >
               {COPY['welcome.tour']}
             </button>
-            <button class="welcome__skip" onClick={() => onSignIn && leave(onSignIn)} type="button">
-              {COPY['sign-in']}
-            </button>
+            {onSignIn && (
+              <button class="dialog__link" onClick={() => leave(onSignIn)} type="button">
+                {COPY['welcome.sign-in']}
+              </button>
+            )}
           </div>
         </>
       )}
-    </dialog>
+    </Dialog>
   )
 }

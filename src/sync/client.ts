@@ -19,6 +19,9 @@ import {
 import { content, iconIdOf, iconName, isIconNamed } from './shapes'
 import { createSyncState, type SyncRecord } from './state'
 
+/** How soon after the last time the person may ask for a sync again. */
+export const SYNC_NOW_EVERY_MS = 10_000
+
 const READ_EVERY_MS = 30_000
 /** Changes are sent once there has been none for this long, so that typing is one send. */
 const SEND_AFTER_MS = 1000
@@ -138,6 +141,11 @@ export class SyncClient {
     return this.#status
   }
   #account: AccountClient
+  /** How many passes have ended with both sides the same. */
+  #agreed = 0
+  /** Whether the next pass was asked for by the person, and when one last was. */
+  #asked = false
+  #askedAt = -Infinity
   #billing
   #choice: FirstSignInChoiceValue | undefined
   #controller = new AbortController()
@@ -180,10 +188,14 @@ export class SyncClient {
     this.#state = createSyncState(storage)
   }
 
-  /** Answers the question of the first sign-in, for every item at once. */
-  choose(choice: FirstSignInChoiceValue): Promise<void> {
+  /**
+   * Answers the question of the first sign-in, for every item at once. By the time it resolves the
+   * status says whether that worked.
+   */
+  async choose(choice: FirstSignInChoiceValue): Promise<void> {
     this.#choice = choice
-    return this.#run()
+    await this.#run()
+    await this.#showStatus()
   }
 
   /** Follows whoever signs in on this page or in another tab. Returns what stops it. */
@@ -211,6 +223,7 @@ export class SyncClient {
       for (const stop of stops) stop()
       this.#started = false
       this.#queued = false
+      this.#asked = false
       this.#reads = false
       this.#choice = undefined
       this.#turns.session += 1
@@ -223,6 +236,23 @@ export class SyncClient {
   subscribe(listener: (status: SyncStatus) => void): () => void {
     this.#listeners.add(listener)
     return () => this.#listeners.delete(listener)
+  }
+
+  /**
+   * Reads and sends at once, however lately the account was read, because the person asked. Says
+   * whether both sides now have the same. Asked again too soon, it does nothing and says so.
+   */
+  async syncNow(): Promise<'failed' | 'synced' | 'too-soon'> {
+    const askedAt = this.#now()
+    const since = askedAt - this.#askedAt
+    // Below 0 when the clock was moved back.
+    if (since >= 0 && since < SYNC_NOW_EVERY_MS) return 'too-soon'
+    this.#askedAt = askedAt
+    this.#asked = true
+    const agreed = this.#agreed
+    await this.#run({ read: true })
+    await this.#showStatus()
+    return this.#agreed > agreed ? 'synced' : 'failed'
   }
 
   /**
@@ -391,11 +421,15 @@ export class SyncClient {
     if (content(next) !== content(uncommitted)) await this.#save(pass, { uncommitted: next })
   }
 
-  async #pass(read: boolean, choice: FirstSignInChoiceValue | undefined): Promise<void> {
+  async #pass(
+    read: boolean,
+    choice: FirstSignInChoiceValue | undefined,
+    asked: boolean,
+  ): Promise<void> {
     const { signal } = this.#controller
     try {
       const session = await this.#account.session()
-      if (session) await this.#lock(() => this.#sync(session, signal, read, choice))
+      if (session) await this.#lock(() => this.#sync(session, signal, read, choice, asked))
     } catch (error) {
       if (!(error instanceof Stopped) && !signal.aborted) this.#retryLater()
     }
@@ -630,11 +664,16 @@ export class SyncClient {
 
   async #runQueued(): Promise<void> {
     while (this.#queued) {
-      const { choice, reads } = { choice: this.#choice, reads: this.#reads }
+      const { asked, choice, reads } = {
+        asked: this.#asked,
+        choice: this.#choice,
+        reads: this.#reads,
+      }
       this.#queued = false
+      this.#asked = false
       this.#choice = undefined
       this.#reads = false
-      await this.#pass(reads, choice)
+      await this.#pass(reads, choice, asked)
     }
     this.#running = null
   }
@@ -836,6 +875,7 @@ export class SyncClient {
     signal: AbortSignal,
     read: boolean,
     choice: FirstSignInChoiceValue | undefined,
+    asked: boolean,
   ): Promise<void> {
     await this.#check({ session, signal })
     const stored = await this.#state.read(session.email)
@@ -851,7 +891,7 @@ export class SyncClient {
     const { checkedAt = 0, hasAnswered = true } = pass.record
     const elapsed = this.#now() - checkedAt
     // Below 0 when the clock was moved back.
-    const isDue = elapsed < 0 || elapsed >= READ_EVERY_MS
+    const isDue = asked || elapsed < 0 || elapsed >= READ_EVERY_MS
     const local = await this.#items.read()
     // Read for the sake of `#push`, unless the server has just failed to answer.
     const merges = Object.entries(local).some(
@@ -877,6 +917,7 @@ export class SyncClient {
       if (pulls || pushed.pulls) this.#clearRetry()
       if ((pulls || pushed.pulls || pushed.sent) && (await this.#hasAgreed(pass))) {
         await this.#save(pass, { lastSyncedAt: this.#now() })
+        this.#agreed += 1
       }
     } finally {
       this.#setStatus({ syncing: false })

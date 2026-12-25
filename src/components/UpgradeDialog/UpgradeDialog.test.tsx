@@ -2,7 +2,6 @@ import { act, fireEvent, render, screen, within } from '@testing-library/preact'
 
 import { AccountContext, type AccountState } from '@/account/account'
 import config from '@/account/config'
-import { ACCOUNT_DATA_DISCLOSURE } from '@/account/copy'
 import type { BillingResult } from '@/billing'
 import { type Billing, BillingContext } from '@/billing/context'
 import { capabilities } from '@/billing/shared/capabilities'
@@ -32,11 +31,12 @@ function fixture(overrides: Partial<Billing> = {}): Billing {
   }
 }
 function draw(billing = fixture(), state = signedIn) {
-  const ui = (next: Billing, account: AccountState) => (
+  const onSignIn = vi.fn()
+  const ui = (next: Billing, account: AccountState, blocked = false) => (
     <AccountContext.Provider value={account}>
       <BillingContext.Provider value={next}>
         <button onClick={() => openUpgrade('account')}>Open</button>
-        <UpgradeDialog />
+        <UpgradeDialog blocked={blocked} onSignIn={onSignIn} />
       </BillingContext.Provider>
     </AccountContext.Provider>
   )
@@ -46,8 +46,10 @@ function draw(billing = fixture(), state = signedIn) {
   fireEvent.click(opener)
   return {
     ...view,
+    onSignIn,
     opener,
-    update: (next: Billing, account = state) => view.rerender(ui(next, account)),
+    update: (next: Billing, account = state, blocked = false) =>
+      view.rerender(ui(next, account, blocked)),
   }
 }
 it('renders nothing with the Offer closed, even when asked to open', () => {
@@ -57,15 +59,34 @@ it('renders nothing with the Offer closed, even when asked to open', () => {
   expect(show).not.toHaveBeenCalled()
   show.mockRestore()
 })
-it('shows the plan and the shared sign-in disclosure before signing in', () => {
-  draw(fixture(), signedOut)
+it('shows the plan and its price before signing in, which it leaves to the page', () => {
+  const { onSignIn } = draw(fixture(), signedOut)
   const dialog = screen.getByRole('dialog', { name: 'Lander Plus' })
   expect(
     within(dialog).getByText(/US\$3 a month or US\$24 a year, plus applicable tax/),
   ).toBeTruthy()
-  expect(within(dialog).getByText(ACCOUNT_DATA_DISCLOSURE, { exact: false })).toBeTruthy()
-  expect(within(dialog).getByLabelText('Email')).toBeTruthy()
   expect(within(dialog).queryByRole('button', { name: 'Continue to Stripe' })).toBeNull()
+  fireEvent.click(within(dialog).getByRole('button', { name: 'Sign in' }))
+  expect(onSignIn).toHaveBeenCalledTimes(1)
+})
+it('makes way for another dialog, and comes back after it to who has signed in', () => {
+  const view = draw(fixture(), signedOut)
+  view.update(fixture(), signedOut, true)
+  expect(screen.queryByRole('dialog')).toBeNull()
+  view.update(fixture(), signedIn, true)
+  expect(screen.queryByRole('dialog')).toBeNull()
+  view.update(fixture(), signedIn)
+  expect(screen.getByRole('button', { name: 'Continue to Stripe' })).toBeTruthy()
+})
+it('does not come back to someone who gave up signing in', () => {
+  const view = draw(fixture(), signedOut)
+  fireEvent.click(screen.getByRole('button', { name: 'Sign in' }))
+  view.update(fixture(), signedOut, true)
+  view.update(fixture(), signedOut)
+  expect(screen.queryByRole('dialog')).toBeNull()
+  // It opens again when it is asked to.
+  act(() => openUpgrade('account'))
+  expect(screen.getByRole('dialog')).toBeTruthy()
 })
 it('chooses yearly first and continues automatically after sign-in', () => {
   const billing = fixture()
@@ -160,26 +181,24 @@ it('checks an unknown plan, allows retry and never offers payment until it knows
   view.update(fixture())
   expect(screen.getByRole('button', { name: 'Continue to Stripe' })).toBeTruthy()
 })
-it('asks a pending device to sign out another device, then advances when admitted', () => {
-  const billing = fixture({ capabilities: null })
-  const view = draw(billing, {
-    devices: [
-      {
-        browser: 'Firefox',
-        createdAt: '',
-        current: false,
-        id: 'old',
-        lastUsedAt: new Date().toISOString(),
-        os: 'Windows',
-      },
-    ],
+it('is still there after something else that was in its way', () => {
+  const view = draw(fixture(), signedOut)
+  view.update(fixture(), signedOut, true)
+  view.update(fixture(), signedOut)
+  expect(screen.getByRole('dialog')).toBeTruthy()
+})
+it('has a device that waits for a place get one first, then goes on', () => {
+  const waiting: AccountState = {
+    devices: [],
     email: 'person@example.com',
     notice: 'none',
     status: 'pending-device',
-  })
-  expect(screen.getByText('Choose a device to sign out so this one can sync')).toBeTruthy()
-  expect(screen.getByRole('button', { name: 'Sign out' })).toBeTruthy()
+  }
+  const view = draw(fixture({ capabilities: null }), waiting)
+  expect(screen.getByText('Sign out a device before continuing.')).toBeTruthy()
   expect(screen.queryByRole('button', { name: 'Continue to Stripe' })).toBeNull()
+  fireEvent.click(screen.getByRole('button', { name: 'Sign in' }))
+  expect(view.onSignIn).toHaveBeenCalledTimes(1)
   view.update(fixture(), signedIn)
   expect(screen.getByRole('button', { name: 'Continue to Stripe' })).toBeTruthy()
 })
@@ -234,20 +253,18 @@ it('announces refresh failures and keeps waiting available', async () => {
   expect((await screen.findByRole('alert')).textContent).toContain('Check your connection')
   expect(screen.getByRole('button', { name: "I've paid, check again" })).toBeTruthy()
 })
-it('moves focus in, traps Tab, consumes Escape and returns focus', () => {
+it('starts on the yearly plan, consumes Escape and returns focus', () => {
   const behind = vi.fn()
   document.addEventListener('keydown', behind)
   const { opener } = draw()
   const dialog = screen.getByRole('dialog')
   expect(dialog.contains(document.activeElement)).toBe(true)
-  const close = screen.getByRole('button', { name: 'Close' })
-  close.focus()
-  fireEvent.keyDown(close, { key: 'Tab' })
-  expect(document.activeElement).toBe(screen.getByRole('radio', { name: 'US$24 a year' }))
-  fireEvent.keyDown(document.activeElement!, { key: 'Tab', shiftKey: true })
-  expect(document.activeElement).toBe(close)
+  const yearly = screen.getByRole('radio', { name: 'US$24 a year' })
+  expect(document.activeElement).toBe(yearly)
   behind.mockClear()
-  fireEvent.keyDown(close, { key: 'Escape' })
+  fireEvent.keyDown(yearly, { key: 'Escape' })
+  // The browser's own, which follows the key.
+  fireEvent(dialog, new Event('cancel', { cancelable: true }))
   expect(screen.queryByRole('dialog')).toBeNull()
   expect(behind).not.toHaveBeenCalled()
   expect(document.activeElement).toBe(opener)
@@ -308,7 +325,7 @@ it('stops waiting when the Offer closes or the account becomes pending', () => {
     status: 'pending-device',
   })
   expect(stop).toHaveBeenCalledTimes(1)
-  expect(screen.getByText('Choose a device to sign out so this one can sync')).toBeTruthy()
+  expect(screen.getByText('Sign out a device before continuing.')).toBeTruthy()
   view.update({ ...billing, offer: { manage: false, upgrade: false } })
   expect(screen.queryByRole('dialog')).toBeNull()
 })
@@ -345,7 +362,6 @@ it('opens a native modal and announces the ready, waiting and done states', asyn
   const billing = fixture()
   const view = draw(billing)
   expect(show).toHaveBeenCalledTimes(1)
-  expect(screen.getByRole('dialog').getAttribute('aria-modal')).toBe('true')
   expect(screen.getByRole('status').textContent).toBe('Choose a plan')
   fireEvent.click(screen.getByRole('button', { name: 'Continue to Stripe' }))
   await screen.findByText('Stripe’s page is open in another tab.')

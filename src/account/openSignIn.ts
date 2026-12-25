@@ -1,8 +1,8 @@
-import { useEffect, useRef } from 'preact/hooks'
+import { useLayoutEffect, useRef } from 'preact/hooks'
 
 const OPEN = 'lander:sign-in'
 
-/** Page-local only: has the page open its settings at Account. */
+/** Page-local only: has the page open signing in. */
 export function openSignIn() {
   document.dispatchEvent(new Event(OPEN))
 }
@@ -11,7 +11,7 @@ export function openSignIn() {
 export function useOpenSignIn(open: () => void) {
   const latest = useRef(open)
   latest.current = open
-  useEffect(() => {
+  useLayoutEffect(() => {
     const listener = () => latest.current()
     document.addEventListener(OPEN, listener)
     return () => document.removeEventListener(OPEN, listener)

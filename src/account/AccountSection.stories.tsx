@@ -58,7 +58,7 @@ function AccountPlanStory({ hasGoogle = false, isDeleting = false, scene }: Plan
       <BillingTestProvider entitlement={scenes[scene]} offer signedIn>
         <div class="popover">
           <GoogleContext.Provider value={google}>
-            <AccountSection deleteOpenInitially={isDeleting} />
+            <AccountSection deleteOpenInitially={isDeleting} onSignIn={() => {}} />
           </GoogleContext.Provider>
         </div>
       </BillingTestProvider>
@@ -71,9 +71,9 @@ export function AccountOfferStory() {
     <AccountContext.Provider value={{ notice: 'none', status: 'signed-out' }}>
       <BillingTestProvider offer>
         <div class="popover">
-          <AccountSection />
+          <AccountSection onSignIn={() => {}} />
         </div>
-        <UpgradeDialog />
+        <UpgradeDialog blocked={false} onSignIn={() => {}} />
       </BillingTestProvider>
     </AccountContext.Provider>
   )

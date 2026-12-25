@@ -87,7 +87,7 @@ export const NewInstallNoNote: Story = {
   beforeEach: () => seedPage(PAGE_SEEDS.newInstall),
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement)
-    await userEvent.click(await canvas.findByRole('button', { name: COPY['welcome.skip'] }))
+    await userEvent.click(await canvas.findByRole('button', { name: COPY['welcome.close'] }))
     await waitFor(() => expect(canvas.queryByRole('dialog')).toBeNull())
     await expect(canvas.queryByRole('note')).toBeNull()
   },

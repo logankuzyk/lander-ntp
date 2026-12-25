@@ -83,7 +83,7 @@ describe('the update note stories', () => {
     await seed('NewInstallNoNote')
     render(<App />)
 
-    fireEvent.click(await screen.findByRole('button', { name: COPY['welcome.skip'] }))
+    fireEvent.click(await screen.findByRole('button', { name: COPY['welcome.close'] }))
 
     await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull())
     await new Promise((resolve) => setTimeout(resolve, 50))

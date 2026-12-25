@@ -26,7 +26,7 @@ describe('Welcome', () => {
     })
     expect(dialog.open).toBe(true)
     expect(screen.getByText(COPY['welcome.body'])).toBeTruthy()
-    expect(screen.getByRole('button', { name: COPY['welcome.skip'] })).toBeTruthy()
+    expect(screen.getByRole('button', { name: COPY['welcome.close'] })).toBeTruthy()
     expect(screen.getByRole('button', { name: COPY['welcome.tour'] })).toBeTruthy()
   })
 
@@ -38,7 +38,7 @@ describe('Welcome', () => {
     // A second press during the fade is not a second answer.
     fireEvent.click(tour)
 
-    expect(screen.getByRole('dialog').classList.contains('welcome--leaving')).toBe(true)
+    expect(screen.getByRole('dialog').classList.contains('dialog--leaving')).toBe(true)
     expect(onTour).not.toHaveBeenCalled()
 
     await waitFor(() => expect(onTour).toHaveBeenCalledOnce())
@@ -48,7 +48,7 @@ describe('Welcome', () => {
   it('can be skipped with the button', async () => {
     const { onSkip, onTour } = renderWelcome()
 
-    fireEvent.click(screen.getByRole('button', { name: COPY['welcome.skip'] }))
+    fireEvent.click(screen.getByRole('button', { name: COPY['welcome.close'] }))
 
     await waitFor(() => expect(onSkip).toHaveBeenCalledOnce())
     expect(onTour).not.toHaveBeenCalled()
@@ -66,19 +66,19 @@ describe('Welcome', () => {
     await waitFor(() => expect(onSkip).toHaveBeenCalledOnce())
   })
 
-  it('counts as skipped if the browser closes it anyway', () => {
+  it('counts as skipped if the browser closes it anyway', async () => {
     const { onSkip } = renderWelcome()
 
     fireEvent(screen.getByRole('dialog'), new Event('close'))
 
-    expect(onSkip).toHaveBeenCalledOnce()
+    await waitFor(() => expect(onSkip).toHaveBeenCalledOnce())
   })
 
   it('does not wait when motion is turned down', () => {
     vi.stubGlobal('matchMedia', () => ({ matches: true }))
     const { onSkip } = renderWelcome()
 
-    fireEvent.click(screen.getByRole('button', { name: COPY['welcome.skip'] }))
+    fireEvent.click(screen.getByRole('button', { name: COPY['welcome.close'] }))
 
     expect(onSkip).toHaveBeenCalledOnce()
   })
