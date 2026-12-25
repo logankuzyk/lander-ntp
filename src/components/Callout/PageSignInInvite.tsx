@@ -4,6 +4,7 @@ import { useAddMenuControl } from '@/components/AddMenu/useAddMenuControl'
 import { useEditMode } from '@/components/EditMode/useEditMode'
 import type { Layout } from '@/layout/slots'
 import { COPY } from '@/onboarding/copy'
+import type { SaveResult } from '@/storage/writeQueue'
 import { useOptionsPopover } from '@/widgetSystem/useOptionsPopover'
 
 import { PageNews } from './PageNews'
@@ -12,10 +13,10 @@ type PageSignInInviteProps = {
   /** Whether edit mode is the person's own, and not the tour's or a walk's. */
   counts: boolean
   dismiss: (id: string) => void
-  /** Counts the Layout changes made on this page. */
-  edits: { current: number }
+  /** The saves of the Layout changes made on this page. */
+  edits: { current: readonly Promise<SaveResult>[] }
   layout: Layout
-  /** Edit mode was left with something changed. */
+  /** Edit mode was left with something changed, and saved. */
   onEdited: () => void
   /** Where this is in the tour, when it is the last stop of it: "4 of 4". */
   progress?: string
@@ -47,10 +48,15 @@ export function PageSignInInvite({
   latest.current = onEdited
   useEffect(() => {
     if (editing) {
-      before.current = counts ? edits.current : null
+      before.current = counts ? edits.current.length : null
       return
     }
-    if (before.current !== null && edits.current > before.current) latest.current()
+    if (before.current !== null) {
+      // Done may be pressed before the last of them is stored.
+      void Promise.all(edits.current.slice(before.current)).then((results) => {
+        if (results.includes('saved')) latest.current()
+      })
+    }
     before.current = null
     // `counts` as it was when edit mode began.
     // eslint-disable-next-line react-hooks/exhaustive-deps

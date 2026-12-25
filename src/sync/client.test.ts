@@ -443,6 +443,21 @@ describe('reading', () => {
       expect((await synced()).layout).toEqual(OTHER_LAYOUT)
     })
 
+    it('answers for itself, and not for a pass that was running as it was asked', async () => {
+      const { comeBack, sync } = await syncedTab()
+      let isFirst = true
+      server.answer = async () => {
+        if (!isFirst) throw new TypeError('Failed to fetch')
+        isFirst = false
+        await new Promise((resolve) => setTimeout(resolve, 1000))
+        return undefined
+      }
+      await comeBack()
+      const asked = sync.syncNow()
+      await vi.advanceTimersByTimeAsync(1000)
+      expect(await asked).toBe('failed')
+    })
+
     it('makes no request when it is asked for again too soon', async () => {
       const { sync } = await syncedTab()
       await sync.syncNow()

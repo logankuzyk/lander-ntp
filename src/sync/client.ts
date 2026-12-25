@@ -144,6 +144,8 @@ export class SyncClient {
   #agreed = 0
   /** Whether the next pass was asked for by the person, and when one last was. */
   #asked = false
+  /** Whether that one ended with both sides the same. */
+  #askedAgreed = false
   #askedAt = -Infinity
   #choice: FirstSignInChoiceValue | undefined
   #controller = new AbortController()
@@ -246,10 +248,10 @@ export class SyncClient {
     if (since >= 0 && since < SYNC_NOW_EVERY_MS) return 'too-soon'
     this.#askedAt = askedAt
     this.#asked = true
-    const agreed = this.#agreed
+    this.#askedAgreed = false
     await this.#run({ read: true })
     await this.#showStatus()
-    return this.#agreed > agreed ? 'synced' : 'failed'
+    return this.#askedAgreed ? 'synced' : 'failed'
   }
 
   /**
@@ -667,7 +669,9 @@ export class SyncClient {
       this.#asked = false
       this.#choice = undefined
       this.#reads = false
+      const agreed = this.#agreed
       await this.#pass(reads, choice, asked)
+      if (asked) this.#askedAgreed = this.#agreed > agreed
     }
     this.#running = null
   }
