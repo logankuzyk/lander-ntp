@@ -198,6 +198,15 @@ describe('the sign-in invite after a change', () => {
     expect(sync.mock.calls.map(([items]) => Object.keys(items))).toEqual([['layout']])
   })
 
+  it('does not come for an edit the browser would not save', async () => {
+    await ready()
+    vi.spyOn(fakeBrowser.storage.sync, 'set').mockRejectedValue(new Error('quota'))
+    await edit()
+    expect(await screen.findByText("Couldn't save that. Try again in a minute.")).toBeTruthy()
+    expect(invite()).toBeNull()
+    expect(await changed()).toEqual({})
+  })
+
   it('waits for Undo to end', async () => {
     await ready()
     press('Edit')
