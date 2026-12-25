@@ -209,7 +209,7 @@ describe('App, signed in', () => {
     press('Settings')
     fireEvent.click(await screen.findByRole('tab', { name: 'Account' }))
     expect(await screen.findByText('person@example.com')).toBeTruthy()
-    expect(screen.getByText('Not synced yet')).toBeTruthy()
+    expect(await screen.findByText('Not synced yet')).toBeTruthy()
   })
 })
 
