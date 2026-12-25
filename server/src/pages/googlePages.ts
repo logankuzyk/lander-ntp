@@ -1,5 +1,6 @@
 import { maximumConnections } from '../googleConnections.js'
-import { document, escapeHtml, headers, say, type Word } from './pages.js'
+import { escapeHtml } from './html.js'
+import { document, headers, say, type Word } from './pages.js'
 
 const outcomes = {
   connected: ['google.connected.heading', 'google.connected.body'],

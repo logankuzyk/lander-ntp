@@ -23,7 +23,7 @@ ENV_FILE="${LANDER_PLUS_FILE:-$HOME/.lander-plus}"
 
 SERVER_ADDRESS="https://$LANDER_HOSTNAME"
 SUPPORT_ADDRESS="support@$ROOT_DOMAIN"
-POLICY_ADDRESS='https://github.com/logankuzyk/lander-ntp/blob/main/PRIVACY.md'
+POLICY_ADDRESS="$SERVER_ADDRESS/privacy"
 PHOTO_LIST="https://$ROOT_DOMAIN/new-tab/photos.json"
 WEBHOOK_PATH='/v1/stripe/webhook'
 PHOTOS_PATH='/v1/photos'
@@ -278,10 +278,10 @@ read_page() {
 
 check_pages() {
   local path is_right=0
-  for path in /pricing /terms /thanks; do
+  for path in /pricing /terms /thanks /privacy; do
     read_page "$path" || return 1
     say "$SERVER_ADDRESS$path answered $PAGE_STATUS."
-    [[ "$PAGE_STATUS" == 200 && "$PAGE_BODY" == *'<h1>'* ]] || is_right=1
+    [[ "$PAGE_STATUS" == 200 && "$PAGE_BODY" == *'<h1'* ]] || is_right=1
   done
   return "$is_right"
 }
@@ -623,7 +623,7 @@ stage_google_server() {
   until_ok 'A setting is missing in the running server.' check_settings "${GOOGLE_SETTINGS[@]}"
   step "Google's approval, BOT-273, takes a video of the whole flow, a reason for each scope, and the"
   say "home page and the privacy policy on $ROOT_DOMAIN, which is checked to be yours."
-  warn "The policy is on GitHub now, so it needs a page on $ROOT_DOMAIN before you ask."
+  note "The server shows the policy, so $POLICY_ADDRESS has to be up before you ask."
   say 'The sale waits for this approval, so start on it as soon as the Calendar Widget is there to film.'
   step 'Before Google looks, the app has to leave Testing. Until it is approved, 100 people at most may'
   say 'ever connect, and each sees a warning. So only you, testers and the stores should.'

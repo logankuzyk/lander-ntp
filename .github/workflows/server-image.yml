@@ -8,6 +8,8 @@ on:
     paths:
       - server/**
       - src/billing/shared/**
+      # The page at /privacy is made from it.
+      - PRIVACY.md
       - src/sync/shapes/**
       # What src/sync/shapes imports. Keep in step with server/Dockerfile and .dockerignore.
       - src/photos/rotation.ts

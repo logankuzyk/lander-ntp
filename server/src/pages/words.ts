@@ -20,6 +20,9 @@ export const words = {
   'nav.terms': 'Terms',
   'nav.privacy': 'Privacy policy',
 
+  // The browser tab of the privacy policy, whose own words are in `PRIVACY.md`.
+  'privacy.title': 'Lander privacy policy',
+
   // On the pricing page and in the terms.
   'plan.price': 'Lander Plus is {monthlyPrice} or {yearlyPrice}, plus applicable tax.',
   'plan.currency': 'The payment page shows the price in your local currency.',

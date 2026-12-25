@@ -40,12 +40,20 @@ h2 {
   margin: 2.5rem 0 0.5rem;
   font-size: 1.25rem;
 }
+h3 {
+  margin: 1.75rem 0 0.5rem;
+  font-size: 1rem;
+  font-weight: 600;
+}
 p,
 ul {
   margin: 0 0 0.75rem;
 }
 ul {
   padding-left: 1.25rem;
+}
+li + li {
+  margin-top: 0.375rem;
 }
 a {
   color: inherit;
@@ -77,6 +85,9 @@ nav ul {
   margin: 0;
   padding: 0;
   list-style: none;
+}
+nav li + li {
+  margin-top: 0;
 }
 nav a {
   display: inline-block;

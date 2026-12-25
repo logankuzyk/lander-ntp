@@ -6,7 +6,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { createApp } from '../app.js'
 import type { BillingConfig } from '../config.js'
 
-const PATHS = ['/pricing', '/terms', '/thanks']
+const PATHS = ['/pricing', '/terms', '/thanks', '/privacy']
 const databases: DatabaseSync[] = []
 
 const billing = (sellingEnabled: boolean): BillingConfig => ({
@@ -83,6 +83,7 @@ beforeEach(() => {
 
 afterEach(() => {
   for (const db of databases.splice(0)) db.close()
+  vi.doUnmock('./policy.js')
   vi.doUnmock('./words.js')
   vi.doUnmock('@/billing/shared/plans.js')
   vi.resetModules()
@@ -102,8 +103,8 @@ describe.each(PATHS)('%s', (path) => {
       expect(html.match(new RegExp(`</${tag}>`, 'g')), tag).toHaveLength(1)
     }
     expect(html).toMatch(/<title>[^<]+<\/title>/)
-    // No heading is deeper than the sections under the page's own.
-    expect(html).not.toMatch(/<h[3-6]/)
+    // No heading is deeper than the sections under the page's own. The policy has one level more.
+    expect(html).not.toMatch(path === '/privacy' ? /<h[4-6]/ : /<h[3-6]/)
   })
 
   it('has headers that let it do nothing but show', async () => {
@@ -145,22 +146,65 @@ describe.each(PATHS)('%s', (path) => {
     expect(styleOf(html)).not.toMatch(/@import|@font-face|url\(/i)
   })
 
-  it('has only links that are known', async () => {
+  it.skipIf(path === '/privacy')('has only links that are known', async () => {
     const app = await makeApp()
     const links = [...(await read(path)).matchAll(/href="([^"]*)"/g)].map((match) => match[1] ?? '')
     expect(links.length).toBeGreaterThan(0)
     // The policy's address is the one the extension links to.
     const extension = readFileSync(new URL('../../../src/account/copy.ts', import.meta.url), 'utf8')
-    const policy = extension.match(/POLICY_URL = '([^']+)'/)?.[1]
+    expect(extension).toContain("POLICY_URL = 'https://lander.logankuzyk.com/privacy'")
     for (const link of links) {
       if (link.startsWith('/')) expect((await app.request(link)).status, link).toBe(200)
       else {
-        expect([
-          policy,
-          'mailto:privacy@logankuzyk.com',
-          'mailto:support@logankuzyk.com',
-        ]).toContain(link)
+        expect(['mailto:privacy@logankuzyk.com', 'mailto:support@logankuzyk.com']).toContain(link)
       }
+    }
+  })
+})
+
+describe('/privacy', () => {
+  const markdown = readFileSync(new URL('../../../PRIVACY.md', import.meta.url), 'utf8')
+
+  it('has every word of PRIVACY.md, and none of its marks', async () => {
+    const html = await read('/privacy')
+    const unmarked = markdown
+      .replace(/\[([^\][]+)\]\([^)]+\)/g, '$1')
+      .replace(/^#+ |^- |^_|_$|\*\*|`/gm, '')
+      .replace(/\s+/g, ' ')
+      .trim()
+    const main = html.match(/<main>([^]*)<\/main>/)![1]!
+    const shown = main
+      .replace(/<\/(p|li|h\d)>/g, ' ')
+      .replace(/<[^>]*>/g, '')
+      .replace(/&#39;/g, "'")
+      .replace(/&quot;/g, '"')
+      .replace(/&lt;/g, '<')
+      .replace(/&gt;/g, '>')
+      .replace(/&amp;/g, '&')
+      .replace(/\s+/g, ' ')
+      .trim()
+    expect(shown).toBe(unmarked)
+    expect(shown).not.toMatch(/\*\*|`|\]\(/)
+  })
+
+  it('has every link of PRIVACY.md, and those within it lead to a heading', async () => {
+    const html = await read('/privacy')
+    const main = html.match(/<main>([^]*)<\/main>/)![1]!
+    const links = [...main.matchAll(/href="([^"]*)"/g)].map((match) => match[1]!)
+    const written = [...markdown.matchAll(/\]\(([^)]+)\)/g)].map((match) => match[1]!)
+    expect(links).toEqual(written)
+    for (const link of links) {
+      expect(link).toMatch(/^(https:\/\/|mailto:|#)/)
+      if (link.startsWith('#')) expect(main, link).toContain(`id="${link.slice(1)}"`)
+    }
+  })
+
+  it('can always be found, and leads to Lander Plus only once it is on sale', async () => {
+    for (const isSelling of [false, true]) {
+      const html = await read('/privacy', { isSelling })
+      expect(html).not.toContain('noindex')
+      expect(html.includes('href="/pricing"')).toBe(isSelling)
+      expect(html).toContain('<a href="/privacy" aria-current="page">')
     }
   })
 })
@@ -244,6 +288,8 @@ describe('the words', () => {
   })
 
   it('has every string on a page, and no page has any other', async () => {
+    // It has words of its own.
+    vi.doMock('./policy.js', () => ({ policy: '' }))
     // The braces are the values, which come from the plans.
     await changeWords((text, key) => `⟦${key}⟧${(text.match(/\{\w+\}/g) ?? []).join('')}`)
     const values = [

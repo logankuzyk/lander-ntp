@@ -95,6 +95,7 @@ case "$*" in
   */pricing*) if bad pages; then printf '{"error":"not_found"}\\n404'; else turn pricing; printf '\\n200'; fi ;;
   */terms*) turn terms; printf '\\n200' ;;
   */thanks*) answer thanks; printf '\\n200' ;;
+  */privacy*) answer privacy; printf '\\n200' ;;
   */v1/stripe/webhook*)
     if bad event; then printf '<html>challenge</html> 403'
     elif [ -n "$FAKE_NO_STRIPE" ]; then answer event-without; printf ' 503'
@@ -192,6 +193,7 @@ beforeAll(async () => {
     'list-on': paidBlock(true, true, true),
     'pricing-off': await off('/pricing', 200),
     'pricing-on': await on('/pricing', 200),
+    privacy: await off('/privacy', 200),
     'terms-off': await off('/terms', 200),
     'terms-on': await on('/terms', 200),
     thanks: await off('/thanks', 200),
@@ -446,7 +448,12 @@ describe('the guide to turning Lander Plus on', { timeout: 30_000 }, () => {
     [
       'google_project',
       ['BOT-150'],
-      ['Google Calendar API', 'Never Personal', 'test users', 'PRIVACY.md'],
+      [
+        'Google Calendar API',
+        'Never Personal',
+        'test users',
+        'https://lander.logankuzyk.com/privacy',
+      ],
     ],
     [
       'google_server',
@@ -600,7 +607,9 @@ describe('the guide to turning Lander Plus on', { timeout: 30_000 }, () => {
         `no others\\. Both only read:\\n${googleScopes.map((scope) => ` {4}${scope}\\n`).join('')} {2}•`,
       ),
     )
-    expect(read('src/pages/pages.ts')).toContain(script.match(/^POLICY_ADDRESS='(.*)'$/m)![1])
+    expect(script).toContain('POLICY_ADDRESS="$SERVER_ADDRESS/privacy"')
+    expect(read('src/pages/pages.ts')).toContain("policyPath = '/privacy'")
+    expect(read('../src/account/copy.ts')).toContain('https://lander.logankuzyk.com/privacy')
     expect(read('../src/photos/manifest.ts')).toContain(
       `'https://logankuzyk.com/new-tab/photos.json'`,
     )

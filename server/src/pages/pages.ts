@@ -3,24 +3,23 @@ import { createHash } from 'node:crypto'
 
 import { CALENDAR_GRACE_DAYS, FREE, PAID, PLANS, REFUND_DAYS } from '@/billing/shared/plans.js'
 
+import { escapeHtml } from './html.js'
+import { policy } from './policy.js'
 import { style } from './style.js'
 import { words } from './words.js'
 
 export type Word = keyof typeof words
-type Page = { body: string; isIndexed: boolean; path: string; title: Word }
-
-/** The extension links to the same address, in `src/account/copy.ts`. */
-const policyUrl = 'https://github.com/logankuzyk/lander-ntp/blob/main/PRIVACY.md'
-
-const escapes: Record<string, string> = {
-  '"': '&quot;',
-  '&': '&amp;',
-  "'": '&#39;',
-  '<': '&lt;',
-  '>': '&gt;',
+type Page = {
+  body: string
+  isIndexed: boolean
+  /** Whether it leads to the pages about Lander Plus, at its foot. */
+  leadsToPlus?: boolean
+  path: string
+  title: Word
 }
-export const escapeHtml = (text: string) =>
-  text.replace(/["&'<>]/g, (character) => escapes[character]!)
+
+/** The extension and the stores link to it, by its whole address. */
+const policyPath = '/privacy'
 
 const link = (href: string, label: string) =>
   `<a href="${escapeHtml(href)}">${escapeHtml(label)}</a>`
@@ -34,7 +33,7 @@ const values = new Map<string, string>([
   ['monthlyPrice', escapeHtml(PLANS.monthly.price)],
   ['paidDevices', escapeHtml(String(PAID.devices))],
   ['photos', escapeHtml(String(PAID.photos))],
-  ['policyLink', link(policyUrl, words['terms.privacy.link'])],
+  ['policyLink', link(policyPath, words['terms.privacy.link'])],
   ['pricingLink', link('/pricing', words['terms.plan.adds.link'])],
   ['privacyEmail', mailLink('privacy@logankuzyk.com')],
   ['refundDays', escapeHtml(String(REFUND_DAYS))],
@@ -121,16 +120,24 @@ function buildPages(isSelling: boolean): Map<string, string> {
       path: '/thanks',
       title: 'thanks.title',
     },
+    {
+      body: policy,
+      isIndexed: true,
+      // Whoever reads it before the sale is not told of it.
+      leadsToPlus: isSelling,
+      path: policyPath,
+      title: 'privacy.title',
+    },
   ]
   return new Map(pages.map((page) => [page.path, document(page)]))
 }
 
-export function document({ body, isIndexed, path, title }: Page): string {
-  const links = [
+export function document({ body, isIndexed, leadsToPlus = true, path, title }: Page): string {
+  const plusLinks = [
     ['/pricing', 'nav.pricing'],
     ['/terms', 'nav.terms'],
-    [policyUrl, 'nav.privacy'],
   ] as const
+  const links = [...(leadsToPlus ? plusLinks : []), [policyPath, 'nav.privacy']] as const
   const items = links.map(([href, key]) => {
     const current = href === path ? ' aria-current="page"' : ''
     return `<li><a href="${escapeHtml(href)}"${current}>${say(key)}</a></li>`

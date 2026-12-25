@@ -2,7 +2,8 @@ import { billingWords } from '@/billing/copy'
 
 export const ACCOUNT_DATA_DISCLOSURE = 'Lander stores your email address, settings, and layout.'
 
-export const POLICY_URL = 'https://github.com/logankuzyk/lander-ntp/blob/main/PRIVACY.md'
+/** Made from `PRIVACY.md` by `server/src/pages`. */
+export const POLICY_URL = 'https://lander.logankuzyk.com/privacy'
 
 export const ERROR_COPY: Record<string, string> = {
   // Only deleting an account is refused for this.

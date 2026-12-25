@@ -63,14 +63,16 @@ day in all are applied where mail is sent, so they hold for any route added late
 Anyone may read these, with no sign-in. They are built at start, by
 [src/pages/pages.ts](src/pages/pages.ts), run no script and load nothing.
 
-| Page       | Is                                                                               |
-| ---------- | -------------------------------------------------------------------------------- |
-| `/pricing` | What Lander Plus costs and adds. Checkout leads back here when a person gives up |
-| `/terms`   | The terms of Lander Plus                                                         |
-| `/thanks`  | Where checkout and the portal lead back to, whatever the person did there        |
+| Page       | Is                                                                                 |
+| ---------- | ---------------------------------------------------------------------------------- |
+| `/pricing` | What Lander Plus costs and adds. Checkout leads back here when a person gives up   |
+| `/terms`   | The terms of Lander Plus                                                           |
+| `/thanks`  | Where checkout and the portal lead back to, whatever the person did there          |
+| `/privacy` | The privacy policy, made from [PRIVACY.md](../PRIVACY.md) when the server is built |
 
 While `SELLING_ENABLED` is not `true`, the first two say that Lander Plus is not on sale yet, and
-search engines are told to leave all three out. They always leave `/thanks` out. The prices, days and
+search engines are told to leave these three out. They always leave `/thanks` out. `/privacy` is always
+there, and leads to the first two only once it is on sale. The prices, days and
 limits come from [plans.ts](../src/billing/shared/plans.ts).
 
 Every word on the pages is in [src/pages/words.ts](src/pages/words.ts), and is the owner's. Agents
