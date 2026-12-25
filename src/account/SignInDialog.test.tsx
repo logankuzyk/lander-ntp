@@ -73,8 +73,8 @@ describe('SignInDialog', () => {
     const sentence = screen.getByText(ACCOUNT_DATA_DISCLOSURE, { exact: false })
     expect(sentence.textContent).toBe(`${ACCOUNT_DATA_DISCLOSURE} Privacy policy`)
     expect(sentence.nextElementSibling).toBe(screen.getByRole('button', { name: 'Send code' }))
-    expect(screen.getByRole('link', { name: 'Privacy policy' }).getAttribute('href')).toContain(
-      'PRIVACY.md',
+    expect(screen.getByRole('link', { name: 'Privacy policy' }).getAttribute('href')).toBe(
+      'https://lander.logankuzyk.com/privacy',
     )
   })
 

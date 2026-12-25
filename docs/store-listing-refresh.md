@@ -26,7 +26,7 @@ PNG or JPEG at exact sizes, with square corners and nothing transparent. Show th
 - **Chrome and Edge, privacy practices:** match `PRIVACY.md`, in particular what the Weather Widget sends (a place, rounded to about a kilometre, to Open-Meteo and, for the device's position, to BigDataCloud). Chrome's page for 0.2.3 lists "User activity"; the data the Weather sends is location.
 - **Permissions to justify:** `storage`, and the optional `bookmarks`. There are no host permissions and no remote code.
 - **Firefox, data collection:** comes from the manifest's `data_collection_permissions`: `locationInfo` is optional and nothing is required. Nothing is sent until the person agrees.
-- **Privacy policy:** Chrome links to `PRIVACY.md` on `main`, so the phase has to be merged before the forms are sent. Firefox's listing has no privacy policy yet: add it.
+- **Privacy policy:** `https://lander.logankuzyk.com/privacy`, which the server makes from `PRIVACY.md`. Check that it shows the new text before the forms are sent. Firefox's listing has no privacy policy yet: add it.
 
 ## Release notes for 0.3.0
 
