@@ -98,11 +98,12 @@ export function App() {
     readOnly: layoutReadOnly,
   } = useLayout(settings, saveOutcome)
   // Counted for the sign-in invite, which comes after an edit made here and not after an arrival.
-  const edits = useRef(0)
+  const edits = useRef<ReturnType<typeof commitLayout>[]>([])
   const commit = useCallback(
     (next: typeof layout) => {
-      edits.current += 1
-      return commitLayout(next)
+      const saving = commitLayout(next)
+      edits.current.push(saving)
+      return saving
     },
     [commitLayout],
   )

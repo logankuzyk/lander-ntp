@@ -145,7 +145,11 @@ export class SyncClient {
   #agreed = 0
   /** Whether the next pass was asked for by the person, and when one last was. */
   #asked = false
+  /** Whether that one ended with both sides the same. */
+  #askedAgreed = false
   #askedAt = -Infinity
+  /** The answer that is still to come, while there is one. */
+  #asking: Promise<'failed' | 'synced' | 'too-soon'> | null = null
   #billing
   #choice: FirstSignInChoiceValue | undefined
   #controller = new AbortController()
@@ -240,19 +244,14 @@ export class SyncClient {
 
   /**
    * Reads and sends at once, however lately the account was read, because the person asked. Says
-   * whether both sides now have the same. Asked again too soon, it does nothing and says so.
+   * whether both sides now have the same. Asked again too soon, it does nothing and says so; asked
+   * again while it is still at it, it is the same one.
    */
-  async syncNow(): Promise<'failed' | 'synced' | 'too-soon'> {
-    const askedAt = this.#now()
-    const since = askedAt - this.#askedAt
-    // Below 0 when the clock was moved back.
-    if (since >= 0 && since < SYNC_NOW_EVERY_MS) return 'too-soon'
-    this.#askedAt = askedAt
-    this.#asked = true
-    const agreed = this.#agreed
-    await this.#run({ read: true })
-    await this.#showStatus()
-    return this.#agreed > agreed ? 'synced' : 'failed'
+  syncNow(): Promise<'failed' | 'synced' | 'too-soon'> {
+    this.#asking ??= this.#syncAsked().finally(() => {
+      this.#asking = null
+    })
+    return this.#asking
   }
 
   /**
@@ -673,7 +672,9 @@ export class SyncClient {
       this.#asked = false
       this.#choice = undefined
       this.#reads = false
+      const agreed = this.#agreed
       await this.#pass(reads, choice, asked)
+      if (asked) this.#askedAgreed = this.#agreed > agreed
     }
     this.#running = null
   }
@@ -922,6 +923,19 @@ export class SyncClient {
     } finally {
       this.#setStatus({ syncing: false })
     }
+  }
+
+  async #syncAsked(): Promise<'failed' | 'synced' | 'too-soon'> {
+    const askedAt = this.#now()
+    const since = askedAt - this.#askedAt
+    // Below 0 when the clock was moved back.
+    if (since >= 0 && since < SYNC_NOW_EVERY_MS) return 'too-soon'
+    this.#askedAt = askedAt
+    this.#asked = true
+    this.#askedAgreed = false
+    await this.#run({ read: true })
+    await this.#showStatus()
+    return this.#askedAgreed ? 'synced' : 'failed'
   }
 
   async #write(pass: Pass, name: string, value: unknown, from: unknown) {

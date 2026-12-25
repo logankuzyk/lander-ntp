@@ -46,6 +46,24 @@ describe('Dialog', () => {
     expect(screen.getByRole<HTMLDialogElement>('dialog').open).toBe(true)
   })
 
+  it('keeps every key from the page behind while focus is on nothing, and hands them back', () => {
+    const behind = vi.fn()
+    window.addEventListener('keydown', behind)
+    const { unmount } = render(<Dialog children={null} label="A question" />)
+    ;(document.activeElement as HTMLElement | null)?.blur()
+
+    // Left to the browser, which cancels the dialog on Escape and moves focus on Tab.
+    for (const key of ['Escape', 'e', 'Tab']) {
+      expect(fireEvent.keyDown(document.body, { key })).toBe(true)
+    }
+    expect(behind).not.toHaveBeenCalled()
+
+    unmount()
+    fireEvent.keyDown(document.body, { key: 'e' })
+    expect(behind).toHaveBeenCalledOnce()
+    window.removeEventListener('keydown', behind)
+  })
+
   it('does not count being taken away as an answer', () => {
     const onEscape = vi.fn()
     const page = (asking: boolean) => (
