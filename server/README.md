@@ -547,6 +547,12 @@ the restore test. It prints the commands for the VPS and checks the results from
 nothing there and asks for no secret. Stop it at any stage and go on with `--from <stage>`.
 `--list` shows the stages, and `--print-vhost` prints the edge proxy's vhost.
 
+[ops/plus.sh](ops/plus.sh) guides them in the same way through turning Lander Plus on: Stripe in its
+sandbox, own photos, Google calendars, checks of the running server, then Stripe with real money, and
+the sale last. Each stage names its tickets and says who sees what it does. It changes nothing by itself:
+it prints the commands that do, and reads the server's pages and, over ssh, the names of its settings
+and never a value. It takes `--list` and `--from <stage>` too.
+
 By hand, once, in the service's directory on the host, with `compose.example.yaml` copied there as
 `compose.yaml` and `.env` written:
 
