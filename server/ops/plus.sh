@@ -278,10 +278,10 @@ read_page() {
 
 check_pages() {
   local path is_right=0
-  for path in /pricing /terms /thanks; do
+  for path in /pricing /terms /thanks /privacy; do
     read_page "$path" || return 1
     say "$SERVER_ADDRESS$path answered $PAGE_STATUS."
-    [[ "$PAGE_STATUS" == 200 && "$PAGE_BODY" == *'<h1>'* ]] || is_right=1
+    [[ "$PAGE_STATUS" == 200 && "$PAGE_BODY" == *'<h1'* ]] || is_right=1
   done
   return "$is_right"
 }

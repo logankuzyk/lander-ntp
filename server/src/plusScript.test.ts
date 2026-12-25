@@ -95,6 +95,7 @@ case "$*" in
   */pricing*) if bad pages; then printf '{"error":"not_found"}\\n404'; else turn pricing; printf '\\n200'; fi ;;
   */terms*) turn terms; printf '\\n200' ;;
   */thanks*) answer thanks; printf '\\n200' ;;
+  */privacy*) answer privacy; printf '\\n200' ;;
   */v1/stripe/webhook*)
     if bad event; then printf '<html>challenge</html> 403'
     elif [ -n "$FAKE_NO_STRIPE" ]; then answer event-without; printf ' 503'
@@ -194,6 +195,7 @@ beforeAll(async () => {
     'pricing-on': await on('/pricing', 200),
     'terms-off': await off('/terms', 200),
     'terms-on': await on('/terms', 200),
+    privacy: await off('/privacy', 200),
     thanks: await off('/thanks', 200),
     // As with own photos off, and longer than any other body may be.
     upload: await off(photosPath, 401, { body: new Uint8Array(20 * 1024), method: 'PUT' }),
