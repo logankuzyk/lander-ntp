@@ -1,6 +1,6 @@
 export { checkLayout, isLayoutReadable, layoutWidget, storedLayout } from './check'
 export { DERIVED_IDS, deriveLayout } from './derive'
 export { fromCells } from './fromCells'
-export { add, move, remove, restore, setOptions, setSize } from './ops'
+export { add, move, remove, restore, setOptions } from './ops'
 export { SLOTS } from './types'
 export type * from './types'

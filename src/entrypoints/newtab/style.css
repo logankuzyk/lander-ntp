@@ -1442,11 +1442,6 @@ button.widget-list__row:hover {
   transform: rotate(180deg);
 }
 
-/* Size is after the options, and as far from the last of them as they are apart. */
-.options-popover__body > .options-form + .settings__row {
-  margin-top: var(--popover-gap);
-}
-
 /* Its rows as far apart as in the popover. */
 .widget-list__form {
   display: flex;

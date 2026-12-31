@@ -5,6 +5,7 @@ import { Select } from '@/components/Dropdown/Select'
 type ChoiceProps<T extends string> = {
   /** The values to pick from, in the order to list them, each with what to call it. */
   choices: readonly { label: string; value: T }[]
+  describedBy?: string
   /** Shows the choice but does not open: the value may not be changed. */
   disabled?: boolean
   disabledReasons?: Partial<Record<T, string>>
@@ -17,6 +18,7 @@ type ChoiceProps<T extends string> = {
 /** One of several values, as a row: the label, and a menu at the end. */
 export function Choice<T extends string>({
   choices,
+  describedBy,
   disabled = false,
   disabledReasons,
   label,
@@ -29,6 +31,7 @@ export function Choice<T extends string>({
     <div class="settings__row">
       <span id={labelId}>{label}</span>
       <Select
+        describedBy={describedBy}
         disabled={disabled}
         labelId={labelId}
         onChange={onChange}

@@ -2,7 +2,7 @@
 
 A minimal new tab page showing photography from [logankuzyk.com](https://logankuzyk.com), with Widgets you choose, photo details, and a gallery. Choose a photo or solid colour in Background, and mark photos as favourites for cycling or to view in the gallery.
 
-Widgets sit in nine Slots: the corners, the sides, the top and bottom, and the centre of the page. In Edit mode, drag them between Slots, add new ones, and remove them. The Widgets section of Settings does the same from a list. Widgets in one Slot stack; when a window is too small for them they shrink together, and then the page scrolls. You can have up to eight.
+Widgets sit in nine Slots: the corners, the sides, the top and bottom, and the centre of the page. In Edit mode, drag them between Slots, add new ones, and remove them. The Widgets section of Settings does the same from a list. Widgets in one Slot stack; when a window is too small for them they shrink together, and then the page scrolls. You can have up to eight. In Settings → Widgets, choose Small, Medium or Large to resize all Widgets together. Medium is the default.
 
 | Widget       | What it shows                                                                          |
 | ------------ | -------------------------------------------------------------------------------------- |
@@ -12,8 +12,6 @@ Widgets sit in nine Slots: the corners, the sides, the top and bottom, and the c
 | Weather      | The temperature now, and as many other lines as you turn on.                           |
 | Bookmarks    | A folder of bookmarks as a list: 8, 16 or all of them.                                 |
 | Quick dial   | One site, with its icon or one you upload. Neighbours in the middle column form a row. |
-
-Each Widget is Small, Medium or Large, which scales its type and icons. New Widgets start at Medium.
 
 Bookmarks shows a folder from this device's browser bookmarks. Choosing a folder requests the optional bookmarks permission; the selected folder is part of the synced Layout, but permission is per device.
 

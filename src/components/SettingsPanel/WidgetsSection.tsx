@@ -2,7 +2,6 @@ import type { ComponentChildren } from 'preact'
 import { useEffect, useId, useLayoutEffect, useMemo, useRef, useState } from 'preact/hooks'
 
 import { AddMenu } from '@/components/AddMenu/AddMenu'
-import { READ_ONLY_UPDATE_NOTE } from '@/components/EditMode/copy'
 import { useEditMode } from '@/components/EditMode/useEditMode'
 import { moved } from '@/components/Slots/keyAnnouncements'
 import {
@@ -21,8 +20,8 @@ import { readingOrder } from '@/layout/slots/readingOrder'
 import { Choice } from '@/widgetSystem/controls/Choice'
 import type { PageValueName, PageValues } from '@/widgetSystem/definition'
 import { listNames, type RowName } from '@/widgetSystem/name'
+import { OptionsForm } from '@/widgetSystem/OptionsForm'
 import { useWidgetChanges } from '@/widgetSystem/useWidgetChanges'
-import { WidgetForm } from '@/widgetSystem/WidgetForm'
 
 export type WidgetsSectionProps = {
   /** Saves the whole Layout (`useLayout`'s `commit`), once for each change made. */
@@ -66,7 +65,7 @@ export function WidgetsSection({
   roomToMove,
 }: WidgetsSectionProps) {
   const { canChange } = useEditMode()
-  const { changeOptions, changePlace, changeSize } = useWidgetChanges({
+  const { changeOptions, changePlace } = useWidgetChanges({
     canChange,
     commit,
     layout,
@@ -114,7 +113,13 @@ export function WidgetsSection({
 
   return (
     <div class="settings__widgets" ref={list}>
-      {!canChange && <p class="settings__note">{READ_ONLY_UPDATE_NOTE}</p>}
+      {!canChange && (
+        <p class="settings__note">
+          {pageValuesDisabled
+            ? 'The widgets below are also read-only.'
+            : 'Update Lander to change the widgets below.'}
+        </p>
+      )}
       {widgets.length === 0 && <p class="settings__note">There are no widgets on the page.</p>}
       {SLOTS.map((slot) => {
         const stack = widgets.filter(({ placed }) => placed.slot === slot)
@@ -132,16 +137,14 @@ export function WidgetsSection({
                     onToggle={() => setOpenId((was) => (was === placed.id ? null : placed.id))}
                   >
                     {widget.kind === 'known' && (
-                      <WidgetForm
+                      <OptionsForm
                         definition={widget.definition}
                         disabled={!canChange}
                         onChange={(next) => changeOptions(placed.id, next)}
                         onPageValueChange={onPageValueChange}
-                        onSizeChange={(size) => changeSize(placed.id, size)}
                         options={placed.options}
                         page={page}
                         pageValuesDisabled={pageValuesDisabled}
-                        size={placed.size}
                       />
                     )}
                     <Placing
