@@ -309,6 +309,11 @@ type SettingsPanelProps = {
   readOnly?: boolean
   saveOutcome?: StorageItemOptions
   settings: Settings
+  /**
+   * Whether the stored settings have arrived. Until then `settings` is the defaults, and every
+   * save carries all of them, so nothing here saves: it would replace what is stored.
+   */
+  settingsLoaded?: boolean
   /** Stops to walk through, one note beside the panel at a time; see onboarding/callouts. */
   tour?: readonly SettingsStop[]
   /** As for `PageTour`: whether a stray press asks before ending the tour. */
@@ -343,12 +348,16 @@ export function SettingsPanel({
   readOnly = false,
   saveOutcome,
   settings,
+  settingsLoaded = true,
   tour = [],
   tourAsks = true,
   tourProgress,
   widgets,
 }: SettingsPanelProps) {
   const known = useKnownTags(settings, photos)
+  const changeSettings = (next: Settings) => {
+    if (settingsLoaded) onChange(next)
+  }
   const readOnlyId = useId()
   const { markSeen: markPhotosSeen, seen: photosSeen } = useSeen('photos')
   // Carrying on from the tour on the page, focus is on the note's button, where the last stop had
@@ -515,9 +524,9 @@ export function SettingsPanel({
               <Choice
                 choices={SIZE_CHOICES}
                 describedBy={readOnly ? readOnlyId : undefined}
-                disabled={readOnly || widgets?.pageValuesDisabled}
+                disabled={readOnly || !settingsLoaded || widgets?.pageValuesDisabled}
                 label="Size"
-                onChange={(value) => onChange({ ...settings, widgetSize: Number(value) })}
+                onChange={(value) => changeSettings({ ...settings, widgetSize: Number(value) })}
                 value={String(pageSize(settings.widgetSize))}
               />
               {readOnly && (
@@ -528,7 +537,7 @@ export function SettingsPanel({
               {widgets && (
                 <WidgetsSection
                   {...widgets}
-                  pageValuesDisabled={readOnly || widgets.pageValuesDisabled}
+                  pageValuesDisabled={readOnly || !settingsLoaded || widgets.pageValuesDisabled}
                 />
               )}
             </div>
@@ -548,7 +557,9 @@ export function SettingsPanel({
               }
               class="settings__fieldset"
               disabled={
-                readOnly || (section === 'photos' && (backgroundReadOnly || !backgroundLoaded))
+                readOnly ||
+                !settingsLoaded ||
+                (section === 'photos' && (backgroundReadOnly || !backgroundLoaded))
               }
             >
               {section === 'photos' && (
@@ -560,13 +571,15 @@ export function SettingsPanel({
                   }}
                   onPreviewColour={onPreviewColour}
                   onSelectPhoto={onSelectPhoto}
-                  onSettingsChange={onChange}
+                  onSettingsChange={changeSettings}
                   photos={photos}
                   saveOutcome={saveOutcome}
                   settings={known}
                 />
               )}
-              {section === 'general' && <GeneralSection onChange={onChange} settings={known} />}
+              {section === 'general' && (
+                <GeneralSection onChange={changeSettings} settings={known} />
+              )}
             </fieldset>
           )}
         </div>

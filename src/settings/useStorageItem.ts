@@ -22,10 +22,10 @@ export type StorageItemLike<T> = {
  * with no hop in between: a change that lands in the same tick as the read has to beat it
  * (see the test "keeps a change that lands before the first read resolves").
  */
-const whenRead = <T>(
+const whenRead = <T, R>(
   item: StorageItemLike<T>,
-  then: (stored: { newer: boolean; value: T }) => void,
-) => {
+  then: (stored: { newer: boolean; value: T }) => R,
+): Promise<R> => {
   try {
     return item.read
       ? item.read().then(then)
@@ -51,6 +51,12 @@ export type StorageItemOptions = {
   /** The change was written. A change replaced by a newer one while it waited is not reported. */
   onSaved?: () => void
 }
+
+/**
+ * Saves what `work` makes of the latest value. `work` may give back the value it was given, and
+ * then nothing is saved.
+ */
+export type ChangeItem<T> = (work: (latest: T) => T) => Promise<void>
 
 /** Per-item save state shared by every hook, including the latest save and watch reconciliation. */
 type Saves<T> = {
@@ -113,11 +119,23 @@ const savesFor = <T>(item: StorageItemLike<T>): Saves<T> => {
  * `onRejected` is not called. Echo markers retain at most eight recent values, including the
  * previous burst's last value. A real external change equal to a marker costs one reread before it
  * shows.
+ *
+ * The fifth element, `change`, is for a change made away from what is shown (after waiting for
+ * something, say): never read the item and `update` from that, as the read misses a save still on
+ * its way. It works from the latest value: the one being saved while any save from this page is
+ * pending, otherwise what is stored now, which another tab may have changed. If storage cannot be
+ * read, nothing is saved and `onRejected` is called.
  */
 export function useStorageItem<T>(
   item: StorageItemLike<T>,
   options: StorageItemOptions = {},
-): [T, (value: T) => Promise<SaveResult>, loaded: boolean, readOnly: boolean] {
+): [
+  T,
+  (value: T) => Promise<SaveResult>,
+  loaded: boolean,
+  readOnly: boolean,
+  change: ChangeItem<T>,
+] {
   const [value, setValue] = useState<T>(item.fallback)
   const [loaded, setLoaded] = useState(false)
   const [readOnly, setReadOnly] = useState(false)
@@ -276,5 +294,36 @@ export function useStorageItem<T>(
     [item],
   )
 
-  return [value, update, loaded, readOnly]
+  const change = useCallback<ChangeItem<T>>(
+    async (work) => {
+      const entry = savesFor(item)
+      // `update` queues its value before it returns, so nothing comes between `work` and the queue.
+      const save = (latest: T) => {
+        const next = work(latest)
+        if (!Object.is(next, latest)) void update(next)
+      }
+      for (;;) {
+        if (readOnlyNow.current) return
+        if (entry.pending > 0) return save(entry.latestValue)
+        const { latest, watchRevision } = entry
+        let stored: { newer: boolean; value: T }
+        try {
+          stored = await whenRead(item, (read) => read)
+        } catch {
+          if (entry.pending > 0) continue
+          handlers.current.onRejected?.()
+          return
+        }
+        // A save that started, or a change that arrived, during the read may have made it old.
+        if (entry.latest !== latest || entry.watchRevision !== watchRevision) continue
+        if (!stored.newer) return save(stored.value)
+        entry.latestValue = stored.value
+        entry.listeners.forEach((listen) => listen(stored.value, true))
+        return
+      }
+    },
+    [item, update],
+  )
+
+  return [value, update, loaded, readOnly, change]
 }

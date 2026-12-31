@@ -457,9 +457,9 @@ describe('App, the options popover', () => {
       edit()
       open('Weather')
       // Another tab chose a font; this one has not heard of it yet.
-      const spy = vi.spyOn(settingsItem, 'getValue').mockResolvedValue({
-        ...SETTINGS,
-        font: 'instrument-serif',
+      const spy = vi.spyOn(settingsItem, 'read').mockResolvedValue({
+        newer: false,
+        value: { ...SETTINGS, font: 'instrument-serif' },
       })
 
       fireEvent.click(
@@ -483,7 +483,7 @@ describe('App, the options popover', () => {
       edit()
       open('Weather')
       const set = vi.spyOn(fakeBrowser.storage.sync, 'set')
-      const getValue = vi.spyOn(settingsItem, 'getValue')
+      const read = vi.spyOn(settingsItem, 'read')
 
       fireEvent.click(
         within(screen.getByRole('dialog')).getByRole('switch', { name: '24-hour time' }),
@@ -493,7 +493,7 @@ describe('App, the options popover', () => {
       expect(set).not.toHaveBeenCalled()
       expect(await stored('settings')).toEqual(newer)
       // Nor was there any reading of them to build a write from: the page is read-only.
-      expect(getValue).not.toHaveBeenCalled()
+      expect(read).not.toHaveBeenCalled()
     })
 
     it('has the 24-hour switch off in the popover of a Layout that can be changed, and the Widget’s own controls on', async () => {
