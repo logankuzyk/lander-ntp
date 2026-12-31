@@ -4,6 +4,7 @@ import { fakeBrowser } from 'wxt/testing/fake-browser'
 import { DEFAULT_BACKGROUND } from '@/backdrop/storage'
 import { layoutItem } from '@/layout/storage'
 import { DEFAULT_SETTINGS } from '@/settings/schema'
+import { LARGE_SIZE } from '@/settings/widgetSize'
 
 import { mergeOnboarding, syncedItems } from './items'
 import { SYNC_LAYOUT } from './shapes/fixtures'
@@ -193,6 +194,18 @@ describe('what the registry says of each item', () => {
     const colour = { colour: '#abcdef', favouritesOnly: false, kind: 'colour' }
     expect(draws(colour)).toBe(draws({ ...colour, colour: '#ABCDEF', favouritesOnly: true, v: 1 }))
     expect(draws(colour)).not.toBe(draws({ ...colour, colour: '#abcdee' }))
+  })
+
+  it.each([
+    ['no Size, as before there was one', {}, false],
+    ['Medium', { widgetSize: 1 }, false],
+    ['Large', { widgetSize: LARGE_SIZE }, true],
+    ['a Size this version does not know', { widgetSize: 1.61 }, true],
+  ])('counts settings as arranged by their Size: %s', (_name, value, isArranged) => {
+    const settings = syncedItems.item('settings')!
+    const stored = { ...DEFAULT_SETTINGS, ...value }
+    expect(settings.arranged!(stored)).toBe(isArranged)
+    expect(settings.draws!(stored) === settings.draws!(DEFAULT_SETTINGS)).toBe(!isArranged)
   })
 
   it('counts favourites as arranged once there is one', () => {

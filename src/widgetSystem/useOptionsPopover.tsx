@@ -72,7 +72,7 @@ type OptionsPopoverProviderProps = {
  * and closing are the page's business, so the boxes (inside `children`) ask for them through
  * `useOptionsPopover`; where a change goes is this component's:
  *
- * - A change to the Widget's options or size goes to the Layout (see `useWidgetChanges`).
+ * - A change to the Widget's options goes to the Layout (see `useWidgetChanges`).
  * - A page-wide value goes to the page (`onPageValueChange`), not to the Layout.
  * - Nothing is committed before the stored Layout has arrived, or while it may not be changed
  *   (a newer version wrote it): the popover then shows the options with every control off.
@@ -130,7 +130,7 @@ export function OptionsPopoverProvider({
     if (opened && !target) close()
   }, [close, opened, target])
 
-  const { changeOptions, changeSize } = useWidgetChanges({ canChange, commit, layout, loaded })
+  const { changeOptions } = useWidgetChanges({ canChange, commit, layout, loaded })
 
   const controls = useMemo<OptionsPopoverControls>(
     () => ({ available: true, close, open, openId: target ? openedId : null, toggle }),
@@ -154,12 +154,10 @@ export function OptionsPopoverProvider({
           onChange={(next) => changeOptions(opened.id, next)}
           onClose={close}
           onPageValueChange={onPageValueChange}
-          onSizeChange={(size) => changeSize(opened.id, size)}
           options={target.placed.options}
           page={page}
           pageValuesDisabled={pageValuesDisabled}
           readOnly={!canChange}
-          size={target.placed.size ?? 'M'}
         />
       )}
     </OptionsPopoverContext.Provider>

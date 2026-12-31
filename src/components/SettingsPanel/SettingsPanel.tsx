@@ -25,6 +25,7 @@ import { availableTags } from '@/photos/tags'
 import { FONT_IDS, type FontId, FONTS } from '@/settings/fonts'
 import type { Settings } from '@/settings/schema'
 import type { StorageItemOptions } from '@/settings/useStorageItem'
+import { pageSize, SIZE_CHOICES } from '@/settings/widgetSize'
 import type { SyncStatus } from '@/sync/client'
 import { Choice } from '@/widgetSystem/controls/Choice'
 import { Switch } from '@/widgetSystem/controls/Switch'
@@ -542,9 +543,27 @@ export function SettingsPanel({
               {UPDATE_TO_CHANGE}
             </p>
           )}
-          {section === 'widgets' && widgets && (
+          {section === 'widgets' && (
             <div class="settings__widgets">
-              <WidgetsSection {...widgets} />
+              <Choice
+                choices={SIZE_CHOICES}
+                describedBy={readOnly ? readOnlyId : undefined}
+                disabled={readOnly || widgets?.pageValuesDisabled}
+                label="Size"
+                onChange={(value) => onChange({ ...settings, widgetSize: Number(value) })}
+                value={String(pageSize(settings.widgetSize))}
+              />
+              {readOnly && (
+                <p class="settings__note" id={readOnlyId}>
+                  Update Lander to change Size.
+                </p>
+              )}
+              {widgets && (
+                <WidgetsSection
+                  {...widgets}
+                  pageValuesDisabled={readOnly || widgets.pageValuesDisabled}
+                />
+              )}
             </div>
           )}
           {section === 'permissions' && (

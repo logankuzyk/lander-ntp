@@ -169,7 +169,14 @@ export function createSyncedItems(
     settings: settingsItem,
   },
 ): SyncedItems {
-  const drawnSettings = (value: unknown) => content(currentSettings(value))
+  const drawnSettings = (value: unknown) => {
+    const { widgetSize, ...settings } = currentSettings(value)
+    // Medium is drawn the same whether it is stored or not. A Size this version does not know is
+    // kept apart, so that it is not taken for a page nobody has changed.
+    return content(
+      widgetSize === undefined || widgetSize === 1 ? settings : { ...settings, widgetSize },
+    )
+  }
 
   const registered: Record<SyncedItemKey, Registered> = {
     background: {

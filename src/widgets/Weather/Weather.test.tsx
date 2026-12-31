@@ -123,7 +123,6 @@ describe('the Weather Widget', () => {
         options={{ ...options, fields }}
         page={{ hour12: false }}
         reading={reading}
-        size="S"
         slot="top-right"
       />,
     )
