@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.3.1](https://github.com/logankuzyk/lander-ntp/compare/v0.3.0...v0.3.1) (2026-12-31)
+
+
+### Features
+
+* Set one size for every widget ([#208](https://github.com/logankuzyk/lander-ntp/issues/208)) ([5e93775](https://github.com/logankuzyk/lander-ntp/commit/5e937753f457d1f90935f9aed79ba5ba1e1a64a5))
+
 ## [0.3.0](https://github.com/logankuzyk/lander-ntp/compare/v0.2.3...v0.3.0) (2026-12-22)
 
 
