@@ -49,9 +49,9 @@ export const COPY = {
   // New install tour, beside the first Add menu item while Edit mode is on; 16rem maximum.
   'tour-add.title': 'Add a widget',
   // New install tour, beside Done once a widget has been added: set it up, then press Done; 16rem maximum.
-  'tour-done.body': placeholder('tour-done.body'),
+  'tour-done.body': "Set it up now if you like. Press Done when you're finished.",
   // New install tour, beside Done once a widget has been added; 16rem maximum.
-  'tour-done.title': placeholder('tour-done.title'),
+  'tour-done.title': 'Widget added',
   // New install and update walk, beside Edit before Edit mode begins; 16rem maximum.
   'tour-edit.body': 'Press Edit to add, remove, or drag widgets.',
   // New install tour in Chrome, at the end of the Edit stop, which is just over the bar Chrome can
