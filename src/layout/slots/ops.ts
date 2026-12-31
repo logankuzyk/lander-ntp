@@ -216,29 +216,6 @@ export function restore(
   }
 }
 
-export function setSize(editable: Editable, id: string, size: 'L' | 'M' | 'S'): Changed | Refused {
-  const blocked = mutable(editable)
-  if (blocked) return blocked
-  const index = findIndex(editable.layout, id)
-  if (index < 0) return refused('not found')
-  const widget = editable.layout.widgets[index]!
-  if (!drawable(widget)) return refused('not found')
-  const placed = { ...widget.placed }
-  if (size === 'M') delete placed.size
-  else placed.size = size
-  if (JSON.stringify(placed) === JSON.stringify(widget.placed))
-    return { layout: editable.layout, ok: true }
-  return {
-    layout: {
-      ...editable.layout,
-      widgets: editable.layout.widgets.map((entry, at) =>
-        at === index ? { ...widget, placed } : entry,
-      ),
-    },
-    ok: true,
-  }
-}
-
 export function setOptions(
   editable: Editable,
   id: string,

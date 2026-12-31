@@ -16,7 +16,7 @@ const NOWHERE: CanTake = () => false
  * measurement: it is a new function when something on the page has changed size, so that an open
  * menu says what there is room for now.
  */
-export function useSlotRoom() {
+export function useSlotRoom(size = 1) {
   const [measured, setMeasured] = useState<{ input: ArrangeInput; roomFor: RoomFor } | null>(null)
   const onMeasure = useCallback((input: ArrangeInput, roomFor: RoomFor) => {
     setMeasured((was) =>
@@ -29,11 +29,11 @@ export function useSlotRoom() {
       const { page, stacks } = measured.input
       return fits(stacks, page, {
         index: stacks[slot]?.length ?? 0,
-        item: { ...naturalSize(widget), quickDial: widget.type === 'quick-dial' },
+        item: { ...naturalSize(widget, size), quickDial: widget.type === 'quick-dial' },
         slot,
       })
     },
-    [measured],
+    [measured, size],
   )
   const roomToMove = useCallback(
     (layout: Layout, id: string): CanTake => {

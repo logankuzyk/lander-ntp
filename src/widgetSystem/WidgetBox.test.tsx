@@ -18,14 +18,14 @@ const box = (container: ParentNode) => {
 }
 
 describe('WidgetBox', () => {
-  it('tells the View its Slot and its size', () => {
+  it('tells the View its Slot', () => {
     const received: unknown[] = []
     const definition: WidgetDefinition<Record<string, never>> = {
       name: 'Example',
       options: [],
       type: 'example',
-      View: ({ size, slot }) => {
-        received.push({ size, slot })
+      View: ({ slot }) => {
+        received.push({ slot })
         return <p />
       },
     }
@@ -35,12 +35,12 @@ describe('WidgetBox', () => {
         definition={definition}
         options={{}}
         page={{ hour12: false }}
-        size="L"
+        size={1.33}
         slot="top-right"
       />,
     )
 
-    expect(received).toEqual([{ size: 'L', slot: 'top-right' }])
+    expect(received).toEqual([{ slot: 'top-right' }])
   })
 
   it("draws the Widget's View with its options and the page's values", () => {
@@ -109,7 +109,7 @@ describe('WidgetBox', () => {
       />,
     )
     const drawn = box(container) as HTMLElement
-    expect(drawn.dataset).toMatchObject({ size: 'M', slot: 'bottom-left' })
+    expect(drawn.dataset).toMatchObject({ size: '1', slot: 'bottom-left' })
     expect(drawn.style.getPropertyValue('--widget-size')).toBe('1')
 
     rerender(
@@ -117,7 +117,7 @@ describe('WidgetBox', () => {
         definition={clockDefinition}
         options={{}}
         page={{ hour12: false }}
-        size="S"
+        size={0.75}
         slot="bottom-left"
       />,
     )
@@ -438,7 +438,7 @@ describe('WidgetBox with a source', () => {
     const definition = {
       ...base,
       View: (props: WidgetViewProps<Options, number, string>) => {
-        received.push({ size: props.size, slot: props.slot })
+        received.push({ slot: props.slot })
         return (
           <p class="example">
             {props.reading} {props.context}
@@ -454,7 +454,7 @@ describe('WidgetBox with a source', () => {
     await settleSource()
 
     expect(container.querySelector('.example')?.textContent).toBe('7 context a')
-    expect(received).toEqual([{ size: 'M', slot: 'middle-centre' }])
+    expect(received).toEqual([{ slot: 'middle-centre' }])
     expect(box(container).children).toHaveLength(1)
   })
 

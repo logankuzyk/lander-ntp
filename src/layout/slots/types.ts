@@ -22,6 +22,7 @@ export type SlotSize = 'L' | 'S'
 export type PlacedWidget = {
   id: string
   options: Record<string, unknown>
+  /** Kept for 0.3.0 devices. The page now supplies Size. */
   size?: SlotSize
   slot: Slot
   type: string

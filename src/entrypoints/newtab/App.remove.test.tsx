@@ -408,6 +408,7 @@ describe('App, removing a Widget', () => {
       await act(async () => {
         await fakeBrowser.storage.sync.set({
           layout: PAGE_SEEDS.addMenuNoRoom.layout,
+          settings: PAGE_SEEDS.addMenuNoRoom.settings,
         })
       })
       await waitFor(() => expect(present('month-top-left')).toBe(true))

@@ -2,6 +2,7 @@ import { act, fireEvent, render, screen, waitFor, within } from '@testing-librar
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { fakeBrowser } from 'wxt/testing/fake-browser'
 
+import * as estimates from '@/components/Slots/naturalSize'
 import type { Slot } from '@/layout/slots'
 import { layoutItem } from '@/layout/storage'
 import { DEFAULT_SETTINGS, type Settings } from '@/settings/schema'
@@ -470,5 +471,119 @@ describe('App, at the Widget limit', () => {
     const { widgets } = (await stored('layout')) as Stored
     expect(widgets).toContainEqual(malformed)
     expect(widgets).toHaveLength(9)
+  })
+})
+
+describe('page Size', () => {
+  const size = () => screen.getByRole('combobox', { name: 'Size' }) as HTMLButtonElement
+  const tab = (name: string) => fireEvent.click(screen.getByRole('tab', { name }))
+  const open = () => {
+    fireEvent.click(screen.getByRole('button', { name: 'Settings' }))
+    tab('Widgets')
+  }
+  const choose = (name: string) => {
+    fireEvent.click(size())
+    fireEvent.click(screen.getByRole('option', { name }))
+  }
+  const layout = {
+    v: 2,
+    widgets: [{ id: 'clock000', options: {}, size: 'L', slot: 'top-left', type: 'clock' }],
+  }
+  const scale = () =>
+    document.querySelector<HTMLElement>('.widget-box')?.style.getPropertyValue('--widget-size')
+  it('appears once above the list, applies to Slots and Add, and writes settings alone', async () => {
+    await drawn(DEFAULT_SETTINGS, layout)
+    await waitFor(() => expect(scale()).toBe('1'))
+    open()
+    tab('General')
+    expect(screen.queryByRole('combobox', { name: 'Size' })).toBeNull()
+    tab('Widgets')
+    fireEvent.click(screen.getByRole('button', { name: /^Clock/ }))
+    expect(size().closest('[data-widget-row]')).toBeNull()
+    expect(
+      size().compareDocumentPosition(screen.getByRole('button', { name: /^Clock/ })) &
+        Node.DOCUMENT_POSITION_FOLLOWING,
+    ).toBeTruthy()
+    expect(size().textContent).toContain('Medium')
+    const set = vi.spyOn(fakeBrowser.storage.sync, 'set')
+    choose('Large')
+    await waitFor(() => expect(scale()).toBe('1.33'))
+    await settled()
+    expect(writtenKeys(set)).toEqual(['settings'])
+    expect((await settingsItem.getValue()).widgetSize).toBe(1.33)
+    fireEvent.keyDown(size(), { key: 'Escape' })
+    edit()
+    const estimate = vi.spyOn(estimates, 'naturalSize')
+    fireEvent.click(screen.getByRole('button', { name: 'Add' }))
+    expect(estimate).toHaveBeenCalledWith(expect.objectContaining({ type: 'date' }), 1.33)
+  })
+  it('keeps synced changes across rapid choices even with no Widgets', async () => {
+    await drawn(DEFAULT_SETTINGS, { v: 2, widgets: [] })
+    open()
+    const changed = {
+      ...DEFAULT_SETTINGS,
+      dim: false,
+      font: 'geist' as const,
+      photos: { ...DEFAULT_SETTINGS.photos, frequency: 'daily' as const },
+    }
+    await act(async () => {
+      await settingsItem.setValue(changed)
+    })
+    choose('Small')
+    choose('Large')
+    await settled()
+    expect(await settingsItem.getValue()).toMatchObject({ ...changed, widgetSize: 1.33 })
+  })
+  it.each([
+    [true, false],
+    [false, true],
+    [true, true],
+  ])(
+    'explains settings read-only %s and Layout read-only %s separately',
+    async (settingsLocked, layoutLocked) => {
+      await drawn(DEFAULT_SETTINGS, layout)
+      await act(async () => {
+        if (settingsLocked)
+          await fakeBrowser.storage.sync.set({ settings: { ...DEFAULT_SETTINGS, v: 2 } })
+        if (layoutLocked) await fakeBrowser.storage.sync.set({ layout: { ...layout, v: 3 } })
+      })
+      open()
+      expect(size().disabled).toBe(settingsLocked)
+      const note = screen.queryByText('Update Lander to change Size.')
+      expect(Boolean(note)).toBe(settingsLocked)
+      expect(size().getAttribute('aria-describedby')).toBe(note?.id ?? null)
+      if (note) expect(note.id).toBeTruthy()
+      expect(
+        Boolean(
+          screen.queryByText(
+            settingsLocked
+              ? 'The widgets below are also read-only.'
+              : 'Update Lander to change the widgets below.',
+          ),
+        ),
+      ).toBe(layoutLocked)
+      if (!settingsLocked) {
+        choose('Small')
+        await waitFor(() => expect(scale()).toBe('0.75'))
+      }
+    },
+  )
+  it('estimates Add with the new Size even when an empty page has no boxes to remeasure', async () => {
+    await drawn(DEFAULT_SETTINGS, { v: 2, widgets: [] })
+    open()
+    choose('Small')
+    await settled()
+    fireEvent.keyDown(size(), { key: 'Escape' })
+    edit()
+    const estimate = vi.spyOn(estimates, 'naturalSize')
+    fireEvent.click(screen.getByRole('button', { name: 'Add' }))
+    expect(estimate).toHaveBeenCalledWith(expect.objectContaining({ type: 'date' }), 0.75)
+  })
+  it.each([1.17, 'bad'])('draws %s as Medium without resetting the font', async (widgetSize) => {
+    await drawn({ ...DEFAULT_SETTINGS, font: 'geist', widgetSize: widgetSize as number }, layout)
+    await waitFor(() => expect(scale()).toBe('1'))
+    open()
+    expect(size().textContent).toContain('Medium')
+    expect((await settingsItem.getValue()).font).toBe('geist')
   })
 })

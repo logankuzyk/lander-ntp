@@ -152,8 +152,8 @@ export type OptionDescription =
   | SwitchOption
   | TextOption
 
-/** How big a Widget is, as a scale of its type and icons. */
-export type WidgetSize = 'L' | 'M' | 'S'
+/** The page's scale for all Widgets. */
+export type WidgetSize = number
 
 /**
  * What a View is given. A Widget with a source also gets the `reading` the source loaded and
@@ -164,7 +164,6 @@ export type WidgetViewProps<O, R = undefined, C = undefined> = {
   options: O
   page: PageValues
   reading: R
-  size: WidgetSize
   slot: Slot
 }
 
