@@ -981,6 +981,53 @@ describe('useStorageItem, saving', () => {
       expect(written).toEqual([10, 2])
     })
 
+    it('starts from the save queued behind a refused one', async () => {
+      const { holdReads, page, settlers, written } = await mounted(1)
+
+      page.update(10)
+      page.update(20)
+      const release = holdReads()
+      await act(async () => settlers[0]?.reject(new Error('quota')))
+      page.change(plus(1))
+      await tick()
+      await act(async () => settlers[1]?.resolve())
+      await act(async () => release(1))
+      await tick()
+
+      expect(written).toEqual([10, 20, 21])
+    })
+
+    it('starts from what another tab stored once the last save is written, though an earlier refused one is still being put back', async () => {
+      const { commit, holdReads, page, settlers, written } = await mounted(1)
+
+      page.update(10)
+      page.update(20)
+      const release = holdReads()
+      await act(async () => settlers[0]?.reject(new Error('quota')))
+      await act(async () => settlers[1]?.resolve())
+      act(() => commit(50))
+      page.change(plus(1))
+      await tick()
+      await act(async () => release(1))
+      await tick()
+
+      expect(written).toEqual([10, 20, 51])
+    })
+
+    it('starts from a save that began while storage was being read, though that read fails', async () => {
+      const onRejected = vi.fn()
+      const { holdReads, page, settlers, written } = await mounted(1, { onRejected })
+
+      const held = holdReads()
+      page.change(plus(1))
+      page.update(10)
+      await act(async () => held.reject(new Error('cannot read')))
+      await act(async () => settlers[0]?.resolve())
+
+      expect(written).toEqual([10, 11])
+      expect(onRejected).not.toHaveBeenCalled()
+    })
+
     it('keeps both of two quick changes', async () => {
       const { page, settlers, written } = await mounted(1)
 

@@ -60,8 +60,6 @@ export type ChangeItem<T> = (work: (latest: T) => T) => Promise<void>
 
 /** Per-item save state shared by every hook, including the latest save and watch reconciliation. */
 type Saves<T> = {
-  /** The last save storage turned down, as `latest` numbered it: its value is not on its way. */
-  failed: number
   latest: number
   latestValue: T
   /** Recent earlier writes can still echo after their promises resolve. */
@@ -72,6 +70,8 @@ type Saves<T> = {
   pendingWatchValue: { revision: number; value: T } | null
   pendingWrites: T[]
   queue: WriteQueue<T>
+  /** The last save storage has answered, as `latest` numbered it. Until it is `latest`, one is on its way. */
+  settled: number
   watchRevision: number
 }
 
@@ -80,7 +80,6 @@ const savesFor = <T>(item: StorageItemLike<T>): Saves<T> => {
   let entry = saves.get(item) as Saves<T> | undefined
   if (!entry) {
     entry = {
-      failed: 0,
       latest: 0,
       latestValue: item.fallback,
       lateWriteValues: [],
@@ -93,6 +92,7 @@ const savesFor = <T>(item: StorageItemLike<T>): Saves<T> => {
         (value: T) => item.setValue(value),
         (error) => error instanceof NewerVersionError,
       ),
+      settled: 0,
       watchRevision: 0,
     }
     saves.set(item, entry as unknown as Saves<unknown>)
@@ -239,10 +239,10 @@ export function useStorageItem<T>(
       return entry.queue
         .save(next)
         .then(async (result) => {
+          if (result !== 'superseded') entry.settled = mine
           if (result === 'saved') handlers.current.onSaved?.()
           if (result === 'refused') setReadOnly(true)
           if (result !== 'rejected' && result !== 'refused') return result
-          entry.failed = mine
           // Before reading anything back, so a newer change that is saved meanwhile is heard of
           // after this rejection, not before it.
           if (result === 'rejected') handlers.current.onRejected?.()
@@ -301,8 +301,8 @@ export function useStorageItem<T>(
   const change = useCallback<ChangeItem<T>>(
     async (work) => {
       const entry = savesFor(item)
-      // Not while the latest save, turned down, is being put back: nothing is on its way then.
-      const onItsWay = () => entry.pending > 0 && entry.failed !== entry.latest
+      // Not `pending`, which also counts a refused save while it is being put back.
+      const onItsWay = () => entry.settled !== entry.latest
       // `update` queues its value before it returns, so nothing comes between `work` and the queue.
       const save = (latest: T) => {
         const next = work(latest)
@@ -323,6 +323,8 @@ export function useStorageItem<T>(
         // A save that started, or a change that arrived, during the read may have made it old.
         if (entry.latest !== latest || entry.watchRevision !== watchRevision) continue
         if (!stored.newer) return save(stored.value)
+        // A read that began before this one is older, so it loses.
+        entry.watchRevision += 1
         entry.latestValue = stored.value
         entry.listeners.forEach((listen) => listen(stored.value, true))
         return

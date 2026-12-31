@@ -206,3 +206,56 @@ describe('App, while a settings save is in flight', () => {
     })
   })
 })
+
+describe('App, when the photo moves on and no setting has to', () => {
+  /** The page showing photo a with `photos` stored, and every write of the settings watched. */
+  const showing = async (photos: Partial<Settings['photos']>) => {
+    await photoState.setValue({ bag: ['b'], currentId: 'a', shownAt: Date.now() })
+    await settingsItem.setValue({
+      ...SETTINGS,
+      photos: { ...SETTINGS.photos, frequency: 'daily', ...photos },
+    })
+    const view = render(<App />)
+    await waitFor(() => expect(view.container.querySelector('.slots')).not.toBeNull())
+    return vi.spyOn(settingsItem, 'setValue')
+  }
+
+  it('saves no settings when → is pressed while cycling', async () => {
+    await seedPhotos()
+    const setValue = await showing({})
+    await settle()
+
+    fireEvent.click(screen.getByRole('button', { name: 'Next photo' }))
+    await waitFor(async () => expect((await photoState.getValue())?.currentId).toBe('b'))
+    await settle()
+
+    expect(setValue).not.toHaveBeenCalled()
+  })
+
+  it('saves no settings when a photo is picked while cycling', async () => {
+    await seedPhotos()
+    const setValue = await showing({})
+    const panel = await openSettings()
+
+    fireEvent.click(await panel.findByRole('button', { name: 'Photo b' }))
+    await waitFor(async () => expect((await photoState.getValue())?.currentId).toBe('b'))
+    await settle()
+
+    expect(setValue).not.toHaveBeenCalled()
+  })
+
+  it('keeps the held photo when → is pressed before the photos have loaded', async () => {
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(() => new Promise(() => {})),
+    )
+    const setValue = await showing({ mode: 'pinned', pinnedId: 'a' })
+    await settle()
+
+    fireEvent.click(screen.getByRole('button', { name: 'Next photo' }))
+    await settle()
+
+    expect(setValue).not.toHaveBeenCalled()
+    expect((await stored()).photos.pinnedId).toBe('a')
+  })
+})
