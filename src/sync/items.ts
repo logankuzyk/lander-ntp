@@ -13,6 +13,7 @@ import { onboardingItem } from '@/onboarding/storage'
 import { type Icons, icons as pageIcons } from '@/quickDial/iconStorage'
 import { DEFAULT_SETTINGS } from '@/settings/schema'
 import { currentSettings, settingsItem } from '@/settings/storage'
+import { pageSize } from '@/settings/widgetSize'
 import {
   ChangedError,
   type ItemStorage,
@@ -169,7 +170,12 @@ export function createSyncedItems(
     settings: settingsItem,
   },
 ): SyncedItems {
-  const drawnSettings = (value: unknown) => content(currentSettings(value))
+  const drawnSettings = (value: unknown) => {
+    const { widgetSize, ...settings } = currentSettings(value)
+    const size = pageSize(widgetSize)
+    // An explicit Medium and a missing or unsupported Size draw the same settings.
+    return content(size === 1 ? settings : { ...settings, widgetSize: size })
+  }
 
   const registered: Record<SyncedItemKey, Registered> = {
     background: {

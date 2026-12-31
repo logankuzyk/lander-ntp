@@ -209,8 +209,8 @@ describe('the first sign-in stories’ seeds', () => {
       ).toBeTruthy()
       await waitFor(() =>
         expect(boxes(container)).toEqual([
-          ['weather', 'top-left', 'M'],
-          ['clock', 'middle-centre', 'M'],
+          ['weather', 'top-left', SIZE.starting],
+          ['clock', 'middle-centre', SIZE.starting],
         ]),
       )
       fireEvent.click(screen.getByRole('button', { name: 'Settings' }))

@@ -3,6 +3,8 @@ import { describe, expect, it } from 'vitest'
 import { exampleLayout } from '../src/layout/fixtures.js'
 import type { StoredLayout } from '../src/layout/slots/types.js'
 import { DEFAULT_SETTINGS } from '../src/settings/schema.js'
+import { createSettingsItem } from '../src/settings/storage.js'
+import { LARGE_SIZE, SMALL_SIZE } from '../src/settings/widgetSize.js'
 import { SYNC_LAYOUT } from '../src/sync/shapes/fixtures.js'
 import {
   accountIcons,
@@ -50,6 +52,34 @@ describe('two devices with one account', () => {
     // Nothing pulled was sent back.
     expect(puts(first)).toEqual(['/v1/sync/layout', '/v1/sync/settings'])
     expect(puts(second)).toEqual(['/v1/sync/layout'])
+  })
+
+  it('keeps the page Size through account sync in both directions', async () => {
+    const server = await makeServer()
+    const [first, second] = [makeDevice(server), makeDevice(server)]
+    const firstSettings = createSettingsItem(first.storage)
+    const secondSettings = createSettingsItem(second.storage)
+    const olderSettings = { ...DIM_OFF, future: { kept: true } }
+    await first.edit({ settings: olderSettings })
+    await first.signIn()
+    await second.signIn()
+    expect(await secondSettings.getValue()).toEqual(olderSettings)
+
+    const large = { ...(await firstSettings.getValue()), widgetSize: LARGE_SIZE }
+    await first.edit({ settings: large })
+    await quiet(server)
+    expect(await accountItems(first)).toEqual({ settings: large })
+    await second.view()
+    expect(await secondSettings.getValue()).toEqual(large)
+
+    const small = { ...(await secondSettings.getValue()), widgetSize: SMALL_SIZE }
+    await second.edit({ settings: small })
+    await quiet(server)
+    expect(await accountItems(second)).toEqual({ settings: small })
+    await first.view()
+    expect(await firstSettings.getValue()).toEqual(small)
+    expect(puts(first)).toEqual(['/v1/sync/settings', '/v1/sync/settings'])
+    expect(puts(second)).toEqual(['/v1/sync/settings'])
   })
 
   it.each([
@@ -162,6 +192,12 @@ describe('two devices with one account', () => {
       browser: { settings: DIM_OFF },
       ends: { settings: DIM_OFF },
       when: 'both sides have the same settings',
+    },
+    {
+      account: { settings: DIM_OFF },
+      browser: { settings: { ...DIM_OFF, widgetSize: 1 } },
+      ends: { settings: { ...DIM_OFF, widgetSize: 1 } },
+      when: 'both pages are Medium and only one stores a Size',
     },
     {
       account: { layout: layoutValue('weather'), settings: DIM_OFF },

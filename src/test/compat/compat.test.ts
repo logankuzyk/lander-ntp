@@ -1137,10 +1137,10 @@ type PhaseTwoWrite = {
  */
 const PHASE_2_WRITES: PhaseTwoWrite[] = [
   {
-    changes: { font: 'instrument-serif' },
-    name: 'pull settings from the account through the guarded settings write queue',
+    changes: { font: 'instrument-serif', widgetSize: 1.33 },
+    name: 'pull settings including page Size from the account through the guarded settings write queue',
     write: async () => {
-      await pullFromAccount({ settings: { ...SEED, font: 'instrument-serif' } })
+      await pullFromAccount({ settings: { ...SEED, font: 'instrument-serif', widgetSize: 1.33 } })
     },
   },
   {
@@ -1903,7 +1903,7 @@ describe('background and favourites, which v0.2.3 never reads', () => {
 
 describe('a v0.3.0 device after an account pull', () => {
   it('keeps the pulled Layout and unknown settings when General saves its Font', async () => {
-    const settings = { ...DEFAULT_SETTINGS, futureSetting: { kept: true } }
+    const settings = { ...DEFAULT_SETTINGS, futureSetting: { kept: true }, widgetSize: 1.33 }
     await pullFromAccount({
       layout: SYNC_LAYOUT,
       onboarding: { dismissed: ['layout'], welcomed: true },
