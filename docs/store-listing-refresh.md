@@ -4,6 +4,14 @@ Owner checklist for the 0.3.0 store refresh. Agents draft the words and make the
 
 The words, the suggested form answers and the images are on the roadmap tickets LR-268 (text) and LR-269 (images).
 
+## Name
+
+From the accounts release the extension is called "Lander Tab" in the stores and the browser's list of extensions. The page, the listing text and "Lander Plus" keep saying "Lander".
+
+- **Chrome and Edge** take the name from the manifest's `name` in `wxt.config.ts`, so it changes with the upload.
+- **Firefox** keeps the listing's name separately: change it on the add-on's listing page too.
+- **Images:** look at the promo tile and the marquee. Where the name is the product's title, use "Lander Tab".
+
 ## Text
 
 - **Short description:** the manifest's `description` in `wxt.config.ts`. Chrome and Edge show it as the summary and it can't be edited in their dashboards. Chrome allows 132 characters. Firefox keeps its own summary (up to 250 characters), so paste the same words there.

@@ -28,7 +28,8 @@ export default defineConfig({
     description:
       'A beautiful, customizable new tab featuring original photography, flexible widgets, weather, bookmarks and more.',
     homepage_url: 'https://logankuzyk.com',
-    name: 'Lander',
+    // The name in the stores and the browser's list of extensions. The page's own words say "Lander".
+    name: 'Lander Tab',
     // Asked from the Bookmarks Setup button.
     optional_permissions: ['bookmarks'],
     permissions: ['storage'],
