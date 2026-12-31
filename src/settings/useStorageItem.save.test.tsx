@@ -967,6 +967,20 @@ describe('useStorageItem, saving', () => {
       expect(written).toEqual([51])
     })
 
+    it('starts from what is stored, not a refused save, while that is being put back', async () => {
+      const { holdReads, page, settlers, written } = await mounted(1)
+
+      page.update(10)
+      const release = holdReads()
+      await act(async () => settlers[0]?.reject(new Error('quota')))
+      page.change(plus(1))
+      await tick()
+      await act(async () => release(1))
+      await tick()
+
+      expect(written).toEqual([10, 2])
+    })
+
     it('keeps both of two quick changes', async () => {
       const { page, settlers, written } = await mounted(1)
 
