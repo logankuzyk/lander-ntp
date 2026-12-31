@@ -1211,3 +1211,63 @@ describe('SettingsPanel, when the settings are from a newer version', () => {
     expect(screen.getByRole('tabpanel').querySelector('fieldset[disabled]')).toBeNull()
   })
 })
+
+describe('SettingsPanel, before the stored settings have arrived', () => {
+  const renderLoading = () => {
+    const onChange = vi.fn()
+    render(
+      <SettingsPanel
+        currentId="a"
+        onChange={onChange}
+        onClose={() => {}}
+        photos={PHOTOS}
+        settings={settings}
+        settingsLoaded={false}
+      />,
+    )
+    return { onChange }
+  }
+
+  it.each(['Background', 'General'])(
+    'puts every control in %s in a disabled fieldset, without saying to update Lander',
+    (name) => {
+      renderLoading()
+      openSection(name)
+
+      const section = screen.getByRole('tabpanel')
+      const fieldset = section.querySelector('fieldset[disabled]')
+      const controls = [...section.querySelectorAll('button, input, select')]
+      expect(controls.length).toBeGreaterThan(0)
+      expect(controls.filter((control) => !fieldset?.contains(control))).toEqual([])
+      expect(fieldset?.hasAttribute('aria-describedby')).toBe(false)
+      expect(screen.queryByText(/Update Lander/)).toBeNull()
+    },
+  )
+
+  const choose = (field: string, option: string) => {
+    fireEvent.click(screen.getByRole('combobox', { name: field }))
+    fireEvent.click(screen.getByRole('option', { name: option }))
+  }
+
+  // The test DOM lets a press through a disabled fieldset, so these also cover one that gets there.
+  it('saves nothing from the font, Tags, Change photo or Dim', () => {
+    const { onChange } = renderLoading()
+
+    choose('Tags', 'Water')
+    choose('Change photo', 'Every day')
+    fireEvent.click(screen.getByLabelText('Dim the photo'))
+    openSection('General')
+    choose('Font', 'Geist')
+
+    expect(onChange).not.toHaveBeenCalled()
+  })
+
+  it('disables Size, without saying to update Lander', () => {
+    renderLoading()
+    openSection('Widgets')
+
+    const size = screen.getByRole('combobox', { name: 'Size' }) as HTMLButtonElement
+    expect(size.disabled).toBe(true)
+    expect(screen.queryByText(/Update Lander/)).toBeNull()
+  })
+})

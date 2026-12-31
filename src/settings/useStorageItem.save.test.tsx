@@ -91,14 +91,22 @@ function fakeItem(stored = 0, echo: 'immediate' | 'late' = 'immediate') {
 
 /** Shows the value, and hands the test its `update`. */
 function mount(item: StorageItemLike<number>, handlers?: StorageItemOptions) {
-  const api = { update: (_: number) => {} }
+  const api = {
+    change: (_: (latest: number) => number) => {},
+    update: (_: number) => {},
+  }
   function Counter({ options }: { options?: StorageItemOptions }) {
-    const [value, update, loaded] = useStorageItem(item, options)
+    const [value, update, loaded, , change] = useStorageItem(item, options)
+    api.change = change
     api.update = update
     return <output>{loaded ? String(value) : 'loading'}</output>
   }
   const { container, rerender } = render(<Counter options={handlers} />)
   return {
+    change: (work: (latest: number) => number) =>
+      act(() => {
+        void api.change(work)
+      }),
     /** The same hook again with other handlers, as `App` does on each render. */
     rerender: (next: StorageItemOptions) => rerender(<Counter options={next} />),
     shown: () => container.querySelector('output')?.textContent,
@@ -874,6 +882,184 @@ describe('useStorageItem, saving', () => {
 
     expect(before).not.toHaveBeenCalled()
     expect(after).toHaveBeenCalledTimes(1)
+  })
+
+  describe('a change worked out from the latest value', () => {
+    const plus = (more: number) => (latest: number) => latest + more
+
+    const mounted = async (start: number, handlers?: StorageItemOptions) => {
+      const fake = fakeItem(start)
+      const page = mount(fake.item, handlers)
+      await waitFor(() => expect(page.shown()).toBe(String(start)))
+      return { ...fake, page }
+    }
+
+    it('starts from the save in flight, not what is stored', async () => {
+      const { page, settlers, written } = await mounted(1)
+
+      page.update(10)
+      page.change(plus(1))
+      await tick()
+      await act(async () => settlers[0]?.resolve())
+
+      expect(written).toEqual([10, 11])
+    })
+
+    it('starts from the change waiting behind the save in flight', async () => {
+      const { page, settlers, written } = await mounted(1)
+
+      page.update(10)
+      page.update(20)
+      page.change(plus(1))
+      await tick()
+      await act(async () => settlers[0]?.resolve())
+
+      expect(written).toEqual([10, 21])
+    })
+
+    it('starts from what is stored when nothing is on its way, even if the page has not heard of it', async () => {
+      const { page, store, written } = await mounted(1)
+
+      store(50)
+      page.change(plus(1))
+      await tick()
+
+      expect(written).toEqual([51])
+    })
+
+    it('starts from a save that began while storage was being read', async () => {
+      const { holdReads, page, settlers, written } = await mounted(1)
+
+      const release = holdReads()
+      page.change(plus(1))
+      page.update(10)
+      await act(async () => release(1))
+      await act(async () => settlers[0]?.resolve())
+
+      expect(written).toEqual([10, 11])
+    })
+
+    it('reads again when a save began and ended while storage was being read', async () => {
+      const { holdReads, page, settlers, store, written } = await mounted(1)
+
+      const release = holdReads()
+      page.change(plus(1))
+      page.update(10)
+      // Its echo has not come yet, as in Chrome.
+      store(10)
+      await act(async () => settlers[0]?.resolveQuietly())
+      await tick()
+      await act(async () => release(1))
+      await tick()
+
+      expect(written).toEqual([10, 11])
+    })
+
+    it('reads again when another tab saved while storage was being read', async () => {
+      const { commit, holdReads, page, written } = await mounted(1)
+
+      const release = holdReads()
+      page.change(plus(1))
+      act(() => commit(50))
+      await act(async () => release(1))
+      await tick()
+
+      expect(written).toEqual([51])
+    })
+
+    it('starts from what is stored, not a refused save, while that is being put back', async () => {
+      const { holdReads, page, settlers, written } = await mounted(1)
+
+      page.update(10)
+      const release = holdReads()
+      await act(async () => settlers[0]?.reject(new Error('quota')))
+      page.change(plus(1))
+      await tick()
+      await act(async () => release(1))
+      await tick()
+
+      expect(written).toEqual([10, 2])
+    })
+
+    it('starts from the save queued behind a refused one', async () => {
+      const { holdReads, page, settlers, written } = await mounted(1)
+
+      page.update(10)
+      page.update(20)
+      const release = holdReads()
+      await act(async () => settlers[0]?.reject(new Error('quota')))
+      page.change(plus(1))
+      await tick()
+      await act(async () => settlers[1]?.resolve())
+      await act(async () => release(1))
+      await tick()
+
+      expect(written).toEqual([10, 20, 21])
+    })
+
+    it('starts from what another tab stored once the last save is written, though an earlier refused one is still being put back', async () => {
+      const { commit, holdReads, page, settlers, written } = await mounted(1)
+
+      page.update(10)
+      page.update(20)
+      const release = holdReads()
+      await act(async () => settlers[0]?.reject(new Error('quota')))
+      await act(async () => settlers[1]?.resolve())
+      act(() => commit(50))
+      page.change(plus(1))
+      await tick()
+      await act(async () => release(1))
+      await tick()
+
+      expect(written).toEqual([10, 20, 51])
+    })
+
+    it('starts from a save that began while storage was being read, though that read fails', async () => {
+      const onRejected = vi.fn()
+      const { holdReads, page, settlers, written } = await mounted(1, { onRejected })
+
+      const held = holdReads()
+      page.change(plus(1))
+      page.update(10)
+      await act(async () => held.reject(new Error('cannot read')))
+      await act(async () => settlers[0]?.resolve())
+
+      expect(written).toEqual([10, 11])
+      expect(onRejected).not.toHaveBeenCalled()
+    })
+
+    it('keeps both of two quick changes', async () => {
+      const { page, settlers, written } = await mounted(1)
+
+      page.change(plus(1))
+      page.change(plus(10))
+      await tick()
+      await act(async () => settlers[0]?.resolve())
+
+      expect(written).toEqual([2, 12])
+    })
+
+    it('saves nothing when the value is given back as it was', async () => {
+      const { page, written } = await mounted(1)
+
+      page.change((latest) => latest)
+      await tick()
+
+      expect(written).toEqual([])
+    })
+
+    it('saves nothing, and says so, when storage cannot be read', async () => {
+      const onRejected = vi.fn()
+      const { failReads, page, written } = await mounted(1, { onRejected })
+
+      failReads()
+      page.change(plus(1))
+      await tick()
+
+      expect(written).toEqual([])
+      expect(onRejected).toHaveBeenCalledOnce()
+      expect(page.shown()).toBe('1')
+    })
   })
 
   describe('with two hooks on one item', () => {

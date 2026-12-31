@@ -35,20 +35,30 @@ function guardedItem(stored = { newer: false, value: 5 }) {
       refuse = error
       stored = now
     },
+    /** A newer value that is stored without the page having heard of it. */
+    storeNewer: (value: number) => (stored = { newer: true, value }),
     written,
   }
 }
 
 function mount(item: StorageItemLike<number>, onRejected?: () => void) {
-  const api = { update: (_: number) => {} }
+  const api = {
+    change: (_: (latest: number) => number) => {},
+    update: (_: number) => {},
+  }
   function Counter() {
-    const [value, update, loaded, readOnly] = useStorageItem(item, { onRejected })
+    const [value, update, loaded, readOnly, change] = useStorageItem(item, { onRejected })
+    api.change = change
     api.update = update
     return <output data-read-only={String(readOnly)}>{loaded ? String(value) : 'loading'}</output>
   }
   const { container } = render(<Counter />)
   const output = () => container.querySelector('output')
   return {
+    change: (work: (latest: number) => number) =>
+      act(() => {
+        void api.change(work)
+      }),
     readOnly: () => output()?.getAttribute('data-read-only'),
     shown: () => output()?.textContent,
     update: (value: number) =>
@@ -138,5 +148,67 @@ describe('useStorageItem, read-only', () => {
 
     await waitFor(() => expect(onRejected).toHaveBeenCalledTimes(1))
     expect(page.readOnly()).toBe('false')
+  })
+
+  it('works out no change while read-only', async () => {
+    const { item, written } = guardedItem({ newer: true, value: 5 })
+    const page = mount(item)
+    await waitFor(() => expect(page.readOnly()).toBe('true'))
+    const work = vi.fn((latest: number) => latest + 1)
+
+    page.change(work)
+    await act(() => new Promise((resolve) => setTimeout(resolve, 0)))
+
+    expect(work).not.toHaveBeenCalled()
+    expect(written).toEqual([])
+  })
+
+  it('does not read what is stored for a change while read-only', async () => {
+    const { item } = guardedItem({ newer: true, value: 5 })
+    const page = mount(item)
+    await waitFor(() => expect(page.readOnly()).toBe('true'))
+    const read = vi.spyOn(item, 'read')
+
+    page.change((latest) => latest + 1)
+    await act(async () => {})
+
+    expect(read).not.toHaveBeenCalled()
+  })
+
+  it('stays read-only when an older read answers after a change found a newer value', async () => {
+    const { item, storeNewer } = guardedItem()
+    const page = mount(item)
+    await waitFor(() => expect(page.shown()).toBe('5'))
+
+    // The read that follows a save is held, with what was stored before the newer value came.
+    let release = () => {}
+    vi.spyOn(item, 'read').mockImplementationOnce(
+      () => new Promise((resolve) => (release = () => resolve({ newer: false, value: 6 }))),
+    )
+    page.update(6)
+    await act(() => new Promise((resolve) => setTimeout(resolve, 0)))
+    storeNewer(8)
+    page.change((latest) => latest + 1)
+    await waitFor(() => expect(page.readOnly()).toBe('true'))
+
+    await act(async () => release())
+
+    expect(page.readOnly()).toBe('true')
+    expect(page.shown()).toBe('8')
+  })
+
+  it('goes read-only, writing nothing, when a change finds a newer value stored', async () => {
+    const { item, storeNewer, written } = guardedItem()
+    const onRejected = vi.fn()
+    const page = mount(item, onRejected)
+    await waitFor(() => expect(page.shown()).toBe('5'))
+
+    storeNewer(8)
+    page.change((latest) => latest + 1)
+
+    await waitFor(() => expect(page.readOnly()).toBe('true'))
+    expect(page.shown()).toBe('8')
+    expect(written).toEqual([])
+    expect(onRejected).not.toHaveBeenCalled()
   })
 })

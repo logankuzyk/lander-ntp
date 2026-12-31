@@ -68,7 +68,7 @@ export function App() {
     onSaved: () => setSaveFailed(false),
   }
   // Read-only when a newer version of the page wrote the settings: nothing here saves over them.
-  const [settings, setSettings, settingsLoaded, settingsReadOnly] = useStorageItem(
+  const [settings, setSettings, settingsLoaded, settingsReadOnly, changeSettings] = useStorageItem(
     settingsItem,
     saveOutcome,
   )
@@ -161,12 +161,13 @@ export function App() {
   const showNext = () => {
     void (async () => {
       const id = await next()
-      // The photo moves on; the settings, which would say which, are not this version's to write.
-      if (settingsReadOnly) return
-      const latest = await settingsItem.getValue()
-      if (id && latest.photos.mode === 'pinned' && latest.photos.pinnedId !== id) {
-        setSettings({ ...latest, photos: { ...latest.photos, pinnedId: id } })
-      }
+      if (!id) return
+      // The photo moves on even when the settings, which would say which, are read-only.
+      await changeSettings((latest) =>
+        latest.photos.mode === 'pinned' && latest.photos.pinnedId !== id
+          ? { ...latest, photos: { ...latest.photos, pinnedId: id } }
+          : latest,
+      )
     })()
   }
 
@@ -175,23 +176,19 @@ export function App() {
   const selectPhoto = (id: string) => {
     void (async () => {
       await select(id)
-      if (settingsReadOnly) return
-      const latest = await settingsItem.getValue()
-      if (latest.photos.mode === 'pinned') {
-        setSettings({ ...latest, photos: { ...latest.photos, mode: 'cycle' } })
-      }
+      await changeSettings((latest) =>
+        latest.photos.mode === 'pinned'
+          ? { ...latest, photos: { ...latest.photos, mode: 'cycle' } }
+          : latest,
+      )
     })()
   }
 
   // The shared 24-hour switch in a Widget's options is the page's `clock.hour12`: the one setting
   // a Widget's options write, and the one phase 2 may write to the settings' Clock block. Laid
-  // over the settings as stored now, so what another tab changed meanwhile is not saved over.
+  // over the latest settings, so neither what another tab changed nor a save on its way is lost.
   const setPageValue = <N extends PageValueName>(name: N, value: PageValues[N]) => {
-    void (async () => {
-      if (settingsReadOnly) return
-      const latest = await settingsItem.getValue()
-      setSettings({ ...latest, clock: { ...latest.clock, [name]: value } })
-    })()
+    void changeSettings((latest) => ({ ...latest, clock: { ...latest.clock, [name]: value } }))
   }
 
   useEffect(() => {
@@ -349,6 +346,7 @@ export function App() {
               readOnly={settingsReadOnly}
               saveOutcome={saveOutcome}
               settings={settings}
+              settingsLoaded={settingsLoaded}
               tour={entry.tour ? (entry.tour.stops ?? SETTINGS_TOUR) : undefined}
               // An update's walk brings its own stops.
               tourAsks={!(entry.tour && entry.tour.stops)}
