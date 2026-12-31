@@ -73,6 +73,13 @@ describe('onboarding copy', () => {
     )
   })
 
+  it('uses the owners words for the stop at Done', () => {
+    expect(COPY['tour-done.title']).toBe('Widget added')
+    expect(COPY['tour-done.body']).toBe(
+      "Set it up now if you like. Press Done when you're finished.",
+    )
+  })
+
   it('contains exactly the listed strings', () => {
     expect(Object.keys(COPY).sort()).toEqual(KEYS)
   })
