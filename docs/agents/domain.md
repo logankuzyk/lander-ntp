@@ -5,7 +5,7 @@ How the engineering skills should consume this repo's domain documentation when 
 ## Before exploring, read these
 
 - **`CONTEXT.md`** at the repo root for the glossary.
-- **Decisions** (the ADRs): `Type: grilling` rows in the **Lander roadmap** Notion database (see `docs/agents/issue-tracker.md`). A closed one carries a `## Resolution` section with the decision and the owner's reasoning; a still-open one is a question in progress. Query the data source (`notion-query-data-sources`, filtered on `Type: grilling`) for rows that touch the area you're about to work in, and fetch each one's page for its Resolution.
+- **Decisions** (the ADRs): `Type: grilling` rows with `Repo: ntp` or no `Repo` in the **Agent Tasks** Notion database (see `docs/agents/issue-tracker.md`). One that is `Done` carries a `## Resolution` section with the decision and the owner's reasoning; one that is not is a question in progress. Query the data source (`notion-query-data-sources`, filtered on `Type: grilling`) for rows that touch the area you're about to work in, and fetch each one's page for its Resolution.
 
 If `CONTEXT.md` doesn't exist, proceed silently: the `/domain-modeling` skill creates it lazily when terms actually get resolved.
 
@@ -27,6 +27,6 @@ If the concept you need isn't in the glossary yet, that's a signal: either you'r
 
 ## Flag decision conflicts
 
-If your output contradicts the Resolution of a closed `grilling` ticket, surface it explicitly rather than silently overriding:
+If your output contradicts the Resolution of a `Done` `grilling` ticket, surface it explicitly rather than silently overriding:
 
-> _Contradicts LR-9's Resolution ("The standard widget pattern"), but worth reopening because…_
+> _Contradicts BOT-9's Resolution ("The standard widget pattern"), but worth reopening because…_

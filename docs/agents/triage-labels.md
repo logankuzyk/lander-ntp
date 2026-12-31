@@ -1,6 +1,6 @@
 # Triage Labels
 
-The skills speak in terms of five canonical triage roles. This repo tracks them as the `Triage` select property on the Lander roadmap Notion database (see `issue-tracker.md`), using the canonical names as-is.
+The skills speak in terms of five canonical triage roles. This repo tracks them as the `Triage` select property on the Agent Tasks Notion database (see `issue-tracker.md`), using the canonical names as-is.
 
 | Canonical role    | Value of `Triage` | Meaning                                  |
 | ----------------- | ----------------- | ---------------------------------------- |
@@ -12,4 +12,4 @@ The skills speak in terms of five canonical triage roles. This repo tracks them 
 
 The two category roles (`bug` / `enhancement`) map the same way, onto the separate `Category` select property.
 
-Both properties were added to the Lander roadmap data source by `/setup-matt-pocock-skills` on 2026-11-07, since the database previously had no triage fields (only `Status` and `Type`, which serve the wayfinder hierarchy).
+Both properties were added to this data source, then called Lander roadmap, by `/setup-matt-pocock-skills` on 2026-11-07, since the database previously had no triage fields (only `Status` and `Type`, which serve the wayfinder hierarchy).
