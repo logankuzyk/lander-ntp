@@ -98,7 +98,7 @@ export async function createAuth(
       disableOriginCheck: false,
       ipAddress: { ipAddressHeaders: config.trustProxyHeader ? [config.trustProxyHeader] : [] },
     },
-    appName: 'Lander NTP',
+    appName: 'Lander',
     basePath: '/api/auth',
     baseURL: config.serverUrl,
     database: db,
